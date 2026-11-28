@@ -2022,6 +2022,50 @@ pub(crate) fn load_pipe_delimited_haplotype_fasta(
     Ok(recs)
 }
 
+/// Load Panel A/B FASTA alignments and run Stage 3C haplotype clustering with custom step thresholds.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn load_stage3c_haplotype_pair_with_thresholds(
+    run_dir_opt: Option<&Path>,
+    rel_a: &str,
+    id_a: &str,
+    title_a: &str,
+    def_a: &str,
+    step_a: usize,
+    rel_b: &str,
+    id_b: &str,
+    title_b: &str,
+    def_b: &str,
+    step_b: usize,
+) -> (
+    Option<HaplotypeClusterCohortReport>,
+    Option<HaplotypeClusterCohortReport>,
+    Vec<HaplotypeHubSummary>,
+    Vec<HaplotypeHubSummary>,
+    usize,
+    usize,
+) {
+    let Some(run_dir) = run_dir_opt else {
+        return (None, None, Vec::new(), Vec::new(), 0, 0);
+    };
+    let rep7a = load_pipe_delimited_haplotype_fasta(&run_dir.join(rel_a), def_a)
+        .ok()
+        .filter(|r| !r.is_empty())
+        .map(|recs| analyze_haplotype_clusters_prealigned(id_a, title_a, &recs, step_a.max(1)));
+    let rep7b = load_pipe_delimited_haplotype_fasta(&run_dir.join(rel_b), def_b)
+        .ok()
+        .filter(|r| !r.is_empty())
+        .map(|recs| analyze_haplotype_clusters_prealigned(id_b, title_b, &recs, step_b.max(1)));
+    let (k7a, hubs7a) = rep7a
+        .as_ref()
+        .map(|r| compute_haplotype_kcore_and_betweenness(&r.haplotypes, &r.msn_edges))
+        .unwrap_or((0, Vec::new()));
+    let (k7b, hubs7b) = rep7b
+        .as_ref()
+        .map(|r| compute_haplotype_kcore_and_betweenness(&r.haplotypes, &r.msn_edges))
+        .unwrap_or((0, Vec::new()));
+    (rep7a, rep7b, hubs7a, hubs7b, k7a, k7b)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn load_stage3c_haplotype_pair_from_dir(
     run_dir_opt: Option<&Path>,
@@ -2041,26 +2085,19 @@ pub(crate) fn load_stage3c_haplotype_pair_from_dir(
     usize,
     usize,
 ) {
-    let Some(run_dir) = run_dir_opt else {
-        return (None, None, Vec::new(), Vec::new(), 0, 0);
-    };
-    let rep7a = load_pipe_delimited_haplotype_fasta(&run_dir.join(rel_a), def_a)
-        .ok()
-        .filter(|r| !r.is_empty())
-        .map(|recs| analyze_haplotype_clusters_prealigned(id_a, title_a, &recs, 3));
-    let rep7b = load_pipe_delimited_haplotype_fasta(&run_dir.join(rel_b), def_b)
-        .ok()
-        .filter(|r| !r.is_empty())
-        .map(|recs| analyze_haplotype_clusters_prealigned(id_b, title_b, &recs, 3));
-    let (k7a, hubs7a) = rep7a
-        .as_ref()
-        .map(|r| compute_haplotype_kcore_and_betweenness(&r.haplotypes, &r.msn_edges))
-        .unwrap_or((0, Vec::new()));
-    let (k7b, hubs7b) = rep7b
-        .as_ref()
-        .map(|r| compute_haplotype_kcore_and_betweenness(&r.haplotypes, &r.msn_edges))
-        .unwrap_or((0, Vec::new()));
-    (rep7a, rep7b, hubs7a, hubs7b, k7a, k7b)
+    load_stage3c_haplotype_pair_with_thresholds(
+        run_dir_opt,
+        rel_a,
+        id_a,
+        title_a,
+        def_a,
+        3,
+        rel_b,
+        id_b,
+        title_b,
+        def_b,
+        3,
+    )
 }
 
 fn truncate_cell(s: &str, max_chars: usize) -> String {
@@ -4357,6 +4394,8 @@ pub struct DeclarativeEntrezBatchQuery {
     pub target_n: usize,
     pub min_bp: usize,
     pub max_bp: usize,
+    #[serde(default)]
+    pub group_label: String,
 }
 fn default_code_11_true() -> bool {
     true
@@ -4417,6 +4456,14 @@ pub struct HaplotypePanelSpec {
     pub label_suffix: String,
     #[serde(default = "default_occ_065")]
     pub min_occ: f64,
+    #[serde(default)]
+    pub queries: Vec<DeclarativeEntrezBatchQuery>,
+    #[serde(default)]
+    pub max_records: Option<usize>,
+    #[serde(default)]
+    pub nucleotide_core_mode: bool,
+    #[serde(default)]
+    pub max_step_threshold: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -4603,6 +4650,142 @@ fn drv_summary_universal_ae(ccode: &str, taj_d: f64) -> String {
             taj_d
         ),
     }
+}
+
+/// Collect, deduplicate, align, and return haplotype records for one `HaplotypePanelSpec`.
+#[allow(clippy::too_many_arguments)]
+fn build_declarative_haplotype_records(
+    hp: &HaplotypePanelSpec,
+    cohort_inputs: &[CohortRawInput],
+    species_slots: &[StudySlotSpec],
+    by_sp_loc: &HashMap<(String, String), (String, String)>,
+    by_genus_loc: &HashMap<(String, String), (String, String, String)>,
+    genus_slot_count: &HashMap<String, usize>,
+    val_cache_dir: &Path,
+    use_mito_table5: bool,
+    is_prokaryote: bool,
+) -> Vec<FastaRecord> {
+    let take_cap = hp.max_records.unwrap_or(28);
+    let mut hraw: Vec<(String, String, String, String)> = Vec::new();
+    let mut seen_base_accs: HashSet<String> = HashSet::new();
+    fn push_dedup(
+        hraw: &mut Vec<(String, String, String, String)>,
+        seen: &mut HashSet<String>,
+        take_cap: usize,
+        acc: String,
+        org: String,
+        grp: String,
+        seq: String,
+    ) {
+        if hraw.len() >= take_cap {
+            return;
+        }
+        let base = acc.split('.').next().unwrap_or(&acc).to_ascii_uppercase();
+        if seen.insert(base) {
+            hraw.push((acc, org, grp, seq));
+        }
+    }
+
+    for &ci in &hp.cohort_indices {
+        if let Some(ch) = cohort_inputs.get(ci) {
+            for (sm, seq) in ch.items.iter().take(take_cap) {
+                if hraw.len() >= take_cap {
+                    break;
+                }
+                let grp = if hp.label_suffix.is_empty() {
+                    format!("{} {}", ch.region_label, hp.locus_tag)
+                } else {
+                    hp.label_suffix.clone()
+                };
+                push_dedup(
+                    &mut hraw,
+                    &mut seen_base_accs,
+                    take_cap,
+                    sm.accession.clone(),
+                    sm.organism.clone(),
+                    grp,
+                    seq.clone(),
+                );
+            }
+        }
+    }
+    for q in &hp.queries {
+        if hraw.len() >= take_cap {
+            break;
+        }
+        if let Ok(items) = discover_entrez_with_retry_shared(
+            &q.cache_key,
+            &q.query,
+            q.target_n,
+            q.min_bp,
+            q.max_bp,
+            val_cache_dir,
+        ) {
+            for (sm, seq) in items {
+                if hraw.len() >= take_cap {
+                    break;
+                }
+                let grp = if !q.group_label.is_empty() {
+                    q.group_label.clone()
+                } else if !hp.label_suffix.is_empty() {
+                    hp.label_suffix.clone()
+                } else {
+                    sm.organism.clone()
+                };
+                push_dedup(
+                    &mut hraw,
+                    &mut seen_base_accs,
+                    take_cap,
+                    sm.accession,
+                    sm.organism,
+                    grp,
+                    seq,
+                );
+            }
+        }
+    }
+    for slot in species_slots {
+        if hraw.len() >= take_cap {
+            break;
+        }
+        if hp.slot_prefixes.iter().any(|p| slot.tip_code.starts_with(p)) {
+            if let Some((acc, s)) = resolve_slot_loc(
+                slot,
+                &hp.locus_tag,
+                by_sp_loc,
+                by_genus_loc,
+                genus_slot_count,
+            ) {
+                push_dedup(
+                    &mut hraw,
+                    &mut seen_base_accs,
+                    take_cap,
+                    acc,
+                    slot.species.clone(),
+                    slot.family.clone(),
+                    s,
+                );
+            }
+        }
+    }
+    let panel_is_mito5 = use_mito_table5
+        || (!is_prokaryote
+            && matches!(
+                hp.locus_tag.to_ascii_uppercase().as_str(),
+                "COI" | "COX1" | "CYTB" | "ND1" | "ND2" | "ND4" | "ND5"
+            ));
+    let lt_low = hp.locus_tag.to_ascii_lowercase();
+    let panel_is_noncoding = lt_low.contains("its")
+        || lt_low.contains("18s")
+        || lt_low.contains("28s")
+        || lt_low.contains("16s")
+        || lt_low.contains("23s")
+        || lt_low.contains("ssu")
+        || lt_low.contains("lsu")
+        || lt_low.contains("rdna")
+        || lt_low.contains("rrna");
+    let use_nuc_core = panel_is_noncoding || hp.nucleotide_core_mode;
+    prepare_declarative_haplotype_records(&hraw, hp.min_occ, panel_is_mito5, use_nuc_core)
 }
 
 fn prepare_declarative_haplotype_records(
@@ -6539,6 +6722,7 @@ pub fn execute_declarative_study(
         refill_min_coverage: 0.45,
         mitogenome_loci: bench.mitogenome_loci,
         mitogenome_retmax_per_stratum: bench.mitogenome_retmax_per_family.unwrap_or(40),
+        invert_mito: cfg.genetic_code_table != 2,
         ..ConsensusConfig::default()
     };
 
@@ -7838,50 +8022,16 @@ pub fn execute_declarative_study(
     };
 
     for hp in &cfg.haplotype_panels {
-        let mut hraw = Vec::new();
-        for &ci in &hp.cohort_indices {
-            if let Some(ch) = cohort_inputs.get(ci) {
-                for (sm, seq) in ch.items.iter().take(28) {
-                    let grp = if hp.label_suffix.is_empty() {
-                        format!("{} {}", ch.region_label, hp.locus_tag)
-                    } else {
-                        hp.label_suffix.clone()
-                    };
-                    hraw.push((sm.accession.clone(), sm.organism.clone(), grp, seq.clone()));
-                }
-            }
-        }
-        for slot in &cfg.species_slots {
-            if hp.slot_prefixes.iter().any(|p| slot.tip_code.starts_with(p)) {
-                if let Some((acc, s)) = resolve_slot_loc(
-                    slot,
-                    &hp.locus_tag,
-                    &by_sp_loc,
-                    &by_genus_loc,
-                    &genus_slot_count,
-                ) {
-                    hraw.push((acc, slot.species.clone(), slot.family.clone(), s));
-                }
-            }
-        }
-        let panel_is_mito5 = use_mito_table5
-            || hp.locus_tag.eq_ignore_ascii_case("COI")
-            || hp.locus_tag.eq_ignore_ascii_case("COX1");
-        let lt_low = hp.locus_tag.to_ascii_lowercase();
-        let panel_is_noncoding = lt_low.contains("its")
-            || lt_low.contains("18s")
-            || lt_low.contains("28s")
-            || lt_low.contains("16s")
-            || lt_low.contains("23s")
-            || lt_low.contains("ssu")
-            || lt_low.contains("lsu")
-            || lt_low.contains("rdna")
-            || lt_low.contains("rrna");
-        let hrecs = prepare_declarative_haplotype_records(
-            &hraw,
-            hp.min_occ,
-            panel_is_mito5,
-            panel_is_noncoding,
+        let hrecs = build_declarative_haplotype_records(
+            hp,
+            &cohort_inputs,
+            &cfg.species_slots,
+            &by_sp_loc,
+            &by_genus_loc,
+            &genus_slot_count,
+            &val_cache_dir,
+            use_mito_table5,
+            cfg.is_prokaryote,
         );
         write_pipe_delimited_fasta(&run_dir.join("alignments").join(&hp.fasta_filename), &hrecs);
     }
@@ -8493,49 +8643,16 @@ pub fn refresh_declarative_stage5_skylines_in_place(
     let empty_genus_loc: HashMap<(String, String), (String, String, String)> = HashMap::new();
     let empty_genus_cnt: HashMap<String, usize> = HashMap::new();
     for hp in &cfg.haplotype_panels {
-        let mut hraw = Vec::new();
-        for &ci in &hp.cohort_indices {
-            if let Some(ch) = cohort_inputs.get(ci) {
-                for (sm, seq) in ch.items.iter().take(28) {
-                    let grp = if hp.label_suffix.is_empty() {
-                        format!("{} {}", ch.region_label, hp.locus_tag)
-                    } else {
-                        hp.label_suffix.clone()
-                    };
-                    hraw.push((sm.accession.clone(), sm.organism.clone(), grp, seq.clone()));
-                }
-            }
-        }
-        for slot in &cfg.species_slots {
-            if hp.slot_prefixes.iter().any(|p| slot.tip_code.starts_with(p)) {
-                if let Some((acc, s)) = resolve_slot_loc(
-                    slot,
-                    &hp.locus_tag,
-                    &by_sp_loc,
-                    &empty_genus_loc,
-                    &empty_genus_cnt,
-                ) {
-                    hraw.push((acc, slot.species.clone(), slot.family.clone(), s));
-                }
-            }
-        }
-        let panel_is_mito5 = use_mito_table5
-            || (!cfg.is_prokaryote && matches!(hp.locus_tag.as_str(), "COI" | "COX1"));
-        let lt_low = hp.locus_tag.to_ascii_lowercase();
-        let panel_is_noncoding = lt_low.contains("its")
-            || lt_low.contains("18s")
-            || lt_low.contains("28s")
-            || lt_low.contains("16s")
-            || lt_low.contains("23s")
-            || lt_low.contains("ssu")
-            || lt_low.contains("lsu")
-            || lt_low.contains("rdna")
-            || lt_low.contains("rrna");
-        let hrecs = prepare_declarative_haplotype_records(
-            &hraw,
-            hp.min_occ,
-            panel_is_mito5,
-            panel_is_noncoding,
+        let hrecs = build_declarative_haplotype_records(
+            hp,
+            &cohort_inputs,
+            &cfg.species_slots,
+            &by_sp_loc,
+            &empty_genus_loc,
+            &empty_genus_cnt,
+            &val_cache_dir,
+            use_mito_table5,
+            cfg.is_prokaryote,
         );
         if hrecs.len() >= 6 {
             write_pipe_delimited_fasta(&run_dir.join("alignments").join(&hp.fasta_filename), &hrecs);

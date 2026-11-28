@@ -19,6 +19,22 @@ pub struct ManuscriptReference {
     pub url: String,
 }
 
+pub(crate) fn encode_base64_rfc4648(bytes: &[u8]) -> String {
+    const TBL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TBL[(n >> 18) & 63] as char);
+        out.push(TBL[(n >> 12) & 63] as char);
+        out.push(if chunk.len() > 1 { TBL[(n >> 6) & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TBL[n & 63] as char } else { '=' });
+    }
+    out
+}
+
 pub(crate) fn html_esc(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -2139,7 +2155,7 @@ pub fn export_declarative_manuscript_and_staged_bundle(
     run_dir: &Path,
 ) -> Result<Vec<String>, String> {
     use crate::supermatrix_audit_util::{
-        load_partitioned_summary, load_run_json, load_stage3c_haplotype_pair_from_dir,
+        load_partitioned_summary, load_run_json, load_stage3c_haplotype_pair_with_thresholds,
         normalize_manuscript_prose, render_canonical_table_3a_html,
         render_canonical_table_3b_html, render_canonical_table_3c_html,
         render_canonical_table_3d_html, render_canonical_table_3d_tex,
@@ -2275,16 +2291,18 @@ pub fn export_declarative_manuscript_and_staged_bundle(
         let rb = format!("alignments/{}", pb.fasta_filename);
         let ta = format!("Panel A | {} ({})", pa.panel_id, pa.locus_tag);
         let tb = format!("Panel B | {} ({})", pb.panel_id, pb.locus_tag);
-        load_stage3c_haplotype_pair_from_dir(
+        load_stage3c_haplotype_pair_with_thresholds(
             Some(run_dir),
             &ra,
             &pa.panel_id,
             &ta,
             &pa.locus_tag,
+            pa.max_step_threshold.unwrap_or(3),
             &rb,
             &pb.panel_id,
             &tb,
             &pb.locus_tag,
+            pb.max_step_threshold.unwrap_or(3),
         )
     } else {
         (None, None, Vec::new(), Vec::new(), 0, 0)
@@ -3512,7 +3530,23 @@ r#"<!DOCTYPE html>
         abstract_html = abstract_html_formatted,
         body = full_body,
     );
-    let clean_html = sanitize_no_scratch_extensions(&single_col_html);
+    let mut clean_html = sanitize_no_scratch_extensions(&single_col_html);
+    for stem in [&th.supp_s1_stem, &th.supp_s2_stem, &th.supp_s3_stem] {
+        let png_name = format!("{}.png", stem);
+        let src_token = format!("src=\"/labs/figures/{}\"", png_name);
+        let png_path = [
+            arxiv_fig_dir.join(&png_name),
+            labs_figures_dir.join(&png_name),
+        ]
+        .into_iter()
+        .find(|p| p.is_file());
+        if let Some(pp) = png_path {
+            if let Ok(bytes) = fs::read(&pp) {
+                let data_uri = format!("src=\"data:image/png;base64,{}\"", encode_base64_rfc4648(&bytes));
+                clean_html = clean_html.replace(&src_token, &data_uri);
+            }
+        }
+    }
     let html_run_ms = clean_html.replace("src=\"/labs/figures/", "src=\"../figures/");
     let html_arxiv = clean_html.replace("src=\"/labs/figures/", "src=\"figures/");
     for (p, payload) in [

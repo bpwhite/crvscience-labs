@@ -149,15 +149,22 @@ pub struct ConsensusConfig {
     pub mitogenome_loci: bool,
     /// Entrez `retmax` for the per-stratum mitogenome query (mitogenome mode only).
     pub mitogenome_retmax_per_stratum: usize,
+    /// Use invertebrate mitochondrial Code 5 (`true`, default) vs. vertebrate mitochondrial Code 2 (`false`).
+    #[serde(default = "default_invert_mito_true")]
+    pub invert_mito: bool,
+}
+
+fn default_invert_mito_true() -> bool {
+    true
 }
 
 impl ConsensusConfig {
     /// The locus panel this configuration runs on.
     pub fn locus_panel(&self) -> Vec<LocusSpec> {
         if self.locus_names.is_empty() {
-            build_locus_panel(self.target_nuclear_loci, self.target_mito_loci, true)
+            build_locus_panel(self.target_nuclear_loci, self.target_mito_loci, self.invert_mito)
         } else {
-            build_named_locus_panel(&self.locus_names, true)
+            build_named_locus_panel(&self.locus_names, self.invert_mito)
         }
     }
 
@@ -278,6 +285,7 @@ impl Default for ConsensusConfig {
             region_core_support: 0.5,
             mitogenome_loci: false,
             mitogenome_retmax_per_stratum: 60,
+            invert_mito: true,
         }
     }
 }

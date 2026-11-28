@@ -1,0 +1,233 @@
+{
+  "benchmark_id": "primate-blood-types-preprint34-design-v1",
+  "title": "Primate Order Blood-Group Origins (Euarchontoglires [A] -> Hominoidea [G]) 64-species x 12-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-11-28",
+  "purpose": "End-to-end seqnet -> RuNIE validation sweep at PREPRINT-34 dimensions (64 primate and outgroup species x 12 conserved single-copy nuclear loci + 11 full COX1-phased mitochondrial loci under Vertebrate Code 2 + PDB 1LZI ABO GTA-UDP-Mn2+ + 12 conspecific skylines) scored against published primate clades without circular tuning (VAL-SET-073).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-34",
+    "species": 64,
+    "loci": 23
+  },
+  "sources": [
+    {
+      "key": "Patenaude2002",
+      "citation": "Patenaude et al. (2002) Nature Structural Biology 9: 685-690 (1LZI ABO GTA)",
+      "doi": "10.1038/nsb832"
+    },
+    {
+      "key": "Segurel2012",
+      "citation": "Segurel et al. (2012) PNAS 109(45): 18493-18498",
+      "doi": "10.1073/pnas.1210603109"
+    },
+    {
+      "key": "Perelman2011",
+      "citation": "Perelman et al. (2011) PLoS Genetics 7(3): e1001342",
+      "doi": "10.1371/journal.pgen.1001342"
+    },
+    {
+      "key": "Springer2012",
+      "citation": "Springer et al. (2012) PLoS ONE 7(11): e49521",
+      "doi": "10.1371/journal.pone.0049521"
+    },
+    {
+      "key": "Stevens2013",
+      "citation": "Stevens et al. (2013) Nature 497: 611-614",
+      "doi": "10.1038/nature12161"
+    },
+    {
+      "key": "Kuderna2023",
+      "citation": "Kuderna et al. (2023) Science 380: 906-913",
+      "doi": "10.1126/science.abn7829"
+    }
+  ],
+  "taxon_group": "Primates",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "univ_rpb1",
+    "univ_rpb2",
+    "univ_ef2",
+    "univ_vmaA",
+    "univ_rad51",
+    "univ_eif5b",
+    "univ_rpl2",
+    "univ_rpl3",
+    "univ_rps3",
+    "univ_fen1",
+    "univ_pcna",
+    "univ_mcm7",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Tupaiidae",
+      "Muridae",
+      "Cynocephalidae",
+      "Sciuridae",
+      "Leporidae"
+    ],
+    "Sector_B": [
+      "Cheirogaleidae",
+      "Lemuridae",
+      "Indriidae",
+      "Daubentoniidae",
+      "Lorisidae",
+      "Galagidae"
+    ],
+    "Sector_C": [
+      "Tarsiidae"
+    ],
+    "Sector_D": [
+      "Cebidae",
+      "Callitrichidae",
+      "Atelidae",
+      "Pitheciidae",
+      "Aotidae"
+    ],
+    "Sector_E": [
+      "Cercopithecidae"
+    ],
+    "Sector_F": [
+      "Cercopithecidae"
+    ],
+    "Sector_G": [
+      "Hylobatidae",
+      "Hominidae"
+    ]
+  },
+  "species_per_family": {
+    "Tupaiidae": 1,
+    "Cynocephalidae": 2,
+    "Sciuridae": 1,
+    "Leporidae": 1,
+    "Cheirogaleidae": 2,
+    "Lemuridae": 3,
+    "Indriidae": 1,
+    "Daubentoniidae": 1,
+    "Lorisidae": 2,
+    "Galagidae": 1,
+    "Tarsiidae": 4,
+    "Cebidae": 3,
+    "Callitrichidae": 4,
+    "Atelidae": 3,
+    "Pitheciidae": 1,
+    "Aotidae": 1,
+    "Cercopithecidae": 20,
+    "Hylobatidae": 5,
+    "Hominidae": 7,
+    "Muridae": 1
+  },
+  "scored_clades": [
+    {
+      "id": "strepsirrhini",
+      "name": "Suborder Strepsirrhini (Lemuriformes + Lorisiformes [B])",
+      "families": [
+        "Cheirogaleidae",
+        "Lemuridae",
+        "Indriidae",
+        "Daubentoniidae",
+        "Lorisidae",
+        "Galagidae"
+      ]
+    },
+    {
+      "id": "haplorhini",
+      "name": "Suborder Haplorhini (Tarsiiformes + Anthropoidea [C]-[G])",
+      "families": [
+        "Tarsiidae",
+        "Cebidae",
+        "Callitrichidae",
+        "Atelidae",
+        "Pitheciidae",
+        "Aotidae",
+        "Cercopithecidae",
+        "Hylobatidae",
+        "Hominidae"
+      ]
+    },
+    {
+      "id": "platyrrhini",
+      "name": "Parvorder Platyrrhini (New World Monkeys [D])",
+      "families": [
+        "Cebidae",
+        "Callitrichidae",
+        "Atelidae",
+        "Pitheciidae",
+        "Aotidae"
+      ]
+    },
+    {
+      "id": "catarrhini",
+      "name": "Parvorder Catarrhini (Old World Monkeys + Apes [E]-[G])",
+      "families": [
+        "Cercopithecidae",
+        "Hylobatidae",
+        "Hominidae"
+      ]
+    },
+    {
+      "id": "cercopithecoidea",
+      "name": "Superfamily Cercopithecoidea (Colobinae + Cercopithecinae [E]-[F])",
+      "families": [
+        "Cercopithecidae"
+      ]
+    },
+    {
+      "id": "hominoidea",
+      "name": "Superfamily Hominoidea (Hylobatidae + Hominidae [G])",
+      "families": [
+        "Hylobatidae",
+        "Hominidae"
+      ]
+    },
+    {
+      "id": "hominidae",
+      "name": "Family Hominidae (Great Apes & Humans)",
+      "families": [
+        "Hominidae"
+      ]
+    }
+  ],
+  "report_only_clades": [
+    {
+      "id": "primates",
+      "name": "Order Primates (Strepsirrhini + Haplorhini [B]-[G])",
+      "families": [
+        "Cheirogaleidae",
+        "Lemuridae",
+        "Indriidae",
+        "Daubentoniidae",
+        "Lorisidae",
+        "Galagidae",
+        "Tarsiidae",
+        "Cebidae",
+        "Callitrichidae",
+        "Atelidae",
+        "Pitheciidae",
+        "Aotidae",
+        "Cercopithecidae",
+        "Hylobatidae",
+        "Hominidae"
+      ],
+      "why_not_scored": "Crown Primates ingroup monophyly vs. Dermoptera/Scandentia outgroups ([A])."
+    },
+    {
+      "id": "hylobatidae",
+      "name": "Family Hylobatidae (Gibbons & Siamangs)",
+      "families": [
+        "Hylobatidae"
+      ],
+      "why_not_scored": "Lesser ape sister clade to Hominidae inside crown Hominoidea ([G])."
+    }
+  ]
+}

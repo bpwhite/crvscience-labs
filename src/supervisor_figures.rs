@@ -4473,6 +4473,7 @@ fn render_bemisia_fig5_selection_and_sweep(
         let is_universal_ae = theme.supp_s3_source.contains("Universal");
         let is_col4_1li1 = pdb.template_pdb_code.contains("1LI1");
         let is_pipt_4j05 = pdb.template_pdb_code.contains("4J05");
+        let is_abo_1lzi = pdb.template_pdb_code.contains("1LZI");
         let is_non_heme = !pdb.het_atoms.is_empty() && !pdb.het_atoms.iter().any(|h| h.atom_name == "FE");
         // Domain legend callouts in Upper Viewport corners
         if is_col4_1li1 {
@@ -4485,6 +4486,11 @@ fn render_bemisia_fig5_selection_and_sweep(
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● TM7–TM12 C-Domain Bundle (298–518)</text>"##);
             svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● MFS H⁺–Pᵢ Symport Core (Gln177 / Asp324)</text>"##);
             svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● TM11 Anchor (Asn431–PO₄)</text>"##);
+        } else if is_abo_1lzi {
+            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● GT-A Rossmann Fold (UDP-GalNAc Donor)</text>"##);
+            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● DXD Mn²⁺ Motif (Asp211–Val212–Asp213)</text>"##);
+            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● H-Antigen Acceptor Cleft (Fucα1-2Gal)</text>"##);
+            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● A/B Specificity Switch (Leu266 / Gly268)</text>"##);
         } else if is_universal_ae || is_non_heme {
             svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● P-Loop / Switch I (Thr24 Mg²⁺)</text>"##);
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● C-Term / Switch Core</text>"##);
@@ -4509,6 +4515,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: NC1 Sulfilimine Interface Pocket (ACT A 2009) &amp; Hyl211–Nζ Anchor</text>"##);
             } else if is_pipt_4j05 {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Occluded PO₄ Substrate (A 600, 5 Atoms) &amp; Asn431–Nδ2 Polar Anchor</text>"##);
+            } else if is_abo_1lzi {
+                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site UDP (A 475) + Mn²⁺ (A 406) &amp; Asp213–Oδ2 DXD Coordination</text>"##);
             } else {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site GDP (28 Atoms) + Mg²⁺ A 221 &amp; Thr24–Oγ1 Bond</text>"##);
             }
@@ -4577,6 +4585,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     "Met93–Hyl211 Sulfilimine Pocket &amp; C4 Disulfide Core"
                 } else if is_pipt_4j05 {
                     "MFS H⁺–Pᵢ Symport Core (Gln177 / Tyr150 / Asp324 / Asn431)"
+                } else if is_abo_1lzi {
+                    "DXD Motif (Asp211–Asp213) &amp; Leu266 / Gly268 A/B Specificity Pocket"
                 } else {
                     "P-Loop Walker A (GDGGTGKT) &amp; Switch II (DTAGQE)"
                 }
@@ -4584,11 +4594,11 @@ fn render_bemisia_fig5_selection_and_sweep(
 
             // 1. Ligand covalent bonds (C-C, C-N, C-O, P-O)
             for i in 0..pdb.het_atoms.len() {
-                if pdb.het_atoms[i].atom_name == "MG" {
+                if matches!(pdb.het_atoms[i].atom_name.as_str(), "MG" | "MN") {
                     continue;
                 }
                 for j in (i + 1)..pdb.het_atoms.len() {
-                    if pdb.het_atoms[j].atom_name == "MG" {
+                    if matches!(pdb.het_atoms[j].atom_name.as_str(), "MG" | "MN") {
                         continue;
                     }
                     let dx = pdb.het_atoms[i].x - pdb.het_atoms[j].x;
@@ -4604,13 +4614,13 @@ fn render_bemisia_fig5_selection_and_sweep(
                 }
             }
 
-            // 2. Mg2+ octahedral coordination bonds to GDP beta/alpha-phosphate oxygens & Thr24 Ogamma1
+            // 2. Mg2+/Mn2+ octahedral coordination bonds & active-site anchor bond
             let mut thr24_pill_info: Option<(f64, f64, usize, f64)> = None;
             if let Some((mg_idx, mg_atom)) = pdb
                 .het_atoms
                 .iter()
                 .enumerate()
-                .find(|(_, h)| h.atom_name == "MG")
+                .find(|(_, h)| matches!(h.atom_name.as_str(), "MG" | "MN"))
             {
                 let mg_xy = het_xy[mg_idx];
                 svg.push_str(&format!(
@@ -4644,18 +4654,19 @@ fn render_bemisia_fig5_selection_and_sweep(
                         r##"<circle cx="{:.1}" cy="{:.1}" r="6.0" fill="#eab308" stroke="#713f12" stroke-width="1.2"/>"##,
                         ox, oy
                     ));
+                    let anchor_circ_lbl = if is_abo_1lzi { "Oδ" } else { "Oγ" };
                     svg.push_str(&format!(
-                        r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.4" font-weight="900" fill="#422006">Oγ</text>"##,
-                        ox, oy + 2.2
+                        r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.4" font-weight="900" fill="#422006">{}</text>"##,
+                        ox, oy + 2.2, anchor_circ_lbl
                     ));
                     thr24_pill_info = Some((ox, oy, cys_num, mg_dist));
                 }
             }
 
-            // 3. Atom spheres (`MG`, `P`, `N`, `O`, `C`)
+            // 3. Atom spheres (`MG`/`MN`, `P`, `N`, `O`, `C`)
             for (idx, h) in pdb.het_atoms.iter().enumerate() {
                 let (ax, ay) = het_xy[idx];
-                if h.atom_name == "MG" {
+                if matches!(h.atom_name.as_str(), "MG" | "MN") {
                     continue;
                 } else if h.element == "P" || h.atom_name.starts_with('P') {
                     svg.push_str(&format!(
@@ -4679,16 +4690,17 @@ fn render_bemisia_fig5_selection_and_sweep(
                     ));
                 }
             }
-            if let Some((mg_idx, _)) = pdb
+            if let Some((mg_idx, mg_atom)) = pdb
                 .het_atoms
                 .iter()
                 .enumerate()
-                .find(|(_, h)| h.atom_name == "MG")
+                .find(|(_, h)| matches!(h.atom_name.as_str(), "MG" | "MN"))
             {
                 let (mx, my) = het_xy[mg_idx];
+                let metal_lbl = if mg_atom.atom_name == "MN" { "Mn" } else { "Mg" };
                 svg.push_str(&format!(
-                    r##"<circle cx="{:.1}" cy="{:.1}" r="7.2" fill="#10b981" stroke="#064e3b" stroke-width="1.3"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.6" font-weight="900" fill="#ffffff">Mg</text>"##,
-                    mx, my, mx, my + 2.2
+                    r##"<circle cx="{:.1}" cy="{:.1}" r="7.2" fill="#10b981" stroke="#064e3b" stroke-width="1.3"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.6" font-weight="900" fill="#ffffff">{}</text>"##,
+                    mx, my, mx, my + 2.2, metal_lbl
                 ));
             }
             if (is_col4_1li1 || is_pipt_4j05) && thr24_pill_info.is_none() {
@@ -4723,6 +4735,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     format!("Hyl211 (ORF {}) Nζ–ACT = {:.2} Å", cys_num, mg_dist)
                 } else if is_pipt_4j05 {
                     format!("Asn431 (ORF {}) Nδ2–PO₄ = {:.2} Å", cys_num, mg_dist)
+                } else if is_abo_1lzi {
+                    format!("Asp213 (ORF {}) Oδ2–Mn²⁺ = {:.2} Å", cys_num, mg_dist)
                 } else {
                     format!("Thr24 (ORF {}) Oγ1–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
                 };
@@ -4737,6 +4751,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Hyl211 Nζ  ● Interface O⁻  ● Pocket C  ● Sulfilimine Crosslink Pocket</text>"##);
             } else if is_pipt_4j05 {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● PO₄ Phosphorus (P)  ● Orthophosphate O⁻  ● Asn431 Nδ2  ● H⁺–Pᵢ Pocket</text>"##);
+            } else if is_abo_1lzi {
+                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mn²⁺ Cofactor  ● α/β-PO₄ P  ● Uracil N  ● Pyrophosphate/Ribose O⁻  ● Asp213 Oδ2</text>"##);
             } else {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺  ● α/β-PO₄ P  ● Guanine N  ● Phosphate/Ribose O⁻  ● Thr24 Oγ1</text>"##);
             }
@@ -4956,6 +4972,15 @@ fn render_bemisia_fig5_selection_and_sweep(
                 pdb.kabsch_rmsd_angstrom,
                 pdb.tm_score
             )
+        } else if is_abo_1lzi {
+            format!(
+                "Template {} | {} Cα + {} UDP/MN | Kabsch RMSD = {:.3} Å | TM = {:.4}",
+                pdb.template_pdb_code.split(" (").next().unwrap_or("1LZI_A"),
+                pdb.atoms.len(),
+                pdb.het_atoms.len(),
+                pdb.kabsch_rmsd_angstrom,
+                pdb.tm_score
+            )
         } else if is_non_heme {
             format!(
                 "Template {} | {} Cα + {} GDP/MG | Kabsch RMSD = {:.3} Å | TM = {:.4}",
@@ -4990,6 +5015,7 @@ fn render_bemisia_fig5_selection_and_sweep(
         let bond_part = match pdb.proximal_cys_sg {
             Some(p) if is_col4_1li1 => format!(" | Hyl211 Nζ–ACT = {:.2} Å", p.4),
             Some(p) if is_pipt_4j05 => format!(" | Asn431 Nδ2–PO₄ = {:.2} Å", p.4),
+            Some(p) if is_abo_1lzi => format!(" | Asp213 Oδ2–Mn²⁺ = {:.2} Å", p.4),
             Some(p) if is_non_heme => format!(" | Mg²⁺–Oγ1 = {:.2} Å", p.4),
             Some(p) => format!(" | Fe–Sγ = {:.2} Å", p.4),
             None => String::new(),

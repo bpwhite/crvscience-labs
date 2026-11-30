@@ -68,6 +68,13 @@ pub(crate) fn tex_esc(s: &str) -> String {
             'κ' => out.push_str("$\\kappa$"),
             'π' => out.push_str("$\\pi$"),
             'θ' => out.push_str("$\\theta$"),
+            'Å' => out.push_str("\\AA{}"),
+            '²' => out.push_str("$^2$"),
+            '³' => out.push_str("$^3$"),
+            '₀' => out.push_str("$_0$"),
+            '₁' => out.push_str("$_1$"),
+            '₂' => out.push_str("$_2$"),
+            'ζ' => out.push_str("$\\zeta$"),
             _ => out.push(' '),
         }
     }
@@ -2839,8 +2846,13 @@ pub fn export_declarative_manuscript_and_staged_bundle(
         let mut t4a_rows = String::new();
         for fam in &report.functional_families {
             let s = &fam.selection_result;
-            let top_sites: String = s
-                .candidate_sites
+            let mut sorted_sites = s.candidate_sites.clone();
+            sorted_sites.sort_by(|a, b| {
+                b.beb_prob_pos
+                    .partial_cmp(&a.beb_prob_pos)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let top_sites: String = sorted_sites
                 .iter()
                 .take(4)
                 .map(|cs| format!("{}{}(P={:.2})", cs.reference_aa, cs.site_index_1based, cs.beb_prob_pos))
@@ -2901,18 +2913,31 @@ pub fn export_declarative_manuscript_and_staged_bundle(
         let hap_is_coi = hp_a.is_some_and(|p| {
             p.locus_tag.eq_ignore_ascii_case("COI") || p.locus_tag.eq_ignore_ascii_case("COX1")
         });
+        let custom_hap_tags: Vec<String> = [hp_a, hp_b]
+            .into_iter()
+            .flatten()
+            .map(|p| p.locus_tag.trim().to_string())
+            .filter(|t| !t.is_empty() && !t.eq_ignore_ascii_case("COI") && !t.eq_ignore_ascii_case("COX1"))
+            .collect();
         let hap_gate_html = if hap_is_coi {
-            "<code>COI-5P</code> Folmer Core Overlap Gated"
+            "<code>COI-5P</code> Folmer Core Overlap Gated".to_string()
+        } else if !custom_hap_tags.is_empty() {
+            let joined = custom_hap_tags
+                .iter()
+                .map(|t| format!("<code>{}</code>", html_esc(t)))
+                .collect::<Vec<_>>()
+                .join(" &amp; ");
+            format!("Homologous {} Core Overlap Gated", joined)
         } else if cfg.universal_archaea_eukarya {
-            "Homologous <code>EF1A/tuf</code> &amp; <code>RPB2/rpoB</code> Core Overlap Gated"
+            "Homologous <code>EF1A/tuf</code> &amp; <code>RPB2/rpoB</code> Core Overlap Gated".to_string()
         } else if cfg.is_prokaryote {
-            "Homologous Chromosomal Core Overlap Gated"
+            "Homologous Chromosomal Core Overlap Gated".to_string()
         } else if cfg.anchor_locus.eq_ignore_ascii_case("COI")
             || cfg.anchor_locus.eq_ignore_ascii_case("COX1")
         {
-            "<code>COI-5P</code> Folmer Core Overlap Gated"
+            "<code>COI-5P</code> Folmer Core Overlap Gated".to_string()
         } else {
-            "Homologous Core Overlap Gated"
+            "Homologous Core Overlap Gated".to_string()
         };
         let hap_section = if hap7a.is_some() || hap7b.is_some() {
             render_stage3c_haplotype_section_html_with_locus(
@@ -2931,14 +2956,24 @@ pub fn export_declarative_manuscript_and_staged_bundle(
                 &format!("/labs/figures/{}", svg7b_name),
                 "Minimum-spanning and TCS haplotype network with Brandes connector hubs and Species Boundary demarcations.",
                 "Table 4C. Stage 3C TCS/MSN Haplotype Clusters, Diversity & Brandes Connector Hubs",
-                hap_gate_html,
+                &hap_gate_html,
             )
         } else {
             String::new()
         };
 
         let mut motif_pre = String::new();
-        if let Some(last_fam) = report.functional_families.last() {
+        let motif_fam = report
+            .functional_families
+            .iter()
+            .find(|f| {
+                let g = cfg.pdb_template.gene_symbol.trim();
+                !g.is_empty()
+                    && (f.family_title.to_ascii_uppercase().contains(&g.to_ascii_uppercase())
+                        || f.physiological_role.to_ascii_uppercase().contains(&g.to_ascii_uppercase()))
+            })
+            .or_else(|| report.functional_families.last());
+        if let Some(last_fam) = motif_fam {
             for row in last_fam.motif_rows.iter().take(12) {
                 motif_pre.push_str(&clamp_ms_pre_line(&format!(
                     "{:<29} {}",

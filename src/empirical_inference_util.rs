@@ -856,6 +856,19 @@ pub fn solve_empirical_lsd2_from_ml_tree(
             .copied()
             .filter(|&(v, _)| v != g_parent)
             .collect();
+        if child_edges.len() == 1 {
+            let (only_c, only_bl) = child_edges[0];
+            add_rooted_sub(
+                only_c,
+                g_idx,
+                bl_from_parent + only_bl,
+                parent_tid,
+                graph,
+                out,
+                desc,
+            );
+            return;
+        }
         let tid = out.len();
         let is_tip = child_edges.is_empty();
         let clean_lbl = if is_tip {
@@ -1261,7 +1274,7 @@ pub fn solve_empirical_lsd2_from_ml_tree(
                 if best_sim < 0.32 {
                     continue;
                 }
-                let unused_bonus = if !used_msc_nids.contains(&nid) { 0.12 } else { 0.0 };
+                let unused_bonus = if !used_msc_nids.contains(&nid) { 0.50 } else { 0.0 };
                 let total_sc = best_sim + unused_bonus;
                 if best_cand.as_ref().is_none_or(|b| total_sc > b.3) {
                     best_cand = Some((nid, lbl_lpp, bl_cu, total_sc));

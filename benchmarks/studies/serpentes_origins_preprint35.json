@@ -1,0 +1,1364 @@
+{
+  "study_slug": "serpentes-origin-phylogenomics",
+  "fig_prefix": "serpentes-origins",
+  "run_id": "runie-native-serpentes-origins-35",
+  "preprint_slug": "serpentes-origins-timetree-preprint",
+  "discovery_slug": "serpentes-origin-phylogenomics",
+  "validation_set_id": "VAL-SET-074-SERPENTES-ORIGIN-TIMETREE",
+  "preprint_label": "PREPRINT-35",
+  "preprint_version": "1.0.0",
+  "concept_doi": "",
+  "remediation_note": "",
+  "telemetry_filename": "serpentes-origins-telemetry.json",
+  "companion_label": "Lab Discovery #150",
+  "title": "Origin of Serpentes Across Toxicofera via Partitioned Squamate Phylogenomics, Visual Rhodopsin Pocket Modeling (PDB 1U19), and Thermosensory Remodeling",
+  "subtitle_prefix": "10-Locus Single-Copy Nuclear + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "category": "Squamate Phylogenomics, Reptilian Evolution & Sensory Genetics",
+  "read_time": "24 min read",
+  "complexity": "High (Graduate Phylogenomics & Comparative Evolutionary Genomics)",
+  "taxonomic_scope": "Outgroup Lepidosauria & Non-Snake Squamata [A] + Scolecophidia [B] + Basal Alethinophidia [C] + Acrochordidae/Viperidae [D] + Elapidae [E] + Colubridae [F] + Natricidae/Dipsadidae/Homalopsidae [G]",
+  "genetic_code_table": 2,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/serpentes_origins_preprint35_design.json",
+  "cache_subdir": "serpentes_origins_val_074",
+  "seqnet_sqlite_name": "seqnet_serpentes_origins_074.sqlite",
+  "nexus_filename": "serpentes_origins_64taxa.nex",
+  "supermatrix_fasta_name": "serpentes_origins_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "serp35_mito_A",
+      "query": "(\"Sphenodon punctatus\"[Organism] OR \"Gekko japonicus\"[Organism] OR \"Gekko hokouensis\"[Organism] OR \"Podarcis muralis\"[Organism] OR \"Anolis carolinensis\"[Organism] OR \"Pogona vitticeps\"[Organism] OR \"Shinisaurus crocodilurus\"[Organism] OR \"Varanus nebulosus\"[Organism]) AND mitochondrion[Filter] AND 15000:20000[SLEN]",
+      "target_n": 16,
+      "min_bp": 15000,
+      "max_bp": 20000
+    },
+    {
+      "cache_key": "serp35_mito_B_v2",
+      "query": "(Scolecophidia[Organism] OR \"Indotyphlops\"[Organism] OR \"Ramphotyphlops\"[Organism] OR \"Amerotyphlops\"[Organism] OR \"Anilios\"[Organism] OR \"Gerrhopilus\"[Organism] OR \"Rena\"[Organism] OR \"Leptotyphlops\"[Organism] OR \"Xerotyphlops\"[Organism] OR \"Typhlops vermicularis\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 14000:20000[SLEN]",
+      "target_n": 18,
+      "min_bp": 14000,
+      "max_bp": 20000
+    },
+    {
+      "cache_key": "serp35_mito_C",
+      "query": "(\"Anilius\"[Organism] OR \"Tropidophis\"[Organism] OR \"Cylindrophis\"[Organism] OR \"Xenopeltis\"[Organism] OR \"Python bivittatus\"[Organism] OR \"Python regius\"[Organism] OR \"Malayopython\"[Organism] OR \"Boa constrictor\"[Organism] OR \"Epicrates\"[Organism] OR \"Chilabothrus\"[Organism] OR \"Eunectes\"[Organism]) AND mitochondrion[Filter] AND 15000:20000[SLEN]",
+      "target_n": 24,
+      "min_bp": 15000,
+      "max_bp": 20000
+    },
+    {
+      "cache_key": "serp35_mito_D",
+      "query": "(\"Acrochordus\"[Organism] OR \"Achalinus\"[Organism] OR \"Pareas\"[Organism] OR \"Azemiops\"[Organism] OR \"Vipera berus\"[Organism] OR \"Daboia russelii\"[Organism] OR \"Echis carinatus\"[Organism] OR \"Agkistrodon contortrix\"[Organism] OR \"Gloydius brevicauda\"[Organism] OR \"Protobothrops mucrosquamatus\"[Organism] OR \"Crotalus adamanteus\"[Organism]) AND mitochondrion[Filter] AND 15000:20000[SLEN]",
+      "target_n": 24,
+      "min_bp": 15000,
+      "max_bp": 20000
+    },
+    {
+      "cache_key": "serp35_mito_E",
+      "query": "(Elapidae[Organism] OR \"Ophiophagus\"[Organism] OR \"Naja\"[Organism] OR \"Bungarus\"[Organism] OR \"Micrurus\"[Organism] OR \"Laticauda\"[Organism] OR \"Hydrophis\"[Organism]) AND mitochondrion[Filter] AND 15000:21000[SLEN]",
+      "target_n": 24,
+      "min_bp": 15000,
+      "max_bp": 21000
+    },
+    {
+      "cache_key": "serp35_mito_F",
+      "query": "(\"Pantherophis\"[Organism] OR \"Elaphe\"[Organism] OR \"Coluber\"[Organism] OR \"Ptyas\"[Organism] OR \"Lycodon\"[Organism] OR \"Boiga\"[Organism] OR \"Oligodon\"[Organism]) AND mitochondrion[Filter] AND 15000:20000[SLEN]",
+      "target_n": 22,
+      "min_bp": 15000,
+      "max_bp": 20000
+    },
+    {
+      "cache_key": "serp35_mito_G_v2",
+      "query": "(\"Natrix natrix\"[Organism] OR \"Fowlea piscator\"[Organism] OR \"Xenochrophis piscator\"[Organism] OR \"Rhabdophis tigrinus\"[Organism] OR \"Nerodia sipedon\"[Organism] OR \"Imantodes cenchoa\"[Organism] OR \"Thermophis baileyi\"[Organism] OR \"Hypsiscopus plumbea\"[Organism] OR \"Enhydris plumbea\"[Organism] OR \"Malpolon monspessulanus\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 15000:23000[SLEN]",
+      "target_n": 28,
+      "min_bp": 15000,
+      "max_bp": 23000
+    }
+  ],
+  "fallback_mito_accessions": [
+    "BK012001.1",
+    "KT005800.1",
+    "KT005801.1",
+    "OZ076974.1",
+    "EU747728.2",
+    "CM117512.1",
+    "NC_005959.1",
+    "NC_073506.1",
+    "NC_010196.1",
+    "NC_010971.1",
+    "AM236346.1",
+    "AM236345.1",
+    "NC_005961.1",
+    "KY628504.1",
+    "NC_014343.1",
+    "NC_012573.1",
+    "NC_007401.1",
+    "NC_007402.1",
+    "MW430026.1",
+    "NC_021479.1",
+    "NC_007399.1",
+    "NC_042397.1",
+    "NC_007398.1",
+    "NC_083268.1",
+    "NC_063114.1",
+    "AM236347.1",
+    "NC_007400.1",
+    "NC_032085.1",
+    "NC_058002.1",
+    "NC_050894.1",
+    "NC_030781.1",
+    "NC_036956.1",
+    "NC_011391.1",
+    "NC_060591.1",
+    "NC_035638.1",
+    "PQ858434.1",
+    "NC_021412.1",
+    "NC_041524.1",
+    "NC_011394.1",
+    "NC_010225.1",
+    "NC_011389.1",
+    "NC_084338.1",
+    "NC_011393.1",
+    "NC_013481.1",
+    "NC_036054.1",
+    "NC_036053.1",
+    "MK775530.1",
+    "NC_046795.1",
+    "AM236349.1",
+    "NC_009769.1",
+    "NC_041068.1",
+    "NC_071936.1",
+    "NC_030041.1",
+    "NC_024559.1",
+    "NC_070009.1",
+    "NC_052835.1",
+    "OZ578758.1",
+    "QB350841.1",
+    "NC_030210.1",
+    "KU196816.1",
+    "PV245946.1",
+    "NC_072633.1",
+    "NC_010200.1",
+    "NC_061027.1"
+  ],
+  "s4_banner_title": "Squamata & Serpentes Origin",
+  "anchor_species": "Pantherophis guttatus",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": false,
+  "coverage_gate_floor_ratio": 0.8,
+  "coverage_gate_min_otus_per_sector": 1,
+  "locus_defs": [
+    {
+      "canonical": "CMOS",
+      "display_name": "CMOS",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 240,
+      "max_bp": 2600,
+      "min_taxa": 16,
+      "min_aa": 80,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6
+    },
+    {
+      "canonical": "BDNF",
+      "display_name": "BDNF",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 240,
+      "max_bp": 2800,
+      "min_taxa": 16,
+      "min_aa": 80,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6
+    },
+    {
+      "canonical": "NT3",
+      "display_name": "NT3/NTF3",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 240,
+      "max_bp": 2600,
+      "min_taxa": 16,
+      "min_aa": 80,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6
+    },
+    {
+      "canonical": "RAG1",
+      "display_name": "RAG1",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 350,
+      "max_bp": 4500,
+      "min_taxa": 16,
+      "min_aa": 110,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6
+    },
+    {
+      "canonical": "RAG2",
+      "display_name": "RAG2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 300,
+      "max_bp": 3200,
+      "min_taxa": 14,
+      "min_aa": 95,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6
+    },
+    {
+      "canonical": "PRLR",
+      "display_name": "PRLR",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 270,
+      "max_bp": 3600,
+      "min_taxa": 12,
+      "min_aa": 90,
+      "min_aa_identity": 0.42,
+      "min_dayhoff6_sim": 0.58
+    },
+    {
+      "canonical": "ZEB2",
+      "display_name": "ZEB2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 300,
+      "max_bp": 4200,
+      "min_taxa": 14,
+      "min_aa": 95,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6
+    },
+    {
+      "canonical": "R35",
+      "display_name": "R35/GPR149",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 300,
+      "max_bp": 3200,
+      "min_taxa": 14,
+      "min_aa": 95,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6
+    },
+    {
+      "canonical": "DNAH3",
+      "display_name": "DNAH3",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 300,
+      "max_bp": 5000,
+      "min_taxa": 12,
+      "min_aa": 100,
+      "min_aa_identity": 0.42,
+      "min_dayhoff6_sim": 0.58
+    },
+    {
+      "canonical": "BMP2",
+      "display_name": "BMP2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 300,
+      "max_bp": 3000,
+      "min_taxa": 14,
+      "min_aa": 90,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6
+    },
+    {
+      "canonical": "COI",
+      "display_name": "COX1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 300,
+      "max_bp": 1700,
+      "min_taxa": 20,
+      "min_aa": 100
+    },
+    {
+      "canonical": "COII",
+      "display_name": "COX2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 240,
+      "max_bp": 900,
+      "min_taxa": 20,
+      "min_aa": 80
+    },
+    {
+      "canonical": "COIII",
+      "display_name": "COX3",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 240,
+      "max_bp": 950,
+      "min_taxa": 20,
+      "min_aa": 80
+    },
+    {
+      "canonical": "CYTB",
+      "display_name": "CYTB",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 300,
+      "max_bp": 1350,
+      "min_taxa": 20,
+      "min_aa": 100
+    },
+    {
+      "canonical": "ND1",
+      "display_name": "ND1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 240,
+      "max_bp": 1150,
+      "min_taxa": 20,
+      "min_aa": 90
+    },
+    {
+      "canonical": "ND2",
+      "display_name": "ND2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 240,
+      "max_bp": 1250,
+      "min_taxa": 20,
+      "min_aa": 90
+    },
+    {
+      "canonical": "ND4",
+      "display_name": "ND4",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 300,
+      "max_bp": 1600,
+      "min_taxa": 20,
+      "min_aa": 100
+    },
+    {
+      "canonical": "ND5",
+      "display_name": "ND5",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 2000,
+      "min_taxa": 20,
+      "min_aa": 110
+    },
+    {
+      "canonical": "ATP6",
+      "display_name": "ATP6",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 200,
+      "max_bp": 900,
+      "min_taxa": 18,
+      "min_aa": 60
+    },
+    {
+      "canonical": "rrnS_12S",
+      "display_name": "12S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 180,
+      "max_bp": 1200,
+      "min_taxa": 18,
+      "min_aa": 70
+    },
+    {
+      "canonical": "rrnL_16S",
+      "display_name": "16S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 220,
+      "max_bp": 1800,
+      "min_taxa": 18,
+      "min_aa": 70
+    }
+  ],
+  "species_slots": [
+    { "tip_code": "A:T001", "sector_code": "[A] Lepidosaur & Squamata Outgroups", "family": "Sphenodontidae", "species": "Sphenodon punctatus", "synonyms": [] },
+    { "tip_code": "A:T002", "sector_code": "[A] Lepidosaur & Squamata Outgroups", "family": "Gekkonidae", "species": "Gekko japonicus", "synonyms": [] },
+    { "tip_code": "A:T003", "sector_code": "[A] Lepidosaur & Squamata Outgroups", "family": "Gekkonidae", "species": "Gekko hokouensis", "synonyms": [] },
+    { "tip_code": "A:T004", "sector_code": "[A] Lepidosaur & Squamata Outgroups", "family": "Lacertidae", "species": "Podarcis muralis", "synonyms": [] },
+    { "tip_code": "A:T005", "sector_code": "[A] Lepidosaur & Squamata Outgroups", "family": "Dactyloidae", "species": "Anolis carolinensis", "synonyms": [] },
+    { "tip_code": "A:T006", "sector_code": "[A] Lepidosaur & Squamata Outgroups", "family": "Agamidae", "species": "Pogona vitticeps", "synonyms": [] },
+    { "tip_code": "A:T007", "sector_code": "[A] Lepidosaur & Squamata Outgroups", "family": "Shinisauridae", "species": "Shinisaurus crocodilurus", "synonyms": [] },
+    { "tip_code": "A:T008", "sector_code": "[A] Lepidosaur & Squamata Outgroups", "family": "Varanidae", "species": "Varanus nebulosus", "synonyms": ["Varanus bengalensis nebulosus"] },
+    { "tip_code": "B:T009", "sector_code": "[B] Scolecophidia (Blindsnakes)", "family": "Typhlopidae", "species": "Indotyphlops braminus", "synonyms": ["Ramphotyphlops braminus"] },
+    { "tip_code": "B:T010", "sector_code": "[B] Scolecophidia (Blindsnakes)", "family": "Typhlopidae", "species": "Amerotyphlops reticulatus", "synonyms": ["Typhlops reticulatus"] },
+    { "tip_code": "B:T011", "sector_code": "[B] Scolecophidia (Blindsnakes)", "family": "Typhlopidae", "species": "Anilios australis", "synonyms": ["Ramphotyphlops australis"] },
+    { "tip_code": "B:T012", "sector_code": "[B] Scolecophidia (Blindsnakes)", "family": "Gerrhopilidae", "species": "Gerrhopilus ceylonicus", "synonyms": ["Typhlops ceylonicus"] },
+    { "tip_code": "B:T013", "sector_code": "[B] Scolecophidia (Blindsnakes)", "family": "Leptotyphlopidae", "species": "Rena humilis", "synonyms": ["Leptotyphlops humilis"] },
+    { "tip_code": "B:T014", "sector_code": "[B] Scolecophidia (Blindsnakes)", "family": "Typhlopidae", "species": "Xerotyphlops vermicularis", "synonyms": ["Typhlops vermicularis"] },
+    { "tip_code": "C:T015", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Aniliidae", "species": "Anilius scytale", "synonyms": [] },
+    { "tip_code": "C:T016", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Tropidophiidae", "species": "Tropidophis haetianus", "synonyms": [] },
+    { "tip_code": "C:T017", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Cylindrophiidae", "species": "Cylindrophis ruffus", "synonyms": [] },
+    { "tip_code": "C:T018", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Xenopeltidae", "species": "Xenopeltis unicolor", "synonyms": [] },
+    { "tip_code": "C:T019", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Xenopeltidae", "species": "Xenopeltis hainanensis", "synonyms": [] },
+    { "tip_code": "C:T020", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Pythonidae", "species": "Python bivittatus", "synonyms": ["Python molurus bivittatus"] },
+    { "tip_code": "C:T021", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Pythonidae", "species": "Python regius", "synonyms": [] },
+    { "tip_code": "C:T022", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Pythonidae", "species": "Malayopython reticulatus", "synonyms": ["Python reticulatus", "Broghammerus reticulatus"] },
+    { "tip_code": "C:T023", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Boidae", "species": "Boa constrictor", "synonyms": [] },
+    { "tip_code": "C:T024", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Boidae", "species": "Epicrates crassus", "synonyms": [] },
+    { "tip_code": "C:T025", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Boidae", "species": "Chilabothrus argentum", "synonyms": [] },
+    { "tip_code": "C:T026", "sector_code": "[C] Basal Alethinophidia (Henophidia)", "family": "Boidae", "species": "Eunectes notaeus", "synonyms": [] },
+    { "tip_code": "D:T027", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Acrochordidae", "species": "Acrochordus granulatus", "synonyms": [] },
+    { "tip_code": "D:T028", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Xenodermidae", "species": "Achalinus rufescens", "synonyms": [] },
+    { "tip_code": "D:T029", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Pareidae", "species": "Pareas formosensis", "synonyms": [] },
+    { "tip_code": "D:T030", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Pareidae", "species": "Pareas boulengeri", "synonyms": [] },
+    { "tip_code": "D:T031", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Viperidae", "species": "Azemiops feae", "synonyms": [] },
+    { "tip_code": "D:T032", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Viperidae", "species": "Vipera berus", "synonyms": [] },
+    { "tip_code": "D:T033", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Viperidae", "species": "Daboia russelii", "synonyms": [] },
+    { "tip_code": "D:T034", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Viperidae", "species": "Echis carinatus", "synonyms": [] },
+    { "tip_code": "D:T035", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Viperidae", "species": "Agkistrodon contortrix", "synonyms": [] },
+    { "tip_code": "D:T036", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Viperidae", "species": "Gloydius brevicauda", "synonyms": ["Gloydius brevicaudus"] },
+    { "tip_code": "D:T037", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Viperidae", "species": "Protobothrops mucrosquamatus", "synonyms": [] },
+    { "tip_code": "D:T038", "sector_code": "[D] Basal Caenophidia & Viperidae", "family": "Viperidae", "species": "Crotalus adamanteus", "synonyms": [] },
+    { "tip_code": "E:T039", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Ophiophagus hannah", "synonyms": [] },
+    { "tip_code": "E:T040", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Naja naja", "synonyms": [] },
+    { "tip_code": "E:T041", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Naja atra", "synonyms": [] },
+    { "tip_code": "E:T042", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Bungarus multicinctus", "synonyms": [] },
+    { "tip_code": "E:T043", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Bungarus fasciatus", "synonyms": [] },
+    { "tip_code": "E:T044", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Micrurus fulvius", "synonyms": [] },
+    { "tip_code": "E:T045", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Laticauda colubrina", "synonyms": [] },
+    { "tip_code": "E:T046", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Laticauda laticaudata", "synonyms": [] },
+    { "tip_code": "E:T047", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Hydrophis platurus", "synonyms": ["Pelamis platura", "Pelamis platurus"] },
+    { "tip_code": "E:T048", "sector_code": "[E] Elapidae (Cobras & Sea Snakes)", "family": "Elapidae", "species": "Hydrophis cyanocinctus", "synonyms": [] },
+    { "tip_code": "F:T049", "sector_code": "[F] Colubridae (Typical Snakes)", "family": "Colubridae", "species": "Pantherophis guttatus", "synonyms": ["Elaphe guttata", "Pantherophis guttatus guttatus"] },
+    { "tip_code": "F:T050", "sector_code": "[F] Colubridae (Typical Snakes)", "family": "Colubridae", "species": "Pantherophis slowinskii", "synonyms": [] },
+    { "tip_code": "F:T051", "sector_code": "[F] Colubridae (Typical Snakes)", "family": "Colubridae", "species": "Elaphe dione", "synonyms": [] },
+    { "tip_code": "F:T052", "sector_code": "[F] Colubridae (Typical Snakes)", "family": "Colubridae", "species": "Coluber constrictor", "synonyms": [] },
+    { "tip_code": "F:T053", "sector_code": "[F] Colubridae (Typical Snakes)", "family": "Colubridae", "species": "Ptyas mucosa", "synonyms": [] },
+    { "tip_code": "F:T054", "sector_code": "[F] Colubridae (Typical Snakes)", "family": "Colubridae", "species": "Lycodon rufozonatus", "synonyms": ["Dinodon rufozonatum"] },
+    { "tip_code": "F:T055", "sector_code": "[F] Colubridae (Typical Snakes)", "family": "Colubridae", "species": "Boiga kraepelini", "synonyms": [] },
+    { "tip_code": "F:T056", "sector_code": "[F] Colubridae (Typical Snakes)", "family": "Colubridae", "species": "Oligodon chinensis", "synonyms": [] },
+    { "tip_code": "G:T057", "sector_code": "[G] Natricidae, Dipsadidae & Homalopsidae", "family": "Natricidae", "species": "Natrix natrix", "synonyms": ["Natrix natrix natrix"] },
+    { "tip_code": "G:T058", "sector_code": "[G] Natricidae, Dipsadidae & Homalopsidae", "family": "Natricidae", "species": "Fowlea piscator", "synonyms": ["Xenochrophis piscator"] },
+    { "tip_code": "G:T059", "sector_code": "[G] Natricidae, Dipsadidae & Homalopsidae", "family": "Natricidae", "species": "Rhabdophis tigrinus", "synonyms": [] },
+    { "tip_code": "G:T060", "sector_code": "[G] Natricidae, Dipsadidae & Homalopsidae", "family": "Natricidae", "species": "Nerodia sipedon", "synonyms": [] },
+    { "tip_code": "G:T061", "sector_code": "[G] Natricidae, Dipsadidae & Homalopsidae", "family": "Dipsadidae", "species": "Imantodes cenchoa", "synonyms": [] },
+    { "tip_code": "G:T062", "sector_code": "[G] Natricidae, Dipsadidae & Homalopsidae", "family": "Dipsadidae", "species": "Thermophis baileyi", "synonyms": [] },
+    { "tip_code": "G:T063", "sector_code": "[G] Natricidae, Dipsadidae & Homalopsidae", "family": "Homalopsidae", "species": "Hypsiscopus plumbea", "synonyms": ["Enhydris plumbea"] },
+    { "tip_code": "G:T064", "sector_code": "[G] Natricidae, Dipsadidae & Homalopsidae", "family": "Psammophiidae", "species": "Malpolon monspessulanus", "synonyms": [] }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Visual Rhodopsin Photopigment (RH1 / RHO)",
+      "physiological_role": "Seven-transmembrane scotopic G-protein-coupled photopigment mediating dim-light chromophore isomerization and spectral tuning across fossorial, terrestrial, and marine snakes",
+      "gene_symbol": "RH1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Pantherophis guttatus\"[Organism] OR \"Thamnophis sirtalis\"[Organism] OR \"Python bivittatus\"[Organism] OR \"Naja naja\"[Organism] OR \"Notechis scutatus\"[Organism] OR \"Protobothrops mucrosquamatus\"[Organism] OR \"Crotalus tigris\"[Organism] OR \"Hydrophis cyanocinctus\"[Organism] OR \"Laticauda laticaudata\"[Organism] OR \"Anilius scytale\"[Organism] OR \"Xenopeltis unicolor\"[Organism] OR \"Anolis carolinensis\"[Organism] OR \"Pogona vitticeps\"[Organism] OR \"Gekko japonicus\"[Organism]) AND (RH1[Gene] OR RHO[Gene] OR rhodopsin[Title]) AND 850:2600[SLEN] NOT pseudogene[Title] NOT chromosome[Title] NOT \"complete genome\"[Title]",
+        "(Serpentes[Organism]) AND (RH1[Gene] OR RHO[Gene] OR rhodopsin[Title]) AND 850:2600[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+      ],
+      "fallback_queries": [
+        "(Squamata[Organism]) AND (RH1[Gene] OR RHO[Gene] OR rhodopsin[Title]) AND 850:2600[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "serp35_fam01_rh1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 2600,
+        "max_domain_bp": 1100,
+        "min_aa_len": 250,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.48,
+        "min_consensus_aa_identity": 0.35,
+        "min_consensus_dayhoff6_sim": 0.5
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Short-Wavelength Ultraviolet/Violet Cone Opsin (SWS1)",
+      "physiological_role": "UV-to-violet cone photopigment lost in fossorial scolecophidians and reshaped across diurnal colubroids and diving sea snakes",
+      "gene_symbol": "SWS1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Pantherophis guttatus\"[Organism] OR \"Thamnophis elegans\"[Organism] OR \"Python bivittatus\"[Organism] OR \"Boa constrictor\"[Organism] OR \"Naja naja\"[Organism] OR \"Notechis scutatus\"[Organism] OR \"Protobothrops mucrosquamatus\"[Organism] OR \"Crotalus viridis\"[Organism] OR \"Hydrophis cyanocinctus\"[Organism] OR \"Laticauda colubrina\"[Organism] OR \"Xenopeltis unicolor\"[Organism] OR \"Anolis carolinensis\"[Organism] OR \"Pogona vitticeps\"[Organism] OR \"Podarcis muralis\"[Organism]) AND (SWS1[Gene] OR OPN1SW[Gene] OR \"short-wave-sensitive\"[Title] OR \"short wavelength-sensitive\"[Title]) AND 800:2600[SLEN] NOT pseudogene[Title] NOT chromosome[Title] NOT MT337745[Accession]",
+        "(Serpentes[Organism]) AND (SWS1[Gene] OR OPN1SW[Gene] OR \"short-wave-sensitive\"[Title] OR \"short wavelength-sensitive\"[Title]) AND 800:2600[SLEN] NOT pseudogene[Title] NOT MT337745[Accession]"
+      ],
+      "fallback_queries": [
+        "(Squamata[Organism]) AND (SWS1[Gene] OR OPN1SW[Gene] OR \"short-wave-sensitive\"[Title]) AND 750:2800[SLEN] NOT pseudogene[Title] NOT MT337745[Accession]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "serp35_fam02_sws1_v2",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 750,
+        "max_bp": 2600,
+        "max_domain_bp": 1100,
+        "min_aa_len": 240,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": ["Aipysurus mosaicus"],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.3,
+        "min_consensus_dayhoff6_sim": 0.45
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Thermosensory Infrared-Activated Cation Channel (TRPA1)",
+      "physiological_role": "Ankyrin-repeat thermosensory ion channel co-opted in pit-bearing crotaline vipers, pythons, and boas for non-visual thermal imaging",
+      "gene_symbol": "TRPA1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Squamata[Organism]) AND (TRPA1[Gene] OR \"transient receptor potential cation channel subfamily A member 1\"[Title]) AND biomol_mrna[PROP] AND 2200:5200[SLEN] NOT pseudogene[Title] NOT \"like\"[Title] NOT chromosome[Title]",
+        "(Squamata[Organism]) AND TRPA1[Gene] AND 1600:5200[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+      ],
+      "fallback_queries": [
+        "(Squamata[Organism]) AND TRPA1[Gene] AND biomol_mrna[PROP] AND 1800:5500[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "serp35_fam03_trpa1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1600,
+        "max_bp": 5500,
+        "max_domain_bp": 3400,
+        "min_aa_len": 450,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.28,
+        "min_consensus_dayhoff6_sim": 0.42
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Secretory Group I/II Phospholipase A2 Catalytic Domain (PLA2)",
+      "physiological_role": "Calcium-dependent pancreatic and Duvernoy-gland esterase scaffold containing the invariant His48-Asp49 catalytic dyad recruited early in Toxicofera and Caenophidia",
+      "gene_symbol": "PLA2",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Serpentes[Organism] OR \"Anolis carolinensis\"[Organism] OR \"Pogona vitticeps\"[Organism] OR \"Varanus komodoensis\"[Organism] OR \"Podarcis muralis\"[Organism]) AND (PLA2G1B[Gene] OR PLA2G2A[Gene] OR PLA2[Gene] OR \"phospholipase A2 group\"[Title]) AND biomol_mrna[PROP] AND 360:1800[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Serpentes[Organism]) AND (\"phospholipase A2\"[Title]) AND biomol_mrna[PROP] AND 360:1400[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Squamata[Organism]) AND (PLA2G1B[Gene] OR PLA2G2A[Gene]) AND biomol_mrna[PROP] AND 350:1800[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "serp35_fam04_pla2_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 340,
+        "max_bp": 1800,
+        "max_domain_bp": 600,
+        "min_aa_len": 100,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.4
+      },
+      "msa_min_occ": 0.65
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "1U19",
+    "chain_id": "A",
+    "het_resname": "RET",
+    "het_resseq": 1296,
+    "metal_resname": null,
+    "anchor_resname": "LYS",
+    "anchor_atom_name": "NZ",
+    "cys_site": 296,
+    "pdb_filename": "serpentes_rh1_1u19.pdb",
+    "gene_symbol": "RH1",
+    "template_label": "1U19_A (2.20 A Visual Rhodopsin GPCR + 11-cis-Retinal RET A 1296)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Lys{cys} / 1U19 Lys296 (TM7 Protonated Schiff-Base C15=NZ Linkage = {fe_sg} A)",
+      "RET A 1296 (11-cis-Retinal Polyene Chromophore Inside TM3-TM7 Pocket)",
+      "Glu113 Counterion & Glu181 Extracellular Salt-Bridge Stabilizer",
+      "Spectral Tuning Sites D83N (TM2) / A292S (TM7) / A299S (Deep/Marine Shift)",
+      "NPxxY (302-306) & E(D)RY (134-136) Transducin Activation Microswitches"
+    ],
+    "srs1_range": [75, 136],
+    "fg_lid_range": [168, 215],
+    "i_helix_range": [248, 285],
+    "cys_loop_range": [288, 300],
+    "l_helix_range": [301, 326]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Conspecific Terrestrial & Temperate Viperid/Colubrid mtDNA (R1-R6)",
+      "region_label": "Nearctic Common Gartersnake (Thamnophis sirtalis)",
+      "clade_lineage": "Natricidae Thamnophis sirtalis",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P35-R1",
+      "locality": "North American Temperate Wetlands & Boreal Post-Glacial Margins",
+      "cache_key": "serp35_pop_r1_thamnophis_cytb",
+      "query": "\"Thamnophis sirtalis\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 380,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Conspecific Terrestrial & Temperate Viperid/Colubrid mtDNA (R1-R6)",
+      "region_label": "Eastern North American Ratsnake (Pantherophis obsoletus)",
+      "clade_lineage": "Colubridae Pantherophis obsoletus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P35-R2",
+      "locality": "Eastern Deciduous Forests & Mississippi Embayment",
+      "cache_key": "serp35_pop_r2_pantherophis_cytb",
+      "query": "(\"Pantherophis obsoletus\"[Organism] OR \"Elaphe obsoleta\"[Organism]) AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 380,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Conspecific Terrestrial & Temperate Viperid/Colubrid mtDNA (R1-R6)",
+      "region_label": "Southwestern Diamondback Rattlesnake (Crotalus atrox)",
+      "clade_lineage": "Viperidae Crotalus atrox",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P35-R3",
+      "locality": "Chihuahuan & Sonoran Desert Basins",
+      "cache_key": "serp35_pop_r3_crotalus_cytb",
+      "query": "\"Crotalus atrox\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "\"Crotalus atrox\"[Organism] AND (CYTB[Gene] OR ND4[Gene] OR \"cytochrome b\"[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "min_bp": 380,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Conspecific Terrestrial & Temperate Viperid/Colubrid mtDNA (R1-R6)",
+      "region_label": "Palearctic Adder (Vipera berus)",
+      "clade_lineage": "Viperidae Vipera berus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P35-R4",
+      "locality": "Eurasian Glacial Refugia & Boreal Heathlands",
+      "cache_key": "serp35_pop_r4_vipera_cytb",
+      "query": "\"Vipera berus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 380,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Conspecific Terrestrial & Temperate Viperid/Colubrid mtDNA (R1-R6)",
+      "region_label": "Chinese Cobra (Naja atra)",
+      "clade_lineage": "Elapidae Naja atra",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P35-R5",
+      "locality": "South China, Indochina & Taiwan Strait Continental Shelf",
+      "cache_key": "serp35_pop_r5_naja_atra_cytb",
+      "query": "\"Naja atra\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 380,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Conspecific Terrestrial & Temperate Viperid/Colubrid mtDNA (R1-R6)",
+      "region_label": "Neotropical Boa Constrictor (Boa constrictor)",
+      "clade_lineage": "Boidae Boa constrictor",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.01,
+      "source_id": "P35-R6",
+      "locality": "Central & South American Rainforest-Savanna Basins",
+      "cache_key": "serp35_pop_r6_boa_cytb",
+      "query": "\"Boa constrictor\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 380,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Multi-Locus Ecological Guild Contrast (L1-L6)",
+      "region_label": "Eurasian Grass Snake (Natrix natrix)",
+      "clade_lineage": "Natricidae Natrix natrix",
+      "locus_name": "Mitochondrial CYTB (1Ne Semi-Aquatic Guild)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P35-L1",
+      "locality": "European Riparian Corridors & Post-Glacial Contact Zones",
+      "cache_key": "serp35_pop_l1_natrix_cytb",
+      "query": "\"Natrix natrix\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 380,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Multi-Locus Ecological Guild Contrast (L1-L6)",
+      "region_label": "Conserved Squamata 18S SSU rDNA Control",
+      "clade_lineage": "Squamata Podarcis muralis 18S",
+      "locus_name": "18S rDNA SSU (4Ne Slow-Clock Control)",
+      "locus_tag": "SSU_18S",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0008,
+      "source_id": "P35-L2",
+      "locality": "European Wall Lizard 18S Small-Subunit Archive",
+      "cache_key": "serp35_pop_l2_podarcis_18s",
+      "query": "\"Podarcis muralis\"[Organism] AND (\"18S ribosomal RNA\"[Title] OR \"18S small subunit\"[Title] OR \"18S rRNA\"[Title]) AND 400:2500[SLEN] NOT \"28S\"[Title] NOT \"ITS1\"[Title] NOT \"ITS2\"[Title] NOT \"mitochondrial\"[Title] NOT chromosome[Title]",
+      "fallback_query": "\"Anolis carolinensis\"[Organism] AND (\"18S ribosomal RNA\"[Title] OR \"18S small subunit\"[Title] OR \"18S rRNA\"[Title]) AND 400:2500[SLEN] NOT \"28S\"[Title] NOT \"ITS\"[Title] NOT mitochondri*[Title]",
+      "min_bp": 400,
+      "max_bp": 2500
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Multi-Locus Ecological Guild Contrast (L1-L6)",
+      "region_label": "Nearctic Gartersnake Nuclear SCN4A (Thamnophis sirtalis)",
+      "clade_lineage": "Natricidae Thamnophis sirtalis SCN4A",
+      "locus_name": "Nuclear SCN4A Sodium Channel (4Ne Contrast)",
+      "locus_tag": "SCN4A",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0022,
+      "source_id": "P35-L3",
+      "locality": "Western & Nearctic TTX Coevolutionary Mosaic (Single-Species Nuclear Control)",
+      "cache_key": "serp35_pop_l3_thamnophis_scn4a",
+      "query": "\"Thamnophis sirtalis\"[Organism] AND (SCN4A[Gene] OR \"sodium channel\"[Title]) AND 450:1800[SLEN] NOT mitochondri*[Title] NOT chromosome[Title]",
+      "fallback_query": "",
+      "min_bp": 450,
+      "max_bp": 1800
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Multi-Locus Ecological Guild Contrast (L1-L6)",
+      "region_label": "Neotropical Fer-de-Lance Pitviper (Bothrops atrox)",
+      "clade_lineage": "Viperidae Bothrops atrox",
+      "locus_name": "Mitochondrial CYTB (1Ne Tropical Pitviper)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P35-L4",
+      "locality": "Amazonian & Guianan Lowland Forest Refugia",
+      "cache_key": "serp35_pop_l4_bothrops_cytb",
+      "query": "\"Bothrops atrox\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 380,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Multi-Locus Ecological Guild Contrast (L1-L6)",
+      "region_label": "Pelagic Yellow-Bellied Sea Snake (Hydrophis platurus)",
+      "clade_lineage": "Elapidae Hydrophis platurus",
+      "locus_name": "Mitochondrial CYTB / ND4 (1Ne Marine Pelagic)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.011,
+      "source_id": "P35-L5",
+      "locality": "Indo-Pacific to Eastern Tropical Pacific Pelagic Gyres",
+      "cache_key": "serp35_pop_l5_hydrophis_platurus",
+      "query": "(\"Hydrophis platurus\"[Organism] OR \"Pelamis platura\"[Organism]) AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR ND4[Gene] OR COX1[Gene]) AND 350:1500[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1500
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Multi-Locus Ecological Guild Contrast (L1-L6)",
+      "region_label": "Cryptozoic Ringneck Snake (Diadophis punctatus)",
+      "clade_lineage": "Dipsadidae Diadophis punctatus",
+      "locus_name": "Mitochondrial CYTB (1Ne Fossorial/Cryptozoic Control)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P35-L6",
+      "locality": "North American Forest Leaf-Litter & Subterranean Refugia",
+      "cache_key": "serp35_pop_l6_diadophis_cytb",
+      "query": "\"Diadophis punctatus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title] OR cytb[Title]) AND 380:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 380,
+      "max_bp": 1250
+    }
+  ],
+  "skyline_epochs": [
+    { "label": "Epoch 1: MIS 5 Interglacial Corridors", "age_max_ka": 130, "age_min_ka": 55, "period_label": "130-55 ka (MIS 5-4)", "ecological_context": "Interglacial thermal expansion across temperate and Neotropical snake basins" },
+    { "label": "Epoch 2: MIS 3 Aridification", "age_max_ka": 55, "age_min_ka": 26, "period_label": "55-26 ka (MIS 3)", "ecological_context": "Continental cooling shifting ectothermic ranges toward southern refugia" },
+    { "label": "Epoch 3: Last Glacial Maximum Refugia", "age_max_ka": 26, "age_min_ka": 14, "period_label": "26-14 ka (LGM)", "ecological_context": "High-latitude contraction vs. tropical lowland and Sunda shelf persistence" },
+    { "label": "Epoch 4: Early Holocene Thermal Recovery", "age_max_ka": 14, "age_min_ka": 5, "period_label": "14-5 ka (Holocene)", "ecological_context": "Post-glacial northward recolonization across North America and Eurasia" },
+    { "label": "Epoch 5: Mid-to-Late Holocene Expansion", "age_max_ka": 5, "age_min_ka": 0.2, "period_label": "5.0-0.2 ka (Late Holocene)", "ecological_context": "Biome stabilization and insular coastal dispersal across sea snakes and blindsnakes" },
+    { "label": "Epoch 6: Modern Population Demographics", "age_max_ka": 0.2, "age_min_ka": 0, "period_label": "1826-2026 Modern", "ecological_context": "Contemporary habitat fragmentation vs. commensal dispersal" }
+  ],
+  "supp_s2_cohort_code": "L2",
+  "haplotype_panels": [
+    {
+      "panel_id": "Serpentes RH1 Visual Rhodopsin Ecological Guild Network",
+      "fasta_filename": "cohort_serp35_rh1_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "RH1",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "serp35_hap_rh1_basal",
+          "group_label": "Fossorial & Henophidia",
+          "target_n": 14,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "(Scolecophidia[Organism] OR Pythonidae[Organism] OR Boidae[Organism] OR Aniliidae[Organism] OR Cylindrophiidae[Organism] OR Xenopeltidae[Organism] OR Tropidophiidae[Organism]) AND (RH1[Gene] OR RHO[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        },
+        {
+          "cache_key": "serp35_hap_rh1_viper",
+          "group_label": "Viperidae (Pit & True Vipers)",
+          "target_n": 20,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "Viperidae[Organism] AND (RH1[Gene] OR RHO[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        },
+        {
+          "cache_key": "serp35_hap_rh1_hydro",
+          "group_label": "Marine Elapids (Hydrophiinae)",
+          "target_n": 22,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "(Hydrophis[Organism] OR Laticauda[Organism] OR Emydocephalus[Organism] OR Aipysurus[Organism] OR Notechis[Organism]) AND (RH1[Gene] OR RHO[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        },
+        {
+          "cache_key": "serp35_hap_rh1_elapid",
+          "group_label": "Terrestrial Elapidae",
+          "target_n": 16,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "Elapidae[Organism] NOT Hydrophis[Organism] NOT Laticauda[Organism] NOT Aipysurus[Organism] NOT Emydocephalus[Organism] AND (RH1[Gene] OR RHO[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        },
+        {
+          "cache_key": "serp35_hap_rh1_colub",
+          "group_label": "Colubridae & Natric/Dipsad",
+          "target_n": 24,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "(Colubridae[Organism] OR Natricidae[Organism] OR Dipsadidae[Organism] OR Homalopsidae[Organism]) AND (RH1[Gene] OR RHO[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Serpentes SWS1 Ultraviolet/Violet Cone Opsin Guild Network",
+      "fasta_filename": "cohort_serp35_sws1_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "SWS1",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "serp35_hap_sws1_basal",
+          "group_label": "Squamata Outgroup & Henophidia",
+          "target_n": 14,
+          "min_bp": 400,
+          "max_bp": 2400,
+          "query": "(Scolecophidia[Organism] OR Pythonidae[Organism] OR Boidae[Organism] OR Xenopeltidae[Organism] OR Aniliidae[Organism] OR Anolis[Organism] OR Pogona[Organism]) AND (SWS1[Gene] OR OPN1SW[Gene] OR \"short-wave-sensitive\"[Title] OR \"short wavelength-sensitive\"[Title] OR \"SWS1\"[Title]) AND 400:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        },
+        {
+          "cache_key": "serp35_hap_sws1_viper",
+          "group_label": "Viperidae (Pit & True Vipers)",
+          "target_n": 20,
+          "min_bp": 400,
+          "max_bp": 2400,
+          "query": "Viperidae[Organism] AND (SWS1[Gene] OR OPN1SW[Gene] OR \"short-wave-sensitive\"[Title] OR \"short wavelength-sensitive\"[Title] OR \"SWS1\"[Title]) AND 400:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        },
+        {
+          "cache_key": "serp35_hap_sws1_hydro",
+          "group_label": "Marine Elapids (Hydrophiinae)",
+          "target_n": 22,
+          "min_bp": 400,
+          "max_bp": 2400,
+          "query": "(Hydrophis[Organism] OR Laticauda[Organism] OR Aipysurus[Organism] OR Emydocephalus[Organism]) AND (SWS1[Gene] OR OPN1SW[Gene] OR \"short-wave-sensitive\"[Title] OR \"short wavelength-sensitive\"[Title] OR \"SWS1\"[Title]) AND 400:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        },
+        {
+          "cache_key": "serp35_hap_sws1_elapid",
+          "group_label": "Terrestrial Elapidae",
+          "target_n": 16,
+          "min_bp": 400,
+          "max_bp": 2400,
+          "query": "Elapidae[Organism] NOT Hydrophis[Organism] NOT Laticauda[Organism] NOT Aipysurus[Organism] NOT Emydocephalus[Organism] AND (SWS1[Gene] OR OPN1SW[Gene] OR \"short-wave-sensitive\"[Title] OR \"short wavelength-sensitive\"[Title] OR \"SWS1\"[Title]) AND 400:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        },
+        {
+          "cache_key": "serp35_hap_sws1_colub",
+          "group_label": "Colubridae & Natric/Dipsad",
+          "target_n": 24,
+          "min_bp": 400,
+          "max_bp": 2400,
+          "query": "(Colubridae[Organism] OR Natricidae[Organism] OR Dipsadidae[Organism] OR Homalopsidae[Organism]) AND (SWS1[Gene] OR OPN1SW[Gene] OR \"short-wave-sensitive\"[Title] OR \"short wavelength-sensitive\"[Title] OR \"SWS1\"[Title]) AND 400:2400[SLEN] NOT pseudogene[Title] NOT genome[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Lepidosauria / Squamata Root (Rhynchocephalia vs. Squamata [A]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Triassic stem lepidosaur / Megachirella bracket (~238-265 Ma; Zheng & Wiens 2016 / Burbrink et al. 2020)",
+      "target_age_ma": 248.0,
+      "ci_min_ma": 230.0,
+      "ci_max_ma": 268.0,
+      "trophic_guild": "Rhynchocephalia outgroup vs. crown Squamata",
+      "key_enzymes_or_loci": "21-locus single-copy nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Ancestral lepidosaur visual opsin & sensory receptor baseline",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001", "A_T002", "A_T003", "A_T004", "A_T005", "A_T006", "A_T007", "A_T008",
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026",
+        "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036", "D_T037", "D_T038",
+        "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046", "E_T047", "E_T048",
+        "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054", "F_T055", "F_T056",
+        "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Limbed Toxicofera Crown (Iguania + Anguimorpha [A])",
+      "sector_code": "[A]",
+      "fossil_or_biogeo_anchor": "Middle Jurassic stem iguanian Bharatagama & Anguimorpha-Iguania split (~152-186 Ma; Zheng & Wiens 2016 / Burbrink et al. 2020)",
+      "target_age_ma": 168.0,
+      "ci_min_ma": 152.0,
+      "ci_max_ma": 186.0,
+      "trophic_guild": "Iguanian and anguimorph Toxicofera lizards",
+      "key_enzymes_or_loci": "RH1 (1U19) + SWS1 + PLA2 + 10 nuclear exons",
+      "ecosystem_role": "Recruitment of secretory dental gland PLA2 scaffolds prior to ophidian divergence",
+      "sector_idx": 0,
+      "tip_prefixes": ["A_T005", "A_T006", "A_T007", "A_T008"]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Crown Suborder Serpentes (Scolecophidia [B] + Alethinophidia [C]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Early Cretaceous Najash / Coniophis bracket (~118-156 Ma; Hsiang et al. 2015 / Title et al. 2024)",
+      "target_age_ma": 134.0,
+      "ci_min_ma": 118.0,
+      "ci_max_ma": 156.0,
+      "trophic_guild": "Fossorial scolecophidian vs. macrostomatan/alethinophidian snakes",
+      "key_enzymes_or_loci": "21-locus RY3 supermatrix + RH1/SWS1 visual opsin reduction",
+      "ecosystem_role": "Dim-light fossorial phase accompanied by middle-wavelength cone opsin loss",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026",
+        "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036", "D_T037", "D_T038",
+        "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046", "E_T047", "E_T048",
+        "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054", "F_T055", "F_T056",
+        "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Scolecophidian Fossorial Grade (Leptotyphlopidae [B] vs. Alethinophidia [C]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Early Cretaceous stem-alethinophidian Najash / Coniophis bracket (~112-148 Ma; Hsiang et al. 2015 / Burbrink et al. 2020)",
+      "target_age_ma": 135.0,
+      "ci_min_ma": 112.0,
+      "ci_max_ma": 148.0,
+      "trophic_guild": "Threadsnake fossorial grade vs. macrostomatan/alethinophidian crown",
+      "key_enzymes_or_loci": "COX1-phased mitogenome + RAG1 + BDNF + CMOS",
+      "ecosystem_role": "Divergence of leptotyphlopid threadsnakes from crown Alethinophidia",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T013",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026",
+        "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036", "D_T037", "D_T038",
+        "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046", "E_T047", "E_T048",
+        "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054", "F_T055", "F_T056",
+        "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Alethinophidia Crown (Amerophidia + Afrophidia [C]-[G])",
+      "sector_code": "[C]-[G]",
+      "fossil_or_biogeo_anchor": "Cenomanian Haasiophis / Pachyrhachis marine-radiation bracket (~84-114 Ma; Hsiang et al. 2015)",
+      "target_age_ma": 98.0,
+      "ci_min_ma": 84.0,
+      "ci_max_ma": 114.0,
+      "trophic_guild": "Pipesnakes, sunbeam snakes, boas & pythons vs. advanced snakes",
+      "key_enzymes_or_loci": "TRPA1 + RH1 (1U19) + 10 nuclear exons + mitogenome",
+      "ecosystem_role": "Expansion of kinetic gape biomechanics and labial pit thermosensing in boids/pythonids",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026",
+        "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036", "D_T037", "D_T038",
+        "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046", "E_T047", "E_T048",
+        "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054", "F_T055", "F_T056",
+        "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Caenophidia Crown (Acrochordidae vs. Colubriformes [D]-[G])",
+      "sector_code": "[D]-[G]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous-Paleogene K-Pg boundary transition (~60-82 Ma; Title et al. 2024)",
+      "target_age_ma": 70.0,
+      "ci_min_ma": 60.0,
+      "ci_max_ma": 82.0,
+      "trophic_guild": "Aquatic file snakes vs. terrestrial/arboreal/marine colubriform radiation",
+      "key_enzymes_or_loci": "PLA2 + TRPA1 + RH1 + 21-locus RY3 supermatrix",
+      "ecosystem_role": "Post-K-Pg ecological release and secretory PLA2 functional diversification",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036", "D_T037", "D_T038",
+        "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046", "E_T047", "E_T048",
+        "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054", "F_T055", "F_T056",
+        "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Colubriformes / Endoglypha Divergence (Viperidae vs. Elapoidea + Colubroidea [D]-[G])",
+      "sector_code": "[D]-[G]",
+      "fossil_or_biogeo_anchor": "Paleocene-Eocene transition & early viperid split (~48-68 Ma; Burbrink et al. 2020)",
+      "target_age_ma": 57.0,
+      "ci_min_ma": 48.0,
+      "ci_max_ma": 68.0,
+      "trophic_guild": "Solenoglyphous vipers vs. front-fanged elapids & rear-fanged/aglyphous colubroids",
+      "key_enzymes_or_loci": "TRPA1 pit-organ sensitivity + RH1/SWS1 diurnal-marine shifts",
+      "ecosystem_role": "Divergence of viperid infrared loreal pits vs. elapid/colubroid predatory guilds",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036", "D_T037", "D_T038",
+        "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046", "E_T047", "E_T048",
+        "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054", "F_T055", "F_T056",
+        "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Elapoidea vs. Colubroidea Radiation ([E]-[G])",
+      "sector_code": "[E]-[G]",
+      "fossil_or_biogeo_anchor": "Early Eocene Procerophis / Thaumastophis (~40-58 Ma minimum; Title et al. 2024)",
+      "target_age_ma": 48.0,
+      "ci_min_ma": 40.0,
+      "ci_max_ma": 58.0,
+      "trophic_guild": "Elapid neurotoxic/marine radiation vs. global colubrid-natricid-dipsadid radiation",
+      "key_enzymes_or_loci": "RH1 (1U19) marine spectral shift + SWS1 photopigment + PLA2",
+      "ecosystem_role": "Cenozoic emergence of pelagic hydrophiine sea snakes & diverse colubroid trophic guilds",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046", "E_T047", "E_T048",
+        "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054", "F_T055", "F_T056",
+        "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "F_T049",
+      "p2_tip": "F_T050",
+      "p3_tip": "F_T051",
+      "outgroup_tip": "G_T057",
+      "interpretation": "Holarctic ratsnake sorting (Pantherophis spp., Elaphe dione vs. Natrix)"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "E_T040",
+      "p2_tip": "E_T041",
+      "p3_tip": "E_T039",
+      "outgroup_tip": "D_T038",
+      "interpretation": "Asian cobras (Naja naja, N. atra) vs. Ophiophagus relative to Crotalus"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "E_T047",
+      "p2_tip": "E_T048",
+      "p3_tip": "E_T045",
+      "outgroup_tip": "E_T042",
+      "interpretation": "Pelagic Hydrophis spp. vs. amphibious Laticauda relative to Bungarus"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "C_T020",
+      "p2_tip": "C_T021",
+      "p3_tip": "C_T023",
+      "outgroup_tip": "A_T007",
+      "interpretation": "Pythonidae (Python spp.) vs. Boa constrictor relative to Shinisaurus"
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Origin of Serpentes",
+    "Toxicofera",
+    "RH1 Rhodopsin",
+    "PDB 1U19",
+    "SWS1 Opsin",
+    "TRPA1 Thermosensing",
+    "Scolecophidia",
+    "Caenophidia"
+  ],
+  "genetic_loci_summary": [
+    "CMOS", "BDNF", "NT3", "RAG1", "RAG2", "PRLR", "ZEB2", "R35", "DNAH3", "BMP2",
+    "COX1", "COX2", "COX3", "CYTB", "ND1", "ND2", "ND4", "ND5", "ATP6", "12S mt-rRNA", "16S mt-rRNA",
+    "RH1", "SWS1", "TRPA1", "PLA2"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Okada, T., Sugihara, M., Bondar, A.-N., Elstner, M., Entel, P., & Buss, V. (2004). The retinal conformation and its environment in rhodopsin in light of a new 2.2 A crystal structure. Journal of Molecular Biology, 342(2), 571-583. DOI: 10.1016/j.jmb.2004.07.044",
+      "url": "https://doi.org/10.1016/j.jmb.2004.07.044"
+    },
+    {
+      "text": "Palczewski, K., Kumasaka, T., Hori, T., Behnke, C. A., Motoshima, H., Fox, B. A., et al. (2000). Crystal structure of rhodopsin: A G protein-coupled receptor. Science, 289(5480), 739-745. DOI: 10.1126/science.289.5480.739",
+      "url": "https://doi.org/10.1126/science.289.5480.739"
+    },
+    {
+      "text": "Hsiang, A. Y., Field, D. J., Webster, T. H., Behlke, A. D., Davis, M. B., Racicot, R. A., & Gauthier, J. A. (2015). The origin of snakes: revealing the ecology, behavior, and evolutionary history of early snakes using genomics, phenomics, and the fossil record. BMC Evolutionary Biology, 15, 87. DOI: 10.1186/s12862-015-0358-5",
+      "url": "https://doi.org/10.1186/s12862-015-0358-5"
+    },
+    {
+      "text": "Zheng, Y., & Wiens, J. J. (2016). Combining phylogenomic and supermatrix approaches, and a time-calibrated phylogeny for squamate reptiles (lizards and snakes) based on 52 genes and 4162 species. Molecular Phylogenetics and Evolution, 94, 537-547. DOI: 10.1016/j.ympev.2015.10.009",
+      "url": "https://doi.org/10.1016/j.ympev.2015.10.009"
+    },
+    {
+      "text": "Burbrink, F. T., Grazziotin, F. G., Pyron, R. A., Cundall, D., Donnellan, S., Irish, F., et al. (2020). Interrogating genomic-scale data for Squamata (lizards, snakes, and amphisbaenians) shows no support for key traditional morphological relationships. Systematic Biology, 69(3), 502-520. DOI: 10.1093/sysbio/syz062",
+      "url": "https://doi.org/10.1093/sysbio/syz062"
+    },
+    {
+      "text": "Title, P. O., Singhal, S., Grundler, M. C., Costa, G. C., Pyron, R. A., Colston, T. J., et al. (2024). The macroevolutionary singularity of snakes. Science, 383(6685), 918-923. DOI: 10.1126/science.adh2449",
+      "url": "https://doi.org/10.1126/science.adh2449"
+    },
+    {
+      "text": "Reeder, T. W., Townsend, T. M., Mulcahy, D. G., Noonan, B. P., Wood, P. L., Sites, J. W., & Wiens, J. J. (2015). Integrated analyses resolve conflicts over squamate reptile phylogeny and reveal unexpected placements for fossil taxa. PLoS ONE, 10(3), e0118199. DOI: 10.1371/journal.pone.0118199",
+      "url": "https://doi.org/10.1371/journal.pone.0118199"
+    },
+    {
+      "text": "Simoes, B. F., Sampaio, F. L., Jared, C., Antoniazzi, M. M., Loew, E. R., Whittington, C. M., et al. (2016). Gene duplications and evolution of the short wavelength-sensitive opsin gene in snakes. Molecular Biology and Evolution, 33(10), 2483-2495. DOI: 10.1093/oxfordjournals.molbev.a040090",
+      "url": "https://doi.org/10.1093/oxfordjournals.molbev.a040090"
+    },
+    {
+      "text": "Gracheva, E. O., Ingolia, N. T., Kelly, Y. M., Cordero-Morales, J. F., Hollopeter, G., Chesler, A. T., et al. (2010). Molecular basis of infrared detection by snakes. Nature, 464(7291), 1006-1011. DOI: 10.1038/nature08943",
+      "url": "https://doi.org/10.1038/nature08943"
+    },
+    {
+      "text": "Vidal, N., & Hedges, S. B. (2004). Molecular evidence for a terrestrial origin of snakes. Proceedings of the Royal Society of London B, 271(Suppl 4), S226-S229. DOI: 10.1098/rsbl.2003.0151",
+      "url": "https://doi.org/10.1098/rsbl.2003.0151"
+    },
+    {
+      "text": "Katoh, K., & Standley, D. M. (2013). MAFFT Multiple Sequence Alignment Software Version 7: Improvements in Performance and Usability. Molecular Biology and Evolution, 30(4), 772-780. DOI: 10.1093/molbev/mst010",
+      "url": "https://doi.org/10.1093/molbev/mst010"
+    },
+    {
+      "text": "To, T.-H., Jung, M., Lycett, S., & Gascuel, O. (2016). Fast Dating Using Least-Squares Criteria and Algorithms. Systematic Biology, 65(1), 82-97. DOI: 10.1093/sysbio/syv068",
+      "url": "https://doi.org/10.1093/sysbio/syv068"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian Coalescent Inference of Past Population Dynamics from Molecular Sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic Analysis by Maximum Likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    },
+    {
+      "text": "Phillips, M. J., Delsuc, F., & Penny, D. (2004). Genome-scale phylogeny and the detection of systematic biases. Molecular Biology and Evolution, 21(7), 1455-1458. DOI: 10.1093/molbev/msh137",
+      "url": "https://doi.org/10.1093/molbev/msh137"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [152.85, 134.23, 90.74, 67.26, 44.70, 38.0, 35.0],
+    "backbone_node_ages": [51.80, 67.26, 134.23, 155.05, 152.85, 230.95],
+    "fig1_max_ma": 265,
+    "fig1_eras": [
+      ["Triassic", 265, 201.3, "#f1f5f9"],
+      ["Jurassic", 201.3, 145.0, "#f8fafc"],
+      ["Cretaceous", 145.0, 66.0, "#f1f5f9"],
+      ["Paleogene", 66.0, 23.03, "#f8fafc"],
+      ["Neogene-Q", 23.03, 0, "#f1f5f9"]
+    ],
+    "fig1_ticks": [250, 200, 150, 100, 66, 30, 0],
+    "fig1_node_y_slots": [4.0, 7.5, 11.5, 15.0, 22.0, 31.0, 42.0, 52.0],
+    "fig1_clade_cards": [
+      ["[A]", 0, 7, "Outgroups & Toxicofera (n=8)", "Sphenodon, Gekko, Podarcis, Anolis, Shinisaurus, Varanus", "Rhynchocephalia & stem lizards"],
+      ["[B]", 8, 13, "Scolecophidia (n=6)", "Indotyphlops, Amerotyphlops, Anilios, Rena", "Fossorial blindsnakes & threadsnakes"],
+      ["[C]", 14, 25, "Henophidia (n=12)", "Anilius, Tropidophis, Cylindrophis, Python, Boa", "Basal alethinophidians & constrictors"],
+      ["[D]", 26, 37, "Basal Caenophidia & Viperidae (n=12)", "Acrochordus, Achalinus, Pareas, Vipera, Crotalus", "File snakes & solenoglyphous vipers"],
+      ["[E]", 38, 47, "Elapidae (n=10)", "Ophiophagus, Naja, Bungarus, Laticauda, Hydrophis", "Cobras, kraits & marine sea snakes"],
+      ["[F]", 48, 55, "Colubridae (n=8)", "Pantherophis, Elaphe, Coluber, Ptyas, Boiga", "Rat snakes, racers & tree snakes"],
+      ["[G]", 56, 63, "Natricidae & Dipsadidae (n=8)", "Natrix, Fowlea, Nerodia, Imantodes, Hypsiscopus", "Water snakes & rear-fanged colubroids"]
+    ],
+    "fig1_web_svg": "serpentes-origins-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Order Squamata and Suborder Serpentes (Nodes I-VIII)",
+    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred under edge-linked partitioned nuclear plus COX1-phased mitogenome ModelTest across Lepidosauria, Toxicofera, Scolecophidia, Henophidia, and Caenophidia ([A]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
+    "fig2_sec_ranges": [
+      ["[A]", 0, 7, "Squamata Outgroups (n=8)", ""],
+      ["[B]", 8, 13, "Scolecophidia (n=6)", "9,3,2,3"],
+      ["[C]", 14, 25, "Henophidia (n=12)", "5,3"],
+      ["[D]", 26, 37, "Viperidae/Basal (n=12)", "8,4"],
+      ["[E]", 38, 47, "Elapidae (n=10)", "10,3,2,3"],
+      ["[F]", 48, 55, "Colubridae (n=8)", "6,3"],
+      ["[G]", 56, 63, "Natric/Dipsad (n=8)", "9,3,2,3"]
+    ],
+    "fig2_web_svg": "serpentes-origins-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Toxicofera and Serpentes Across Completeness-Gated Lineages",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated squamate OTUs contrasting Outgroups ([A]), Scolecophidia ([B]), Henophidia ([C]), and Caenophidia ([D]-[G]).",
+    "fig3_sec_tip_anchors": [
+      ["Node I", "A:T001", 0],
+      ["Node II", "A:T005", 1],
+      ["Node III", "B:T009", 2],
+      ["Node IV", "B:T013", 3],
+      ["Node V", "C:T020", 4],
+      ["Node VI", "D:T027", 5],
+      ["Node VII", "D:T032", 6],
+      ["Node VIII", "E:T040", 7]
+    ],
+    "fig3_abba_arc_tips": ["F:T049", "F:T051"],
+    "fig3_web_svg": "serpentes-origins-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Species Quartet Multispecies Coalescent Species Tree, q1 Concordance & Squamate Introgression Tests",
+    "fig3_caption": "Complete 64-species bifurcating multi-locus ASTRAL-equivalent quartet coalescent species tree evaluating incomplete lineage sorting and Patterson's D contrasts across Lepidosauria, Scolecophidia, Henophidia, and Caenophidia.",
+    "fig4a_web_svg": "serpentes-origins-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Terrestrial Snake Mitochondrial Coalescent Skylines Across North America, Eurasia & Neotropics (R1-R6)",
+    "fig4a_caption": "Six single-species snake mitochondrial CYTB coalescent skylines (25,000 MCMC generations) spanning Thamnophis sirtalis, Pantherophis obsoletus, Crotalus atrox, Vipera berus, Naja atra, and Boa constrictor.",
+    "fig4b_web_svg": "serpentes-origins-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Multi-Locus Ecological Guild Contrasts: Nuclear SCN4A/18S vs. Pelagic & Cryptozoic Mitochondrial Skylines (L1-L6)",
+    "fig4b_caption": "Six single-species multi-compartment skylines contrasting diploid nuclear sodium channel SCN4A (Thamnophis sirtalis, 4Ne) and slow-clock 18S rDNA (Podarcis muralis) against maternal CYTB in semi-aquatic Natrix natrix, Bothrops atrox, pelagic sea snake Hydrophis platurus, and cryptozoic Diadophis punctatus.",
+    "fig5_short_fam_titles": [
+      "Visual Rhodopsin (RH1 / 1U19)",
+      "UV/Violet Cone Opsin (SWS1)",
+      "Infrared Ion Channel (TRPA1)",
+      "Secretory PLA2 Domain (PLA2)"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: Visual RH1 (1U19)",
+      "FAM-02: UV Cone SWS1",
+      "FAM-03: Thermal TRPA1",
+      "FAM-04: Secretory PLA2"
+    ],
+    "fig5_panel_d_header": "Panel D | Visual Rhodopsin GPCR & 11-cis-Retinal Pocket (1U19, 2.20 A)",
+    "fig5_panel_d_upper_subtitle": "Upper: 7-TM GPCR Fold Threaded with Serpentes RH1 Orthologs (Retinal Schiff Base Lys296)",
+    "fig5_web_svg": "serpentes-origins-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Serpentes Coding Motif Alignments, 61-State Codon Selection & RH1 (1U19) Chromophore Threading",
+    "fig5_caption": "Translated Code-1 amino-acid motif alignments across four sensory and secretory squamate gene families (RH1, SWS1, TRPA1, PLA2), Goldman-Yang dN/dS selection estimates, 32-chain RuNIE sweeps, and 3D visual rhodopsin structure threaded onto PDB 1U19 Chain A bound to 11-cis-retinal RET A 1296.",
+    "fig6_web_svg": "serpentes-origins-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B (12 conspecific squamate skylines).",
+    "fig6_clade_label": "Suborder Serpentes (Origins)",
+    "fig6_p450_label": "PLA2 / RH1 (1U19) / SWS1 / TRPA1",
+    "fig6_its_label": "Podarcis muralis 18S rDNA",
+    "supp_s1_fasta_name": "supp_s1_rh1_opsin_cds.fasta",
+    "supp_s1_title": "FAM-01 Visual Rhodopsin RH1 Photopigment CDS (Code 1)",
+    "supp_s1_source": "VAL-SET-074-SERPENTES-ORIGIN-TIMETREE (FAM-01 RH1)",
+    "supp_s1_stem": "serpentes-origins-supp-s1-rh1-alignview",
+    "supp_s2_title": "Cohort L2 Podarcis muralis Single-Subunit 18S SSU rDNA (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-074-SERPENTES-ORIGIN-TIMETREE (Cohort L2 18S rDNA)",
+    "supp_s2_stem": "serpentes-origins-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Serpentes Mitochondrial COX1 (Vertebrate Code 2 RY3) Alignment Across Clades A-G",
+    "supp_s3_source": "VAL-SET-074-SERPENTES-ORIGIN-TIMETREE (Mitochondrial COX1 Code 2)",
+    "supp_s3_stem": "serpentes-origins-supp-s3-cox1-ry3-alignview"
+  },
+  "manuscript_prose": {
+    "section1_title": "Fossorial Origins, Compositional Bias, and Sensory Remodeling Across Serpentes",
+    "section1_paragraphs": [
+      "The origin of snakes (Suborder Serpentes) represents a major vertebrate body-plan transition marked by axial elongation, complete limb loss, cranial kinesis, and habitat shifts spanning subterranean burrowing, surface ambush predation, arboreal foraging, and marine pelagia [7, 9, 10, 14]. Understanding how early snakes diverged relative to limbed Toxicofera lizards tests competing paleobiogeographic and sensory hypotheses surrounding early serpent ecology.",
+      "Resolving relationships among Toxicofera outgroups, fossorial scolecophidian blindsnakes, basal alethinophidians, and hyper-diverse caenophidians remains sensitive to third-codon substitution saturation, GC and purine compositional heterogeneity, and short Mesozoic internodes [1, 2, 20]. Mitigating these systematic biases requires edge-linked partitioned ModelTest substitution modeling across third-position RY3-recoded alignments, Seo two-stage multilocus GENESITE resampling, and multi-locus quartet coalescent reconciliation [1, 3, 4].",
+      "Here we assemble 469 verified NCBI RefSeq and GenBank sequence records (1,557,657 raw bp; 2,004 quarantined anomalous or nuclear-mitochondrial outlier records) across 64 lepidosaurian species spanning Rhynchocephalia, limbed Squamata, Scolecophidia, basal Alethinophidia, Viperidae, Elapidae, Colubridae, Natricidae, Dipsadidae, Homalopsidae, and Psammophiidae. Four compartments integrate 21 partitioned nuclear and COX1-phased mitogenome loci, four sensory and secretory protein families threaded onto bovine rhodopsin (PDB 1U19_A), twelve single-species coalescent skylines, and RH1 and SWS1 photopigment haplotype networks [1, 5, 12, 13]."
+    ],
+    "section1_p1": "Single-copy nuclear exons paired with COX1-phased mitogenomes and rhodopsin (1U19), SWS1, TRPA1, and PLA2 coding families test Toxicofera relationships and divergence timing across Serpentes.",
+    "section1_p2": "Partitioned RY3 phylogenomics, 64-species quartet coalescent inference, and focal RH1 and SWS1 photopigment networks trace sensory adaptation from fossorial Scolecophidia to Caenophidia.",
+    "section2_title": "Partitioned Nuclear and Mitogenome Supermatrix and Relaxed-Clock Chronogram",
+    "section2_paragraphs": [
+      "Sequence hygiene screening retained 28 multi-locus OTUs meeting the ≥ 80.0% supermatrix completeness floor across all seven taxonomic sectors (6, 2, 5, 6, 5, 2, 2 OTUs spanning Sectors A–G) over 21 loci totaling L = 18,699 RY3-recoded alignment columns (9,382 distinct site patterns; 7,714 parsimony-informative sites). Per-locus BIC ModelTest [2] selected GTR+F+G4 for 18 partitions, GTR+F+R2 for BMP2, and GTR+F+I+G4 for COX3 and ND4, recovering proportional evolutionary rates spanning 0.0713×–0.6123× across the ten nuclear exons (CMOS, BDNF, NT3/NTF3, RAG1, RAG2, PRLR, ZEB2, R35/GPR149, DNAH3, BMP2; 6,876 columns) versus 0.8361×–2.1014× across the eleven COX1-phased mitochondrial loci (11,823 columns). Edge-linked partitioning (k = 262) improved log-likelihood by Δln L = +6,350.09 nats over unpartitioned GTR+F+I+G4 (k = 61; -180,888.02 vs. -187,238.11; ΔBIC = -10,723.11) and +56,647.70 nats over unrecoded modeling (-237,535.72), reduced RCFV skew to 0.0060 (vs. 0.0364 unrecoded and 0.1523 raw control), achieved 91.6% mean Seo GENESITE UFBoot2 support (B = 500) [3, 4], converged in 25,000-generation MCMC (ESS = 4,340.6, R-hat = 1.0001), and recovered 7/7 benchmark clades at 100.0% bootstrap support.",
+      "Autocorrelated relaxed-clock calibration across all 27 internal nodes (zero one-sided 95% HPD bars; Table 2A) placed the Lepidosauria root (Node I) at 230.95 Ma (95% HPD: 216.91–243.65 Ma; UFB = 100.0%), Limbed Toxicofera (Node II) at 152.85 Ma (140.29–161.26 Ma; 75.4%), and Crown Serpentes (Node III) at 155.05 Ma (146.52–169.09 Ma; 100.0%). Within Serpentes, the fossorial Scolecophidian grade branching Leptotyphlopidae from Alethinophidia (Node IV) dated to 134.23 Ma (126.85–147.72 Ma; 94.6%), Alethinophidia (Node V) to 90.74 Ma (85.75–100.40 Ma; 100.0%), Caenophidia (Node VI) near the Cretaceous–Paleogene boundary at 67.26 Ma (63.26–73.72 Ma; 100.0%), Colubriformes (Node VII) to 51.80 Ma (47.86–56.63 Ma; 100.0%), and Elapoidea versus Colubroidea (Node VIII) to 44.70 Ma (40.76–49.49 Ma; 100.0%). These Early Cretaceous scolecophidian and Late Cretaceous alethinophidian intervals align closely with multi-gene squamate timescales reported by Hsiang et al. (2015) [7], Zheng & Wiens (2016) [8], Burbrink et al. (2020) [9], and Title et al. (2024) [10]."
+    ],
+    "section3_title": "Sixty-Four-Taxon Quartet Multispecies Coalescent and Discordance Tests",
+    "section3_paragraphs": [
+      "Evaluating all 64 squamate and snake species across 7,827,212 induced gene-tree quartets satisfied 7,304,516 quartets (normalized quartet score Q = 0.9332, mean local posterior probability LPP = 0.8693) and recovered 7/7 benchmark clades (LPP = 0.9673–1.0000) [11, 17]. Deep Alethinophidia (Node V: q1 = 0.998, q2 = 0.001, q3 = 0.001; LPP = 1.0000, 5.67 CU) and Elapoidea/Colubroidea (Node VIII: q1 = 0.865; LPP = 0.9998, 1.60 CU) exhibited minimal incomplete lineage sorting, whereas Crown Serpentes (Node III: q1 = 0.511, q2 = 0.188, q3 = 0.301; LPP = 0.7690, 0.31 CU) and Limbed Toxicofera (Node II: q1 = 0.504; LPP = 0.7894, 0.29 CU) showed elevated alternative quartet frequencies consistent with short Mesozoic speciation intervals [9].",
+      "Four-taxon Patterson's D tests across major serpent radiations showed no genome-wide post-divergence introgression exceeding Z = 1.37. Contrasts comparing Holarctic ratsnakes (Pantherophis guttatus and P. slowinskii against Elaphe dione relative to Natrix natrix; ABBA-1: D = -0.1346, Z = 1.37), Asian cobras (Naja naja and N. atra against Ophiophagus hannah relative to Crotalus adamanteus; ABBA-2: D = -0.2000, Z = 1.00), pelagic Hydrophis sea snakes against amphibious Laticauda colubrina relative to Bungarus multicinctus (ABBA-3: D = -0.0380, Z = 0.48), and Pythonidae (Python bivittatus and P. regius) against Boa constrictor relative to Shinisaurus crocodilurus (ABBA-4: D = -0.0147, Z = 0.27) remain compatible with ancestral polymorphism sorting across brief Mesozoic and Paleogene internodes."
+    ],
+    "section4_title": "Goldman-Yang Codon Selection on RH1 (PDB 1U19), SWS1, TRPA1, and PLA2",
+    "section4_body": "Translated Vertebrate Nuclear Code-1 alignments across 46 in-frame squamate orthologs quantify background purifying constraint against positive selection on visual opsins, infrared TRP channels, and secretory PLA2 scaffolds.",
+    "section4_paragraphs": [
+      "Goldman-Yang 61-state codon likelihood ratio tests across 46 clean in-frame squamate orthologs indicated pervasive purifying constraint across the sensory channels alongside focal surface diversification in PLA2 [12, 13, 19]. Visual rhodopsin RH1 (FAM-01: N = 12, 325 codons, M0 ω = 0.1329, κ = 2.09, LRT = 0.00), ultraviolet/violet cone opsin SWS1 (FAM-02: N = 12, 344 codons, M0 ω = 0.1467, κ = 3.38, LRT = 0.00), and infrared thermosensory channel TRPA1 (FAM-03: N = 12, 1,015 codons, M0 ω = 0.3012, κ = 2.46, LRT = 0.00) retained zero sites with Bayes Empirical Bayes Pr ≥ 0.95. By contrast, secretory Group I/II phospholipase A2 (FAM-04 PLA2: N = 10, 130 codons, M0 ω = 0.4291, κ = 1.50) rejected nearly-neutral constraint (LRT = 13.22, p = 0.0013), assigning ω₂ = 3.5869 to 6.92% of codons with positively selected candidate residues at Arg126 (Pr = 0.9843) and Asn77 (Pr = 0.9545).",
+      "Superimposing full-length squamate RH1 (Anolis carolinensis NM_001291387.1, 348 Cα residues) onto the 2.20 Å bovine rhodopsin crystal structure bound to 11-cis-retinal (PDB 1U19 Chain A, RET A 1296) yielded Kabsch RMSD = 0.4803 Å and TM-score = 0.9952 [5, 6]. The seven-transmembrane retinal-binding cavity spanned 486.38 Å³ (radius 9.37 Å, estimated binding score -3.25 kcal/mol), preserving the Lys296 TM7 protonated Schiff-base covalent linkage (C15=Nζ = 1.33 Å) and flanking transmembrane packing across snakes despite macro-ecological transitions in eye size and diel activity [12]."
+    ],
+    "section5_title": "Conspecific Snake Population Skylines and Multi-Guild RH1 and SWS1 Networks",
+    "section5_paragraphs": [
+      "Twelve single-species 25,000-generation Bayesian coalescent skylines spanning N = 359 isolates converged across maternal mtDNA and diploid nuclear compartments (ESS = 2,054.6–4,647.4, R-hat ≤ 1.0015, Stage 5 aggregate ln L = -21,165.32; Table 4B) [18]. Post-glacial demographic expansions emerged in Nearctic Thamnophis sirtalis infernalis (R1: N = 36, Tajima's D = -1.963, π = 0.0106), Palearctic Vipera berus (R4: N = 21, D = -1.318), and pelagic yellow-bellied sea snake Hydrophis platurus (L5: N = 17, D = -1.869, π = 0.0030), whereas continental Pantherophis obsoletus (R2: π = 0.0482, D = +2.114), Boa constrictor (R6: π = 0.0474, D = +0.434), and Diadophis punctatus (L6: π = 0.0400, D = +0.885) retained deep regional structure relative to diploid nuclear SCN4A (L3: π = 0.0019) and 18S rDNA (L2 Podarcis muralis: π = 0.0004).",
+      "Minimum spanning networks reconstructed across homologous coding regions of the focal visual opsins exceeded the multi-cluster resolution gate in both loci (Table 4C; Figures 7A–7B). The Serpentes RH1 network (N = 88, 85 haplotypes across 953 bp) separated into 64 clusters across 93 edges (Hd = 0.9992, π = 0.0928, Fst = 0.2256, Tajima's D = -1.499, max k-core = 3), anchored by hydrophiine sea-snake hubs H33 (Hydrophis ornatus, Cb = 0.1769), H30 (Emydocephalus ijimae), and H57 (Aipysurus fuscus). The SWS1 cone-opsin network (N = 85, 82 haplotypes across 995 bp) partitioned into 68 clusters across 84 edges with sharper ecological differentiation (Fst = 0.4949, π = 0.0788, Hd = 0.9992, D = -0.235, max k-core = 3), led by H31 (Hydrophis ornatus, deg = 8, Cb = 0.1654), H66 (H. ocellatus), and H67 (H. kingii) [12]."
+    ],
+    "section6_intro": "Comprehensive sequence-hygiene logs, calibrated divergence dates, partitioned BIC model budgets, 32-chain RuNIE comparisons, Goldman-Yang codon parameters, single-species coalescent skyline metrics, and haplotype network topology metrics are compiled across Tables 1 through 4C.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Jurassic-Cretaceous Divergence and Scolecophidian Paraphyly Candidates.** The partitioned 21-locus chronogram places crown Serpentes at 155.05 Ma (146.52–169.09 Ma), Leptotyphlopidae–Alethinophidia cladogenesis at 134.23 Ma (126.85–147.72 Ma), and Caenophidia near the K–Pg boundary at 67.26 Ma (63.26–73.72 Ma), corroborating genomic timetables from Hsiang et al. (2015) [7], Zheng & Wiens (2016) [8], Burbrink et al. (2020) [9], and Title et al. (2024) [10]. Low quartet concordance at Crown Serpentes (Node III q1 = 0.511, 0.31 CU) and non-significant Patterson's D values (|D| ≤ 0.2000, Z ≤ 1.37) suggest that ambiguous basal branching stems primarily from ancient incomplete lineage sorting across compressed Jurassic–Cretaceous internodes rather than extensive inter-clade hybridization.",
+      "**Chromophore Pocket Conservation and Ecological Spectral Tuning in RH1 and SWS1.** Low global dN/dS ratios across visual RH1 (ω₀ = 0.1329) and SWS1 (ω₀ = 0.1467), paired with 0.4803 Å structural superposition onto bovine rhodopsin PDB 1U19_A and an intact Lys296 Schiff-base geometry (1.33 Å), indicate tight constraint on core GPCR photochemistry. At the population and ecological-guild scale, however, SWS1 displays more than twice the inter-guild differentiation of RH1 (Fst = 0.4949 vs. 0.2256), with marine hydrophiine sea snakes occupying high-betweenness connector hubs as candidate lineages tracking photic shifts from fossorial twilight to pelagic blue-shifted waters [12].",
+      "**Thermosensory Channel Integrity vs. Secretory PLA2 Surface Diversification.** Full-length infrared sensor TRPA1 maintains purifying constraint (ω₀ = 0.3012 across 1,015 codons, LRT = 0.00), consistent with conserved heat-activated gating architectures across pitvipers, pythons, boas, and non-infrared squamates [13]. In contrast, secretory PLA2 exhibits episodic positive selection (ω₂ = 3.5869, p = 0.0013) concentrated at exposed sites Arg126 and Asn77, generating testable hypotheses regarding enzymatic surface remodeling across dietary and defensive ecological guilds.",
+      "**Quaternary Demographic Contrasts Across Terrestrial, Pelagic, and Diploid Nuclear Cohorts.** Multi-species coalescent skylines highlight contrasting demographic histories tied to dispersal and latitude: temperate Nearctic Thamnophis sirtalis infernalis, Palearctic Vipera berus, and open-ocean Hydrophis platurus exhibit negative Tajima's D signatures compatible with Late Pleistocene range expansions, whereas continental Pantherophis obsoletus, Boa constrictor, and cryptozoic Diadophis punctatus retain deep mtDNA population structure and elevated nucleotide diversity alongside slower-evolving diploid nuclear SCN4A and 18S rDNA controls.",
+      "**Study Limitations.** Public repository asymmetries leave rare fossorial scolecophidians and several colubroid lineages with sparser multi-exon coverage, causing 36 taxa to fall below the ≥ 80.0% concatenated matrix gate while remaining evaluated in the 64-species quartet coalescent tree. Structural threading onto static dark-state PDB 1U19_A captures backbone and pocket conservation without simulating active Meta-II dynamics or microspectrophotometric absorbance maxima, and single-locus PopSet skylines cannot separate demographic bottlenecks from regional sampling structure; accordingly, these results represent candidate statistical correlations for targeted genomic and biophysical validation."
+    ],
+    "abstract_context": "Resolving the phylogenomic origin, divergence timeline, and sensory-protein evolution of Suborder Serpentes across Toxicofera.",
+    "executive_summary_lead": "tracks 10 single-copy nuclear exons, full COX1-phased mitogenomes, visual RH1/SWS1 opsin networks, and TRPA1/PLA2 molecular evolution across 64 squamate and snake species",
+    "latex_intro": "Partitioned nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 lepidosaurian and serpent species evaluating visual RH1 (PDB 1U19), SWS1, TRPA1, and PLA2 evolution.",
+    "seed_base": 20261135,
+    "abstract_override": "The origin and radiation of snakes (Suborder Serpentes) involved major transitions in body plan, sensory physiology, and ecology relative to limbed Toxicofera lizards, yet fast mitochondrial saturation and GC skew complicate deep Mesozoic branching order. Here we analyze 469 verified NCBI records across 64 lepidosaurian species, yielding 28 completeness-gated OTUs across 21 partitioned loci (10 nuclear exons, 6,876 columns; 11 COX1-phased mitogenome loci, 11,823 columns; L = 18,699 RY3-recoded columns, 7,714 parsimony-informative sites), 4 coding families threaded onto rhodopsin (PDB 1U19_A), 12 single-species coalescent skylines (N = 359), and RH1 and SWS1 haplotype networks. Edge-linked per-locus ModelTest improved fit over unpartitioned GTR+F+I+G4 by Δln L = +6,350.09 nats, lowered RCFV skew to 0.0060, achieved 91.6% GENESITE UFBoot2 support, and recovered 7/7 benchmark clades in both ML and 64-species quartet coalescent inference (Q = 0.9332, LPP = 0.8693). Relaxed-clock dating placed crown Serpentes at 155.05 Ma (146.52–169.09 Ma), Alethinophidia at 90.74 Ma (85.75–100.40 Ma), and Caenophidia at 67.26 Ma (63.26–73.72 Ma), contrasting purifying conservation across RH1 (0.4803 Å RMSD to 1U19_A), SWS1, and TRPA1 against diversifying selection (ω₂ = 3.5869, p = 0.0013) in secretory PLA2."
+  }
+}

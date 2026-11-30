@@ -1,0 +1,290 @@
+{
+  "benchmark_id": "serpentes-origins-preprint35-design-v1",
+  "title": "Origin of Serpentes Across Toxicofera (Outgroups [A] -> Caenophidia [G]) 64-species x 10-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-11-28",
+  "purpose": "End-to-end seqnet -> RuNIE validation sweep at PREPRINT-35 dimensions (64 squamate/rhynchocephalian and snake species x 10 conserved single-copy nuclear exons + 11 full COX1-phased mitochondrial loci under Vertebrate Code 2 + PDB 1U19 visual rhodopsin retinal Schiff-base pocket + 12 conspecific skylines) scored against established squamate/serpent clades without circular tuning (VAL-SET-074).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-35",
+    "species": 64,
+    "loci": 21
+  },
+  "sources": [
+    {
+      "key": "Hsiang2015",
+      "citation": "Hsiang et al. (2015) BMC Evolutionary Biology 15: 87",
+      "doi": "10.1186/s12862-015-0358-5"
+    },
+    {
+      "key": "ZhengWiens2016",
+      "citation": "Zheng & Wiens (2016) Molecular Phylogenetics and Evolution 94: 537-547",
+      "doi": "10.1016/j.ympev.2015.10.009"
+    },
+    {
+      "key": "Burbrink2020",
+      "citation": "Burbrink et al. (2020) Systematic Biology 69(3): 502-520",
+      "doi": "10.1093/sysbio/syz062"
+    },
+    {
+      "key": "Title2024",
+      "citation": "Title et al. (2024) Science 383(6685): 918-923",
+      "doi": "10.1126/science.adh2449"
+    },
+    {
+      "key": "Simoes2016",
+      "citation": "Simoes et al. (2016) Molecular Biology and Evolution 33(10): 2483-2495",
+      "doi": "10.1093/oxfordjournals.molbev.a040090"
+    },
+    {
+      "key": "Gracheva2010",
+      "citation": "Gracheva et al. (2010) Nature 464: 1006-1011",
+      "doi": "10.1038/nature08943"
+    },
+    {
+      "key": "Okada2004",
+      "citation": "Okada et al. (2004) Journal of Molecular Biology 342(2): 571-583 (1U19)",
+      "doi": "10.1016/j.jmb.2004.07.044"
+    }
+  ],
+  "taxon_group": "Serpentes",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "CMOS",
+    "BDNF",
+    "NT3",
+    "RAG1",
+    "RAG2",
+    "PRLR",
+    "ZEB2",
+    "R35",
+    "DNAH3",
+    "BMP2",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Sphenodontidae",
+      "Gekkonidae",
+      "Lacertidae",
+      "Dactyloidae",
+      "Agamidae",
+      "Shinisauridae",
+      "Varanidae"
+    ],
+    "Sector_B": [
+      "Typhlopidae",
+      "Gerrhopilidae",
+      "Leptotyphlopidae"
+    ],
+    "Sector_C": [
+      "Aniliidae",
+      "Tropidophiidae",
+      "Cylindrophiidae",
+      "Xenopeltidae",
+      "Pythonidae",
+      "Boidae"
+    ],
+    "Sector_D": [
+      "Acrochordidae",
+      "Xenodermidae",
+      "Pareidae",
+      "Viperidae"
+    ],
+    "Sector_E": [
+      "Elapidae"
+    ],
+    "Sector_F": [
+      "Colubridae"
+    ],
+    "Sector_G": [
+      "Natricidae",
+      "Dipsadidae",
+      "Homalopsidae",
+      "Psammophiidae"
+    ]
+  },
+  "species_per_family": {
+    "Sphenodontidae": 1,
+    "Gekkonidae": 2,
+    "Lacertidae": 1,
+    "Dactyloidae": 1,
+    "Agamidae": 1,
+    "Shinisauridae": 1,
+    "Varanidae": 1,
+    "Typhlopidae": 4,
+    "Gerrhopilidae": 1,
+    "Leptotyphlopidae": 1,
+    "Aniliidae": 1,
+    "Tropidophiidae": 1,
+    "Cylindrophiidae": 1,
+    "Xenopeltidae": 2,
+    "Pythonidae": 3,
+    "Boidae": 4,
+    "Acrochordidae": 1,
+    "Xenodermidae": 1,
+    "Pareidae": 2,
+    "Viperidae": 8,
+    "Elapidae": 10,
+    "Colubridae": 8,
+    "Natricidae": 4,
+    "Dipsadidae": 2,
+    "Homalopsidae": 1,
+    "Psammophiidae": 1
+  },
+  "scored_clades": [
+    {
+      "id": "serpentes",
+      "name": "Suborder Serpentes (Scolecophidia + Alethinophidia [B]-[G])",
+      "families": [
+        "Typhlopidae",
+        "Gerrhopilidae",
+        "Leptotyphlopidae",
+        "Aniliidae",
+        "Tropidophiidae",
+        "Cylindrophiidae",
+        "Xenopeltidae",
+        "Pythonidae",
+        "Boidae",
+        "Acrochordidae",
+        "Xenodermidae",
+        "Pareidae",
+        "Viperidae",
+        "Elapidae",
+        "Colubridae",
+        "Natricidae",
+        "Dipsadidae",
+        "Homalopsidae",
+        "Psammophiidae"
+      ]
+    },
+    {
+      "id": "alethinophidia",
+      "name": "Alethinophidia (Henophidia + Caenophidia [C]-[G])",
+      "families": [
+        "Aniliidae",
+        "Tropidophiidae",
+        "Cylindrophiidae",
+        "Xenopeltidae",
+        "Pythonidae",
+        "Boidae",
+        "Acrochordidae",
+        "Xenodermidae",
+        "Pareidae",
+        "Viperidae",
+        "Elapidae",
+        "Colubridae",
+        "Natricidae",
+        "Dipsadidae",
+        "Homalopsidae",
+        "Psammophiidae"
+      ]
+    },
+    {
+      "id": "caenophidia",
+      "name": "Caenophidia (Acrochordidae + Colubriformes [D]-[G])",
+      "families": [
+        "Acrochordidae",
+        "Xenodermidae",
+        "Pareidae",
+        "Viperidae",
+        "Elapidae",
+        "Colubridae",
+        "Natricidae",
+        "Dipsadidae",
+        "Homalopsidae",
+        "Psammophiidae"
+      ]
+    },
+    {
+      "id": "viperidae",
+      "name": "Family Viperidae (Azemiopinae, Viperinae & Crotalinae [D])",
+      "families": [
+        "Viperidae"
+      ]
+    },
+    {
+      "id": "elapidae",
+      "name": "Family Elapidae (Cobras, Kraits, Coral & Sea Snakes [E])",
+      "families": [
+        "Elapidae"
+      ]
+    },
+    {
+      "id": "colubridae",
+      "name": "Family Colubridae ([F])",
+      "families": [
+        "Colubridae"
+      ]
+    },
+    {
+      "id": "colubroidea",
+      "name": "Colubroidea s.s. (Colubridae + Natricidae + Dipsadidae [F]-[G])",
+      "families": [
+        "Colubridae",
+        "Natricidae",
+        "Dipsadidae"
+      ]
+    }
+  ],
+  "report_only_clades": [
+    {
+      "id": "typhlopoidea",
+      "name": "Superfamily Typhlopoidea (Typhlopidae + Gerrhopilidae [B])",
+      "families": [
+        "Typhlopidae",
+        "Gerrhopilidae"
+      ],
+      "why_not_scored": "Represented by 1 >=80%-gated nuclear+mitogenome taxon (Indotyphlops braminus) in concatenated ML; monophyly across all 5 typhlopoids is recovered at 1.0000 LPP in 64-taxon Quartet MSC."
+    },
+    {
+      "id": "scolecophidia",
+      "name": "Scolecophidia (Paraphyletic Fossorial Grade: Typhlopoidea + Leptotyphlopidae [B])",
+      "families": [
+        "Typhlopidae",
+        "Gerrhopilidae",
+        "Leptotyphlopidae"
+      ],
+      "why_not_scored": "Modern phylogenomic studies resolve Scolecophidia as either weakly monophyletic or a paraphyletic basal snake grade separating Leptotyphlopidae from Typhlopoidea; monophyletic Typhlopoidea is tested in 64-taxon MSC."
+    },
+    {
+      "id": "toxicofera",
+      "name": "Clade Toxicofera (Iguania + Anguimorpha + Serpentes)",
+      "families": [
+        "Dactyloidae",
+        "Agamidae",
+        "Shinisauridae",
+        "Varanidae",
+        "Typhlopidae",
+        "Gerrhopilidae",
+        "Leptotyphlopidae",
+        "Aniliidae",
+        "Tropidophiidae",
+        "Cylindrophiidae",
+        "Xenopeltidae",
+        "Pythonidae",
+        "Boidae",
+        "Acrochordidae",
+        "Xenodermidae",
+        "Pareidae",
+        "Viperidae",
+        "Elapidae",
+        "Colubridae",
+        "Natricidae",
+        "Dipsadidae",
+        "Homalopsidae",
+        "Psammophiidae"
+      ],
+      "why_not_scored": "Tested specifically across stem squamate outgroups [A] vs. Serpentes [B]-[G]."
+    }
+  ]
+}

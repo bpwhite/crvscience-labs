@@ -3532,12 +3532,25 @@ pub fn build_pdb_structure_from_template(
         }
     }
     if fe_xyz.is_none() && !het_atoms.is_empty() {
-        let n_h = het_atoms.len() as f64;
-        fe_xyz = Some((
-            het_atoms.iter().map(|h| h.x).sum::<f64>() / n_h,
-            het_atoms.iter().map(|h| h.y).sum::<f64>() / n_h,
-            het_atoms.iter().map(|h| h.z).sum::<f64>() / n_h,
-        ));
+        if spec.metal_resname.is_none() {
+            if let Some((ax, ay, az)) = cys_sg_xyz {
+                if let Some(nearest) = het_atoms.iter().min_by(|a, b| {
+                    let da = (a.x - ax).powi(2) + (a.y - ay).powi(2) + (a.z - az).powi(2);
+                    let db = (b.x - ax).powi(2) + (b.y - ay).powi(2) + (b.z - az).powi(2);
+                    da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                }) {
+                    fe_xyz = Some((nearest.x, nearest.y, nearest.z));
+                }
+            }
+        }
+        if fe_xyz.is_none() {
+            let n_h = het_atoms.len() as f64;
+            fe_xyz = Some((
+                het_atoms.iter().map(|h| h.x).sum::<f64>() / n_h,
+                het_atoms.iter().map(|h| h.y).sum::<f64>() / n_h,
+                het_atoms.iter().map(|h| h.z).sum::<f64>() / n_h,
+            ));
+        }
     }
 
     let target_aa_seq = if let Some(nt) = target_nt_opt {
@@ -3925,6 +3938,7 @@ pub fn run_functional_families_stage4(
     let mut fam_raw_bp_sum = 0usize;
     let (mut pdb_orf_nt, mut pdb_org, mut pdb_acc) =
         (String::new(), "Reference Organism".to_string(), pdb_spec.gene_symbol.clone());
+    let mut wrote_supp_s1 = false;
 
     for (fi, fam) in specs.iter().enumerate() {
         let cfg = &fam.ortholog_config;
@@ -4159,7 +4173,11 @@ pub fn run_functional_families_stage4(
             ));
         }
 
-        if fi + 1 == specs.len() {
+        let matches_pdb_gene = !pdb_spec.gene_symbol.trim().is_empty()
+            && fam.gene_symbol.eq_ignore_ascii_case(pdb_spec.gene_symbol.trim());
+        if (matches_pdb_gene || (fi + 1 == specs.len() && pdb_orf_nt.is_empty()))
+            && (!matches_pdb_gene || pdb_orf_nt.is_empty())
+        {
             if let Some((surv_id, surv_seq)) = pairs.first() {
                 pdb_orf_nt = orf_by_id
                     .get(surv_id)
@@ -4181,7 +4199,10 @@ pub fn run_functional_families_stage4(
         fam_raw_bp_sum += meta_f.iter().map(|m| m.raw_length_bp).sum::<usize>();
         nuc_aligned_cols_total += cds_nt;
 
-        if fi + 1 == specs.len() && !pairs.is_empty() && !supp_s1_filename.is_empty() {
+        if (matches_pdb_gene || (fi + 1 == specs.len() && !wrote_supp_s1))
+            && !pairs.is_empty()
+            && !supp_s1_filename.is_empty()
+        {
             let mut s1 = String::with_capacity(16_000);
             for (id, seq) in &pairs {
                 let org = org_by_id
@@ -4191,6 +4212,7 @@ pub fn run_functional_families_stage4(
                 s1.push_str(&format!(">{}_{}\n{}\n", id, org, seq));
             }
             let _ = fs::write(aln_dir.join(supp_s1_filename), s1);
+            wrote_supp_s1 = true;
         }
 
         let ml_nwk = if pairs.len() >= 4 {
@@ -6669,6 +6691,349 @@ fn fetch_universal_archaea_eukarya_panel(
     out
 }
 
+fn is_vertebrate_squamate_nuclear_locus(loc: &str) -> bool {
+    matches!(
+        loc,
+        "CMOS" | "BDNF" | "NT3" | "RAG1" | "RAG2" | "PRLR" | "PNN" | "R35" | "DNAH3" | "BMP2"
+            | "ZEB2" | "PTGER4"
+    )
+}
+
+fn vertebrate_squamate_min_bp(loc: &str) -> usize {
+    match loc {
+        "CMOS" | "BDNF" | "NT3" | "PTGER4" => 240,
+        _ => 300,
+    }
+}
+
+fn classify_vertebrate_squamate_locus_title(
+    gene: &str,
+    prot: &str,
+    title: &str,
+    len_bp: usize,
+) -> Option<&'static str> {
+    let g = gene.trim().to_ascii_lowercase();
+    let d = format!("{} {}", prot, title).to_ascii_lowercase();
+    if d.contains("mitochondri") || d.contains("pseudogene") || d.contains("microsat") {
+        return None;
+    }
+    if (matches!(g.as_str(), "cmos" | "c-mos" | "mos")
+        || d.contains("c-mos")
+        || d.contains("cmos")
+        || d.contains("oocyte maturation factor"))
+        && !d.contains("receptor")
+        && (240..=2600).contains(&len_bp)
+    {
+        return Some("CMOS");
+    }
+    if (g == "bdnf" || d.contains("bdnf") || d.contains("brain-derived neurotrophic factor"))
+        && !d.contains("receptor")
+        && !d.contains("antisense")
+        && (240..=2800).contains(&len_bp)
+    {
+        return Some("BDNF");
+    }
+    if (matches!(g.as_str(), "nt3" | "ntf3" | "nt-3")
+        || d.contains("ntf3")
+        || d.contains("neurotrophin-3")
+        || d.contains("neurotrophin 3")
+        || d.contains(" nt3 ")
+        || d.ends_with(" nt3")
+        || d.contains("(nt3)"))
+        && !d.contains("receptor")
+        && (240..=2600).contains(&len_bp)
+    {
+        return Some("NT3");
+    }
+    if (g == "rag1"
+        || d.contains("rag1")
+        || d.contains("rag-1")
+        || d.contains("recombination activating gene 1")
+        || d.contains("recombination activating 1")
+        || d.contains("recombination activating protein 1")
+        || d.contains("recombination-activating protein 1"))
+        && !d.contains("rag2")
+        && (320..=4800).contains(&len_bp)
+    {
+        return Some("RAG1");
+    }
+    if (g == "rag2"
+        || d.contains("rag2")
+        || d.contains("rag-2")
+        || d.contains("recombination activating gene 2")
+        || d.contains("recombination activating 2")
+        || d.contains("recombination activating protein 2")
+        || d.contains("recombination-activating protein 2"))
+        && !d.contains("rag1")
+        && (300..=3200).contains(&len_bp)
+    {
+        return Some("RAG2");
+    }
+    if (g == "prlr" || d.contains("prlr") || d.contains("prolactin receptor"))
+        && !d.contains("prolactin-releasing")
+        && !d.contains("like")
+        && (300..=3600).contains(&len_bp)
+    {
+        return Some("PRLR");
+    }
+    if (g == "pnn" || d.contains(" pnn ") || d.contains("(pnn)") || d.contains("pinin"))
+        && !d.contains("interacting")
+        && !d.contains("kinin")
+        && (300..=4200).contains(&len_bp)
+    {
+        return Some("PNN");
+    }
+    if (matches!(g.as_str(), "r35" | "gpr149")
+        || d.contains("gpr149")
+        || d.contains("r35")
+        || d.contains("g protein-coupled receptor 149"))
+        && (300..=3200).contains(&len_bp)
+    {
+        return Some("R35");
+    }
+    if (g == "dnah3" || d.contains("dnah3") || d.contains("dynein axonemal heavy chain 3"))
+        && (320..=6000).contains(&len_bp)
+    {
+        return Some("DNAH3");
+    }
+    if (g == "bmp2" || d.contains("bmp2") || d.contains("bone morphogenetic protein 2"))
+        && !d.contains("receptor")
+        && !d.contains("bmp2k")
+        && !d.contains("kinase")
+        && (300..=3000).contains(&len_bp)
+    {
+        return Some("BMP2");
+    }
+    if (matches!(g.as_str(), "zeb2" | "zfhx1b")
+        || d.contains("zeb2")
+        || d.contains("zfhx1b")
+        || d.contains("zinc finger e-box")
+        || d.contains("zinc finger homeobox"))
+        && !d.contains("zeb1")
+        && (300..=5200).contains(&len_bp)
+    {
+        return Some("ZEB2");
+    }
+    if (g == "ptger4"
+        || d.contains("ptger4")
+        || d.contains("prostaglandin e receptor 4")
+        || d.contains("prostaglandin e2 receptor ep4"))
+        && (260..=3200).contains(&len_bp)
+    {
+        return Some("PTGER4");
+    }
+    None
+}
+
+fn fetch_vertebrate_squamate_nuclear_panel(
+    safe_k: &str,
+    slot: &StudySlotSpec,
+    org_clause: &str,
+    requested_loci: &[&str],
+    cache_dir: &Path,
+) -> Vec<(String, String, String)> {
+    let cache_path = cache_dir.join(format!("vert_nuc_panel_v4_{}.json", safe_k));
+    if let Ok(raw) = fs::read_to_string(&cache_path) {
+        if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
+            if !parsed.is_empty() {
+                return parsed;
+            }
+        }
+    }
+    if slot.synonyms.is_empty() {
+        let v3_fast = cache_dir.join(format!("vert_nuc_panel_v3_{}.json", safe_k));
+        if let Ok(raw) = fs::read_to_string(&v3_fast) {
+            if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
+                if !parsed.is_empty() {
+                    if let Ok(js) = serde_json::to_string(&parsed) {
+                        let _ = fs::write(&cache_path, js);
+                    }
+                    return parsed;
+                }
+            }
+        }
+    }
+
+    let mut best: HashMap<&'static str, (String, String)> = HashMap::new();
+    let record_hit = |best: &mut HashMap<&'static str, (String, String)>,
+                      loc: &'static str,
+                      acc: String,
+                      seq: String| {
+        if !requested_loci.iter().any(|&r| r == loc) {
+            return;
+        }
+        let orf = extract_best_sense_orf_with_table(&seq, 4200, 1, false);
+        if orf.len() < vertebrate_squamate_min_bp(loc) {
+            return;
+        }
+        let replace = if loc == "RAG1" {
+            let new_aa = translate_cds_with_table(&orf, 1, (orf.len() / 3).max(1));
+            let new_has_core =
+                new_aa.contains("GMGDVSE") || new_aa.contains("ESCDG") || orf.len() >= 1800;
+            best.get(loc)
+                .map(|(_, prev_s)| {
+                    let prev_aa = translate_cds_with_table(prev_s, 1, (prev_s.len() / 3).max(1));
+                    let prev_has_core = prev_aa.contains("GMGDVSE")
+                        || prev_aa.contains("ESCDG")
+                        || prev_s.len() >= 1800;
+                    if new_has_core != prev_has_core {
+                        new_has_core
+                    } else {
+                        orf.len() > prev_s.len() && orf.len() <= 4200
+                    }
+                })
+                .unwrap_or(true)
+        } else {
+            best.get(loc)
+                .map(|(_, prev_s)| orf.len() > prev_s.len() && orf.len() <= 4200)
+                .unwrap_or(true)
+        };
+        if replace {
+            best.insert(loc, (acc, orf));
+        }
+    };
+
+    // Pre-seed from vert_nuc_panel_v3, v2 and v1 if present on disk so RefSeq & cached hits are reused
+    const KNOWN_SQUAMATE_LOCI: [&str; 12] = [
+        "CMOS", "BDNF", "NT3", "RAG1", "RAG2", "PRLR", "PNN", "R35", "DNAH3", "BMP2", "ZEB2", "PTGER4",
+    ];
+    for prev_ver in ["v3", "v2", "v1"] {
+        let prev_cache_path = cache_dir.join(format!("vert_nuc_panel_{}_{}.json", prev_ver, safe_k));
+        if let Ok(raw) = fs::read_to_string(&prev_cache_path) {
+            if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
+                for (loc_s, acc, seq) in parsed {
+                    if let Some(&loc_ref) = KNOWN_SQUAMATE_LOCI.iter().find(|&&rl| rl == loc_s) {
+                        record_hit(&mut best, loc_ref, acc, seq);
+                    }
+                }
+            }
+        }
+    }
+
+    // 1. Fast multiplexed db=protein -> fasta_cds_na sweep (captures clean CDS on RefSeq genomes and EMBL/GenBank Sanger exons)
+    {
+        let batch_prot_q = format!(
+            "({}) AND (CMOS[All Fields] OR MOS[Gene] OR \"c-mos\"[All Fields] OR BDNF[All Fields] OR NTF3[All Fields] OR NT3[All Fields] OR RAG1[All Fields] OR RAG2[All Fields] OR PRLR[All Fields] OR PNN[All Fields] OR pinin[All Fields] OR GPR149[All Fields] OR R35[All Fields] OR DNAH3[All Fields] OR BMP2[All Fields] OR ZEB2[All Fields] OR ZFHX1B[All Fields] OR PTGER4[All Fields] OR \"oocyte maturation\"[Title] OR \"brain-derived\"[Title] OR \"neurotrophin\"[Title] OR \"recombination activating\"[Title] OR \"prolactin receptor\"[Title] OR \"dynein\"[Title] OR \"bone morphogenetic\"[Title] OR \"prostaglandin E receptor 4\"[Title]) NOT mitochondri*[Title]",
+            org_clause
+        );
+        let es_batch_url = format!(
+            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&retmode=json&retmax=120&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
+            url_encode_sm(&batch_prot_q)
+        );
+        if let Some(es_txt) = supermatrix_entrez_get_retry(&es_batch_url) {
+            if let Ok(js) = serde_json::from_str::<serde_json::Value>(&es_txt) {
+                let ids: Vec<String> = js
+                    .get("esearchresult")
+                    .and_then(|e| e.get("idlist"))
+                    .and_then(|a| a.as_array())
+                    .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                    .unwrap_or_default();
+                if !ids.is_empty() {
+                    let ef_batch_url = format!(
+                        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
+                        url_encode_sm(&ids.join(","))
+                    );
+                    if let Some(fa_txt) = supermatrix_entrez_get_retry(&ef_batch_url) {
+                        let mut cur_hdr = String::new();
+                        let mut cur_seq = String::new();
+                        let flush_batch = |best: &mut HashMap<&'static str, (String, String)>, hdr: &str, seq: &str| {
+                            if hdr.is_empty() || hdr.contains("[pseudo=true]") {
+                                return;
+                            }
+                            let mut c: String = seq
+                                .bytes()
+                                .filter(|b| b.is_ascii_alphabetic())
+                                .map(|b| match b.to_ascii_uppercase() {
+                                    b'A' | b'C' | b'G' | b'T' => b.to_ascii_uppercase() as char,
+                                    b'R' | b'M' | b'W' | b'D' | b'H' | b'V' | b'N' => 'A',
+                                    b'Y' | b'S' | b'B' => 'C',
+                                    b'K' => 'G',
+                                    other => other as char,
+                                })
+                                .collect();
+                            let frame_drop = if hdr.contains("[frame=2]") {
+                                1
+                            } else if hdr.contains("[frame=3]") {
+                                2
+                            } else {
+                                0
+                            };
+                            if frame_drop > 0 && c.len() > frame_drop + 240 {
+                                c = c[frame_drop..].to_string();
+                            }
+                            if c.len() < 240 {
+                                return;
+                            }
+                            let gene = extract_bracket_tag(hdr, "gene");
+                            let prot = extract_bracket_tag(hdr, "protein");
+                            if let Some(loc) = classify_vertebrate_squamate_locus_title(&gene, &prot, hdr, c.len()) {
+                                let prot_id = extract_bracket_tag(hdr, "protein_id");
+                                let acc = if !prot_id.is_empty() {
+                                    prot_id
+                                } else {
+                                    hdr.trim_start_matches('>').split_whitespace().next().unwrap_or("PROT_CDS").to_string()
+                                };
+                                record_hit(best, loc, acc, c);
+                            }
+                        };
+                        for line in fa_txt.lines() {
+                            if line.starts_with('>') {
+                                flush_batch(&mut best, &cur_hdr, &cur_seq);
+                                cur_hdr = line.to_string();
+                                cur_seq.clear();
+                            } else {
+                                cur_seq.push_str(line.trim());
+                            }
+                        }
+                        flush_batch(&mut best, &cur_hdr, &cur_seq);
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Single multiplexed db=nuccore sweep (captures Sanger exons + RefSeq mRNAs)
+    {
+        let q_nuc = format!(
+            "({}) AND (CMOS[Gene] OR MOS[Gene] OR \"c-mos\"[Title] OR \"oocyte maturation factor\"[Title] OR BDNF[Gene] OR \"brain-derived neurotrophic factor\"[Title] OR NTF3[Gene] OR NT3[Gene] OR \"neurotrophin-3\"[Title] OR \"neurotrophin 3\"[Title] OR RAG1[Gene] OR \"recombination activating\"[Title] OR RAG2[Gene] OR PRLR[Gene] OR \"prolactin receptor\"[Title] OR PNN[Gene] OR pinin[Title] OR GPR149[Gene] OR R35[Gene] OR \"R35\"[Title] OR DNAH3[Gene] OR \"dynein axonemal heavy chain 3\"[Title] OR BMP2[Gene] OR \"bone morphogenetic protein 2\"[Title] OR ZEB2[Gene] OR ZFHX1B[Gene] OR PTGER4[Gene] OR \"prostaglandin E receptor 4\"[Title]) AND 280:6500[SLEN] NOT \"complete genome\"[Title] NOT \"whole genome shotgun\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT pseudogene[Title] NOT microsat*[Title]",
+            org_clause
+        );
+        if let Ok(items) = discover_entrez_with_retry_shared(
+            &format!("vert_nuc_batch_v4_{}", safe_k),
+            &q_nuc,
+            48,
+            280,
+            6500,
+            cache_dir,
+        ) {
+            for (sm, raw_s) in items {
+                let c = clean_acgt_only(&raw_s);
+                if let Some(loc) = classify_vertebrate_squamate_locus_title("", "", &sm.title, c.len()) {
+                    record_hit(&mut best, loc, sm.accession, c);
+                }
+            }
+        }
+    }
+
+    let out: Vec<(String, String, String)> = best
+        .into_iter()
+        .map(|(loc, (acc, seq))| (loc.to_string(), acc, seq))
+        .collect();
+    if !out.is_empty() {
+        if let Ok(js) = serde_json::to_string(&out) {
+            let _ = fs::write(&cache_path, js);
+        }
+    }
+    eprintln!(
+        "  [Squamate Nuclear Panel] {} ({}) -> {}/{} loci",
+        slot.tip_code,
+        crate::privacy::abbreviate_binomial_for_cli_log(&slot.species),
+        out.len(),
+        requested_loci.len()
+    );
+    out
+}
+
 /// Executes a full 5-stage multi-compartment study driven strictly by a JSON `DeclarativeStudyConfig`
 /// (`--study-config <path.json>`), eliminating per-study Rust runner files.
 pub fn execute_declarative_study(
@@ -6712,7 +7077,7 @@ pub fn execute_declarative_study(
         sqlite_path: cache.cache_dir.join(&cfg.seqnet_sqlite_name),
         database_id: cfg.validation_set_id.clone(),
         nexus_output_path: run_dir.join("seqnet").join(&cfg.nexus_filename),
-        allow_live_entrez: true,
+        allow_live_entrez: !std::env::var("CRV_REUSE_SEQNET").is_ok_and(|v| v == "1"),
         execution_mode: ExecutionMode::Headless,
         locus_names: bench.loci.clone(),
         sampling_taxa: bench.all_families(),
@@ -6936,11 +7301,9 @@ pub fn execute_declarative_study(
         let org_clause = if slot.synonyms.is_empty() {
             format!("\"{}\"[Organism]", slot.species)
         } else {
-            let parts: Vec<String> = slot
-                .synonyms
-                .iter()
-                .map(|s| format!("\"{}\"[Organism]", s))
-                .collect();
+            let mut parts: Vec<String> = Vec::with_capacity(slot.synonyms.len() + 1);
+            parts.push(format!("\"{}\"[Organism]", slot.species));
+            parts.extend(slot.synonyms.iter().map(|s| format!("\"{}\"[Organism]", s)));
             format!("({})", parts.join(" OR "))
         };
         let safe_k = slot.tip_code.replace(':', "_").to_ascii_lowercase();
@@ -7003,14 +7366,24 @@ pub fn execute_declarative_study(
                     }
                 }
             }
-        } else if cfg.universal_archaea_eukarya {
-            let panel = fetch_universal_archaea_eukarya_panel(
-                &safe_k,
-                slot,
-                &org_clause,
-                &loc_order,
-                &val_cache_dir,
-            );
+        } else if cfg.universal_archaea_eukarya || loc_order.iter().any(|l| is_vertebrate_squamate_nuclear_locus(l)) {
+            let panel = if cfg.universal_archaea_eukarya {
+                fetch_universal_archaea_eukarya_panel(
+                    &safe_k,
+                    slot,
+                    &org_clause,
+                    &loc_order,
+                    &val_cache_dir,
+                )
+            } else {
+                fetch_vertebrate_squamate_nuclear_panel(
+                    &safe_k,
+                    slot,
+                    &org_clause,
+                    &loc_order,
+                    &val_cache_dir,
+                )
+            };
             for (loc_tag, acc, seq) in panel {
                 by_sp_loc.insert(
                     (format!("__tip__:{}", slot.tip_code), loc_tag.clone()),
@@ -7188,11 +7561,9 @@ pub fn execute_declarative_study(
                 let org_clause = if slot.synonyms.is_empty() {
                     format!("\"{}\"[Organism]", slot.species)
                 } else {
-                    let parts: Vec<String> = slot
-                        .synonyms
-                        .iter()
-                        .map(|s| format!("\"{}\"[Organism]", s))
-                        .collect();
+                    let mut parts: Vec<String> = Vec::with_capacity(slot.synonyms.len() + 1);
+                    parts.push(format!("\"{}\"[Organism]", slot.species));
+                    parts.extend(slot.synonyms.iter().map(|s| format!("\"{}\"[Organism]", s)));
                     format!("({})", parts.join(" OR "))
                 };
                 let q_coi = format!(
@@ -8639,6 +9010,22 @@ pub fn refresh_declarative_stage5_skylines_in_place(
                 }
             }
         }
+    } else {
+        for slot in &cfg.species_slots {
+            let sp_k = norm_species_key(&slot.species);
+            let safe_k = slot.tip_code.replace(':', "_").to_ascii_lowercase();
+            for ver in ["v4", "v3", "v2", "v1"] {
+                let p = val_cache_dir.join(format!("vert_nuc_panel_{}_{}.json", ver, safe_k));
+                if let Ok(raw) = fs::read_to_string(&p) {
+                    if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
+                        for (loc_tag, acc, seq) in parsed {
+                            by_sp_loc.entry((sp_k.clone(), loc_tag)).or_insert((acc, seq));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
     let empty_genus_loc: HashMap<(String, String), (String, String, String)> = HashMap::new();
     let empty_genus_cnt: HashMap<String, usize> = HashMap::new();
@@ -8736,7 +9123,13 @@ pub fn refresh_declarative_stage4_families_in_place(
     manifest: &mut SupervisorRunManifest,
     report: &mut MultiCompartmentStudyReport,
 ) -> Result<(), String> {
-    let val_cache_dir = cache.cache_dir.join("validation").join(&cfg.cache_subdir);
+    let direct_cache_dir = cache.cache_dir.join(&cfg.cache_subdir);
+    let val_cache_dir = if direct_cache_dir.is_dir() {
+        direct_cache_dir
+    } else {
+        cache.cache_dir.join("validation").join(&cfg.cache_subdir)
+    };
+    fs::create_dir_all(&val_cache_dir).map_err(|e| e.to_string())?;
     let old_fam_bp: usize = report
         .functional_families
         .iter()
@@ -8768,7 +9161,8 @@ pub fn refresh_declarative_stage4_families_in_place(
     let new_total_recs = n_slots + nuc_tot + pop_iso_tot;
 
     report.functional_families = functional_families;
-    report.nuclear_aligned_cols = nuc_aligned_cols_total;
+    let sm_nuc_cols = report.supermatrix_aligned_cols.saturating_sub(report.mito_aligned_cols);
+    report.nuclear_aligned_cols = sm_nuc_cols + nuc_aligned_cols_total;
     report.stage_codon_dnds_ms = stage_codon_dnds_ms;
     report.total_records_on_disk = new_total_recs;
     report.total_raw_bp_on_disk = new_total_raw_bp;
@@ -8830,6 +9224,8 @@ pub fn refresh_declarative_stage4_families_in_place(
                     11
                 } else if cfg.universal_archaea_eukarya {
                     1
+                } else if cfg.genetic_code_table == 2 {
+                    2
                 } else {
                     5
                 };

@@ -5,18 +5,19 @@
 ---
 
 <!-- AUTO-LABS-SUMMARY:START -->
-## Validated Preprints (`34`), Validated Tool Calibrations (`37`) & Pipeline Benchmarks (`95` Total Reports)
+## Validated Preprints (`35`), Validated Tool Calibrations (`37`) & Pipeline Benchmarks (`96` Total Reports)
 
-- **Total Lab Discovery Entries**: **95** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
-  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-34`, `v2.0.2`)**: **34** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
+- **Total Lab Discovery Entries**: **96** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
+  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-35`, `v2.0.2`)**: **35** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
   - **✅ Validated Head-to-Head Tool Calibrations**: **37** native-vs-external tool calibration benchmarks (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`)
   - **🔬 Pipeline & Model-Calibration Benchmarks**: **0** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
-  - **Curated Validation Dataset Registry**: **72** datasets (`VAL-SET-001` through `VAL-SET-072`)
+  - **Curated Validation Dataset Registry**: **73** datasets (`VAL-SET-001` through `VAL-SET-073`)
 
-#### ✅ 34 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-34`, `v2.0.2`)
+#### ✅ 35 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-35`, `v2.0.2`)
 
 | ID & Status | Preprint Monograph Title & Live Link | Master Concept Zenodo DOI | Signal Rating | Validation Set Provenance |
 | :--- | :--- | :--- | :--- | :--- |
+| **#150** `✅ Verified Preprint` | **[Origin of Serpentes Across Toxicofera via Partitioned Squamate Phylogenomics, Visual Rhodopsin Pocket Modeling (PDB 1U19), and Thermosensory Remodeling](https://crvscience.com/labs/discoveries/serpentes-origin-phylogenomics)** | `Verified` | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-074-SERPENTES-ORIGIN-TIMETREE` |
 | **#149** `✅ Verified Preprint` | **[Origins of Primate Blood Groups Across Order Primates via Partitioned Phylogenomics and ABO Glycosyltransferase Pocket Modeling](https://crvscience.com/labs/discoveries/primate-blood-types-evolution)** | [`10.5281/zenodo.24633718`](https://doi.org/10.5281/zenodo.24633718) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-073-PRIMATE-BLOOD-TYPES-ORIGIN-TIMETREE` |
 | **#148** `✅ Verified Preprint` | **[Origins of Mycorrhizal Symbiosis Across the Fungal Kingdom via Partitioned Phylogenomics and Phosphate-Transporter Remodeling](https://crvscience.com/labs/discoveries/mycorrhizal-fungi-evolution-timetree)** | [`10.5281/zenodo.24622739`](https://doi.org/10.5281/zenodo.24622739) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-072-MYCORRHIZAL-FUNGI-ORIGINS-KINGDOM-TIMETREE` |
 | **#147** `✅ Verified Preprint` | **[Asgardarchaeota-to-LECA Phylogenomics, Nuclear Pore Ran-GTPase Switching (1BYU), and Transcriptional Compartmentalization in the Origin of the Eukaryotic Nucleus](https://crvscience.com/labs/discoveries/eukaryotic-nucleus-asgard-origin)** | [`10.5281/zenodo.24504303`](https://doi.org/10.5281/zenodo.24504303) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-071-EUKARYOTIC-NUCLEUS-ASGARD-LECA-ORIGIN` |
@@ -52,10 +53,11 @@
 | **#109** `✅ Verified Preprint` | **[Archosauria-to-Crown-Aves Divergence, K–Pg Neoaves Radiation, and Convergent Ratite Flight Loss Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/theropoda-crown-aves-timetree-kpg)** | [`10.5281/zenodo.23971260`](https://doi.org/10.5281/zenodo.23971260) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-042-THEROPODA-CROWN-AVES-TIMETREE-114RECORDS` |
 | **#108** `✅ Verified Preprint` | **[Phylogenomic Divergence, Hominoid Rate Slowdown, and Pleistocene Tip-Dating Across Primates Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/primate-evolution-timetree-chronogram)** | [`10.5281/zenodo.23971921`](https://doi.org/10.5281/zenodo.23971921) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-041-PRIMATE-EUARCHONTOGLIRES-TIMETREE-116RECORDS` |
 
-#### Latest 12 Lab Discovery Entries (`#137`–`#149`)
+#### Latest 12 Lab Discovery Entries (`#138`–`#150`)
 
 | # & Validation Status | Entry Title | Scope Tier | Beaker Signal | Date |
 | :--- | :--- | :--- | :--- | :--- |
+| **#150** `✅ Verified Preprint` | [Origin of Serpentes Across Toxicofera via Partitioned Squamate Phylogenomics, Visual Rhodopsin Pocket Modeling (PDB 1U19), and Thermosensory Remodeling](https://crvscience.com/labs/discoveries/serpentes-origin-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 28, 2026 |
 | **#149** `✅ Verified Preprint` | [Origins of Primate Blood Groups Across Order Primates via Partitioned Phylogenomics and ABO Glycosyltransferase Pocket Modeling](https://crvscience.com/labs/discoveries/primate-blood-types-evolution) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 28, 2026 |
 | **#148** `✅ Verified Preprint` | [Origins of Mycorrhizal Symbiosis Across the Fungal Kingdom via Partitioned Phylogenomics and Phosphate-Transporter Remodeling](https://crvscience.com/labs/discoveries/mycorrhizal-fungi-evolution-timetree) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 27, 2026 |
 | **#147** `✅ Verified Preprint` | [Asgardarchaeota-to-LECA Phylogenomics, Nuclear Pore Ran-GTPase Switching (1BYU), and Transcriptional Compartmentalization in the Origin of the Eukaryotic Nucleus](https://crvscience.com/labs/discoveries/eukaryotic-nucleus-asgard-origin) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 23, 2026 |
@@ -67,9 +69,8 @@
 | **#140** `✅ Verified Preprint` | [Global Phylogenomics of Plant-Parasitic and Agricultural Pest Nematodes: Native Rust Quartet Coalescent Species-Tree Inference, HGT Cellulase and Stylet Effector Selection, Cytochrome P450 Modeling, and Multi-Locus Skylines](https://crvscience.com/labs/discoveries/nematoda-agricultural-pests-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 14, 2026 |
 | **#139** `🔬 Pipeline Benchmark` | [Planetary Boundaries and Earth System Dynamics: A Comprehensive Biophysical Assessment of Holocene Stability, Anthropogenic Forcing, and Coupled Tipping Cascades](https://crvscience.com/labs/discoveries/planetary-boundaries-earth-systems-assessment) | `Tier 1` | Unrated (`0/5`) | Nov 11, 2026 |
 | **#138** `✅ Verified Preprint` | [Global Phylogenomic Radiation of Isoptera and Sister Wood-Roach Outgroups (Blattodea: Termitoidae): Native Rust Quartet Coalescent Species-Tree Inference, Endogenous Lignocellulase and Cytochrome P450 Selection, and Cross-Regional vs. Multi-Locus Demographic Skylines](https://crvscience.com/labs/discoveries/isoptera-global-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 10, 2026 |
-| **#137** `✅ Verified Preprint` | [Global Phylogenomic Radiation of Nudibranchia and Allied Nudipleura (Gastropoda: Heterobranchia): Native Rust Quartet Coalescent Species-Tree Inference, Kleptocnidae and Terpenoid Cytochrome P450 Selection, and Cross-Regional vs. Multi-Locus Demographic Skylines](https://crvscience.com/labs/discoveries/nudibranch-global-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 10, 2026 |
 
-#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-072`)
+#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-073`)
 
 | Validation Set ID | Biological & Mathematical Domain | Benchmark Command | Dev / Reserve Split | Published Discovery Reports |
 | :--- | :--- | :--- | :--- | :--- |
@@ -145,4 +146,5 @@
 | `VAL-SET-071-EUKARYOTIC-NUCLEUS-ASGARD-LECA-ORIGIN` | Asgardarchaeota-to-LECA Eukaryogenesis & Nuclear Origin, Partitioned BIC ModelTest + RY3 Compositional Recoding, Quartet MSC & ABBA-BABA Introgression, Nuclear Functional Family Selection (VPS4/HHT1/RPB2/RAN + 1BYU), & Phylodynamic Skylines | `eukaryotic-nucleus-origin-dualpass` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified UFBoot2 (B=500) across 18 partitioned universal loci (RCFV collapsed 83.6% from 0.1441 unrecoded [0.1558 0-Beaker] to 0.0236 RY3) | [`eukaryotic-nucleus-asgard-origin`](https://crvscience.com/labs/discoveries/eukaryotic-nucleus-asgard-origin) |
 | `VAL-SET-072` | Fungal Kingdom Mycorrhizal Terrestrialization, Partitioned BIC ModelTest + RY3 Compositional Recoding, Quartet MSC & ABBA-BABA Introgression, Symbiotic Transporter Codon Selection (CHS1/MEP2/MST2/PiPT + PDB 4J05), & Conspecific Skylines | `mycorrhizal-fungi-evolution-timetree` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified UFBoot2 (B=500) across 23 partitioned nuclear loci (RCFV collapsed 87.1% from 0.0987 unrecoded [0.0993 0-Beaker] to 0.0127 RY3) | [`mycorrhizal-fungi-evolution-timetree`](https://crvscience.com/labs/discoveries/mycorrhizal-fungi-evolution-timetree) |
 | `VAL-SET-073-PRIMATE-BLOOD-TYPES-ORIGIN-TIMETREE` | Order Primates Evolution & Blood-Group Immunogenetics (ABO, RHD/RHCE, FUT2, ACKR1/DARC), Partitioned BIC ModelTest + RY3 Compositional Recoding, Quartet MSC & ABBA-BABA Introgression, & Conspecific Coalescent Skylines | `primate-blood-types-evolution` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 23 partitioned loci (RCFV collapsed 86.0% from 0.0171 unrecoded [0.0878 0-Beaker] to 0.0024 RY3) | [`primate-blood-types-evolution`](https://crvscience.com/labs/discoveries/primate-blood-types-evolution) |
+| `VAL-SET-074-SERPENTES-ORIGIN-TIMETREE` | Order Squamata & Suborder Serpentes Evolution, Visual Opsins (RH1, SWS1), Infrared TRPA1 & Secretory PLA2 Selection, Partitioned BIC ModelTest + RY3 Compositional Recoding, Quartet MSC & ABBA-BABA Introgression, & Conspecific Coalescent Skylines | `serpentes-origin-phylogenomics` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 19 partitioned loci (RCFV = 0.0073 RY3 vs. 0.1742 unrecoded 0-Beaker) | [`serpentes-origin-phylogenomics`](https://crvscience.com/labs/discoveries/serpentes-origin-phylogenomics) |
 <!-- AUTO-LABS-SUMMARY:END -->

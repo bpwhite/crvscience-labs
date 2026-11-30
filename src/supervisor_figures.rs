@@ -4474,6 +4474,7 @@ fn render_bemisia_fig5_selection_and_sweep(
         let is_col4_1li1 = pdb.template_pdb_code.contains("1LI1");
         let is_pipt_4j05 = pdb.template_pdb_code.contains("4J05");
         let is_abo_1lzi = pdb.template_pdb_code.contains("1LZI");
+        let is_rh1_1u19 = pdb.template_pdb_code.contains("1U19");
         let is_non_heme = !pdb.het_atoms.is_empty() && !pdb.het_atoms.iter().any(|h| h.atom_name == "FE");
         // Domain legend callouts in Upper Viewport corners
         if is_col4_1li1 {
@@ -4491,6 +4492,11 @@ fn render_bemisia_fig5_selection_and_sweep(
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● DXD Mn²⁺ Motif (Asp211–Val212–Asp213)</text>"##);
             svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● H-Antigen Acceptor Cleft (Fucα1-2Gal)</text>"##);
             svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● A/B Specificity Switch (Leu266 / Gly268)</text>"##);
+        } else if is_rh1_1u19 {
+            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● TM1–TM4 Helical Bundle (35–174)</text>"##);
+            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Extracellular Plug (E2 Loop)</text>"##);
+            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● DRY / NPxxY Transducin Switch</text>"##);
+            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● TM7 Lys296 Retinal Pocket</text>"##);
         } else if is_universal_ae || is_non_heme {
             svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● P-Loop / Switch I (Thr24 Mg²⁺)</text>"##);
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● C-Term / Switch Core</text>"##);
@@ -4517,6 +4523,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Occluded PO₄ Substrate (A 600, 5 Atoms) &amp; Asn431–Nδ2 Polar Anchor</text>"##);
             } else if is_abo_1lzi {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site UDP (A 475) + Mn²⁺ (A 406) &amp; Asp213–Oδ2 DXD Coordination</text>"##);
+            } else if is_rh1_1u19 {
+                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: 11-cis-Retinal Chromophore (RET A 1296, 20 Atoms) &amp; Lys296–Nζ Schiff Base</text>"##);
             } else {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site GDP (28 Atoms) + Mg²⁺ A 221 &amp; Thr24–Oγ1 Bond</text>"##);
             }
@@ -4587,6 +4595,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     "MFS H⁺–Pᵢ Symport Core (Gln177 / Tyr150 / Asp324 / Asn431)"
                 } else if is_abo_1lzi {
                     "DXD Motif (Asp211–Asp213) &amp; Leu266 / Gly268 A/B Specificity Pocket"
+                } else if is_rh1_1u19 {
+                    "Protonated Schiff Base (Lys296=C15) &amp; Glu113 Counterion Pocket"
                 } else {
                     "P-Loop Walker A (GDGGTGKT) &amp; Switch II (DTAGQE)"
                 }
@@ -4703,7 +4713,7 @@ fn render_bemisia_fig5_selection_and_sweep(
                     mx, my, mx, my + 2.2, metal_lbl
                 ));
             }
-            if (is_col4_1li1 || is_pipt_4j05) && thr24_pill_info.is_none() {
+            if (is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19) && thr24_pill_info.is_none() {
                 if let Some((sgx, sgy, sgz, cys_num, nz_dist)) = pdb.proximal_cys_sg {
                     let og_raw = proj_lig(sgx, sgy, sgz);
                     let ox = og_raw.0.clamp(1136.0, 1290.0);
@@ -4737,6 +4747,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     format!("Asn431 (ORF {}) Nδ2–PO₄ = {:.2} Å", cys_num, mg_dist)
                 } else if is_abo_1lzi {
                     format!("Asp213 (ORF {}) Oδ2–Mn²⁺ = {:.2} Å", cys_num, mg_dist)
+                } else if is_rh1_1u19 {
+                    format!("Lys296 (ORF {}) Nζ=C15 = {:.2} Å", cys_num, mg_dist)
                 } else {
                     format!("Thr24 (ORF {}) Oγ1–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
                 };
@@ -4753,6 +4765,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● PO₄ Phosphorus (P)  ● Orthophosphate O⁻  ● Asn431 Nδ2  ● H⁺–Pᵢ Pocket</text>"##);
             } else if is_abo_1lzi {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mn²⁺ Cofactor  ● α/β-PO₄ P  ● Uracil N  ● Pyrophosphate/Ribose O⁻  ● Asp213 Oδ2</text>"##);
+            } else if is_rh1_1u19 {
+                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Lys296 Nζ Schiff Base  ● β-Ionone Ring &amp; Polyene C  ● TM3–TM7 Retinal Cavity</text>"##);
             } else {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺  ● α/β-PO₄ P  ● Guanine N  ● Phosphate/Ribose O⁻  ● Thr24 Oγ1</text>"##);
             }
@@ -4981,6 +4995,15 @@ fn render_bemisia_fig5_selection_and_sweep(
                 pdb.kabsch_rmsd_angstrom,
                 pdb.tm_score
             )
+        } else if is_rh1_1u19 {
+            format!(
+                "Template {} | {} Cα + {} RET | Kabsch RMSD = {:.3} Å | TM = {:.4}",
+                pdb.template_pdb_code.split(" (").next().unwrap_or("1U19_A"),
+                pdb.atoms.len(),
+                pdb.het_atoms.len(),
+                pdb.kabsch_rmsd_angstrom,
+                pdb.tm_score
+            )
         } else if is_non_heme {
             format!(
                 "Template {} | {} Cα + {} GDP/MG | Kabsch RMSD = {:.3} Å | TM = {:.4}",
@@ -5016,6 +5039,7 @@ fn render_bemisia_fig5_selection_and_sweep(
             Some(p) if is_col4_1li1 => format!(" | Hyl211 Nζ–ACT = {:.2} Å", p.4),
             Some(p) if is_pipt_4j05 => format!(" | Asn431 Nδ2–PO₄ = {:.2} Å", p.4),
             Some(p) if is_abo_1lzi => format!(" | Asp213 Oδ2–Mn²⁺ = {:.2} Å", p.4),
+            Some(p) if is_rh1_1u19 => format!(" | Lys296 Nζ=C15 = {:.2} Å", p.4),
             Some(p) if is_non_heme => format!(" | Mg²⁺–Oγ1 = {:.2} Å", p.4),
             Some(p) => format!(" | Fe–Sγ = {:.2} Å", p.4),
             None => String::new(),
@@ -5503,11 +5527,20 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             "B2. Katoh E-INS-i + Gotoh",
             if is_universal_ae {
                 "• R1-R6/L1/L4: EF1A/RPB2 MSA".to_string()
+            } else if study
+                .popset_skylines
+                .first()
+                .map(|p| p.locus_name.contains("CYTB"))
+                .unwrap_or(false)
+            {
+                "• R1-R6/L1/L4: CYTB MSA".to_string()
             } else {
                 "• R1-R6/L1/L4: COX1 MSA".to_string()
             },
             if is_universal_ae {
                 "• L2/L4/L5: mafft-native rRNA".to_string()
+            } else if theme.fig6_its_label.contains("18S") {
+                "• L2: mafft-native 18S rDNA".to_string()
             } else {
                 "• L2/L5: mafft-native ITS".to_string()
             },
@@ -6079,8 +6112,16 @@ fn generate_bemisia_supplemental_alignview_snapshots(
     let is_universal_ae = theme.supp_s3_source.contains("Universal");
     let is_nuclear_code1_s3 = theme.supp_s3_source.contains("Nuclear Code 1");
     let is_col4_s1 = theme.supp_s1_source.contains("COL4");
+    let is_rh1_s1 = theme.supp_s1_source.contains("RH1") || theme.supp_s1_title.contains("RH1");
+    let is_18s_s2 = theme.supp_s2_title.contains("18S") || theme.supp_s2_source.contains("18S");
+    let is_vert_mito2_s3 = theme.supp_s3_title.contains("Code 2")
+        || theme.supp_s3_source.contains("Code 2")
+        || (!is_bacterial
+            && !is_universal_ae
+            && !is_nuclear_code1_s3
+            && theme.supp_s3_title.contains("Vertebrate"));
 
-    // --- Supplemental Figure S1: FAM-04 Primary Structural Target (CYP450, Ran GTPase, or COL4A1, Dual DNA+AA) ---
+    // --- Supplemental Figure S1: FAM-04 Primary Structural Target (CYP450, Ran GTPase, COL4A1, or RH1, Dual DNA+AA) ---
     let s1_fasta = aln_dir.join(&theme.supp_s1_fasta_name);
     if s1_fasta.is_file() {
         let mut ws = AlignmentWorkspace::from_file(
@@ -6104,6 +6145,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             &["GDGGTGKT", "GDGGT", "DGGTG", "GTGKT", "DTAGQE", "NKVD", "FNVWD"]
         } else if is_col4_s1 {
             &["HSQTT", "GYLLV", "SFLFV", "GPPGP", "GFPGP"]
+        } else if is_rh1_s1 {
+            &["NPIIY", "NPVIY", "NKPFR", "CWLPY", "DRYVV", "ERYVV", "AKTS", "FLLLI"]
         } else {
             &["PFGDGPRNCIG", "FGDGPRNCIG", "GPRLC", "GPRNC", "GPRMC", "FGDGP", "GKRNC", "GPRSC", "GPRIC", "GPRAC", "FGAGP", "FGEGP", "FSAGP", "FGGGP"]
         };
@@ -6113,10 +6156,10 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             s1_motifs,
             22,
         );
-        // Remove duplicate generic G-x-G-x-x-G or spurious heme auto-annotation on GTPase / Collagen alignments
+        // Remove duplicate generic G-x-G-x-x-G or spurious heme auto-annotation on GTPase / Collagen / Opsin alignments
         ws.features.retain(|f| {
-            !((is_universal_ae || is_col4_s1) && f.feature_id.starts_with("MOTIF-HEME-"))
-                && !(is_col4_s1 && f.feature_id.starts_with("MOTIF-GXGXXG-"))
+            !((is_universal_ae || is_col4_s1 || is_rh1_s1) && f.feature_id.starts_with("MOTIF-HEME-"))
+                && !((is_col4_s1 || is_rh1_s1) && f.feature_id.starts_with("MOTIF-GXGXXG-"))
                 && !(f.feature_id.starts_with("MOTIF-GXGXXG-")
                     && f.start_col_1based <= m_e1
                     && f.end_col_1based >= m_s1)
@@ -6128,6 +6171,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "RAN-PLOOP".to_string()
                 } else if is_col4_s1 {
                     "COL4-NC1-CORE".to_string()
+                } else if is_rh1_s1 {
+                    "RH1-TM7-RET".to_string()
                 } else {
                     "CYP450-HEME".to_string()
                 },
@@ -6138,6 +6183,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Ran GTPase Walker A P-Loop (GDGGTGKT)".to_string()
                 } else if is_col4_s1 {
                     "Collagen IV Triple-Helix / NC1 Domain (COL4A1)".to_string()
+                } else if is_rh1_s1 {
+                    "7-TM Opsin Chromophore Pocket & NPxxY Motif (PDB 1U19)".to_string()
                 } else {
                     "Heme-Thiolate Cys-Loop (PFGDGPRNCIG)".to_string()
                 },
@@ -6152,6 +6199,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Conserved Walker A phosphate/Mg2+-GDP/GTP switch gating nuclear import/export (1BYU 2.15 A)".to_string()
                 } else if is_col4_s1 {
                     "Conserved Type IV Collagen Gly-X-Y / NC1 sulfilimine scaffold (1LI1 1.90 A)".to_string()
+                } else if is_rh1_s1 {
+                    "Conserved TM7 Lys296 protonated Schiff-base & NPxxY switch across squamate RH1 (1U19 2.20 A)".to_string()
                 } else {
                     "Proximal Cys axial thiolate coordinating catalytic Fe3+ (2.35 A)".to_string()
                 },
@@ -6175,6 +6224,11 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         } else if is_col4_s1 {
             format!(
                 "runie-align-view | {} Collagen IV NC1 / Gly-X-Y Window ({}..{} bp, Standard Code 1)",
+                theme.supp_s1_title, s1, e1
+            )
+        } else if is_rh1_s1 {
+            format!(
+                "runie-align-view | {} 7-TM Opsin Chromophore Window ({}..{} bp, Standard Code 1)",
                 theme.supp_s1_title, s1, e1
             )
         } else {
@@ -6275,7 +6329,7 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             crate::align_viewer::AlignmentFeatureAnnotation {
                 feature_id: if is_bacterial {
                     "16S-rRNA".to_string()
-                } else if is_universal_ae {
+                } else if is_universal_ae || is_18s_s2 {
                     "18S-rRNA".to_string()
                 } else {
                     "ITS1-5.8S".to_string()
@@ -6285,6 +6339,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Bacterial 16S rRNA Variable/Stem Junction".to_string()
                 } else if is_universal_ae {
                     "Eukaryotic 18S rRNA Stem & Expansion Segment Boundary".to_string()
+                } else if is_18s_s2 {
+                    "Eukaryotic 18S SSU rRNA Stem & Variable Loop Boundary".to_string()
                 } else {
                     "ITS1 Spacer Indel / 5.8S rRNA Stem Junction".to_string()
                 },
@@ -6297,6 +6353,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Katoh E-INS-i preserves 16S rRNA stem homology across variable loop indels".to_string()
                 } else if is_universal_ae {
                     "Katoh E-INS-i preserves 18S rRNA stem homology across eukaryotic expansion loops".to_string()
+                } else if is_18s_s2 {
+                    "Katoh E-INS-i preserves single-subunit 18S rRNA stem homology across variable loop indels".to_string()
                 } else {
                     "Katoh E-INS-i preserves 5.8S stem homology across flanking ITS1 indels".to_string()
                 },
@@ -6322,6 +6380,11 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                 "runie-align-view | mafft-native Katoh E-INS-i Eukaryotic 18S rRNA Stem Junction ({}..{} bp)",
                 s1, e1
             )
+        } else if is_18s_s2 {
+            format!(
+                "runie-align-view | mafft-native Katoh E-INS-i Eukaryotic 18S SSU rRNA Stem ({}..{} bp)",
+                s1, e1
+            )
         } else {
             format!(
                 "runie-align-view | mafft-native Katoh E-INS-i Nuclear ITS1-5.8S Junction ({}..{} bp)",
@@ -6334,11 +6397,13 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         mirror_pair(&svg_out, &png_out, &theme.supp_s2_stem)?;
     }
 
-    // --- Supplemental Figure S3: Phased Coding Locus (Mito Table 5, Bacterial Code 11, Nuclear Code 1, or Universal Code 1/11) ---
+    // --- Supplemental Figure S3: Phased Coding Locus (Mito Table 5, Vertebrate Mito Table 2, Bacterial Code 11, Nuclear Code 1, or Universal Code 1/11) ---
     let s3_fasta = aln_dir.join("supp_s3_cox1_64taxa.fasta");
     if s3_fasta.is_file() {
         let gcode = if is_bacterial || is_universal_ae || is_nuclear_code1_s3 {
             GeneticCodeTable::Standard1
+        } else if is_vert_mito2_s3 {
+            GeneticCodeTable::VertebrateMito2
         } else {
             GeneticCodeTable::InvertebrateMito5
         };
@@ -6357,6 +6422,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             "Codon-Locked Archaea-Eukarya MSA (Universal Code 1/11: TAA/TAG/TGA Stops)".to_string()
         } else if is_nuclear_code1_s3 {
             "Codon-Locked Nuclear Housekeeping MSA (Standard Code 1: TAA/TAG/TGA Stops)".to_string()
+        } else if is_vert_mito2_s3 {
+            "COX1-Phased Codon MSA (Vertebrate Mitochondrial Code Table 2: TGA=W, AGA/AGG=*)".to_string()
         } else {
             "COX1-Phased Codon MSA (Invertebrate Mitochondrial Code Table 5: TGA=W, AGA=S)".to_string()
         };
@@ -6421,6 +6488,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Zero internal stops under Code 1/11 uniting Asgardarchaeota & crown Eukarya".to_string()
                 } else if is_nuclear_code1_s3 {
                     "Zero internal stops under Standard Code 1 across Holozoa, Ctenophora, Porifera, Placozoa, Cnidaria & Bilateria".to_string()
+                } else if is_vert_mito2_s3 {
+                    "Zero internal stops under Vertebrate Mito Table 2; 3rd-pos RY3 transition control".to_string()
                 } else {
                     "Zero internal stops under Invertebrate Mito Table 5; heavy 3rd-pos AT transitions".to_string()
                 },
@@ -6454,6 +6523,11 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         } else if is_nuclear_code1_s3 {
             format!(
                 "runie-align-view | Holozoa & Metazoa EF1A Core ({}..{} bp, Standard Code 1 — 0 Internal Stops)",
+                s1, e1
+            )
+        } else if is_vert_mito2_s3 {
+            format!(
+                "runie-align-view | Phased COX1 ({}..{} bp, Vertebrate Mito Table 2: TGA=W, AGA/AGG=* — 0 Stops)",
                 s1, e1
             )
         } else {

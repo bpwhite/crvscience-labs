@@ -244,6 +244,32 @@ pub fn build_named_locus_panel(names: &[String], invert_mito: bool) -> Vec<Locus
             entrez_synonyms: syns.iter().map(|s| (*s).to_string()).collect(),
         });
     }
+    // Conserved single-copy vertebrate/squamate nuclear exons (Genetic Code 1).
+    let core_vertebrate_squamate: &[(&str, bool, usize, usize, &[&str])] = &[
+        ("CMOS", true, 300, 1800, &["CMOS", "MOS", "c-mos", "oocyte maturation factor Mos"]),
+        ("BDNF", true, 350, 2000, &["BDNF", "brain-derived neurotrophic factor"]),
+        ("NT3", true, 350, 1800, &["NTF3", "NT3", "NT-3", "neurotrophin-3", "neurotrophin 3"]),
+        ("RAG1", true, 500, 3800, &["RAG1", "recombination activating 1", "recombination activating gene 1"]),
+        ("RAG2", true, 400, 2400, &["RAG2", "recombination activating 2", "recombination activating gene 2"]),
+        ("PRLR", true, 400, 2800, &["PRLR", "prolactin receptor"]),
+        ("PNN", true, 400, 3200, &["PNN", "pinin"]),
+        ("R35", true, 400, 2400, &["GPR149", "R35", "G protein-coupled receptor 149"]),
+        ("DNAH3", true, 450, 4200, &["DNAH3", "dynein axonemal heavy chain 3"]),
+        ("BMP2", true, 400, 2200, &["BMP2", "bone morphogenetic protein 2"]),
+        ("ZEB2", true, 450, 4200, &["ZEB2", "ZFHX1B", "zinc finger E-box binding homeobox 2"]),
+        ("PTGER4", true, 350, 2400, &["PTGER4", "prostaglandin E receptor 4"]),
+    ];
+    for &(name, coding, min_bp, max_bp, syns) in core_vertebrate_squamate {
+        catalogue.push(LocusSpec {
+            canonical_name: name.to_string(),
+            locus_class: LocusClass::Nuclear,
+            protein_coding: coding,
+            genetic_code_table: 1,
+            min_expected_bp: min_bp,
+            max_expected_bp: max_bp,
+            entrez_synonyms: syns.iter().map(|s| (*s).to_string()).collect(),
+        });
+    }
     names
         .iter()
         .filter_map(|n| catalogue.iter().find(|l| l.canonical_name.eq_ignore_ascii_case(n)).cloned())

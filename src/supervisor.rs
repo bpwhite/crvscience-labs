@@ -4071,6 +4071,51 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         m.calibrated_nodes = lsd2_out.calibrated_nodes.clone();
                         rep.calibrated_nodes = lsd2_out.calibrated_nodes;
                         rep.solved_timetree_newick = lsd2_out.timetree_newick;
+                        // Recompute clade_recovery_summary.json against current benchmark design
+                        let bench_rel = Path::new(&cfg.benchmark_design_path);
+                        let bench_path = if bench_rel.is_absolute() || bench_rel.is_file() {
+                            bench_rel.to_path_buf()
+                        } else {
+                            ws_root.join(bench_rel)
+                        };
+                        if let Ok(bench) = crate::seqnet_runie::CladeBenchmark::load(&bench_path) {
+                            let mut full_tip_fam: std::collections::HashMap<String, String> =
+                                std::collections::HashMap::with_capacity(cfg.species_slots.len());
+                            for sl in &cfg.species_slots {
+                                full_tip_fam.insert(sl.tip_code.replace(':', "_"), sl.family.clone());
+                            }
+                            let gated_tip_fam: std::collections::HashMap<String, String> = phy_labels
+                                .iter()
+                                .filter_map(|t| full_tip_fam.get(t).map(|f| (t.clone(), f.clone())))
+                                .collect();
+                            let val_ml = crate::seqnet_runie::validate_tree(
+                                &format!(
+                                    "Partitioned ML RY3 ({} >={:.0}% Gated Taxa)",
+                                    phy_labels.len(),
+                                    (cfg.coverage_gate_floor_ratio.unwrap_or(0.80) * 100.0).round()
+                                ),
+                                &rep.solved_ry3_ml_newick,
+                                &gated_tip_fam,
+                                &bench,
+                            );
+                            let val_msc = crate::seqnet_runie::validate_tree(
+                                &format!(
+                                    "Quartet MSC ({} Loci, {} Taxa)",
+                                    rep.msc_regime1_ry3.gene_tree_count,
+                                    cfg.species_slots.len()
+                                ),
+                                &rep.msc_regime1_ry3.species_tree_newick,
+                                &full_tip_fam,
+                                &bench,
+                            );
+                            let cl_json = serde_json::json!({
+                                "ml_ry3": val_ml,
+                                "quartet_msc": val_msc,
+                            });
+                            if let Ok(s) = serde_json::to_string_pretty(&cl_json) {
+                                let _ = fs::write(run_dir.join("trees/clade_recovery_summary.json"), s);
+                            }
+                        }
                         for cn in &m.calibrated_nodes {
                             if cn.age_ma > 0.0 {
                                 eprintln!(
@@ -4081,6 +4126,9 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         }
                     } else if !reskyline_cohorts {
                         run_supervisor_haplotype_stage(&mut m, &run_dir, &spec)?;
+                    }
+                    if let Ok(cfg_json) = serde_json::to_string_pretty(&cfg) {
+                        let _ = fs::write(run_dir.join("study-config.json"), cfg_json);
                     }
                     crate::supervisor_figures::generate_declarative_locked_figures(
                         &mut m,

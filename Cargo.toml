@@ -26,20 +26,27 @@ path = "src/bin/bio_suite_supervisor.rs"
 [workspace]
 members = [".", "seqnet"]
 
+[features]
+default = []
+gpu = ["dep:wgpu", "dep:bytemuck", "dep:futures-lite"]
+
 [dependencies]
 bio-suite-seqnet = { path = "seqnet", default-features = false }
+bytemuck = { version = "1.25.2", features = ["derive"], optional = true }
 candle-core = "0.11.1"
 candle-nn = "0.11.1"
 flate2 = "1.1"
+futures-lite = { version = "2.6.1", optional = true }
 rayon = "1.10"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
 ureq = { version = "2.10", features = ["json"] }
+wgpu = { version = "24.0.5", optional = true }
 
 [profile.release]
 opt-level = 3
-lto = false
-codegen-units = 16
+lto = "thin"
+codegen-units = 1
 incremental = true
 strip = false

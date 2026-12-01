@@ -24,6 +24,7 @@ use crate::fetch::PoliteCacheManager;
 use crate::modeltest::run_native_modeltest;
 use crate::phylo::{align_sequences_with_mode, AlignerMode};
 use crate::tree_builder::{infer_native_ml_gene_tree, PhyloRunModel};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1069,8 +1070,30 @@ impl CodonAlignmentPatterns {
 }
 
 /// Evaluate per-pattern likelihoods `L(x_p | tree, Q)` under a single rate matrix `eig` (or branch-specific
-/// rate matrices when `fg_eig` is provided for `#1` branches).
+/// rate matrices when `fg_eig` is provided for `#1` branches). Dispatches to GPU when beneficial, with rayon fallback.
 pub fn evaluate_pattern_likelihoods_single_class(
+    tree: &CodonTree,
+    pats: &CodonAlignmentPatterns,
+    space: &CodonModelSpace,
+    bg_eig: &GoldmanYangEigenSystem,
+    fg_eig: Option<&GoldmanYangEigenSystem>,
+    branch_scale: f64,
+) -> Vec<f64> {
+    if let Some(mut batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+        tree,
+        pats,
+        space,
+        &[(bg_eig, fg_eig)],
+        branch_scale,
+    ) {
+        if let Some(v) = batched.pop() {
+            return v;
+        }
+    }
+    evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, bg_eig, fg_eig, branch_scale)
+}
+
+pub(crate) fn evaluate_pattern_likelihoods_single_class_cpu(
     tree: &CodonTree,
     pats: &CodonAlignmentPatterns,
     space: &CodonModelSpace,
@@ -1095,51 +1118,50 @@ pub fn evaluate_pattern_likelihoods_single_class(
         p_mats[node.id] = eig.transition_matrix(node.branch_length * branch_scale);
     }
 
-    let n_pats = pats.patterns.len();
-    let mut pat_likes = vec![0.0f64; n_pats];
-    let mut cond = vec![1.0f64; n_nodes * n_states];
-
-    for (p_idx, col) in pats.patterns.iter().enumerate() {
-        for &u in &tree.postorder {
-            let node = &tree.nodes[u];
-            if node.children.is_empty() {
-                let dst = &mut cond[u * n_states..(u + 1) * n_states];
-                if let Some(t_idx) = node.taxon_idx {
-                    if let Some(obs_state) = col[t_idx] {
-                        dst.fill(0.0);
-                        dst[obs_state] = 1.0;
+    pats.patterns
+        .par_iter()
+        .map(|col| {
+            let mut cond = vec![1.0f64; n_nodes * n_states];
+            let mut parent_vec = vec![1.0f64; n_states];
+            for &u in &tree.postorder {
+                let node = &tree.nodes[u];
+                if node.children.is_empty() {
+                    let dst = &mut cond[u * n_states..(u + 1) * n_states];
+                    if let Some(t_idx) = node.taxon_idx {
+                        if let Some(obs_state) = col[t_idx] {
+                            dst.fill(0.0);
+                            dst[obs_state] = 1.0;
+                        } else {
+                            dst.fill(1.0);
+                        }
                     } else {
                         dst.fill(1.0);
                     }
                 } else {
-                    dst.fill(1.0);
-                }
-            } else {
-                let mut parent_vec = vec![1.0f64; n_states];
-                for &c in &node.children {
-                    let p_mat = &p_mats[c];
-                    let child_vec = &cond[c * n_states..(c + 1) * n_states];
-                    for i in 0..n_states {
-                        let row = &p_mat[i * n_states..(i + 1) * n_states];
-                        let mut sum = 0.0;
-                        for j in 0..n_states {
-                            sum += row[j] * child_vec[j];
+                    parent_vec.fill(1.0);
+                    for &c in &node.children {
+                        let p_mat = &p_mats[c];
+                        let child_vec = &cond[c * n_states..(c + 1) * n_states];
+                        for i in 0..n_states {
+                            let row = &p_mat[i * n_states..(i + 1) * n_states];
+                            let mut sum = 0.0;
+                            for j in 0..n_states {
+                                sum += row[j] * child_vec[j];
+                            }
+                            parent_vec[i] *= sum;
                         }
-                        parent_vec[i] *= sum;
                     }
+                    cond[u * n_states..(u + 1) * n_states].copy_from_slice(&parent_vec);
                 }
-                cond[u * n_states..(u + 1) * n_states].copy_from_slice(&parent_vec);
             }
-        }
-        let root_vec = &cond[tree.root * n_states..(tree.root + 1) * n_states];
-        let mut site_l = 0.0;
-        for s in 0..n_states {
-            site_l += space.pi[s] * root_vec[s];
-        }
-        pat_likes[p_idx] = site_l.max(1e-300);
-    }
-
-    pat_likes
+            let root_vec = &cond[tree.root * n_states..(tree.root + 1) * n_states];
+            let mut site_l = 0.0;
+            for s in 0..n_states {
+                site_l += space.pi[s] * root_vec[s];
+            }
+            site_l.max(1e-300)
+        })
+        .collect()
 }
 
 // ============================================================================
@@ -1465,9 +1487,32 @@ pub fn optimize_m2a_and_beb(
         let eig0 = GoldmanYangEigenSystem::build(space, k, w_0, Some(shared_scale));
         let eig1 = GoldmanYangEigenSystem::build(space, k, 1.0, Some(shared_scale));
         let eig2 = GoldmanYangEigenSystem::build(space, k, w_2, Some(shared_scale));
-        let l0 = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig0, None, sc);
-        let l1 = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig1, None, sc);
-        let l2 = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig2, None, sc);
+        let (l0, l1, l2) = if let Some(mut batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+            tree,
+            pats,
+            space,
+            &[(&eig0, None), (&eig1, None), (&eig2, None)],
+            sc,
+        ) {
+            if batched.len() == 3 {
+                let l2 = batched.pop().unwrap();
+                let l1 = batched.pop().unwrap();
+                let l0 = batched.pop().unwrap();
+                (l0, l1, l2)
+            } else {
+                (
+                    evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig0, None, sc),
+                    evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig1, None, sc),
+                    evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig2, None, sc),
+                )
+            }
+        } else {
+            (
+                evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig0, None, sc),
+                evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig1, None, sc),
+                evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig2, None, sc),
+            )
+        };
         let mut lnl = 0.0;
         for i in 0..l0.len() {
             let mix = (p_0 * l0[i] + p_1 * l1[i] + p_2 * l2[i]).max(1e-300);
@@ -1597,23 +1642,58 @@ pub fn optimize_m2a_and_beb(
     let mle_eig2 = GoldmanYangEigenSystem::build(space, kappa, w2, None);
     let mle_norm = (p0 * mle_eig0.rate_scale + p1 * mle_eig1.rate_scale + p2 * mle_eig2.rate_scale).max(1e-9);
 
-    let mut grid_l0: Vec<Vec<f64>> = Vec::with_capacity(10);
+    let mut grid_eigs0: Vec<GoldmanYangEigenSystem> = Vec::with_capacity(10);
     for &w0_g in &w0_grid {
-        let eig = GoldmanYangEigenSystem::build(space, kappa, w0_g, Some(mle_norm));
-        grid_l0.push(evaluate_pattern_likelihoods_single_class(
-            tree, pats, space, &eig, None, scale,
-        ));
+        grid_eigs0.push(GoldmanYangEigenSystem::build(space, kappa, w0_g, Some(mle_norm)));
     }
     let eig_w1 = GoldmanYangEigenSystem::build(space, kappa, 1.0, Some(mle_norm));
-    let grid_l1 = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig_w1, None, scale);
-
-    let mut grid_l2: Vec<Vec<f64>> = Vec::with_capacity(10);
+    let mut grid_eigs2: Vec<GoldmanYangEigenSystem> = Vec::with_capacity(10);
     for &w2_g in &w2_grid {
-        let eig = GoldmanYangEigenSystem::build(space, kappa, w2_g, Some(mle_norm));
-        grid_l2.push(evaluate_pattern_likelihoods_single_class(
-            tree, pats, space, &eig, None, scale,
-        ));
+        grid_eigs2.push(GoldmanYangEigenSystem::build(space, kappa, w2_g, Some(mle_norm)));
     }
+    let class_refs: Vec<(&GoldmanYangEigenSystem, Option<&GoldmanYangEigenSystem>)> = grid_eigs0
+        .iter()
+        .map(|e| (e, None))
+        .chain(std::iter::once((&eig_w1, None)))
+        .chain(grid_eigs2.iter().map(|e| (e, None)))
+        .collect();
+    let (grid_l0, grid_l1, grid_l2): (Vec<Vec<f64>>, Vec<f64>, Vec<Vec<f64>>) =
+        if let Some(mut batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+            tree,
+            pats,
+            space,
+            &class_refs,
+            scale,
+        ) {
+            if batched.len() == 21 {
+                let l2 = batched.split_off(11);
+                let l1 = batched.pop().unwrap();
+                let l0 = batched;
+                (l0, l1, l2)
+            } else {
+                let l0 = grid_eigs0
+                    .iter()
+                    .map(|e| evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, e, None, scale))
+                    .collect();
+                let l1 = evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig_w1, None, scale);
+                let l2 = grid_eigs2
+                    .iter()
+                    .map(|e| evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, e, None, scale))
+                    .collect();
+                (l0, l1, l2)
+            }
+        } else {
+            let l0 = grid_eigs0
+                .iter()
+                .map(|e| evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, e, None, scale))
+                .collect();
+            let l1 = evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig_w1, None, scale);
+            let l2 = grid_eigs2
+                .iter()
+                .map(|e| evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, e, None, scale))
+                .collect();
+            (l0, l1, l2)
+        };
 
     // Ternary simplex grid for (p0, p1, p2): 100 equal-area triangles in the 2-simplex
     // centroid points: for i in 0..10, j in 0..(10 - i), both upward and downward sub-triangles
@@ -1636,29 +1716,27 @@ pub fn optimize_m2a_and_beb(
         }
     }
 
-    // Evaluate log-likelihood at all 10 * 10 * 100 = 10,000 4D BEB grid points `(i_w0, j_w2, m_p)`
+    // Evaluate log-likelihood at all 10 * 10 * 100 = 10,000 4D BEB grid points `(i_w0, j_w2, m_p)` in parallel
     let n_pats = pats.patterns.len();
-    let mut grid_lnl = vec![0.0f64; 10 * 10 * ternary_p.len()];
-    let mut max_grid_lnl = f64::NEG_INFINITY;
-
-    for iw0 in 0..10 {
-        let l0_vec = &grid_l0[iw0];
-        for jw2 in 0..10 {
+    let n_tp = ternary_p.len();
+    let grid_coords: Vec<(usize, usize, usize)> = (0..10)
+        .flat_map(|iw0| (0..10).flat_map(move |jw2| (0..n_tp).map(move |mp| (iw0, jw2, mp))))
+        .collect();
+    let grid_lnl: Vec<f64> = grid_coords
+        .into_par_iter()
+        .map(|(iw0, jw2, mp)| {
+            let l0_vec = &grid_l0[iw0];
             let l2_vec = &grid_l2[jw2];
-            for (mp, &(gp0, gp1, gp2)) in ternary_p.iter().enumerate() {
-                let mut lnl_g = 0.0;
-                for p_idx in 0..n_pats {
-                    let mix = (gp0 * l0_vec[p_idx] + gp1 * grid_l1[p_idx] + gp2 * l2_vec[p_idx]).max(1e-300);
-                    lnl_g += pats.weights[p_idx] * mix.ln();
-                }
-                let flat_idx = (iw0 * 10 + jw2) * ternary_p.len() + mp;
-                grid_lnl[flat_idx] = lnl_g;
-                if lnl_g > max_grid_lnl {
-                    max_grid_lnl = lnl_g;
-                }
+            let (gp0, gp1, gp2) = ternary_p[mp];
+            let mut lnl_g = 0.0;
+            for p_idx in 0..n_pats {
+                let mix = (gp0 * l0_vec[p_idx] + gp1 * grid_l1[p_idx] + gp2 * l2_vec[p_idx]).max(1e-300);
+                lnl_g += pats.weights[p_idx] * mix.ln();
             }
-        }
-    }
+            lnl_g
+        })
+        .collect();
+    let max_grid_lnl = grid_lnl.iter().copied().fold(f64::NEG_INFINITY, f64::max);
 
     // Normalized marginal prior*likelihood weights `W_g` across the 10,000 4D grid cells
     let mut grid_weights = vec![0.0f64; grid_lnl.len()];

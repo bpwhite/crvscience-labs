@@ -195,6 +195,20 @@ fn eval_partitioned_lnl(nodes: &[MlTreeNode], parts: &[FittedPartition]) -> f64 
         .par_iter()
         .map(|p| build_transition_prob_mats(nodes, &p.q, &p.rate_cats, p.rate_r))
         .collect();
+    let gpu_slices: Vec<crate::gpu_phylo::GpuPartitionSlice<'_>> = parts
+        .iter()
+        .zip(p_mats_by_part.iter())
+        .map(|(p, pm)| crate::gpu_phylo::GpuPartitionSlice {
+            aln: &p.aln,
+            p_mats: pm,
+            pi: &p.pi,
+            pinv: p.pinv,
+            rate_cats: &p.rate_cats,
+        })
+        .collect();
+    if let Some(gpu_lnl) = crate::gpu_phylo::try_eval_partitioned_lnl_gpu(nodes, &gpu_slices) {
+        return gpu_lnl;
+    }
     let total_chunks_est: usize = parts
         .iter()
         .map(|p| p.aln.patterns.len().div_ceil(SITE_PATTERN_CHUNK_SIZE))
@@ -1224,22 +1238,45 @@ fn run_partitioned_genesite_ufboot_stage(
                     }
                 }
             }
-            let score_part = |p: &FittedPartition| {
-                evaluate_site_pattern_lnls(
-                    &nodes,
-                    &p.aln,
-                    &p.q,
-                    &p.pi,
-                    p.pinv,
-                    &p.rate_cats,
-                    p.rate_r,
-                    inner_par,
-                )
-            };
-            let ell_by_part: Vec<Vec<f64>> = if inner_par {
-                fitted_parts.par_iter().map(score_part).collect()
-            } else {
-                fitted_parts.iter().map(score_part).collect()
+            let ell_by_part: Vec<Vec<f64>> = {
+                let p_mats_by_part: Vec<Vec<Vec<[[f64; 4]; 4]>>> = fitted_parts
+                    .iter()
+                    .map(|p| build_transition_prob_mats(&nodes, &p.q, &p.rate_cats, p.rate_r))
+                    .collect();
+                let gpu_slices: Vec<crate::gpu_phylo::GpuPartitionSlice<'_>> = fitted_parts
+                    .iter()
+                    .zip(p_mats_by_part.iter())
+                    .map(|(p, pm)| crate::gpu_phylo::GpuPartitionSlice {
+                        aln: &p.aln,
+                        p_mats: pm,
+                        pi: &p.pi,
+                        pinv: p.pinv,
+                        rate_cats: &p.rate_cats,
+                    })
+                    .collect();
+                if let Some(gpu_ell) =
+                    crate::gpu_phylo::try_eval_partitioned_site_lnls_gpu(&nodes, &gpu_slices)
+                {
+                    gpu_ell
+                } else {
+                    let score_part = |p: &FittedPartition| {
+                        evaluate_site_pattern_lnls(
+                            &nodes,
+                            &p.aln,
+                            &p.q,
+                            &p.pi,
+                            p.pinv,
+                            &p.rate_cats,
+                            p.rate_r,
+                            inner_par,
+                        )
+                    };
+                    if inner_par {
+                        fitted_parts.par_iter().map(score_part).collect()
+                    } else {
+                        fitted_parts.iter().map(score_part).collect()
+                    }
+                }
             };
             let exact_lnl: f64 = ell_by_part
                 .iter()
@@ -1446,6 +1483,187 @@ fn run_partitioned_genesite_ufboot_stage(
     })
 }
 
+fn build_fitted_partitions_from_summary(
+    nodes: &[MlTreeNode],
+    part_res: &PartitionedSupermatrixMlResult,
+    raw_aligned_strings: &[String],
+    nuclear_only: bool,
+) -> Vec<FittedPartition> {
+    let total_sites = raw_aligned_strings.first().map(|s| s.len()).unwrap_or(0);
+    let parse_alpha = |s: &str| -> f64 {
+        if let Some(pos) = s.find("a=") {
+            s[pos + 2..]
+                .trim_end_matches(')')
+                .split([',', ')', ';', ' '])
+                .next()
+                .and_then(|v| v.parse::<f64>().ok())
+                .unwrap_or(0.85)
+                .clamp(0.08, 9.99)
+        } else {
+            0.85
+        }
+    };
+
+    let filtered: Vec<&_> = part_res
+        .per_locus_models
+        .iter()
+        .filter(|lm| !nuclear_only || lm.locus_class.to_ascii_lowercase().contains("nuc"))
+        .collect();
+
+    let mut fitted: Vec<FittedPartition> = filtered
+        .into_par_iter()
+        .map(|lm| {
+            let s0 = lm.start_col_1based.saturating_sub(1).min(total_sites);
+            let e0 = lm.end_col_1based.min(total_sites).max(s0);
+            let len_bp = e0.saturating_sub(s0).max(1);
+            let seqs_p: Vec<String> = raw_aligned_strings
+                .iter()
+                .map(|row| {
+                    let bytes = row.as_bytes();
+                    if e0 <= bytes.len() {
+                        String::from_utf8_lossy(&bytes[s0..e0]).into_owned()
+                    } else {
+                        "-".repeat(len_bp)
+                    }
+                })
+                .collect();
+            let aln_p = compress_alignment_and_estimate_rates(&seqs_p);
+            let col_to_pat = map_columns_to_patterns(&seqs_p, &aln_p);
+            let (mcode, k_sub, rm, force_no_inv) = CANDIDATE_MODELS
+                .iter()
+                .copied()
+                .find(|(c, _, _, _)| *c == lm.winning_model_code)
+                .unwrap_or(("GTR+F+I+G4", 10, PhyloRunModel::GtrInvGamma4Full, false));
+            let r_p = lm.proportional_rate_r.clamp(0.05, 6.0);
+            let (q_opt, pi_opt) = build_rate_matrix_q_for_run_model(rm, &aln_p);
+            let rate_rm = if force_no_inv && matches!(rm, PhyloRunModel::GtrInvGamma4Full) {
+                PhyloRunModel::K80Gamma4
+            } else {
+                rm
+            };
+            let alpha_p = parse_alpha(&lm.gamma_or_freerate_summary);
+            let pinv_in = if force_no_inv { 0.0 } else { lm.pinv.clamp(0.0, 0.85) };
+            let (pinv_opt, cats_opt) =
+                build_rate_cats_from_params(rate_rm, alpha_p, pinv_in, 0.68, 0.08);
+            let lnl_p = evaluate_tree_log_likelihood_seq(
+                nodes,
+                &aln_p,
+                &q_opt,
+                &pi_opt,
+                pinv_opt,
+                &cats_opt,
+                r_p,
+            );
+            FittedPartition {
+                input: PartitionLocusInput {
+                    locus_name: lm.locus_name.clone(),
+                    locus_class: lm.locus_class.clone(),
+                    protein_coding: lm.alphabet_mode.contains("RY3"),
+                    is_nuclear: lm.locus_class.to_ascii_lowercase().contains("nuc"),
+                    start_col_1based: lm.start_col_1based,
+                    end_col_1based: lm.end_col_1based,
+                },
+                _seqs: seqs_p,
+                aln: aln_p,
+                col_to_pat,
+                _winning_code: mcode.to_string(),
+                winning_k_subst: k_sub,
+                _winning_rm: rm,
+                _winning_force_no_inv: force_no_inv,
+                q: q_opt,
+                pi: pi_opt,
+                pinv: pinv_opt,
+                rate_cats: cats_opt,
+                rate_r: r_p,
+                locus_ln_l: round4(lnl_p),
+                summary: lm.clone(),
+            }
+        })
+        .collect();
+
+    if nuclear_only && !fitted.is_empty() {
+        let tot_l: f64 = fitted.iter().map(|p| p.aln.n_sites.max(1) as f64).sum::<f64>().max(1.0);
+        let mean_r: f64 = fitted
+            .iter()
+            .map(|p| (p.aln.n_sites.max(1) as f64) * p.rate_r)
+            .sum::<f64>()
+            / tot_l;
+        if mean_r > 1e-6 {
+            for p in &mut fitted {
+                p.rate_r = (p.rate_r / mean_r).clamp(0.05, 6.0);
+            }
+        }
+    }
+    fitted
+}
+
+/// Re-optimize branch lengths on a fixed partitioned ML topology using only a selected subset of
+/// partitions (e.g., slow-evolving nuclear exons for `--nuclear-clock` relaxed-clock calibration).
+pub fn reoptimize_branch_lengths_on_subset_partitions(
+    ml_newick: &str,
+    ry3_strings: &[String],
+    labels: &[String],
+    part_res: &PartitionedSupermatrixMlResult,
+    nuclear_only: bool,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let n_taxa = labels.len();
+    if n_taxa < 4 || ry3_strings.len() != n_taxa {
+        return Err(format!(
+            "reoptimize_branch_lengths_on_subset_partitions: taxon mismatch (labels={}, seqs={})",
+            n_taxa,
+            ry3_strings.len()
+        ));
+    }
+    let mut nodes = parse_newick_to_ml_nodes(ml_newick, labels)
+        .ok_or_else(|| "Failed to parse solved ML Newick into MlTreeNode vector".to_string())?;
+    let mut fitted_parts =
+        build_fitted_partitions_from_summary(&nodes, part_res, ry3_strings, nuclear_only);
+    if fitted_parts.is_empty() {
+        return Err("No matching partitions available for subset branch-length optimization".to_string());
+    }
+
+    let root_id = nodes.len().saturating_sub(1);
+    let mut cur_lnl = eval_partitioned_lnl(&nodes, &fitted_parts);
+    for _pass in 0..2 {
+        for ei in 0..root_id {
+            let b0 = nodes[ei].branch_len.clamp(1e-5, 2.5);
+            let lo = 1e-5_f64;
+            let hi = (b0 * 2.5).clamp(0.25, 2.5);
+            let grid = [
+                lo,
+                (b0 * 0.15).max(lo),
+                (b0 * 0.40).max(lo),
+                (b0 * 0.72).max(lo),
+                b0,
+                (b0 * 1.35).min(hi),
+                hi,
+            ];
+            let mut cand = nodes.to_vec();
+            let (best_b, best_l) = golden_optimize_1d(lo, hi, &grid, 8, |b| {
+                cand[ei].branch_len = b;
+                eval_partitioned_lnl(&cand, &fitted_parts)
+            });
+            if best_l > cur_lnl {
+                nodes[ei].branch_len = best_b;
+                cur_lnl = best_l;
+            }
+        }
+    }
+    normalize_partition_rates_and_branches(&mut nodes, &mut fitted_parts);
+    let total_bl: f64 = nodes[..root_id].iter().map(|n| n.branch_len).sum();
+    eprintln!(
+        "[bio-suite-supervisor --nuclear-clock] Re-optimized {} branch lengths across {} {} partitions (total_len={:.4}, lnL={:.2}) in {} ms",
+        root_id,
+        fitted_parts.len(),
+        if nuclear_only { "nuclear" } else { "all" },
+        total_bl,
+        cur_lnl,
+        t0.elapsed().as_millis().max(1)
+    );
+    Ok(format!("{};", format_ml_newick(&nodes, root_id)))
+}
+
 /// Fast Stage-D-only `GENESITE` partitioned `UFBoot2` refresh on an already-solved
 /// `PartitionedSupermatrixMlResult`. Reconstructs the exact solved `part_nodes` topology and branch
 /// lengths from `part_res.partitioned_metrics.newick_tree`, refits only the 1 winning substitution
@@ -1467,7 +1685,6 @@ pub fn refresh_partitioned_genesite_bootstrap_in_place(
             raw_aligned_strings.len()
         ));
     }
-    let total_sites = raw_aligned_strings.first().map(|s| s.len()).unwrap_or(0);
     let full_aln = compress_alignment_and_estimate_rates(raw_aligned_strings);
     let is_binary_col = detect_binary_ry_columns(raw_aligned_strings);
     let full_col_to_pat = map_columns_to_patterns(raw_aligned_strings, &full_aln);
@@ -1506,92 +1723,8 @@ pub fn refresh_partitioned_genesite_bootstrap_in_place(
         0.08,
     );
 
-    let parse_alpha = |s: &str| -> f64 {
-        if let Some(pos) = s.find("a=") {
-            s[pos + 2..]
-                .trim_end_matches(')')
-                .split([',', ')', ';', ' '])
-                .next()
-                .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(0.85)
-                .clamp(0.08, 9.99)
-        } else {
-            0.85
-        }
-    };
-
-    let part_nodes_ref = part_nodes.clone();
-    let mut fitted_parts: Vec<FittedPartition> = part_res
-        .per_locus_models
-        .par_iter()
-        .map(|lm| {
-            let s0 = lm.start_col_1based.saturating_sub(1).min(total_sites);
-            let e0 = lm.end_col_1based.min(total_sites).max(s0);
-            let len_bp = e0.saturating_sub(s0).max(1);
-            let seqs_p: Vec<String> = raw_aligned_strings
-                .iter()
-                .map(|row| {
-                    let bytes = row.as_bytes();
-                    if e0 <= bytes.len() {
-                        String::from_utf8_lossy(&bytes[s0..e0]).into_owned()
-                    } else {
-                        "-".repeat(len_bp)
-                    }
-                })
-                .collect();
-            let aln_p = compress_alignment_and_estimate_rates(&seqs_p);
-            let col_to_pat = map_columns_to_patterns(&seqs_p, &aln_p);
-            let (mcode, k_sub, rm, force_no_inv) = CANDIDATE_MODELS
-                .iter()
-                .copied()
-                .find(|(c, _, _, _)| *c == lm.winning_model_code)
-                .unwrap_or(("GTR+F+I+G4", 10, PhyloRunModel::GtrInvGamma4Full, false));
-            let r_p = lm.proportional_rate_r.clamp(0.05, 6.0);
-            let (q_opt, pi_opt) = build_rate_matrix_q_for_run_model(rm, &aln_p);
-            let rate_rm = if force_no_inv && matches!(rm, PhyloRunModel::GtrInvGamma4Full) {
-                PhyloRunModel::K80Gamma4
-            } else {
-                rm
-            };
-            let alpha_p = parse_alpha(&lm.gamma_or_freerate_summary);
-            let pinv_in = if force_no_inv { 0.0 } else { lm.pinv.clamp(0.0, 0.85) };
-            let (pinv_opt, cats_opt) =
-                build_rate_cats_from_params(rate_rm, alpha_p, pinv_in, 0.68, 0.08);
-            let lnl_p = evaluate_tree_log_likelihood_seq(
-                &part_nodes_ref,
-                &aln_p,
-                &q_opt,
-                &pi_opt,
-                pinv_opt,
-                &cats_opt,
-                r_p,
-            );
-            FittedPartition {
-                input: PartitionLocusInput {
-                    locus_name: lm.locus_name.clone(),
-                    locus_class: lm.locus_class.clone(),
-                    protein_coding: lm.alphabet_mode.contains("RY3"),
-                    is_nuclear: lm.locus_class.to_ascii_lowercase().contains("nuc"),
-                    start_col_1based: lm.start_col_1based,
-                    end_col_1based: lm.end_col_1based,
-                },
-                _seqs: seqs_p,
-                aln: aln_p,
-                col_to_pat,
-                _winning_code: mcode.to_string(),
-                winning_k_subst: k_sub,
-                _winning_rm: rm,
-                _winning_force_no_inv: force_no_inv,
-                q: q_opt,
-                pi: pi_opt,
-                pinv: pinv_opt,
-                rate_cats: cats_opt,
-                rate_r: r_p,
-                locus_ln_l: round4(lnl_p),
-                summary: lm.clone(),
-            }
-        })
-        .collect();
+    let mut fitted_parts =
+        build_fitted_partitions_from_summary(&part_nodes, part_res, raw_aligned_strings, false);
 
     let mut part_exact_lnl = eval_partitioned_lnl(&part_nodes, &fitted_parts);
     let mut nni_eval = part_res.partitioned_metrics.nni_moves_evaluated;
@@ -1931,8 +2064,13 @@ mod tests {
                 )
             })
             .sum();
+        let flat_tol = if crate::gpu_phylo::gpu_backend_info().is_some() {
+            2e-2
+        } else {
+            1e-8
+        };
         assert!(
-            (lnl_flat_a - lnl_seq).abs() < 1e-8,
+            (lnl_flat_a - lnl_seq).abs() < flat_tol,
             "Flat chunked lnL ({}) diverged from sequential ({})",
             lnl_flat_a,
             lnl_seq

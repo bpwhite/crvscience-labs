@@ -3848,6 +3848,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                     }
                     if redate_timetree {
                         let rebootstrap = args.iter().any(|a| a == "--rebootstrap");
+                        let nuclear_clock = args.iter().any(|a| a == "--nuclear-clock");
                         // Load saved 64-taxon supermatrix FASTA on disk (used for ABBA-BABA & optional --rebootstrap)
                         let mut sm_map: std::collections::HashMap<String, Vec<u8>> =
                             std::collections::HashMap::new();
@@ -3947,44 +3948,56 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                             })
                             .map(|(_, s)| s.tip_code.replace(':', "_"))
                             .collect();
-                        if rebootstrap && !sm_map.is_empty() && !part_res.per_locus_models.is_empty() {
-                            let part_inputs: Vec<crate::partitioned_modeltest::PartitionLocusInput> = part_res
-                                .per_locus_models
-                                .iter()
-                                .map(|lm| crate::partitioned_modeltest::PartitionLocusInput {
-                                    locus_name: lm.locus_name.clone(),
-                                    locus_class: lm.locus_class.clone(),
-                                    protein_coding: lm.alphabet_mode.contains("RY3"),
-                                    is_nuclear: lm.locus_class.to_ascii_lowercase().contains("nuc"),
-                                    start_col_1based: lm.start_col_1based,
-                                    end_col_1based: lm.end_col_1based,
-                                })
-                                .collect();
-                            let tot_cols = rep.supermatrix_aligned_cols;
-                            let mut ry3_strings: Vec<String> = Vec::with_capacity(phy_labels.len());
-                            for lbl in &phy_labels {
-                                let raw_s = sm_map
-                                    .get(lbl)
-                                    .map(|v| String::from_utf8_lossy(v).into_owned())
-                                    .unwrap_or_else(|| "-".repeat(tot_cols));
-                                let mut built = String::with_capacity(tot_cols);
-                                for pi in &part_inputs {
-                                    let s0 = pi.start_col_1based.saturating_sub(1).min(raw_s.len());
-                                    let e0 = pi.end_col_1based.min(raw_s.len()).max(s0);
-                                    let slice = &raw_s[s0..e0];
-                                    if pi.protein_coding {
-                                        built.push_str(&crate::supervisor_study::recode_ry3(slice));
-                                    } else {
-                                        built.push_str(slice);
+                        let ry3_strings: Vec<String> =
+                            if (rebootstrap || nuclear_clock)
+                                && !sm_map.is_empty()
+                                && !part_res.per_locus_models.is_empty()
+                            {
+                                let part_inputs: Vec<crate::partitioned_modeltest::PartitionLocusInput> =
+                                    part_res
+                                        .per_locus_models
+                                        .iter()
+                                        .map(|lm| crate::partitioned_modeltest::PartitionLocusInput {
+                                            locus_name: lm.locus_name.clone(),
+                                            locus_class: lm.locus_class.clone(),
+                                            protein_coding: lm.alphabet_mode.contains("RY3"),
+                                            is_nuclear: lm.locus_class.to_ascii_lowercase().contains("nuc"),
+                                            start_col_1based: lm.start_col_1based,
+                                            end_col_1based: lm.end_col_1based,
+                                        })
+                                        .collect();
+                                let tot_cols = rep.supermatrix_aligned_cols;
+                                let mut out_ry3 = Vec::with_capacity(phy_labels.len());
+                                for lbl in &phy_labels {
+                                    let raw_s = sm_map
+                                        .get(lbl)
+                                        .map(|v| String::from_utf8_lossy(v).into_owned())
+                                        .unwrap_or_else(|| "-".repeat(tot_cols));
+                                    let mut built = String::with_capacity(tot_cols);
+                                    for pi in &part_inputs {
+                                        let s0 = pi.start_col_1based.saturating_sub(1).min(raw_s.len());
+                                        let e0 = pi.end_col_1based.min(raw_s.len()).max(s0);
+                                        let slice = &raw_s[s0..e0];
+                                        if pi.protein_coding {
+                                            built.push_str(&crate::supervisor_study::recode_ry3(slice));
+                                        } else {
+                                            built.push_str(slice);
+                                        }
                                     }
+                                    out_ry3.push(built);
                                 }
-                                ry3_strings.push(built);
-                            }
+                                out_ry3
+                            } else {
+                                Vec::new()
+                            };
+
+                        if rebootstrap && !ry3_strings.is_empty() {
+                            let tot_cols = rep.supermatrix_aligned_cols;
                             eprintln!(
                                 "[bio-suite-supervisor --rebootstrap] Refreshing GENESITE B=500 UFBoot2 on {} taxa x {} bp ({} loci)...",
                                 phy_labels.len(),
                                 tot_cols,
-                                part_inputs.len()
+                                part_res.per_locus_models.len()
                             );
                             crate::partitioned_modeltest::refresh_partitioned_genesite_bootstrap_in_place(
                                 &mut part_res,
@@ -4058,8 +4071,24 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                 ecosystem_role: np.ecosystem_role.clone(),
                             })
                             .collect();
+                        let clock_input_newick = if nuclear_clock && !ry3_strings.is_empty() {
+                            let nwk = crate::partitioned_modeltest::reoptimize_branch_lengths_on_subset_partitions(
+                                &part_res.partitioned_metrics.newick_tree,
+                                &ry3_strings,
+                                &phy_labels,
+                                &part_res,
+                                true,
+                            )?;
+                            let _ = fs::write(
+                                run_dir.join(format!("trees/{}_nuclear_clock_branches.nwk", cfg.study_slug)),
+                                &nwk,
+                            );
+                            nwk
+                        } else {
+                            part_res.partitioned_metrics.newick_tree.clone()
+                        };
                         let lsd2_out = crate::empirical_inference_util::solve_empirical_lsd2_from_ml_tree(
-                            &part_res.partitioned_metrics.newick_tree,
+                            &clock_input_newick,
                             &phy_labels,
                             full_mask_phy,
                             &part_res.partitioned_bootstrap.split_support_pct_by_mask,

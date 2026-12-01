@@ -1651,57 +1651,152 @@ fn extract_smith_waterman_local_tracts(
             continue;
         }
         path.reverse();
-
-        // Filter contiguous gap-free sub-runs within the local path
-        // so only genuine homologous blocks get stored in `hat3`
-        let mut run_start = 0usize;
-        while run_start < path.len() {
-            let mut run_end = run_start + 1;
-            while run_end < path.len()
-                && path[run_end].0 == path[run_end - 1].0 + 1
-                && path[run_end].1 == path[run_end - 1].1 + 1
-            {
-                run_end += 1;
-            }
-            let run_len = run_end - run_start;
-            if run_len >= min_run {
-                let mut exact = 0usize;
-                let mut cons_sub = 0usize;
-                let mut run_sc = 0i32;
-                for &(pa, pb) in &path[run_start..run_end] {
-                    let ps = residue_pair_score(a[pa], b[pb], is_protein);
-                    run_sc += ps;
-                    if a[pa] == b[pb] {
-                        exact += 1;
-                    } else if is_protein {
-                        if ps > 0 {
-                            cons_sub += 1;
-                        }
-                    } else if is_transition(a[pa], b[pb]) {
-                        cons_sub += 1;
-                    }
-                }
-                let ok = if is_protein {
-                    run_sc >= (run_len as i32) * 32 && (exact + cons_sub) * 2 >= run_len
-                } else {
-                    exact * 2 + cons_sub >= (run_len * 13) / 10
-                };
-                if ok {
-                    let base_w = ((peak_sc / 8).clamp(110, 480)
-                        + (((exact * 2 + cons_sub) * 95) / run_len.max(1)) as i32)
-                        .min(600);
-                    for &(pa, pb) in &path[run_start..run_end] {
-                        used_a[pa] = true;
-                        used_b[pb] = true;
-                        tracts.push((pa, pb, base_w));
-                    }
-                }
-            }
-            run_start = run_end;
-        }
+        collect_sw_tracts_from_path(a, b, is_protein, peak_sc, &path, min_run, &mut used_a, &mut used_b, &mut tracts);
     }
 
     tracts
+}
+
+fn collect_sw_tracts_from_path(
+    a: &[u8],
+    b: &[u8],
+    is_protein: bool,
+    peak_sc: i32,
+    path: &[(usize, usize)],
+    min_run: usize,
+    used_a: &mut [bool],
+    used_b: &mut [bool],
+    tracts: &mut Vec<(usize, usize, i32)>,
+) {
+    let mut run_start = 0usize;
+    while run_start < path.len() {
+        let mut run_end = run_start + 1;
+        while run_end < path.len()
+            && path[run_end].0 == path[run_end - 1].0 + 1
+            && path[run_end].1 == path[run_end - 1].1 + 1
+        {
+            run_end += 1;
+        }
+        let run_len = run_end - run_start;
+        if run_len >= min_run {
+            let mut exact = 0usize;
+            let mut cons_sub = 0usize;
+            let mut run_sc = 0i32;
+            for &(pa, pb) in &path[run_start..run_end] {
+                let ps = residue_pair_score(a[pa], b[pb], is_protein);
+                run_sc += ps;
+                if a[pa] == b[pb] {
+                    exact += 1;
+                } else if is_protein {
+                    if ps > 0 {
+                        cons_sub += 1;
+                    }
+                } else if is_transition(a[pa], b[pb]) {
+                    cons_sub += 1;
+                }
+            }
+            let ok = if is_protein {
+                run_sc >= (run_len as i32) * 32 && (exact + cons_sub) * 2 >= run_len
+            } else {
+                exact * 2 + cons_sub >= (run_len * 13) / 10
+            };
+            if ok {
+                let base_w = ((peak_sc / 8).clamp(110, 480)
+                    + (((exact * 2 + cons_sub) * 95) / run_len.max(1)) as i32)
+                    .min(600);
+                for &(pa, pb) in &path[run_start..run_end] {
+                    used_a[pa] = true;
+                    used_b[pb] = true;
+                    tracts.push((pa, pb, base_w));
+                }
+            }
+        }
+        run_start = run_end;
+    }
+}
+
+#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+fn extract_sw_tracts_from_gpu(
+    a: &[u8],
+    b: &[u8],
+    is_protein: bool,
+    gpu_out: &crate::gpu_msa::GpuSwPairOutput,
+) -> Vec<(usize, usize, i32)> {
+    let n = a.len();
+    let m = b.len();
+    if n < 8 || m < 8 || gpu_out.peaks.is_empty() {
+        return Vec::new();
+    }
+    let mut used_a = vec![false; n];
+    let mut used_b = vec![false; m];
+    let mut tracts: Vec<(usize, usize, i32)> = Vec::new();
+    let min_path = if is_protein { 6 } else { 8 };
+    let min_run = if is_protein { 5 } else { 6 };
+
+    for &(peak_sc, end_i, end_j) in gpu_out.peaks.iter().take(64) {
+        if end_i == 0 || end_j == 0 || end_i > n || end_j > m {
+            continue;
+        }
+        if used_a[end_i - 1] || used_b[end_j - 1] {
+            continue;
+        }
+        let mut i = end_i;
+        let mut j = end_j;
+        let mut path: Vec<(usize, usize)> = Vec::new();
+
+        while i > 0 && j > 0 {
+            let tr = gpu_out.trace_at(i, j);
+            if tr == 0 {
+                break;
+            }
+            if used_a[i - 1] || used_b[j - 1] {
+                break;
+            }
+            match tr {
+                1 => {
+                    path.push((i - 1, j - 1));
+                    i -= 1;
+                    j -= 1;
+                }
+                2 => {
+                    i -= 1;
+                }
+                _ => {
+                    j -= 1;
+                }
+            }
+        }
+
+        if path.len() < min_path {
+            continue;
+        }
+        path.reverse();
+        collect_sw_tracts_from_path(a, b, is_protein, peak_sc, &path, min_run, &mut used_a, &mut used_b, &mut tracts);
+    }
+
+    tracts
+}
+
+#[cfg(all(test, feature = "gpu"))]
+pub(crate) fn extract_smith_waterman_local_tracts_pub(
+    a: &[u8],
+    b: &[u8],
+    use_rna_stem_bonus: bool,
+    stem_a: &[i32],
+    stem_b: &[i32],
+    is_protein: bool,
+) -> Vec<(usize, usize, i32)> {
+    extract_smith_waterman_local_tracts(a, b, use_rna_stem_bonus, stem_a, stem_b, is_protein)
+}
+
+#[cfg(all(test, feature = "gpu"))]
+pub(crate) fn extract_sw_tracts_from_gpu_pub(
+    a: &[u8],
+    b: &[u8],
+    is_protein: bool,
+    gpu_out: &crate::gpu_msa::GpuSwPairOutput,
+) -> Vec<(usize, usize, i32)> {
+    extract_sw_tracts_from_gpu(a, b, is_protein, gpu_out)
 }
 
 /// Compute local RNA stem-loop base-pairing propensity (`Q-INS-i` lightweight local hairpin scanner)
@@ -1785,22 +1880,90 @@ fn build_hat3_and_distance_matrix(
         })
         .collect();
 
-    // Parallelize all-pairs `(a, b)` local Smith-Waterman + FFT anchor computation
+    // Parallelize all-pairs `(a, b)` local Smith-Waterman + FFT anchor computation,
+    // offloading the dense SW DP matrix to GPU in batched strips when available.
     let pair_coords: Vec<(usize, usize)> = (0..n)
         .flat_map(|a| ((a + 1)..n).map(move |b| (a, b)))
         .collect();
 
+    let sw_eligible_indices: Vec<usize> = pair_coords
+        .iter()
+        .enumerate()
+        .filter(|&(_, &(a, b))| seqs[a].len() <= 1_800 && seqs[b].len() <= 1_800)
+        .map(|(pi, _)| pi)
+        .collect();
+    let sw_eligible_pairs: Vec<(usize, usize)> = sw_eligible_indices
+        .iter()
+        .map(|&pi| pair_coords[pi])
+        .collect();
+    let sw_peak_floor: i32 = if is_protein { 420 } else { 680 };
+    let mut gpu_sw_by_pair: Vec<Option<crate::gpu_msa::GpuSwPairOutput>> = vec![None; pair_coords.len()];
+    if let Some(gpu_outs) = crate::gpu_msa::try_sw_all_pairs_peaks_gpu(
+        seqs,
+        &sw_eligible_pairs,
+        use_rna_stem && !is_protein,
+        &stem_props,
+        is_protein,
+        sw_peak_floor,
+    ) {
+        for (idx_pos, g_out) in sw_eligible_indices.into_iter().zip(gpu_outs.into_iter()) {
+            gpu_sw_by_pair[idx_pos] = Some(g_out);
+        }
+    }
+
     let pair_results: Vec<(usize, usize, f64, Vec<(usize, usize, i32)>, usize)> = pair_coords
         .par_iter()
-        .map(|&(a, b)| {
-            let (local_sim, tracts, fft_cnt) = compute_local_pair_hat3_matches(
-                &seqs[a],
-                &seqs[b],
-                use_rna_stem && !is_protein,
-                &stem_props[a],
-                &stem_props[b],
-                is_protein,
-            );
+        .enumerate()
+        .map(|(pi, &(a, b))| {
+            let (local_sim, tracts, fft_cnt) = if let Some(ref gpu_out) = gpu_sw_by_pair[pi] {
+                let la = seqs[a].len();
+                let lb = seqs[b].len();
+                if la == 0 || lb == 0 {
+                    (0.0, Vec::new(), 0)
+                } else {
+                    let fft_anchors = find_fft_homologous_anchors_mode(&seqs[a], &seqs[b], is_protein);
+                    let fft_cnt = fft_anchors.len();
+                    let mut matches: Vec<(usize, usize, i32)> = Vec::new();
+                    for &(pa, pb, wlen, w) in &fft_anchors {
+                        for off in 0..wlen {
+                            if pa + off < la
+                                && pb + off < lb
+                                && (seqs[a][pa + off] == seqs[b][pb + off]
+                                    || (is_protein
+                                        && blosum62_pair_score(seqs[a][pa + off], seqs[b][pb + off]) > 0))
+                            {
+                                matches.push((pa + off, pb + off, w));
+                            }
+                        }
+                    }
+                    let sw_tracts = extract_sw_tracts_from_gpu(&seqs[a], &seqs[b], is_protein, gpu_out);
+                    matches.extend(sw_tracts);
+                    let min_l = la.min(lb).max(1) as f64;
+                    let mut cov_a = vec![false; la];
+                    let mut id_cnt = 0.0f64;
+                    for &(pa, pb, _) in &matches {
+                        if pa < la && pb < lb && !cov_a[pa] {
+                            if seqs[a][pa] == seqs[b][pb] {
+                                cov_a[pa] = true;
+                                id_cnt += 1.0;
+                            } else if is_protein && blosum62_pair_score(seqs[a][pa], seqs[b][pb]) > 0 {
+                                cov_a[pa] = true;
+                                id_cnt += 0.65;
+                            }
+                        }
+                    }
+                    ((id_cnt / min_l).clamp(0.0, 1.0), matches, fft_cnt)
+                }
+            } else {
+                compute_local_pair_hat3_matches(
+                    &seqs[a],
+                    &seqs[b],
+                    use_rna_stem && !is_protein,
+                    &stem_props[a],
+                    &stem_props[b],
+                    is_protein,
+                )
+            };
             let kmer_sim = shared_6mer_similarity(&kmer_sets[a], &kmer_sets[b]);
             let combined_sim = (0.65 * local_sim + 0.35 * kmer_sim).clamp(0.0, 1.0);
             let d = (1.0 - combined_sim).clamp(0.0001, 0.9999);
@@ -1819,35 +1982,65 @@ fn build_hat3_and_distance_matrix(
     }
 
     // COFFEE / MAFFT L-INS-i Transitive Consistency Relaxation across intermediate sequences `c`:
-    // If `a[i]` aligns locally to `c[k]` AND `c[k]` aligns locally to `b[j]`, reinforce `(a[i], b[j])`.
+    // Indexed in O(total_links) reverse adjacency and evaluated in parallel across `(a, b)` pairs.
     if use_transitive && n >= 3 && n <= 64 {
-        let base_hat3 = hat3.clone();
+        let num_pairs = hat3.forward_links.len();
+        let mut rev_links: Vec<Vec<Vec<(u16, i32)>>> = Vec::with_capacity(num_pairs);
+        let mut pair_cursor = 0usize;
         for a in 0..n {
             for b in (a + 1)..n {
+                let mut rev_rows = vec![Vec::new(); lens[b]];
+                if let Some(fwd_mat) = hat3.forward_links.get(pair_cursor) {
+                    for (pos_a, row) in fwd_mat.iter().enumerate() {
+                        let pa_u16 = pos_a.min(u16::MAX as usize) as u16;
+                        for &(pb_u16, w) in row {
+                            if let Some(dst_row) = rev_rows.get_mut(pb_u16 as usize) {
+                                dst_row.push((pa_u16, w));
+                            }
+                        }
+                    }
+                }
+                rev_links.push(rev_rows);
+                pair_cursor += 1;
+            }
+        }
+
+        let trans_updates: Vec<(usize, usize, Vec<(usize, usize, i32)>)> = pair_coords
+            .par_iter()
+            .map(|&(a, b)| {
+                let mut ups = Vec::new();
                 for c in 0..n {
                     if c == a || c == b {
                         continue;
                     }
                     let w_ac_cb =
                         ((1.0 - dist_mat[a][c] * 0.5) * (1.0 - dist_mat[c][b] * 0.5)).clamp(0.2, 1.0);
+                    let denom = (n - 2).max(1) as f64;
                     for pos_a in 0..lens[a] {
-                        let links_ac = get_links_between(&base_hat3, a, c, pos_a);
+                        let links_ac = get_links_fast(&hat3, &rev_links, a, c, pos_a);
                         if links_ac.is_empty() {
                             continue;
                         }
-                        for (pos_c, w_ac) in links_ac {
-                            let links_cb = get_links_between(&base_hat3, c, b, pos_c);
-                            for (pos_b, w_cb) in links_cb {
-                                let trans_w = (((w_ac.min(w_cb) as f64) * 0.35 * w_ac_cb)
-                                    / ((n - 2).max(1) as f64))
-                                    as i32;
+                        for &(pos_c_u16, w_ac) in links_ac {
+                            let links_cb =
+                                get_links_fast(&hat3, &rev_links, c, b, pos_c_u16 as usize);
+                            for &(pos_b_u16, w_cb) in links_cb {
+                                let trans_w =
+                                    (((w_ac.min(w_cb) as f64) * 0.35 * w_ac_cb) / denom) as i32;
                                 if trans_w >= 12 {
-                                    hat3.add_weight(a, b, pos_a, pos_b, trans_w);
+                                    ups.push((pos_a, pos_b_u16 as usize, trans_w));
                                 }
                             }
                         }
                     }
                 }
+                (a, b, ups)
+            })
+            .collect();
+
+        for (a, b, ups) in trans_updates {
+            for (pa, pb, w) in ups {
+                hat3.add_weight(a, b, pa, pb, w);
             }
         }
     }
@@ -1855,6 +2048,33 @@ fn build_hat3_and_distance_matrix(
     (hat3, dist_mat, total_fft_anchors)
 }
 
+#[inline]
+fn get_links_fast<'a>(
+    hat3: &'a SparseHat3ConsistencyMatrix,
+    rev_links: &'a [Vec<Vec<(u16, i32)>>],
+    src: usize,
+    dst: usize,
+    pos_src: usize,
+) -> &'a [(u16, i32)] {
+    let n = hat3.num_seqs;
+    if src < dst {
+        let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, src, dst);
+        hat3.forward_links
+            .get(pidx)
+            .and_then(|m| m.get(pos_src))
+            .map(|v| v.as_slice())
+            .unwrap_or(&[])
+    } else {
+        let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, dst, src);
+        rev_links
+            .get(pidx)
+            .and_then(|m| m.get(pos_src))
+            .map(|v| v.as_slice())
+            .unwrap_or(&[])
+    }
+}
+
+#[allow(dead_code)]
 fn get_links_between(
     hat3: &SparseHat3ConsistencyMatrix,
     src: usize,
@@ -2320,8 +2540,206 @@ fn align_profiles_gotoh_mafft(
     }
 
     // Gotoh 3-Matrix (`M`, `D`, `I`) Dynamic Programming over `(la + 1) x (lb + 1)`
+    let steps: Vec<u8> = if let Some(gpu_dp) = crate::gpu_msa::try_align_profiles_gotoh_gpu(
+        la,
+        lb,
+        &freq_a,
+        &freq_b,
+        &aa_freq_a,
+        &aa_freq_b,
+        &cons_bonus,
+        &open_pen_a,
+        &open_pen_b,
+        gap_ext,
+        free_leading_gaps,
+        is_protein,
+    ) {
+        traceback_from_gpu_gotoh(&gpu_dp, free_trailing_gaps).0
+    } else {
+        align_profiles_gotoh_cpu_steps(
+            la,
+            lb,
+            &freq_a,
+            &freq_b,
+            &aa_freq_a,
+            &aa_freq_b,
+            &cons_bonus,
+            &open_pen_a,
+            &open_pen_b,
+            gap_ext,
+            free_leading_gaps,
+            free_trailing_gaps,
+            is_protein,
+        )
+        .0
+    };
+
+    // Materialize merged profile
+    let total_cols = steps.len();
+    let total_members = na + nb;
+    let mut members = Vec::with_capacity(total_members);
+    members.extend_from_slice(&prof_a.members);
+    members.extend_from_slice(&prof_b.members);
+
+    let mut rows = vec![Vec::with_capacity(total_cols); total_members];
+    let mut orig_pos = vec![Vec::with_capacity(total_cols); total_members];
+
+    let mut cur_a = 0usize;
+    let mut cur_b = 0usize;
+    for st in steps {
+        match st {
+            0 => {
+                for ma in 0..na {
+                    rows[ma].push(prof_a.rows[ma][cur_a]);
+                    orig_pos[ma].push(prof_a.orig_pos[ma][cur_a]);
+                }
+                for mb in 0..nb {
+                    rows[na + mb].push(prof_b.rows[mb][cur_b]);
+                    orig_pos[na + mb].push(prof_b.orig_pos[mb][cur_b]);
+                }
+                cur_a += 1;
+                cur_b += 1;
+            }
+            1 => {
+                for ma in 0..na {
+                    rows[ma].push(prof_a.rows[ma][cur_a]);
+                    orig_pos[ma].push(prof_a.orig_pos[ma][cur_a]);
+                }
+                for mb in 0..nb {
+                    rows[na + mb].push(b'-');
+                    orig_pos[na + mb].push(None);
+                }
+                cur_a += 1;
+            }
+            _ => {
+                for ma in 0..na {
+                    rows[ma].push(b'-');
+                    orig_pos[ma].push(None);
+                }
+                for mb in 0..nb {
+                    rows[na + mb].push(prof_b.rows[mb][cur_b]);
+                    orig_pos[na + mb].push(prof_b.orig_pos[mb][cur_b]);
+                }
+                cur_b += 1;
+            }
+        }
+    }
+
+    AlignmentProfile {
+        members,
+        rows,
+        orig_pos,
+    }
+}
+
+#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+fn traceback_from_gpu_gotoh(
+    gpu_dp: &crate::gpu_msa::GpuGotohDpResult,
+    free_trailing_gaps: bool,
+) -> (Vec<u8>, i32) {
+    const TERM_GAP_EXT: i32 = -1;
+    let la = gpu_dp.la;
+    let lb = gpu_dp.lb;
+    let mut steps: Vec<u8> = Vec::with_capacity(la + lb);
+    let mut i = la;
+    let mut j = lb;
+
+    let mut best_sc = gpu_dp.end_m.max(gpu_dp.end_d).max(gpu_dp.end_i);
+    let mut state = {
+        let mut best_i = la;
+        let mut best_j = lb;
+        let mut best_st = if gpu_dp.end_m >= gpu_dp.end_d && gpu_dp.end_m >= gpu_dp.end_i {
+            0u8
+        } else if gpu_dp.end_d >= gpu_dp.end_i {
+            1u8
+        } else {
+            2u8
+        };
+
+        if free_trailing_gaps {
+            for j_cand in 0..=lb {
+                let cand = gpu_dp.bottom_m[j_cand] + ((lb - j_cand) as i32) * TERM_GAP_EXT;
+                if cand > best_sc {
+                    best_sc = cand;
+                    best_i = la;
+                    best_j = j_cand;
+                    best_st = 0;
+                }
+            }
+            for i_cand in 0..=la {
+                let cand = gpu_dp.right_m[i_cand] + ((la - i_cand) as i32) * TERM_GAP_EXT;
+                if cand > best_sc {
+                    best_sc = cand;
+                    best_i = i_cand;
+                    best_j = lb;
+                    best_st = 0;
+                }
+            }
+            while j > best_j {
+                steps.push(2);
+                j -= 1;
+            }
+            while i > best_i {
+                steps.push(1);
+                i -= 1;
+            }
+        }
+        best_st
+    };
+
+    while i > 0 || j > 0 {
+        if i == 0 {
+            steps.push(2);
+            j -= 1;
+            continue;
+        }
+        if j == 0 {
+            steps.push(1);
+            i -= 1;
+            continue;
+        }
+        let (tm, td, ti) = gpu_dp.trace_states(i, j);
+        match state {
+            0 => {
+                steps.push(0);
+                i -= 1;
+                j -= 1;
+                state = tm;
+            }
+            1 => {
+                steps.push(1);
+                i -= 1;
+                state = if td == 1 { 1 } else { 0 };
+            }
+            _ => {
+                steps.push(2);
+                j -= 1;
+                state = if ti == 1 { 2 } else { 0 };
+            }
+        }
+    }
+    steps.reverse();
+    (steps, best_sc)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn align_profiles_gotoh_cpu_steps(
+    la: usize,
+    lb: usize,
+    freq_a: &[[f64; 4]],
+    freq_b: &[[f64; 4]],
+    aa_freq_a: &[[f64; 20]],
+    aa_freq_b: &[[f64; 20]],
+    cons_bonus: &[i32],
+    open_pen_a: &[i32],
+    open_pen_b: &[i32],
+    gap_ext: i32,
+    free_leading_gaps: bool,
+    free_trailing_gaps: bool,
+    is_protein: bool,
+) -> (Vec<u8>, i32) {
     const NEG_INF: i32 = -1_000_000_000;
-    const TERM_GAP_EXT: i32 = -1; // Near-zero terminal overhang tie-breaker (`-0.01` per column)
+    const TERM_GAP_EXT: i32 = -1;
 
     let cols = lb + 1;
     let total = (la + 1) * cols;
@@ -2351,7 +2769,6 @@ fn align_profiles_gotoh_mafft(
         tr_i[j] = if j == 1 { 0 } else { 1 };
     }
 
-    // DNA200 substitution matrix lookup table `[4][4]` (Katoh et al. 2002 Kimura 200 PAM)
     const DNA200_MAT: [[f64; 4]; 4] = [
         [100.0, -60.0, 24.0, -60.0],
         [-60.0, 100.0, -60.0, 24.0],
@@ -2370,7 +2787,6 @@ fn align_profiles_gotoh_mafft(
             let fb = &freq_b[j - 1];
             let op_b = open_pen_b[j - 1];
 
-            // 1. Update D[i, j] (consume A[i-1], gap in B)
             let d_open = mat_m[prev + j] + op_b;
             let d_ext = mat_d[prev + j] + gap_ext;
             if d_ext >= d_open {
@@ -2381,7 +2797,6 @@ fn align_profiles_gotoh_mafft(
                 tr_d[idx] = 0;
             }
 
-            // 2. Update I[i, j] (gap in A, consume B[j-1])
             let i_open = mat_m[row + j - 1] + op_a;
             let i_ext = mat_i[row + j - 1] + gap_ext;
             if i_ext >= i_open {
@@ -2392,7 +2807,6 @@ fn align_profiles_gotoh_mafft(
                 tr_i[idx] = 0;
             }
 
-            // 3. Update M[i, j] (align col A[i-1] with col B[j-1])
             let mut wsp = 0.0f64;
             if is_protein {
                 let afa = &aa_freq_a[i - 1];
@@ -2438,14 +2852,13 @@ fn align_profiles_gotoh_mafft(
         }
     }
 
-    // Traceback with optional free 3' trailing overhang gaps
-    let mut steps: Vec<u8> = Vec::with_capacity(la + lb); // 0 = both (M), 1 = A only (D), 2 = B only (I)
+    let mut steps: Vec<u8> = Vec::with_capacity(la + lb);
     let mut i = la;
     let mut j = lb;
 
+    let end_idx = la * cols + lb;
+    let mut best_sc = mat_m[end_idx].max(mat_d[end_idx]).max(mat_i[end_idx]);
     let mut state = {
-        let end_idx = la * cols + lb;
-        let mut best_sc = mat_m[end_idx].max(mat_d[end_idx]).max(mat_i[end_idx]);
         let mut best_i = la;
         let mut best_j = lb;
         let mut best_st = if mat_m[end_idx] >= mat_d[end_idx] && mat_m[end_idx] >= mat_i[end_idx] {
@@ -2524,63 +2937,49 @@ fn align_profiles_gotoh_mafft(
         }
     }
     steps.reverse();
+    (steps, best_sc)
+}
 
-    // Materialize merged profile
-    let total_cols = steps.len();
-    let total_members = na + nb;
-    let mut members = Vec::with_capacity(total_members);
-    members.extend_from_slice(&prof_a.members);
-    members.extend_from_slice(&prof_b.members);
+#[cfg(all(test, feature = "gpu"))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn gotoh_cpu_reference_for_test(
+    la: usize,
+    lb: usize,
+    freq_a: &[[f64; 4]],
+    freq_b: &[[f64; 4]],
+    aa_freq_a: &[[f64; 20]],
+    aa_freq_b: &[[f64; 20]],
+    cons_bonus: &[i32],
+    open_pen_a: &[i32],
+    open_pen_b: &[i32],
+    gap_ext: i32,
+    free_leading_gaps: bool,
+    free_trailing_gaps: bool,
+    is_protein: bool,
+) -> (Vec<u8>, i32) {
+    align_profiles_gotoh_cpu_steps(
+        la,
+        lb,
+        freq_a,
+        freq_b,
+        aa_freq_a,
+        aa_freq_b,
+        cons_bonus,
+        open_pen_a,
+        open_pen_b,
+        gap_ext,
+        free_leading_gaps,
+        free_trailing_gaps,
+        is_protein,
+    )
+}
 
-    let mut rows = vec![Vec::with_capacity(total_cols); total_members];
-    let mut orig_pos = vec![Vec::with_capacity(total_cols); total_members];
-
-    let mut cur_a = 0usize;
-    let mut cur_b = 0usize;
-    for st in steps {
-        match st {
-            0 => {
-                for ma in 0..na {
-                    rows[ma].push(prof_a.rows[ma][cur_a]);
-                    orig_pos[ma].push(prof_a.orig_pos[ma][cur_a]);
-                }
-                for mb in 0..nb {
-                    rows[na + mb].push(prof_b.rows[mb][cur_b]);
-                    orig_pos[na + mb].push(prof_b.orig_pos[mb][cur_b]);
-                }
-                cur_a += 1;
-                cur_b += 1;
-            }
-            1 => {
-                for ma in 0..na {
-                    rows[ma].push(prof_a.rows[ma][cur_a]);
-                    orig_pos[ma].push(prof_a.orig_pos[ma][cur_a]);
-                }
-                for mb in 0..nb {
-                    rows[na + mb].push(b'-');
-                    orig_pos[na + mb].push(None);
-                }
-                cur_a += 1;
-            }
-            _ => {
-                for ma in 0..na {
-                    rows[ma].push(b'-');
-                    orig_pos[ma].push(None);
-                }
-                for mb in 0..nb {
-                    rows[na + mb].push(prof_b.rows[mb][cur_b]);
-                    orig_pos[na + mb].push(prof_b.orig_pos[mb][cur_b]);
-                }
-                cur_b += 1;
-            }
-        }
-    }
-
-    AlignmentProfile {
-        members,
-        rows,
-        orig_pos,
-    }
+#[cfg(all(test, feature = "gpu"))]
+pub(crate) fn traceback_gpu_gotoh_for_test(
+    gpu_dp: &crate::gpu_msa::GpuGotohDpResult,
+    free_trailing_gaps: bool,
+) -> (Vec<u8>, i32) {
+    traceback_from_gpu_gotoh(gpu_dp, free_trailing_gaps)
 }
 
 /// Execute progressive profile-to-profile alignment along the merge steps of `guide_steps`,

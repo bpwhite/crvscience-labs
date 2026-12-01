@@ -7770,116 +7770,75 @@ pub fn execute_declarative_study(
     let mut primary_coding_recs: Vec<(String, String, Vec<(String, String)>, usize)> = Vec::new();
     let mut fallback_rrna_pairs: Option<Vec<(String, String)>> = None;
 
-    for ldef in &cfg.locus_defs {
-        let mut loc_recs: Vec<FastaRecord> = Vec::with_capacity(n_slots);
-        let mut have_ids: HashSet<String> = HashSet::with_capacity(n_slots);
-        for (idx, (tip_code, _, fam, sp_name, _, _, acc, _, _)) in slot_entries.iter().enumerate() {
-            let safe_id = tip_code.replace(':', "_");
-            let slot = &cfg.species_slots[idx];
-            if let Some((loc_acc, s)) = resolve_slot_loc(
-                slot,
-                &ldef.canonical,
-                &by_sp_loc,
-                &by_genus_loc,
-                &genus_slot_count,
-            ) {
-                if s.len() >= ldef.min_bp {
-                    have_ids.insert(safe_id.clone());
-                    loc_recs.push(FastaRecord {
-                        id: safe_id,
-                        accession: if loc_acc.is_empty() {
-                            acc.clone()
-                        } else {
-                            loc_acc
-                        },
-                        taxon: sp_name.clone(),
-                        common_name: String::new(),
-                        family: fam.clone(),
-                        gene: ldef.display_name.clone(),
-                        description: format!("{} {}", sp_name, ldef.display_name),
-                        sequence: if s.len() > ldef.max_bp {
-                            s[..ldef.max_bp].to_string()
-                        } else {
-                            s
-                        },
-                        cached_from_disk: true,
-                    });
-                }
-            }
-        }
-        if !cfg.is_prokaryote && !ldef.is_nuclear {
-            let mut seed_candidates: Vec<String> = Vec::with_capacity(12);
-            for r in &loc_recs {
-                if r.sequence.len() >= 140 && seed_candidates.len() < 8 {
-                    seed_candidates.push(r.sequence.clone());
-                }
-            }
-            if seed_candidates.len() < 8 {
-                for ((_, loc_k), (_, seq_s)) in &by_sp_loc {
-                    if loc_k == &ldef.canonical && seq_s.len() >= 180 {
-                        seed_candidates.push(seq_s[..seq_s.len().min(ldef.max_bp)].to_string());
-                        if seed_candidates.len() >= 8 {
-                            break;
-                        }
+    let part_min_occ = if cfg.universal_archaea_eukarya {
+        0.75
+    } else {
+        0.55
+    };
+    let locus_jobs: Vec<(usize, &_)> = cfg
+        .locus_defs
+        .iter()
+        .enumerate()
+        .collect();
+    let aligned_loci_results: Vec<_> = locus_jobs
+        .into_par_iter()
+        .filter_map(|(loc_idx, ldef)| {
+            let mut loc_recs: Vec<FastaRecord> = Vec::with_capacity(n_slots);
+            let mut have_ids: HashSet<String> = HashSet::with_capacity(n_slots);
+            for (idx, (tip_code, _, fam, sp_name, _, _, acc, _, _)) in slot_entries.iter().enumerate() {
+                let safe_id = tip_code.replace(':', "_");
+                let slot = &cfg.species_slots[idx];
+                if let Some((loc_acc, s)) = resolve_slot_loc(
+                    slot,
+                    &ldef.canonical,
+                    &by_sp_loc,
+                    &by_genus_loc,
+                    &genus_slot_count,
+                ) {
+                    if s.len() >= ldef.min_bp {
+                        have_ids.insert(safe_id.clone());
+                        loc_recs.push(FastaRecord {
+                            id: safe_id,
+                            accession: if loc_acc.is_empty() {
+                                acc.clone()
+                            } else {
+                                loc_acc
+                            },
+                            taxon: sp_name.clone(),
+                            common_name: String::new(),
+                            family: fam.clone(),
+                            gene: ldef.display_name.clone(),
+                            description: format!("{} {}", sp_name, ldef.display_name),
+                            sequence: if s.len() > ldef.max_bp {
+                                s[..ldef.max_bp].to_string()
+                            } else {
+                                s
+                            },
+                            cached_from_disk: true,
+                        });
                     }
                 }
             }
-            if !seed_candidates.is_empty() {
-                let mut extracted_by_sector: HashMap<char, String> = HashMap::new();
-                for (idx, (tip_code, sec_code, fam, sp_name, _, _, _, _, _)) in
-                    slot_entries.iter().enumerate()
-                {
-                    let safe_id = tip_code.replace(':', "_");
-                    if have_ids.contains(&safe_id) {
-                        continue;
+            if !cfg.is_prokaryote && !ldef.is_nuclear {
+                let mut seed_candidates: Vec<String> = Vec::with_capacity(12);
+                for r in &loc_recs {
+                    if r.sequence.len() >= 140 && seed_candidates.len() < 8 {
+                        seed_candidates.push(r.sequence.clone());
                     }
-                    let slot = &cfg.species_slots[idx];
-                    if let Some((macc, mseq)) = resolve_slot_mito(
-                        slot,
-                        &mito_by_sp_low,
-                        &mito_by_genus_low,
-                        &genus_slot_count,
-                    ) {
-                        for sd in &seed_candidates {
-                            if let Some(ext) = extract_homologous_mito_locus_from_genome(
-                                &mseq,
-                                sd,
-                                ldef.is_protein_coding,
-                            ) {
-                                let min_accept = ldef.min_bp.min(140);
-                                if ext.len() >= min_accept {
-                                    let cap = if ext.len() > ldef.max_bp {
-                                        ext[..ldef.max_bp].to_string()
-                                    } else {
-                                        ext
-                                    };
-                                    let sec_ch = sec_code.chars().nth(1).unwrap_or('A');
-                                    extracted_by_sector.entry(sec_ch).or_insert_with(|| cap.clone());
-                                    have_ids.insert(safe_id.clone());
-                                    loc_recs.push(FastaRecord {
-                                        id: safe_id,
-                                        accession: macc,
-                                        taxon: sp_name.clone(),
-                                        common_name: String::new(),
-                                        family: fam.clone(),
-                                        gene: ldef.display_name.clone(),
-                                        description: format!("{} {}", sp_name, ldef.display_name),
-                                        sequence: cap,
-                                        cached_from_disk: true,
-                                    });
-                                    break;
-                                }
+                }
+                if seed_candidates.len() < 8 {
+                    for ((_, loc_k), (_, seq_s)) in &by_sp_loc {
+                        if loc_k == &ldef.canonical && seq_s.len() >= 180 {
+                            seed_candidates.push(seq_s[..seq_s.len().min(ldef.max_bp)].to_string());
+                            if seed_candidates.len() >= 8 {
+                                break;
                             }
                         }
                     }
                 }
-                for (_sec_ch, cap) in extracted_by_sector {
-                    if !seed_candidates.iter().any(|s| s == &cap) {
-                        seed_candidates.push(cap);
-                    }
-                }
-                if seed_candidates.len() > 1 {
-                    for (idx, (tip_code, _, fam, sp_name, _, _, _, _, _)) in
+                if !seed_candidates.is_empty() {
+                    let mut extracted_by_sector: HashMap<char, String> = HashMap::new();
+                    for (idx, (tip_code, sec_code, fam, sp_name, _, _, _, _, _)) in
                         slot_entries.iter().enumerate()
                     {
                         let safe_id = tip_code.replace(':', "_");
@@ -7906,6 +7865,8 @@ pub fn execute_declarative_study(
                                         } else {
                                             ext
                                         };
+                                        let sec_ch = sec_code.chars().nth(1).unwrap_or('A');
+                                        extracted_by_sector.entry(sec_ch).or_insert_with(|| cap.clone());
                                         have_ids.insert(safe_id.clone());
                                         loc_recs.push(FastaRecord {
                                             id: safe_id,
@@ -7924,40 +7885,96 @@ pub fn execute_declarative_study(
                             }
                         }
                     }
+                    for (_sec_ch, cap) in extracted_by_sector {
+                        if !seed_candidates.iter().any(|s| s == &cap) {
+                            seed_candidates.push(cap);
+                        }
+                    }
+                    if seed_candidates.len() > 1 {
+                        for (idx, (tip_code, _, fam, sp_name, _, _, _, _, _)) in
+                            slot_entries.iter().enumerate()
+                        {
+                            let safe_id = tip_code.replace(':', "_");
+                            if have_ids.contains(&safe_id) {
+                                continue;
+                            }
+                            let slot = &cfg.species_slots[idx];
+                            if let Some((macc, mseq)) = resolve_slot_mito(
+                                slot,
+                                &mito_by_sp_low,
+                                &mito_by_genus_low,
+                                &genus_slot_count,
+                            ) {
+                                for sd in &seed_candidates {
+                                    if let Some(ext) = extract_homologous_mito_locus_from_genome(
+                                        &mseq,
+                                        sd,
+                                        ldef.is_protein_coding,
+                                    ) {
+                                        let min_accept = ldef.min_bp.min(140);
+                                        if ext.len() >= min_accept {
+                                            let cap = if ext.len() > ldef.max_bp {
+                                                ext[..ldef.max_bp].to_string()
+                                            } else {
+                                                ext
+                                            };
+                                            have_ids.insert(safe_id.clone());
+                                            loc_recs.push(FastaRecord {
+                                                id: safe_id,
+                                                accession: macc,
+                                                taxon: sp_name.clone(),
+                                                common_name: String::new(),
+                                                family: fam.clone(),
+                                                gene: ldef.display_name.clone(),
+                                                description: format!("{} {}", sp_name, ldef.display_name),
+                                                sequence: cap,
+                                                cached_from_disk: true,
+                                            });
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-        if loc_recs.len() < 8 {
-            continue;
-        }
-        panel_raw_bp_sum += loc_recs.iter().map(|r| r.sequence.len()).sum::<usize>();
-        raw_seqnet_cols += loc_recs.iter().map(|r| r.sequence.len()).max().unwrap_or(0);
-        let part_min_occ = if cfg.universal_archaea_eukarya {
-            0.75
-        } else {
-            0.55
-        };
-        let (aligned_pairs, plen) = if ldef.is_protein_coding {
-            let loc_gcode = if !cfg.is_prokaryote && ldef.is_nuclear {
-                1
+            if loc_recs.len() < 8 {
+                return None;
+            }
+            let loc_raw_bp_sum: usize = loc_recs.iter().map(|r| r.sequence.len()).sum();
+            let loc_raw_max_bp: usize = loc_recs.iter().map(|r| r.sequence.len()).max().unwrap_or(0);
+            let (aligned_pairs, plen) = if ldef.is_protein_coding {
+                let loc_gcode = if !cfg.is_prokaryote && ldef.is_nuclear {
+                    1
+                } else {
+                    cfg.genetic_code_table
+                };
+                let (nt_p, _, bp, _, _) = align_and_trim_codon_core_with_qc(
+                    &loc_recs,
+                    loc_gcode,
+                    cfg.is_prokaryote,
+                    part_min_occ,
+                    ldef.min_aa,
+                    0.45,
+                    ldef.min_aa_identity.unwrap_or(0.18),
+                    ldef.min_dayhoff6_sim.unwrap_or(0.35),
+                );
+                (nt_p, bp)
             } else {
-                cfg.genetic_code_table
+                let (r_p, bp, _) = align_and_trim_rrna_core(&loc_recs, part_min_occ);
+                (r_p, bp)
             };
-            let (nt_p, _, bp, _, _) = align_and_trim_codon_core_with_qc(
-                &loc_recs,
-                loc_gcode,
-                cfg.is_prokaryote,
-                part_min_occ,
-                ldef.min_aa,
-                0.45,
-                ldef.min_aa_identity.unwrap_or(0.18),
-                ldef.min_dayhoff6_sim.unwrap_or(0.35),
-            );
-            (nt_p, bp)
-        } else {
-            let (r_p, bp, _) = align_and_trim_rrna_core(&loc_recs, part_min_occ);
-            (r_p, bp)
-        };
+            Some((loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, aligned_pairs, plen))
+        })
+        .collect();
+
+    let mut aligned_loci_sorted = aligned_loci_results;
+    aligned_loci_sorted.sort_by_key(|r| r.0);
+
+    for (_loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, aligned_pairs, plen) in aligned_loci_sorted {
+        panel_raw_bp_sum += loc_raw_bp_sum;
+        raw_seqnet_cols += loc_raw_max_bp;
         eprintln!(
             "  [Stage 2] {:16} -> {} taxa x {} bp",
             ldef.display_name,

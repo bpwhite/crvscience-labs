@@ -731,6 +731,104 @@ fn compute_total_gene_tree_quartets(gene_trees: &[ParsedGeneTree]) -> u64 {
     total
 }
 
+/// CPU exact binary tripartition quartet weight evaluation across deduplicated degree-3 gene-tree parts.
+#[inline]
+pub(crate) fn eval_binary_tripartitions_cpu(
+    binary_parts: &[([u64; 3], u64)],
+    y: u64,
+    z: u64,
+    out: u64,
+) -> u64 {
+    let mut total_w = 0u64;
+    for &(gt_parts, mult) in binary_parts {
+        let g0 = gt_parts[0];
+        let g1 = gt_parts[1];
+        let g2 = gt_parts[2];
+
+        let y0 = (y & g0).count_ones() as u64;
+        let y1 = (y & g1).count_ones() as u64;
+        let y2 = (y & g2).count_ones() as u64;
+
+        let z0 = (z & g0).count_ones() as u64;
+        let z1 = (z & g1).count_ones() as u64;
+        let z2 = (z & g2).count_ones() as u64;
+
+        let o0 = (out & g0).count_ones() as u64;
+        let o1 = (out & g1).count_ones() as u64;
+        let o2 = (out & g2).count_ones() as u64;
+
+        let c_o0 = o0 * o0.saturating_sub(1) / 2;
+        let c_o1 = o1 * o1.saturating_sub(1) / 2;
+        let c_o2 = o2 * o2.saturating_sub(1) / 2;
+        let t1 = c_o0 * (y1 * z2 + y2 * z1)
+            + c_o1 * (y0 * z2 + y2 * z0)
+            + c_o2 * (y0 * z1 + y1 * z0);
+
+        let c_z0 = z0 * z0.saturating_sub(1) / 2;
+        let c_z1 = z1 * z1.saturating_sub(1) / 2;
+        let c_z2 = z2 * z2.saturating_sub(1) / 2;
+        let t2 = c_z0 * (y1 * o2 + y2 * o1)
+            + c_z1 * (y0 * o2 + y2 * o0)
+            + c_z2 * (y0 * o1 + y1 * o0);
+
+        let c_y0 = y0 * y0.saturating_sub(1) / 2;
+        let c_y1 = y1 * y1.saturating_sub(1) / 2;
+        let c_y2 = y2 * y2.saturating_sub(1) / 2;
+        let t3 = c_y0 * (z1 * o2 + z2 * o1)
+            + c_y1 * (z0 * o2 + z2 * o0)
+            + c_y2 * (z0 * o1 + z1 * o0);
+
+        total_w += (t1 + t2 + t3) * mult;
+    }
+    total_w
+}
+
+/// CPU exact polytomy tripartition quartet weight evaluation across degree > 3 gene-tree parts.
+fn eval_poly_tripartitions_cpu(
+    poly_parts: &[(Vec<u64>, u64)],
+    y: u64,
+    z: u64,
+    out: u64,
+) -> u64 {
+    let mut total_w = 0u64;
+    let sp = [y, z, out];
+    for (gt_parts, mult) in poly_parts {
+        let mut w = 0u64;
+        let k = gt_parts.len();
+        for (pa, pb, pc) in [
+            (sp[0], sp[1], sp[2]),
+            (sp[0], sp[2], sp[1]),
+            (sp[1], sp[2], sp[0]),
+        ] {
+            for r in 0..k {
+                let cr = (pc & gt_parts[r]).count_ones() as u64;
+                if cr < 2 {
+                    continue;
+                }
+                let c_pairs = cr * (cr - 1) / 2;
+                for i in 0..k {
+                    if i == r {
+                        continue;
+                    }
+                    let ai = (pa & gt_parts[i]).count_ones() as u64;
+                    if ai == 0 {
+                        continue;
+                    }
+                    for j in 0..k {
+                        if j == r || j == i {
+                            continue;
+                        }
+                        let bj = (pb & gt_parts[j]).count_ones() as u64;
+                        w += ai * bj * c_pairs;
+                    }
+                }
+            }
+        }
+        total_w += w * (*mult);
+    }
+    total_w
+}
+
 /// Computes Bayesian Local Posterior Probability (`LPP = pp1`) following Sayyari & Mirarab (2016 *MBE*)
 /// given main quartet count `f1`, alternative counts `f2, f3`, and effective gene count `n = f1 + f2 + f3`.
 pub fn compute_local_posterior_probability(f1: f64, f2: f64, f3: f64) -> f64 {
@@ -1050,89 +1148,20 @@ pub fn run_native_quartet_coalescent(
         }
     }
     let gt_unique_parts: Vec<(Vec<u64>, u64)> = part_counts.into_iter().collect();
-
-    // Fast synchronous O(1)-amortized tripartition weight function `W(Y, Z, Outside)`
-    let eval_tripartition_weight = |y: u64, z: u64, out: u64| -> u64 {
-        let mut total_w = 0u64;
-        for (gt_parts, mult) in &gt_unique_parts {
-            let mut w = 0u64;
-            if gt_parts.len() == 3 {
-                // Fast closed-form path for standard binary gene-tree node (degree 3)
-                let g0 = gt_parts[0];
-                let g1 = gt_parts[1];
-                let g2 = gt_parts[2];
-
-                let y0 = (y & g0).count_ones() as u64;
-                let y1 = (y & g1).count_ones() as u64;
-                let y2 = (y & g2).count_ones() as u64;
-
-                let z0 = (z & g0).count_ones() as u64;
-                let z1 = (z & g1).count_ones() as u64;
-                let z2 = (z & g2).count_ones() as u64;
-
-                let o0 = (out & g0).count_ones() as u64;
-                let o1 = (out & g1).count_ones() as u64;
-                let o2 = (out & g2).count_ones() as u64;
-
-                // Term 1: (a in Y, b in Z, c1,c2 in Out)
-                let c_o0 = o0 * o0.saturating_sub(1) / 2;
-                let c_o1 = o1 * o1.saturating_sub(1) / 2;
-                let c_o2 = o2 * o2.saturating_sub(1) / 2;
-                w += c_o0 * (y1 * z2 + y2 * z1)
-                    + c_o1 * (y0 * z2 + y2 * z0)
-                    + c_o2 * (y0 * z1 + y1 * z0);
-
-                // Term 2: (a in Y, b in Out, c1,c2 in Z)
-                let c_z0 = z0 * z0.saturating_sub(1) / 2;
-                let c_z1 = z1 * z1.saturating_sub(1) / 2;
-                let c_z2 = z2 * z2.saturating_sub(1) / 2;
-                w += c_z0 * (y1 * o2 + y2 * o1)
-                    + c_z1 * (y0 * o2 + y2 * o0)
-                    + c_z2 * (y0 * o1 + y1 * o0);
-
-                // Term 3: (a in Z, b in Out, c1,c2 in Y)
-                let c_y0 = y0 * y0.saturating_sub(1) / 2;
-                let c_y1 = y1 * y1.saturating_sub(1) / 2;
-                let c_y2 = y2 * y2.saturating_sub(1) / 2;
-                w += c_y0 * (z1 * o2 + z2 * o1)
-                    + c_y1 * (z0 * o2 + z2 * o0)
-                    + c_y2 * (z0 * o1 + z1 * o0);
-            } else {
-                let sp = [y, z, out];
-                let k = gt_parts.len();
-                for (pa, pb, pc) in [
-                    (sp[0], sp[1], sp[2]),
-                    (sp[0], sp[2], sp[1]),
-                    (sp[1], sp[2], sp[0]),
-                ] {
-                    for r in 0..k {
-                        let cr = (pc & gt_parts[r]).count_ones() as u64;
-                        if cr < 2 {
-                            continue;
-                        }
-                        let c_pairs = cr * (cr - 1) / 2;
-                        for i in 0..k {
-                            if i == r {
-                                continue;
-                            }
-                            let ai = (pa & gt_parts[i]).count_ones() as u64;
-                            if ai == 0 {
-                                continue;
-                            }
-                            for j in 0..k {
-                                if j == r || j == i {
-                                    continue;
-                                }
-                                let bj = (pb & gt_parts[j]).count_ones() as u64;
-                                w += ai * bj * c_pairs;
-                            }
-                        }
-                    }
-                }
-            }
-            total_w += w * (*mult);
+    let mut binary_gt_parts: Vec<([u64; 3], u64)> = Vec::new();
+    let mut poly_gt_parts: Vec<(Vec<u64>, u64)> = Vec::new();
+    for (gt_parts, mult) in &gt_unique_parts {
+        if gt_parts.len() == 3 {
+            binary_gt_parts.push(([gt_parts[0], gt_parts[1], gt_parts[2]], *mult));
+        } else {
+            poly_gt_parts.push((gt_parts.clone(), *mult));
         }
-        total_w
+    }
+    let gpu_quartet_session = crate::gpu_codon_msc::GpuQuartetSession::new(&binary_gt_parts);
+
+    let eval_tripartition_weight = |y: u64, z: u64, out: u64| -> u64 {
+        eval_binary_tripartitions_cpu(&binary_gt_parts, y, z, out)
+            + eval_poly_tripartitions_cpu(&poly_gt_parts, y, z, out)
     };
 
     let mut dp_score: HashMap<u64, u64> = HashMap::new();
@@ -1143,13 +1172,13 @@ pub fn run_native_quartet_coalescent(
 
     for sz in 2..n_taxa {
         let cands = clusters_by_size[sz].clone();
-        for x in cands {
-            let out = full_mask ^ x;
-            let mut best_val: Option<u64> = None;
-            let mut best_pair: Option<(u64, u64)> = None;
+        let half = sz / 2;
 
-            // Search all valid bipartitions `x = y U z` with `1 <= |y| <= sz / 2`
-            let half = sz / 2;
+        // Collect all valid (cand_idx, y, z, out, vy_plus_vz) queries across this cardinality level
+        let mut batch_meta: Vec<(usize, u64, u64, u64)> = Vec::new();
+        let mut batch_triples: Vec<(u64, u64, u64)> = Vec::new();
+        for (c_idx, &x) in cands.iter().enumerate() {
+            let out = full_mask ^ x;
             for y_sz in 1..=half {
                 for &y in &clusters_by_size[y_sz] {
                     if (y & x) != y {
@@ -1160,15 +1189,45 @@ pub fn run_native_quartet_coalescent(
                         continue;
                     }
                     if let (Some(&vy), Some(&vz)) = (dp_score.get(&y), dp_score.get(&z)) {
-                        let w = eval_tripartition_weight(y, z, out);
-                        let total = vy + vz + w;
-                        if best_val.map_or(true, |bv| total > bv) {
-                            best_val = Some(total);
-                            best_pair = Some((y, z));
-                        }
+                        batch_meta.push((c_idx, y, z, vy + vz));
+                        batch_triples.push((y, z, out));
                     }
                 }
             }
+        }
+
+        let mut weights = gpu_quartet_session
+            .as_ref()
+            .and_then(|s| s.eval_tripartitions_batch(&batch_triples))
+            .unwrap_or_else(|| {
+                batch_triples
+                    .par_iter()
+                    .map(|&(y, z, out)| eval_binary_tripartitions_cpu(&binary_gt_parts, y, z, out))
+                    .collect()
+            });
+        if !poly_gt_parts.is_empty() {
+            weights
+                .par_iter_mut()
+                .zip(batch_triples.par_iter())
+                .for_each(|(w, &(y, z, out))| {
+                    *w += eval_poly_tripartitions_cpu(&poly_gt_parts, y, z, out);
+                });
+        }
+
+        let mut best_vals: Vec<Option<u64>> = vec![None; cands.len()];
+        let mut best_pairs: Vec<Option<(u64, u64)>> = vec![None; cands.len()];
+        for (&(c_idx, y, z, base_v), w) in batch_meta.iter().zip(weights.iter()) {
+            let total = base_v + w;
+            if best_vals[c_idx].map_or(true, |bv| total > bv) {
+                best_vals[c_idx] = Some(total);
+                best_pairs[c_idx] = Some((y, z));
+            }
+        }
+
+        for (c_idx, &x) in cands.iter().enumerate() {
+            let out = full_mask ^ x;
+            let mut best_val = best_vals[c_idx];
+            let mut best_pair = best_pairs[c_idx];
 
             // Fallback if cluster lattice had a gap: split off lowest taxon bit or backbone subset
             if best_val.is_none() {

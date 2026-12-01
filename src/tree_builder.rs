@@ -1732,8 +1732,47 @@ pub(crate) fn evaluate_site_pattern_lnls(
     if n_nodes == 0 || n_pats == 0 {
         return Vec::new();
     }
-    let root_id = n_nodes - 1;
     let p_mats = build_transition_prob_mats(nodes, q, rate_cats, branch_scale);
+    if let Some(gpu_ell) =
+        crate::gpu_phylo::try_eval_site_pattern_lnls_gpu(nodes, aln, &p_mats, pi, pinv, rate_cats)
+    {
+        return gpu_ell;
+    }
+    evaluate_site_pattern_lnls_cpu_with_mats(nodes, aln, &p_mats, pi, pinv, rate_cats, parallel)
+}
+
+#[cfg_attr(not(all(test, feature = "gpu")), allow(dead_code))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn evaluate_site_pattern_lnls_cpu(
+    nodes: &[MlTreeNode],
+    aln: &CompressedAlignment,
+    q: &[[f64; 4]; 4],
+    pi: &[f64; 4],
+    pinv: f64,
+    rate_cats: &[(f64, f64)],
+    branch_scale: f64,
+    parallel: bool,
+) -> Vec<f64> {
+    let p_mats = build_transition_prob_mats(nodes, q, rate_cats, branch_scale);
+    evaluate_site_pattern_lnls_cpu_with_mats(nodes, aln, &p_mats, pi, pinv, rate_cats, parallel)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn evaluate_site_pattern_lnls_cpu_with_mats(
+    nodes: &[MlTreeNode],
+    aln: &CompressedAlignment,
+    p_mats: &[Vec<[[f64; 4]; 4]>],
+    pi: &[f64; 4],
+    pinv: f64,
+    rate_cats: &[(f64, f64)],
+    parallel: bool,
+) -> Vec<f64> {
+    let n_nodes = nodes.len();
+    let n_pats = aln.patterns.len();
+    if n_nodes == 0 || n_pats == 0 {
+        return Vec::new();
+    }
+    let root_id = n_nodes - 1;
 
     let mut out = vec![0.0f64; n_pats];
     if parallel && n_pats >= SITE_PATTERN_CHUNK_SIZE * 2 {
@@ -1748,7 +1787,7 @@ pub(crate) fn evaluate_site_pattern_lnls(
                         &aln.patterns[pat_idx],
                         nodes,
                         root_id,
-                        &p_mats,
+                        p_mats,
                         pi,
                         pinv,
                         aln.is_invariant_base[pat_idx],
@@ -1764,7 +1803,7 @@ pub(crate) fn evaluate_site_pattern_lnls(
                 &aln.patterns[pat_idx],
                 nodes,
                 root_id,
-                &p_mats,
+                p_mats,
                 pi,
                 pinv,
                 aln.is_invariant_base[pat_idx],
@@ -1792,6 +1831,11 @@ fn evaluate_tree_log_likelihood_inner(
         return 0.0;
     }
     let p_mats = build_transition_prob_mats(nodes, q, rate_cats, branch_scale);
+    if let Some(gpu_lnl) =
+        crate::gpu_phylo::try_eval_weighted_tree_lnl_gpu(nodes, aln, &p_mats, pi, pinv, rate_cats)
+    {
+        return gpu_lnl;
+    }
     if parallel && n_pats >= SITE_PATTERN_CHUNK_SIZE * 2 {
         let n_chunks = n_pats.div_ceil(SITE_PATTERN_CHUNK_SIZE);
         let chunk_sums: Vec<f64> = (0..n_chunks)

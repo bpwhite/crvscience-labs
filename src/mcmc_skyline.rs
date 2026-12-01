@@ -755,6 +755,59 @@ pub(crate) fn evaluate_felsenstein_ln_l(
     p_inv: f64,
     branch_scale: f64,
 ) -> f64 {
+    evaluate_felsenstein_ln_l_impl(
+        flat_tree,
+        patterns,
+        pi,
+        kappa_pur,
+        kappa_pyr,
+        cat_rates,
+        cat_weights,
+        p_inv,
+        branch_scale,
+        true,
+    )
+}
+
+#[cfg_attr(not(all(test, feature = "gpu")), allow(dead_code))]
+pub(crate) fn evaluate_felsenstein_ln_l_cpu(
+    flat_tree: &[FlatTreeNode],
+    patterns: &[CompressedPattern],
+    pi: &[f64; 4],
+    kappa_pur: f64,
+    kappa_pyr: f64,
+    cat_rates: &[f64],
+    cat_weights: &[f64],
+    p_inv: f64,
+    branch_scale: f64,
+) -> f64 {
+    evaluate_felsenstein_ln_l_impl(
+        flat_tree,
+        patterns,
+        pi,
+        kappa_pur,
+        kappa_pyr,
+        cat_rates,
+        cat_weights,
+        p_inv,
+        branch_scale,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn evaluate_felsenstein_ln_l_impl(
+    flat_tree: &[FlatTreeNode],
+    patterns: &[CompressedPattern],
+    pi: &[f64; 4],
+    kappa_pur: f64,
+    kappa_pyr: f64,
+    cat_rates: &[f64],
+    cat_weights: &[f64],
+    p_inv: f64,
+    branch_scale: f64,
+    allow_gpu: bool,
+) -> f64 {
     let n_nodes = flat_tree.len();
     let n_cats = cat_rates.len();
     // Tamura-Nei / HKY / GTR analytical transition probability matrix P(t) for each node and rate category
@@ -792,6 +845,20 @@ pub(crate) fn evaluate_felsenstein_ln_l(
                     trans[c][n_idx][i][j] = p.max(1e-15);
                 }
             }
+        }
+    }
+
+    if allow_gpu {
+        let eff_cat_weights: Vec<f64> = cat_weights.iter().map(|&w| (1.0 - p_inv) * w).collect();
+        if let Some(gpu_lnl) = crate::gpu_phylo::try_eval_flat_felsenstein_lnl_gpu(
+            flat_tree,
+            patterns,
+            &trans,
+            pi,
+            &eff_cat_weights,
+            p_inv,
+        ) {
+            return gpu_lnl;
         }
     }
 

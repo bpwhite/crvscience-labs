@@ -39,6 +39,21 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
 
+### [`v2.0.7`] — 2026-12-02 — Zero-Warning Workspace Hygiene, NaN-Safe Total-Order Comparators in `bgc_mine.rs`, & Core Fidelity Panic-Safety Guardrails (`RN-2026-042`)
+
+- **Entry ID**: `RN-2026-042`
+- **Affected Modules**: `src/bin/ooa_biosuite_audit.rs`, `src/bgc_mine.rs`, `tests/core_fidelity.rs`
+- **Gap Identified**:
+  1. `cargo check --all-targets` emitted 4 persistent `dead_code` warnings on JSON manifest deserialization schema structs (`MitoEntry`, `NumtEntry`, `NucEntry`, `OoaCohortManifest`) in `src/bin/ooa_biosuite_audit.rs`.
+  2. `src/bgc_mine.rs` contained the last 5 bare `.partial_cmp(...).unwrap()` calls in `src/` (lines 339, 2302, 2304, 2655, 2657), risking `NaN` comparison panics in `.max_by(...)` and `slice::sort_by(...)` (and violating strict weak ordering transitivity if `NaN` bitscores or F1/IoU metrics occur).
+  3. `tests/core_fidelity.rs` lacked an automated static guardrail preventing future bare `.partial_cmp(...).unwrap()` regressions or standalone-repo isolation leaks, as well as edge-case panic-safety assertions on empty/degenerate inputs.
+- **Implementation**:
+  - Annotated the 4 JSON manifest schema structs in `src/bin/ooa_biosuite_audit.rs` with `#[allow(dead_code)]`, achieving a clean **0-error, 0-warning** `cargo check --all-targets` build across the entire workspace.
+  - Added strictly transitive NaN-safe comparators `cmp_f32_asc_nan_first` and `cmp_f64_desc_nan_last` in `src/bgc_mine.rs`, replacing all 5 bare `.partial_cmp(...).unwrap()` calls so `NaN` never panics and never outranks finite domain bitscores or candidate F1/IoU scores; added 2 targeted unit tests in `src/bgc_mine.rs`.
+  - Added `test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety` to `tests/core_fidelity.rs` enforcing zero bare `.partial_cmp(...).unwrap()` in `src/`, zero `crvscience-code-orchestrator` runtime dependencies, and finite non-panicking edge-case behavior across `parse_single_fasta`, `compute_k2p_and_tn93`, `neighbor_joining_newick`, `compute_sequence_complexity`, and `compute_local_posterior_probability`.
+
+---
+
 ### [`v2.0.6`] — 2026-12-02 — Panic-Safe Annotation/Sequence Parsing & Right-Edge SVG Feature Clamping in `align_viewer.rs` (`RN-2026-041`)
 
 - **Entry ID**: `RN-2026-041`

@@ -28,6 +28,8 @@ use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
+/// JSON manifest schema structs retained in full for strict deserialization validation.
+#[allow(dead_code)]
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct MitoEntry {
@@ -45,6 +47,7 @@ struct MitoEntry {
     cache_file: String,
 }
 
+#[allow(dead_code)]
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct NumtEntry {
@@ -58,6 +61,7 @@ struct NumtEntry {
     cache_file: String,
 }
 
+#[allow(dead_code)]
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct NucEntry {
@@ -73,6 +77,7 @@ struct NucEntry {
     cache_file: String,
 }
 
+#[allow(dead_code)]
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct OoaCohortManifest {

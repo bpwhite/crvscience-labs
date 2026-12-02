@@ -336,7 +336,8 @@ fn scan_gene_domains(
         if let Some(best) = res
             .domains
             .iter()
-            .max_by(|a, b| a.bitscore.partial_cmp(&b.bitscore).unwrap())
+            .filter(|d| !d.bitscore.is_nan())
+            .max_by(|a, b| cmp_f32_asc_nan_first(a.bitscore, b.bitscore))
         {
             // Keep every candidate down to CANDIDATE_GA_FRACTION of GA (or a GECCO-style p-value
             // pass); the active cut-off policy is applied afterwards by `filter_hits`.
@@ -2298,10 +2299,8 @@ pub fn run_bgc_calibration_round3(ws_root: &Path) -> Result<Round3Report, String
     }
     order.sort_by(|&a, &b| {
         let (sa, sb) = (&scored[a].1, &scored[b].1);
-        sb.f1
-            .partial_cmp(&sa.f1)
-            .unwrap()
-            .then(sb.mean_iou.partial_cmp(&sa.mean_iou).unwrap())
+        cmp_f64_desc_nan_last(sa.f1, sb.f1)
+            .then_with(|| cmp_f64_desc_nan_last(sa.mean_iou, sb.mean_iou))
             .then(sa.clusters.cmp(&sb.clusters))
             .then(a.cmp(&b))
     });
@@ -2651,10 +2650,8 @@ pub fn run_bgc_calibration_round4(ws_root: &Path) -> Result<Round3Report, String
     }
     order.sort_by(|&a, &b| {
         let (sa, sb) = (&scored[a].1, &scored[b].1);
-        sb.f1
-            .partial_cmp(&sa.f1)
-            .unwrap()
-            .then(sb.mean_iou.partial_cmp(&sa.mean_iou).unwrap())
+        cmp_f64_desc_nan_last(sa.f1, sb.f1)
+            .then_with(|| cmp_f64_desc_nan_last(sa.mean_iou, sb.mean_iou))
             .then(sa.clusters.cmp(&sb.clusters))
             .then(a.cmp(&b))
     });
@@ -2798,4 +2795,73 @@ pub fn run_bgc_calibration_round4(ws_root: &Path) -> Result<Round3Report, String
         families_added: BGC_FAMILIES_EXTRA2.iter().map(|f| format!("{} {}", f.0, f.1)).collect(),
         total_duration_ms: t_start.elapsed().as_millis(),
     })
+}
+
+/// Strictly transitive ascending `f32` comparator that places `NaN` first so `.max_by`
+/// never panics and never allows `NaN` to outrank a finite score.
+#[inline]
+fn cmp_f32_asc_nan_first(a: f32, b: f32) -> std::cmp::Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (true, true) => std::cmp::Ordering::Equal,
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        (false, false) => a.total_cmp(&b),
+    }
+}
+
+/// Strictly transitive descending `f64` comparator that places `NaN` last so `slice::sort_by`
+/// never panics on `NaN` (including Rust 1.81+ transitivity checks) and never ranks `NaN` first.
+#[inline]
+fn cmp_f64_desc_nan_last(a: f64, b: f64) -> std::cmp::Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (true, true) => std::cmp::Ordering::Equal,
+        (true, false) => std::cmp::Ordering::Greater,
+        (false, true) => std::cmp::Ordering::Less,
+        (false, false) => b.total_cmp(&a),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cmp_f32_asc_nan_first, cmp_f64_desc_nan_last};
+    use std::cmp::Ordering;
+
+    #[test]
+    fn test_cmp_f32_asc_nan_first_total_order_and_max_safety() {
+        let vals = [f32::NAN, -5.0, 0.0, 12.5, f32::NAN, 42.0, f32::NEG_INFINITY];
+        let best = vals
+            .iter()
+            .copied()
+            .filter(|v| !v.is_nan())
+            .max_by(|a, b| cmp_f32_asc_nan_first(*a, *b));
+        assert_eq!(best, Some(42.0));
+
+        // Verify NaN never outranks a finite score even without pre-filtering
+        assert_eq!(
+            [f32::NAN, -1.0, f32::NAN]
+                .into_iter()
+                .max_by(|a, b| cmp_f32_asc_nan_first(*a, *b)),
+            Some(-1.0)
+        );
+        assert_eq!(cmp_f32_asc_nan_first(f32::NAN, f32::NAN), Ordering::Equal);
+    }
+
+    #[test]
+    fn test_cmp_f64_desc_nan_last_sorts_without_panic_and_demotes_nan() {
+        let mut scores = vec![
+            (0usize, f64::NAN, 0.9),
+            (1, 0.72, f64::NAN),
+            (2, 0.85, 0.61),
+            (3, 0.85, 0.88),
+            (4, 0.85, f64::NAN),
+            (5, f64::NAN, f64::NAN),
+        ];
+        scores.sort_by(|a, b| {
+            cmp_f64_desc_nan_last(a.1, b.1)
+                .then_with(|| cmp_f64_desc_nan_last(a.2, b.2))
+                .then(a.0.cmp(&b.0))
+        });
+        let ids: Vec<usize> = scores.iter().map(|x| x.0).collect();
+        assert_eq!(ids, vec![3, 2, 4, 1, 0, 5]);
+    }
 }

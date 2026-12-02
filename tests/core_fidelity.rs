@@ -2974,5 +2974,122 @@ fn test_sanger_amplicon_intron_stripping_via_ref_protein() {
     assert_eq!(translate_dna(&stripped, 1), ref_aa);
 }
 
+#[test]
+fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
+    use bio_suite::coalescent::compute_local_posterior_probability;
+
+    fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for ent in entries.flatten() {
+                let p = ent.path();
+                if p.is_dir() {
+                    collect_rs(&p, out);
+                } else if p.extension().and_then(|e| e.to_str()) == Some("rs") {
+                    out.push(p);
+                }
+            }
+        }
+    }
+
+    // 1. Static guardrail: forbid bare `.partial_cmp(...).unwrap()` anywhere in `src/`
+    //    (prevents NaN comparison panics in `sort_by`/`max_by`/`min_by`).
+    let root = repo_root();
+    let mut rs_files = Vec::new();
+    collect_rs(&root.join("src"), &mut rs_files);
+    assert!(!rs_files.is_empty(), "Expected Rust files under src/");
+
+    let mut bare_partial_cmp_unwraps = Vec::new();
+    for p in &rs_files {
+        let content = fs::read_to_string(p)
+            .unwrap_or_else(|e| panic!("Failed to read {}: {}", p.display(), e));
+        assert!(
+            !content.contains("crvscience-code-orchestrator"),
+            "Standalone repo isolation violation: {} references crvscience-code-orchestrator",
+            p.display()
+        );
+        let bytes = content.as_bytes();
+        let needle = ".partial_cmp(";
+        let mut search_from = 0usize;
+        while let Some(rel) = content[search_from..].find(needle) {
+            let start = search_from + rel;
+            let mut idx = start + needle.len();
+            let mut depth = 1usize;
+            while idx < bytes.len() && depth > 0 {
+                match bytes[idx] {
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    _ => {}
+                }
+                idx += 1;
+            }
+            let tail = content[idx..].trim_start();
+            if tail.starts_with(".unwrap()") {
+                let line_no = content[..start].bytes().filter(|&b| b == b'\n').count() + 1;
+                bare_partial_cmp_unwraps.push(format!("{}:{}", p.display(), line_no));
+            }
+            search_from = start + needle.len();
+        }
+    }
+    assert!(
+        bare_partial_cmp_unwraps.is_empty(),
+        "Found bare `.partial_cmp(...).unwrap()` panic hazards in src/: {:?}",
+        bare_partial_cmp_unwraps
+    );
+
+    // 2. Standalone repository isolation guardrail
+    let cargo_toml = fs::read_to_string(root.join("Cargo.toml"))
+        .expect("Failed to read Cargo.toml");
+    assert!(
+        !cargo_toml.contains("crvscience-code-orchestrator"),
+        "Cargo.toml must remain standalone with zero dependency on crvscience-code-orchestrator"
+    );
+
+    // 3. Edge-case panic-safety invariants on core public RuNIE / Bio-Suite functions
+    assert!(parse_single_fasta("").is_none());
+    assert!(parse_single_fasta(">header_without_sequence\n").is_none());
+
+    let (p_empty, k2p_empty, tn93_empty, ti_empty, tv_empty, titv_empty) =
+        compute_k2p_and_tn93(b"", b"");
+    assert_eq!((ti_empty, tv_empty), (0, 0));
+    assert!(
+        p_empty.is_finite()
+            && k2p_empty.is_finite()
+            && tn93_empty.is_finite()
+            && titv_empty.is_finite()
+    );
+
+    let (p_ambig, k2p_ambig, tn93_ambig, ti_ambig, tv_ambig, titv_ambig) =
+        compute_k2p_and_tn93(b"NNNN----", b"----NNNN");
+    assert_eq!((ti_ambig, tv_ambig), (0, 0));
+    assert!(
+        p_ambig.is_finite()
+            && k2p_ambig.is_finite()
+            && tn93_ambig.is_finite()
+            && titv_ambig.is_finite()
+    );
+
+    let empty_nwk = neighbor_joining_newick(&[], &[]);
+    assert!(empty_nwk.is_empty() || empty_nwk.ends_with(';'));
+
+    let empty_cx = compute_sequence_complexity("EMPTY", "Unknown", "");
+    assert!(empty_cx.shannon_h3_bits.is_finite());
+    assert!(empty_cx.lz76_normalized.is_finite());
+    assert!(empty_cx.dfa_alpha.is_finite());
+    assert!(empty_cx.hurst_exponent.is_finite());
+
+    let lpp_zero = compute_local_posterior_probability(0.0, 0.0, 0.0);
+    let lpp_nan = compute_local_posterior_probability(f64::NAN, 10.0, 10.0);
+    assert!(
+        lpp_zero.is_finite() && (0.0..=1.0).contains(&lpp_zero),
+        "compute_local_posterior_probability(0.0, 0.0, 0.0) must be finite in [0, 1], got {}",
+        lpp_zero
+    );
+    assert!(
+        lpp_nan.is_finite() && (0.0..=1.0).contains(&lpp_nan),
+        "compute_local_posterior_probability(NaN, 10.0, 10.0) must be finite in [0, 1], got {}",
+        lpp_nan
+    );
+}
+
 
 

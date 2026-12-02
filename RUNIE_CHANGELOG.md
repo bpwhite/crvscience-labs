@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.9` — December 2026)
+## Summary Telemetry (`v2.0.10` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **38 Native Rust Operators** (`37` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **44 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-044`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **45 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-045`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,24 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.10`] — 2026-12-02 — Zero-Allocation Cached Edge Likelihoods, Parallel Quartet NNI & Pre-Encoded Rayon Pairwise ML Distances in `tree_builder.rs` (`RN-2026-045`)
+
+- **Entry ID**: `RN-2026-045`
+- **Affected Modules**: `src/tree_builder.rs` (`eval_edge_lnl_cached`, `propagate_cl_across_branch`, `run_inside_outside_pulley_pass`, `solve_native_ml_tree_with_fit`, `compute_model_pairwise_distances_weighted`, `build_weighted_bionj_pool`)
+- **Gap Identified**:
+  1. `eval_edge_lnl_cached` allocated a fresh `Vec` of transition matrices per branch-length trial and recomputed `cat_w.ln()`, `(pinv * pi[b]).ln()`, and `pi[s] * ocl[s]` inside the inner `0..n_pats` loop (millions of redundant `ln()` evaluations per tree), while using a fixed 8-slot `cat_log_terms` array that risked out-of-bounds panics if `n_cats >= 8` with `pinv > 0`.
+  2. `run_inside_outside_pulley_pass` pre-allocated and immediately dropped internal-node and propagated conditional-likelihood buffers, cloned `in_scale` needlessly in `propagate_cl_across_branch` (discarded at 7 of 8 call sites), evaluated the 3 independent Quartet-Polished NNI topologies sequentially, and redundantly recomputed `outside_child_cl` and re-ran golden-section branch optimization on internal edges just optimized in the NNI step.
+  3. `solve_native_ml_tree_with_fit` evaluated the 5 independent Stage 1 BIONJ candidate topologies sequentially and constructed all 5 BIONJ trees (including amino-acid distance matrices) in `-fast` mode before discarding 4 of them.
+  4. `compute_model_pairwise_distances_weighted` and `build_weighted_bionj_pool` ran sequentially and re-ran `encode_nt_mask` and `translate_vertebrate_mt_codon` in $O(N^2 L)$ time per pair instead of pre-encoding sequences once in $O(N L)$ and skipping zero-weight bootstrap columns.
+- **Implementation**:
+  - Upgraded `eval_edge_lnl_cached` to precompute `pi[s] * P(r_c * t)[s][x]`, `ln(cat_w)`, and `ln(pinv * pi[b])` outside the site-pattern loop with stack-allocated buffers on `n_cats <= 8` (`9`-slot `cat_log_terms`) and dynamic fallback for `n_cats > 8`.
+  - Refactored `propagate_cl_across_branch` to eliminate wasted `in_scale` clones with unrolled 4×4 matrix-vector products; made `run_inside_outside_pulley_pass` lazily allocate node buffers, evaluate the 3 independent NNI quartet topologies concurrently via `rayon::join` (for `n_pats >= 32`), and reuse the winning quartet's exact outside conditional-likelihood array and optimized branch length without redundant recomputation.
+  - Parallelized Stage 1's 5-candidate BIONJ evaluation in `solve_native_ml_tree_with_fit` via Rayon with deterministic `cand_idx` reduction, and updated `-fast` mode to construct only candidate index `2` via `build_weighted_bionj_pool(..., &[2])`.
+  - Pre-encoded nucleotide bitmasks and vertebrate mtDNA amino-acid codons once in $O(N L)$ with active-column compaction and Rayon upper-triangle pair parallelism across `compute_model_pairwise_distances_weighted` and `build_weighted_bionj_pool`.
+  - Added 3 targeted unit tests in `src/tree_builder.rs` (`test_eval_edge_lnl_cached_matches_felsenstein_and_many_rate_cats`, `test_parallel_weighted_distances_and_bionj_pool_determinism`, `test_parallel_pulley_nni_and_stage1_pool_likelihood_consistency`).
+
+---
 
 ### [`v2.0.9`] — 2026-12-02 — Norm-Adaptive CTMC Matrix Exponential, Exact Yang (1994) Discrete Gamma4 Precision & Underflow-Safe Log-Space Felsenstein Pruning (`RN-2026-044`)
 

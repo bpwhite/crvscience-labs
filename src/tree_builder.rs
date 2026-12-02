@@ -1359,84 +1359,127 @@ fn compute_model_pairwise_distances_weighted(
 ) -> Vec<Vec<f64>> {
     let n = seqs.len();
     let mut dist = vec![vec![0.0f64; n]; n];
+    if n < 2 {
+        return dist;
+    }
     let alpha: f64 = alpha_override.unwrap_or(match model {
         PhyloRunModel::JcUniform => 100.0,
         _ => 0.45,
     });
-    for i in 0..n {
-        let si = seqs[i].as_bytes();
-        for j in (i + 1)..n {
-            let sj = seqs[j].as_bytes();
-            let cols = si.len().min(sj.len());
-            let mut valid_4 = 0.0f64;
-            let mut ti_4 = 0.0f64;
-            let mut tv_4 = 0.0f64;
-            let mut valid_2 = 0.0f64;
-            let mut diff_2 = 0.0f64;
-            for col in 0..cols {
-                let wf = col_weights.and_then(|cw| cw.get(col)).copied().unwrap_or(1) as f64;
-                if wf <= 0.0 {
-                    continue;
+    let is_jc = matches!(model, PhyloRunModel::JcUniform);
+    let inv_neg_alpha = -1.0 / alpha;
+
+    // Pre-encode each sequence into 4-bit nucleotide masks once in O(N * L) instead of O(N^2 * L).
+    let encoded: Vec<Vec<u8>> = seqs
+        .iter()
+        .map(|s| s.bytes().map(encode_nt_mask).collect())
+        .collect();
+    let max_len = encoded.iter().map(|v| v.len()).max().unwrap_or(0);
+
+    // Compact active (positive-weight) columns once, skipping zero-weight bootstrap sites.
+    let mut active_cols: Vec<(usize, f64, bool)> = Vec::with_capacity(max_len);
+    for col in 0..max_len {
+        let wf = col_weights.and_then(|cw| cw.get(col)).copied().unwrap_or(1) as f64;
+        if wf > 0.0 {
+            let is_bin = is_binary_col.get(col).copied().unwrap_or(false);
+            active_cols.push((col, wf, is_bin));
+        }
+    }
+
+    let score_pair = |i: usize, j: usize| -> f64 {
+        let si = &encoded[i];
+        let sj = &encoded[j];
+        let cols = si.len().min(sj.len());
+        let mut valid_4 = 0.0f64;
+        let mut ti_4 = 0.0f64;
+        let mut tv_4 = 0.0f64;
+        let mut valid_2 = 0.0f64;
+        let mut diff_2 = 0.0f64;
+        for &(col, wf, is_bin) in &active_cols {
+            if col >= cols {
+                break;
+            }
+            let a = si[col];
+            let b = sj[col];
+            if a == 0b1111 || b == 0b1111 {
+                continue;
+            }
+            if is_bin {
+                valid_2 += wf;
+                if (a & b) == 0 {
+                    diff_2 += wf;
                 }
-                let a = encode_nt_mask(si.get(col).copied().unwrap_or(b'-'));
-                let b = encode_nt_mask(sj.get(col).copied().unwrap_or(b'-'));
-                if a == 0b1111 || b == 0b1111 {
-                    continue;
-                }
-                let is_bin = is_binary_col.get(col).copied().unwrap_or(false);
-                if is_bin {
-                    valid_2 += wf;
-                    if (a & b) == 0 {
-                        diff_2 += wf;
-                    }
-                } else {
-                    valid_4 += wf;
-                    if a != b && (a & b) == 0 {
-                        let (lo, hi) = if a < b { (a, b) } else { (b, a) };
-                        if (lo == 0b0001 && hi == 0b0100) || (lo == 0b0010 && hi == 0b1000) {
-                            ti_4 += wf;
-                        } else {
-                            tv_4 += wf;
-                        }
+            } else {
+                valid_4 += wf;
+                if a != b && (a & b) == 0 {
+                    let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+                    if (lo == 0b0001 && hi == 0b0100) || (lo == 0b0010 && hi == 0b1000) {
+                        ti_4 += wf;
+                    } else {
+                        tv_4 += wf;
                     }
                 }
             }
+        }
 
-            let d4 = if valid_4 > 0.0 {
-                let p4 = ti_4 / valid_4;
-                let q4 = tv_4 / valid_4;
-                if matches!(model, PhyloRunModel::JcUniform) {
-                    let diff = (p4 + q4).min(0.74);
-                    (-0.75 * (1.0 - (4.0 / 3.0) * diff).max(1e-6).ln()).min(2.5)
-                } else {
-                    let w1 = (1.0 - 2.0 * p4 - q4).max(0.08);
-                    let w2 = (1.0 - 2.0 * q4).max(0.08);
-                    (0.5 * alpha * (w1.powf(-1.0 / alpha) + 0.5 * w2.powf(-1.0 / alpha) - 1.5).max(1e-6)).min(2.5)
-                }
+        let d4 = if valid_4 > 0.0 {
+            let p4 = ti_4 / valid_4;
+            let q4 = tv_4 / valid_4;
+            if is_jc {
+                let diff = (p4 + q4).min(0.74);
+                (-0.75 * (1.0 - (4.0 / 3.0) * diff).max(1e-6).ln()).min(2.5)
             } else {
-                0.0
-            };
+                let w1 = (1.0 - 2.0 * p4 - q4).max(0.08);
+                let w2 = (1.0 - 2.0 * q4).max(0.08);
+                (0.5 * alpha * (w1.powf(inv_neg_alpha) + 0.5 * w2.powf(inv_neg_alpha) - 1.5).max(1e-6))
+                    .min(2.5)
+            }
+        } else {
+            0.0
+        };
 
-            let d2 = if valid_2 > 0.0 {
-                let p2 = (diff_2 / valid_2).min(0.485);
-                if matches!(model, PhyloRunModel::JcUniform) {
-                    (-0.5 * (1.0 - 2.0 * p2).max(1e-6).ln()).min(2.5)
-                } else {
-                    let w_ry = (1.0 - 2.0 * p2.min(0.46)).max(0.08);
-                    (0.5 * alpha * (w_ry.powf(-1.0 / alpha) - 1.0).max(1e-6)).min(2.5)
-                }
+        let d2 = if valid_2 > 0.0 {
+            let p2 = (diff_2 / valid_2).min(0.485);
+            if is_jc {
+                (-0.5 * (1.0 - 2.0 * p2).max(1e-6).ln()).min(2.5)
             } else {
-                0.0
-            };
+                let w_ry = (1.0 - 2.0 * p2.min(0.46)).max(0.08);
+                (0.5 * alpha * (w_ry.powf(inv_neg_alpha) - 1.0).max(1e-6)).min(2.5)
+            }
+        } else {
+            0.0
+        };
 
-            let raw_tot = valid_4 + valid_2;
-            let d = if raw_tot <= 0.0 {
-                0.35
-            } else {
-                ((valid_4 * d4 + valid_2 * d2) / raw_tot).clamp(1e-5, 2.5)
-            };
+        let raw_tot = valid_4 + valid_2;
+        if raw_tot <= 0.0 {
+            0.35
+        } else {
+            ((valid_4 * d4 + valid_2 * d2) / raw_tot).clamp(1e-5, 2.5)
+        }
+    };
+
+    if n >= 8 && active_cols.len() >= 64 {
+        let mut pairs = Vec::with_capacity(n * (n - 1) / 2);
+        for i in 0..n {
+            for j in (i + 1)..n {
+                pairs.push((i, j));
+            }
+        }
+        let values: Vec<f64> = pairs
+            .par_iter()
+            .map(|&(i, j)| score_pair(i, j))
+            .collect();
+        for (&(i, j), d) in pairs.iter().zip(values) {
             dist[i][j] = d;
             dist[j][i] = d;
+        }
+    } else {
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let d = score_pair(i, j);
+                dist[i][j] = d;
+                dist[j][i] = d;
+            }
         }
     }
     dist
@@ -2372,7 +2415,7 @@ pub(crate) fn build_weighted_bionj_pool(
 ) -> Vec<(usize, Vec<MlTreeNode>)> {
     let n = seqs.len();
     let seq_len = seqs.first().map(|s| s.len()).unwrap_or(0);
-    let mut d_k2p_std = compute_model_pairwise_distances_weighted(
+    let d_k2p_std = compute_model_pairwise_distances_weighted(
         seqs,
         model,
         alpha_override,
@@ -2383,7 +2426,9 @@ pub(crate) fn build_weighted_bionj_pool(
 
     let need_tv_heavy = which_indices.contains(&1);
     let need_codon12 = which_indices.contains(&2);
-    let need_aa = which_indices.contains(&3) || which_indices.contains(&4);
+    let need_aa_tv = which_indices.contains(&3);
+    let need_aa_hier = which_indices.contains(&4);
+    let need_aa = need_aa_tv || need_aa_hier;
 
     let mut pool = Vec::with_capacity(which_indices.len());
     if !need_tv_heavy && !need_codon12 && !need_aa {
@@ -2395,115 +2440,208 @@ pub(crate) fn build_weighted_bionj_pool(
 
     let mut d_tv_heavy = if need_tv_heavy { vec![vec![0.0f64; n]; n] } else { Vec::new() };
     let mut d_codon12 = if need_codon12 { vec![vec![0.0f64; n]; n] } else { Vec::new() };
-    let mut d_aa_tv = if which_indices.contains(&3) { vec![vec![0.0f64; n]; n] } else { Vec::new() };
-    let mut d_aa_hier = if which_indices.contains(&4) { vec![vec![0.0f64; n]; n] } else { Vec::new() };
+    let mut d_aa_tv = if need_aa_tv { vec![vec![0.0f64; n]; n] } else { Vec::new() };
+    let mut d_aa_hier = if need_aa_hier { vec![vec![0.0f64; n]; n] } else { Vec::new() };
 
-    for i in 0..n {
-        let si = seqs[i].as_bytes();
-        for j in (i + 1)..n {
-            let sj = seqs[j].as_bytes();
-            let mut valid = 0.0f64;
-            let mut ti_12 = 0.0f64;
-            let mut tv_12 = 0.0f64;
-            let mut ti_3 = 0.0f64;
-            let mut tv_3 = 0.0f64;
-            let mut aa_diff = 0.0f64;
-            let mut aa_valid = 0.0f64;
+    // Pre-encode nucleotide masks once in O(N * L) (padded to `seq_len` with gap mask `0b1111`).
+    let encoded_nt: Vec<Vec<u8>> = seqs
+        .iter()
+        .map(|s| {
+            let b = s.as_bytes();
+            let mut v = vec![0b1111u8; seq_len];
+            let copy_len = b.len().min(seq_len);
+            for col in 0..copy_len {
+                v[col] = encode_nt_mask(b[col]);
+            }
+            v
+        })
+        .collect();
 
-            for col in 0..seq_len {
-                let wf = col_weights.and_then(|cw| cw.get(col)).copied().unwrap_or(1) as f64;
-                if wf <= 0.0 {
-                    continue;
+    // Compact positive-weight nucleotide columns once so zero-weight bootstrap columns are skipped.
+    let mut active_nt_cols: Vec<(usize, f64, bool)> = Vec::with_capacity(seq_len);
+    for col in 0..seq_len {
+        let wf = col_weights.and_then(|cw| cw.get(col)).copied().unwrap_or(1) as f64;
+        if wf > 0.0 {
+            active_nt_cols.push((col, wf, col % 3 == 2));
+        }
+    }
+
+    // Pre-translate vertebrate mtDNA codons once in O(N * L / 3) instead of O(N^2 * L / 3).
+    let (encoded_aa, active_codons): (Vec<Vec<u8>>, Vec<(usize, f64)>) = if need_aa {
+        let aa_vecs: Vec<Vec<u8>> = seqs
+            .iter()
+            .map(|s| {
+                let b = s.as_bytes();
+                let n_codons = b.len().min(seq_len) / 3;
+                let mut aa = Vec::with_capacity(n_codons);
+                for ci in 0..n_codons {
+                    let cs = ci * 3;
+                    aa.push(translate_vertebrate_mt_codon(b[cs], b[cs + 1], b[cs + 2]));
                 }
-                let a = encode_nt_mask(si.get(col).copied().unwrap_or(b'-'));
-                let b = encode_nt_mask(sj.get(col).copied().unwrap_or(b'-'));
-                if a == 0b1111 || b == 0b1111 {
-                    continue;
-                }
-                valid += wf;
-                if a != b && (a & b) == 0 {
-                    let (lo, hi) = if a < b { (a, b) } else { (b, a) };
-                    let is_ti = (lo == 0b0001 && hi == 0b0100) || (lo == 0b0010 && hi == 0b1000);
-                    if col % 3 == 2 {
-                        if is_ti {
-                            ti_3 += wf;
-                        } else {
-                            tv_3 += wf;
-                        }
-                    } else if is_ti {
-                        ti_12 += wf;
+                aa
+            })
+            .collect();
+        let max_codons = seq_len / 3;
+        let mut codons = Vec::with_capacity(max_codons);
+        for ci in 0..max_codons {
+            let cs = ci * 3;
+            let wf_c = col_weights
+                .and_then(|cw| {
+                    if cw.len() > cs + 2 {
+                        Some((cw[cs] as f64 + cw[cs + 1] as f64 + cw[cs + 2] as f64) / 3.0)
                     } else {
-                        tv_12 += wf;
+                        None
+                    }
+                })
+                .unwrap_or(1.0);
+            if wf_c > 0.0 {
+                codons.push((ci, wf_c));
+            }
+        }
+        (aa_vecs, codons)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+
+    let compute_pair_dists = |i: usize, j: usize| -> (f64, f64, f64, f64) {
+        let si = &encoded_nt[i];
+        let sj = &encoded_nt[j];
+        let mut valid = 0.0f64;
+        let mut ti_12 = 0.0f64;
+        let mut tv_12 = 0.0f64;
+        let mut ti_3 = 0.0f64;
+        let mut tv_3 = 0.0f64;
+        let mut aa_diff = 0.0f64;
+        let mut aa_valid = 0.0f64;
+
+        for &(col, wf, is_c3) in &active_nt_cols {
+            let a = si[col];
+            let b = sj[col];
+            if a == 0b1111 || b == 0b1111 {
+                continue;
+            }
+            valid += wf;
+            if a != b && (a & b) == 0 {
+                let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+                let is_ti = (lo == 0b0001 && hi == 0b0100) || (lo == 0b0010 && hi == 0b1000);
+                if is_c3 {
+                    if is_ti {
+                        ti_3 += wf;
+                    } else {
+                        tv_3 += wf;
+                    }
+                } else if is_ti {
+                    ti_12 += wf;
+                } else {
+                    tv_12 += wf;
+                }
+            }
+        }
+        if need_aa {
+            let aai = &encoded_aa[i];
+            let aaj = &encoded_aa[j];
+            let max_c = aai.len().min(aaj.len());
+            for &(ci, wf_c) in &active_codons {
+                if ci >= max_c {
+                    break;
+                }
+                let aa_i = aai[ci];
+                let aa_j = aaj[ci];
+                if aa_i != b'X' && aa_j != b'X' {
+                    aa_valid += wf_c;
+                    if aa_i != aa_j {
+                        aa_diff += wf_c;
                     }
                 }
             }
-            if need_aa {
-                let aa_len = seq_len.min(si.len()).min(sj.len());
-                for codon_start in (0..aa_len.saturating_sub(2)).step_by(3) {
-                    let wf_c = col_weights
-                        .and_then(|cw| {
-                            if cw.len() > codon_start + 2 {
-                                Some((cw[codon_start] as f64 + cw[codon_start + 1] as f64 + cw[codon_start + 2] as f64) / 3.0)
-                            } else {
-                                None
-                            }
-                        })
-                        .unwrap_or(1.0);
-                    if wf_c <= 0.0 {
-                        continue;
-                    }
-                    let aa_i = translate_vertebrate_mt_codon(
-                        si[codon_start],
-                        si[codon_start + 1],
-                        si[codon_start + 2],
-                    );
-                    let aa_j = translate_vertebrate_mt_codon(
-                        sj[codon_start],
-                        sj[codon_start + 1],
-                        sj[codon_start + 2],
-                    );
-                    if aa_i != b'X' && aa_j != b'X' {
-                        aa_valid += wf_c;
-                        if aa_i != aa_j {
-                            aa_diff += wf_c;
-                        }
-                    }
-                }
+        }
+
+        let (p_all, q_all) = if valid > 0.0 {
+            ((ti_12 + ti_3) / valid, (tv_12 + tv_3) / valid)
+        } else {
+            (0.22, 0.13)
+        };
+        let d_aa_grishin = if aa_valid > 0.0 {
+            let p_aa = aa_diff / aa_valid;
+            p_aa / (1.0 - p_aa.min(0.85)).max(0.05)
+        } else {
+            0.25
+        };
+
+        let d2 = if need_tv_heavy {
+            (-0.5 * (1.0 - 2.0 * q_all.min(0.45)).ln() + 0.35 * p_all).max(1e-5)
+        } else {
+            0.0
+        };
+        let d3 = if need_codon12 {
+            let c12_rate = (ti_12 + 2.5 * tv_12) / (valid * 0.6667).max(1.0);
+            let c3_tv_rate = tv_3 / (valid * 0.3333).max(1.0);
+            (1.8 * c12_rate + 0.55 * c3_tv_rate + 0.12 * p_all).max(1e-5)
+        } else {
+            0.0
+        };
+        let d4 = if need_aa_tv {
+            (1.45 * d_aa_grishin + 0.85 * q_all + 0.15 * d_k2p_std[i][j].min(1.2)).max(1e-5)
+        } else {
+            0.0
+        };
+        let d5 = if need_aa_hier {
+            (2.10 * d_aa_grishin + 1.50 * (tv_12 / (valid * 0.6667).max(1.0)) + 0.08 * p_all).max(1e-5)
+        } else {
+            0.0
+        };
+        (d2, d3, d4, d5)
+    };
+
+    if n >= 8 && active_nt_cols.len() >= 64 {
+        let mut pairs = Vec::with_capacity(n * (n - 1) / 2);
+        for i in 0..n {
+            for j in (i + 1)..n {
+                pairs.push((i, j));
             }
-
-            let (p_all, q_all) = if valid > 0.0 {
-                ((ti_12 + ti_3) / valid, (tv_12 + tv_3) / valid)
-            } else {
-                (0.22, 0.13)
-            };
-            let d_aa_grishin = if aa_valid > 0.0 {
-                let p_aa = aa_diff / aa_valid;
-                p_aa / (1.0 - p_aa.min(0.85)).max(0.05)
-            } else {
-                0.25
-            };
-
+        }
+        let pair_vals: Vec<(f64, f64, f64, f64)> = pairs
+            .par_iter()
+            .map(|&(i, j)| compute_pair_dists(i, j))
+            .collect();
+        for (&(i, j), (d2, d3, d4, d5)) in pairs.iter().zip(pair_vals) {
             if need_tv_heavy {
-                let d2 = (-0.5 * (1.0 - 2.0 * q_all.min(0.45)).ln() + 0.35 * p_all).max(1e-5);
                 d_tv_heavy[i][j] = d2;
                 d_tv_heavy[j][i] = d2;
             }
             if need_codon12 {
-                let c12_rate = (ti_12 + 2.5 * tv_12) / (valid * 0.6667).max(1.0);
-                let c3_tv_rate = tv_3 / (valid * 0.3333).max(1.0);
-                let d3 = (1.8 * c12_rate + 0.55 * c3_tv_rate + 0.12 * p_all).max(1e-5);
                 d_codon12[i][j] = d3;
                 d_codon12[j][i] = d3;
             }
-            if which_indices.contains(&3) {
-                let d4 = (1.45 * d_aa_grishin + 0.85 * q_all + 0.15 * d_k2p_std[i][j].min(1.2)).max(1e-5);
+            if need_aa_tv {
                 d_aa_tv[i][j] = d4;
                 d_aa_tv[j][i] = d4;
             }
-            if which_indices.contains(&4) {
-                let d5 = (2.10 * d_aa_grishin + 1.50 * (tv_12 / (valid * 0.6667).max(1.0)) + 0.08 * p_all).max(1e-5);
+            if need_aa_hier {
                 d_aa_hier[i][j] = d5;
                 d_aa_hier[j][i] = d5;
+            }
+        }
+    } else {
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let (d2, d3, d4, d5) = compute_pair_dists(i, j);
+                if need_tv_heavy {
+                    d_tv_heavy[i][j] = d2;
+                    d_tv_heavy[j][i] = d2;
+                }
+                if need_codon12 {
+                    d_codon12[i][j] = d3;
+                    d_codon12[j][i] = d3;
+                }
+                if need_aa_tv {
+                    d_aa_tv[i][j] = d4;
+                    d_aa_tv[j][i] = d4;
+                }
+                if need_aa_hier {
+                    d_aa_hier[i][j] = d5;
+                    d_aa_hier[j][i] = d5;
+                }
             }
         }
     }
@@ -2521,7 +2659,7 @@ pub(crate) fn build_weighted_bionj_pool(
 
     for &idx in which_indices {
         match idx {
-            0 => pool.push((0, build_initial_bionj_tree(&mut d_k2p_std, labels))),
+            0 => pool.push((0, build_initial_bionj_tree(&d_k2p_std, labels))),
             1 => pool.push((1, rescale_and_build(std::mem::take(&mut d_tv_heavy)))),
             2 => pool.push((2, rescale_and_build(std::mem::take(&mut d_codon12)))),
             3 => pool.push((3, rescale_and_build(std::mem::take(&mut d_aa_tv)))),
@@ -2548,7 +2686,8 @@ fn build_candidate_bionj_pool(
 
 /// Evaluate single-edge log-likelihood across precomputed Inside (`in_cl`, `in_scale`) and Outside (`out_cl`, `out_scale`)
 /// conditional likelihood vectors for candidate branch length `t_branch`.
-/// Executes in ~15 microseconds in L1/L2 cache (zero tree traversal).
+/// Precomputes `pi[s] * P(r_c * t)[s][x]`, `ln(cat_w)`, and `ln(pinv * pi[b])` outside the pattern loop
+/// with zero heap allocations on standard `n_cats <= 8` models (plus dynamic fallback for `n_cats > 8`).
 #[inline]
 fn eval_edge_lnl_cached(
     t_branch: f64,
@@ -2564,64 +2703,160 @@ fn eval_edge_lnl_cached(
 ) -> f64 {
     let n_cats = rate_cats.len();
     let n_pats = aln.patterns.len();
-    let mut p_mats = Vec::with_capacity(n_cats);
-    for &(r_c, _) in rate_cats {
-        p_mats.push(transition_prob_matrix(q, (t_branch * r_c).max(1e-6)));
-    }
-
-    let mut total_lnl = 0.0f64;
-    let mut cat_log_terms = [0.0f64; 8];
-    for pat_idx in 0..n_pats {
-        let w = aln.weights[pat_idx];
-        if w <= 0.0 {
-            continue;
-        }
-        let mut n_terms = 0usize;
+    let log_inv_pi: [Option<f64>; 4] = std::array::from_fn(|b| {
         if pinv > 0.0 {
+            let inv_term = pinv * pi[b];
+            if inv_term > 0.0 {
+                return Some(inv_term.ln());
+            }
+        }
+        None
+    });
+
+    #[inline(always)]
+    fn score_with_precomputed(
+        n_cats: usize,
+        n_pats: usize,
+        aln: &CompressedAlignment,
+        in_cl: &[Vec<[f64; 4]>],
+        in_scale: &[Vec<f64>],
+        out_cl: &[Vec<[f64; 4]>],
+        out_scale: &[Vec<f64>],
+        pi_p_mats: &[[[f64; 4]; 4]],
+        log_cat_w: &[f64],
+        active_cats: &[bool],
+        log_inv_pi: &[Option<f64>; 4],
+        cat_log_terms: &mut [f64],
+    ) -> f64 {
+        let mut total_lnl = 0.0f64;
+        for pat_idx in 0..n_pats {
+            let w = aln.weights[pat_idx];
+            if w <= 0.0 {
+                continue;
+            }
+            let mut n_terms = 0usize;
             if let Some(inv_b) = aln.is_invariant_base[pat_idx] {
-                let inv_term = pinv * pi[inv_b];
-                if inv_term > 0.0 {
-                    cat_log_terms[n_terms] = inv_term.ln();
+                if let Some(inv_ln) = log_inv_pi[inv_b] {
+                    cat_log_terms[n_terms] = inv_ln;
                     n_terms += 1;
                 }
             }
-        }
-        for c_idx in 0..n_cats {
-            let cat_w = rate_cats[c_idx].1;
-            let p_mat = &p_mats[c_idx];
-            let icl = &in_cl[c_idx][pat_idx];
-            let ocl = &out_cl[c_idx][pat_idx];
-            let tot_scale = in_scale[c_idx][pat_idx] + out_scale[c_idx][pat_idx];
-            let mut cat_l = 0.0f64;
-            for s in 0..4 {
-                let mut br_s = 0.0f64;
-                for x in 0..4 {
-                    br_s += p_mat[s][x] * icl[x];
+            for c_idx in 0..n_cats {
+                if !active_cats[c_idx] {
+                    continue;
                 }
-                cat_l += pi[s] * ocl[s] * br_s;
-            }
-            if cat_l > 0.0 && cat_w > 0.0 {
-                cat_log_terms[n_terms] = cat_w.ln() + cat_l.ln() + tot_scale;
-                n_terms += 1;
-            }
-        }
-        if n_terms == 0 {
-            total_lnl += w * (-690.7755);
-        } else {
-            let mut max_log = cat_log_terms[0];
-            for k in 1..n_terms {
-                if cat_log_terms[k] > max_log {
-                    max_log = cat_log_terms[k];
+                let m = &pi_p_mats[c_idx];
+                let icl = &in_cl[c_idx][pat_idx];
+                let ocl = &out_cl[c_idx][pat_idx];
+                let cat_l = ocl[0]
+                    * (m[0][0] * icl[0] + m[0][1] * icl[1] + m[0][2] * icl[2] + m[0][3] * icl[3])
+                    + ocl[1]
+                        * (m[1][0] * icl[0]
+                            + m[1][1] * icl[1]
+                            + m[1][2] * icl[2]
+                            + m[1][3] * icl[3])
+                    + ocl[2]
+                        * (m[2][0] * icl[0]
+                            + m[2][1] * icl[1]
+                            + m[2][2] * icl[2]
+                            + m[2][3] * icl[3])
+                    + ocl[3]
+                        * (m[3][0] * icl[0]
+                            + m[3][1] * icl[1]
+                            + m[3][2] * icl[2]
+                            + m[3][3] * icl[3]);
+                if cat_l > 0.0 {
+                    let tot_scale = in_scale[c_idx][pat_idx] + out_scale[c_idx][pat_idx];
+                    cat_log_terms[n_terms] = log_cat_w[c_idx] + cat_l.ln() + tot_scale;
+                    n_terms += 1;
                 }
             }
-            let mut sum_exp = 0.0f64;
-            for k in 0..n_terms {
-                sum_exp += (cat_log_terms[k] - max_log).exp();
+            if n_terms == 0 {
+                total_lnl += w * (-690.7755);
+            } else if n_terms == 1 {
+                total_lnl += w * cat_log_terms[0];
+            } else {
+                let mut max_log = cat_log_terms[0];
+                for &lt in &cat_log_terms[1..n_terms] {
+                    if lt > max_log {
+                        max_log = lt;
+                    }
+                }
+                let mut sum_exp = 0.0f64;
+                for &lt in &cat_log_terms[..n_terms] {
+                    sum_exp += (lt - max_log).exp();
+                }
+                total_lnl += w * (max_log + sum_exp.ln());
             }
-            total_lnl += w * (max_log + sum_exp.ln());
         }
+        total_lnl
     }
-    total_lnl
+
+    if n_cats <= 8 {
+        let mut pi_p_mats = [[[0.0f64; 4]; 4]; 8];
+        let mut log_cat_w = [f64::NEG_INFINITY; 8];
+        let mut active_cats = [false; 8];
+        for (c_idx, &(r_c, cat_w)) in rate_cats.iter().enumerate() {
+            if cat_w > 0.0 {
+                active_cats[c_idx] = true;
+                log_cat_w[c_idx] = cat_w.ln();
+                let p_mat = transition_prob_matrix(q, (t_branch * r_c).max(1e-6));
+                for s in 0..4 {
+                    let pis = pi[s];
+                    for x in 0..4 {
+                        pi_p_mats[c_idx][s][x] = pis * p_mat[s][x];
+                    }
+                }
+            }
+        }
+        let mut cat_log_terms = [0.0f64; 9];
+        score_with_precomputed(
+            n_cats,
+            n_pats,
+            aln,
+            in_cl,
+            in_scale,
+            out_cl,
+            out_scale,
+            &pi_p_mats[..n_cats],
+            &log_cat_w[..n_cats],
+            &active_cats[..n_cats],
+            &log_inv_pi,
+            &mut cat_log_terms,
+        )
+    } else {
+        let mut pi_p_mats = vec![[[0.0f64; 4]; 4]; n_cats];
+        let mut log_cat_w = vec![f64::NEG_INFINITY; n_cats];
+        let mut active_cats = vec![false; n_cats];
+        for (c_idx, &(r_c, cat_w)) in rate_cats.iter().enumerate() {
+            if cat_w > 0.0 {
+                active_cats[c_idx] = true;
+                log_cat_w[c_idx] = cat_w.ln();
+                let p_mat = transition_prob_matrix(q, (t_branch * r_c).max(1e-6));
+                for s in 0..4 {
+                    let pis = pi[s];
+                    for x in 0..4 {
+                        pi_p_mats[c_idx][s][x] = pis * p_mat[s][x];
+                    }
+                }
+            }
+        }
+        let mut cat_log_terms = vec![0.0f64; n_cats + 1];
+        score_with_precomputed(
+            n_cats,
+            n_pats,
+            aln,
+            in_cl,
+            in_scale,
+            out_cl,
+            out_scale,
+            &pi_p_mats,
+            &log_cat_w,
+            &active_cats,
+            &log_inv_pi,
+            &mut cat_log_terms,
+        )
+    }
 }
 
 /// Optimize a single branch length $t \in [10^{-6}, 1.2]$ via coarse bracket + golden-section search
@@ -2757,40 +2992,38 @@ fn combine_cl_arrays(
     (out_cl, out_sc)
 }
 
-/// Propagate conditional likelihood array across branch `t_branch` using $P(r_c t_{\text{branch}})$.
+/// Propagate conditional likelihood array across branch `t_branch` using $P(r_c t_{\text{branch}})$
+/// without cloning log-scale arrays.
 fn propagate_cl_across_branch(
     t_branch: f64,
     q: &[[f64; 4]; 4],
     rate_cats: &[(f64, f64)],
     in_cl: &[Vec<[f64; 4]>],
-    in_scale: &[Vec<f64>],
-) -> (Vec<Vec<[f64; 4]>>, Vec<Vec<f64>>) {
+) -> Vec<Vec<[f64; 4]>> {
     let n_cats = rate_cats.len();
     let n_pats = in_cl.first().map(|v| v.len()).unwrap_or(0);
     let mut br_cl = vec![vec![[0.0f64; 4]; n_pats]; n_cats];
-    let br_sc = in_scale.to_vec();
     for (c, &(r_c, _)) in rate_cats.iter().enumerate() {
         let p_mat = transition_prob_matrix(q, (t_branch * r_c).max(1e-6));
+        let src = &in_cl[c];
+        let dst = &mut br_cl[c];
         for p in 0..n_pats {
-            let v = &in_cl[c][p];
-            let mut out = [0.0f64; 4];
-            for s in 0..4 {
-                let mut sum = 0.0;
-                for x in 0..4 {
-                    sum += p_mat[s][x] * v[x];
-                }
-                out[s] = sum;
-            }
-            br_cl[c][p] = out;
+            let v = &src[p];
+            dst[p] = [
+                p_mat[0][0] * v[0] + p_mat[0][1] * v[1] + p_mat[0][2] * v[2] + p_mat[0][3] * v[3],
+                p_mat[1][0] * v[0] + p_mat[1][1] * v[1] + p_mat[1][2] * v[2] + p_mat[1][3] * v[3],
+                p_mat[2][0] * v[0] + p_mat[2][1] * v[1] + p_mat[2][2] * v[2] + p_mat[2][3] * v[3],
+                p_mat[3][0] * v[0] + p_mat[3][1] * v[1] + p_mat[3][2] * v[2] + p_mat[3][3] * v[3],
+            ];
         }
     }
-    (br_cl, br_sc)
+    br_cl
 }
 
 /// Execute an Inside-Outside Pulley Principle sweep across the entire tree, jointly optimizing:
 /// 1. Every individual branch length $t_v$ (`107` branches) via golden-section search, and
 /// 2. Quartet-polished Nearest-Neighbor Interchange (`NNI`) topology moves at every internal edge
-///    (when `do_nni == true`).
+///    (when `do_nni == true`), evaluating the 3 independent quartet topologies in parallel via `rayon::join`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_inside_outside_pulley_pass(
     nodes: &mut [MlTreeNode],
@@ -2809,11 +3042,11 @@ pub(crate) fn run_inside_outside_pulley_pass(
     let n_cats = rate_cats.len();
     let n_pats = aln.patterns.len();
 
-    // 1. Initialize post-order `down_cl[u]`, `down_scale[u]`, and `down_branch_cl[u]` for all nodes
-    let mut down_cl: Vec<Vec<Vec<[f64; 4]>>> = vec![vec![vec![[1.0; 4]; n_pats]; n_cats]; n_nodes];
-    let mut down_scale: Vec<Vec<Vec<f64>>> = vec![vec![vec![0.0; n_pats]; n_cats]; n_nodes];
-    let mut down_branch_cl: Vec<Vec<Vec<[f64; 4]>>> =
-        vec![vec![vec![[1.0; 4]; n_pats]; n_cats]; n_nodes];
+    // 1. Lazily allocate post-order `down_cl[u]`, `down_scale[u]`, and `down_branch_cl[u]`
+    // so internal-node and propagated arrays are never allocated twice.
+    let mut down_cl: Vec<Vec<Vec<[f64; 4]>>> = vec![Vec::new(); n_nodes];
+    let mut down_scale: Vec<Vec<Vec<f64>>> = vec![Vec::new(); n_nodes];
+    let mut down_branch_cl: Vec<Vec<Vec<[f64; 4]>>> = vec![Vec::new(); n_nodes];
 
     fn init_postorder(
         u: usize,
@@ -2839,6 +3072,8 @@ pub(crate) fn run_inside_outside_pulley_pass(
             down_cl[u] = comb_cl;
             down_scale[u] = comb_sc;
         } else {
+            let mut leaf_cl = vec![vec![[0.0f64; 4]; n_pats]; n_cats];
+            let leaf_sc = vec![vec![0.0f64; n_pats]; n_cats];
             for p in 0..n_pats {
                 let m = aln.patterns[p][u];
                 let tip = [
@@ -2848,19 +3083,18 @@ pub(crate) fn run_inside_outside_pulley_pass(
                     if (m & 0b1000) != 0 { 1.0 } else { 0.0 },
                 ];
                 for c in 0..n_cats {
-                    down_cl[u][c][p] = tip;
-                    down_scale[u][c][p] = 0.0;
+                    leaf_cl[c][p] = tip;
                 }
             }
+            down_cl[u] = leaf_cl;
+            down_scale[u] = leaf_sc;
         }
-        let (br_cl, _) = propagate_cl_across_branch(
+        down_branch_cl[u] = propagate_cl_across_branch(
             nodes[u].branch_len,
             q,
             rate_cats,
             &down_cl[u],
-            &down_scale[u],
         );
-        down_branch_cl[u] = br_cl;
     }
 
     init_postorder(
@@ -2903,88 +3137,61 @@ pub(crate) fn run_inside_outside_pulley_pass(
         for side in 0..2 {
             let child_id = if side == 0 { l_id } else { r_id };
             let sib_id = if side == 0 { r_id } else { l_id };
+            let mut precomputed_outside: Option<(Vec<Vec<[f64; 4]>>, Vec<Vec<f64>>)> = None;
+            let mut nni_already_optimized = false;
 
             // Optional Quartet-Polished NNI evaluation if `child_id` is an internal node
             if do_nni && child_id >= n_taxa {
                 if let (Some(a_id), Some(b_id)) = (nodes[child_id].left, nodes[child_id].right) {
                     *nni_evaluated += 2;
-                    // Topology 0 (Current): (A, B) --- (Sib, U_up)
-                    let (left0_cl, left0_sc) = combine_cl_arrays(
-                        &down_branch_cl[a_id],
-                        &down_scale[a_id],
-                        &down_branch_cl[b_id],
-                        &down_scale[b_id],
-                    );
-                    let (right0_cl, right0_sc) = combine_cl_arrays(
-                        &down_branch_cl[sib_id],
-                        &down_scale[sib_id],
-                        up_cl_u,
-                        up_scale_u,
-                    );
-                    let (t0_opt, lnl0) = optimize_single_branch_golden(
-                        nodes[child_id].branch_len,
-                        q,
-                        pi,
-                        pinv,
-                        rate_cats,
-                        aln,
-                        &left0_cl,
-                        &left0_sc,
-                        &right0_cl,
-                        &right0_sc,
-                    );
+                    let init_t = nodes[child_id].branch_len;
+                    let eval_quartet = |la: usize, lb: usize, rsib: usize| {
+                        let (l_cl, l_sc) = combine_cl_arrays(
+                            &down_branch_cl[la],
+                            &down_scale[la],
+                            &down_branch_cl[lb],
+                            &down_scale[lb],
+                        );
+                        let (r_cl, r_sc) = combine_cl_arrays(
+                            &down_branch_cl[rsib],
+                            &down_scale[rsib],
+                            up_cl_u,
+                            up_scale_u,
+                        );
+                        let (t_opt, lnl) = optimize_single_branch_golden(
+                            init_t, q, pi, pinv, rate_cats, aln, &l_cl, &l_sc, &r_cl, &r_sc,
+                        );
+                        (l_cl, l_sc, r_cl, r_sc, t_opt, lnl)
+                    };
 
-                    // Topology 1 (Swap B <-> Sib): (A, Sib) --- (B, U_up)
-                    let (left1_cl, left1_sc) = combine_cl_arrays(
-                        &down_branch_cl[a_id],
-                        &down_scale[a_id],
-                        &down_branch_cl[sib_id],
-                        &down_scale[sib_id],
-                    );
-                    let (right1_cl, right1_sc) = combine_cl_arrays(
-                        &down_branch_cl[b_id],
-                        &down_scale[b_id],
-                        up_cl_u,
-                        up_scale_u,
-                    );
-                    let (t1_opt, lnl1) = optimize_single_branch_golden(
-                        nodes[child_id].branch_len,
-                        q,
-                        pi,
-                        pinv,
-                        rate_cats,
-                        aln,
-                        &left1_cl,
-                        &left1_sc,
-                        &right1_cl,
-                        &right1_sc,
-                    );
-
-                    // Topology 2 (Swap A <-> Sib): (Sib, B) --- (A, U_up)
-                    let (left2_cl, left2_sc) = combine_cl_arrays(
-                        &down_branch_cl[sib_id],
-                        &down_scale[sib_id],
-                        &down_branch_cl[b_id],
-                        &down_scale[b_id],
-                    );
-                    let (right2_cl, right2_sc) = combine_cl_arrays(
-                        &down_branch_cl[a_id],
-                        &down_scale[a_id],
-                        up_cl_u,
-                        up_scale_u,
-                    );
-                    let (t2_opt, lnl2) = optimize_single_branch_golden(
-                        nodes[child_id].branch_len,
-                        q,
-                        pi,
-                        pinv,
-                        rate_cats,
-                        aln,
-                        &left2_cl,
-                        &left2_sc,
-                        &right2_cl,
-                        &right2_sc,
-                    );
+                    // Evaluate Topology 0: (A, B) --- (Sib, U_up),
+                    // Topology 1 (Swap B <-> Sib): (A, Sib) --- (B, U_up), and
+                    // Topology 2 (Swap A <-> Sib): (Sib, B) --- (A, U_up) in parallel via rayon::join.
+                    let (
+                        (left0_cl, left0_sc, right0_cl, right0_sc, t0_opt, lnl0),
+                        (
+                            (left1_cl, left1_sc, right1_cl, right1_sc, t1_opt, lnl1),
+                            (left2_cl, left2_sc, right2_cl, right2_sc, t2_opt, lnl2),
+                        ),
+                    ) = if aln.patterns.len() >= 32 {
+                        rayon::join(
+                            || eval_quartet(a_id, b_id, sib_id),
+                            || {
+                                rayon::join(
+                                    || eval_quartet(a_id, sib_id, b_id),
+                                    || eval_quartet(sib_id, b_id, a_id),
+                                )
+                            },
+                        )
+                    } else {
+                        (
+                            eval_quartet(a_id, b_id, sib_id),
+                            (
+                                eval_quartet(a_id, sib_id, b_id),
+                                eval_quartet(sib_id, b_id, a_id),
+                            ),
+                        )
+                    };
 
                     let best_alt = lnl1.max(lnl2);
                     let best_all = lnl0.max(best_alt);
@@ -3006,14 +3213,14 @@ pub(crate) fn run_inside_outside_pulley_pass(
                         nodes[child_id].branch_len = t1_opt;
                         down_cl[child_id] = left1_cl;
                         down_scale[child_id] = left1_sc;
-                        let (br_cl, _) = propagate_cl_across_branch(
+                        down_branch_cl[child_id] = propagate_cl_across_branch(
                             t1_opt,
                             q,
                             rate_cats,
                             &down_cl[child_id],
-                            &down_scale[child_id],
                         );
-                        down_branch_cl[child_id] = br_cl;
+                        precomputed_outside = Some((right1_cl, right1_sc));
+                        nni_already_optimized = true;
                         *nni_accepted += 1;
                         *last_lnl = lnl1;
                     } else if lnl2 > lnl0 + 1e-4 {
@@ -3029,28 +3236,28 @@ pub(crate) fn run_inside_outside_pulley_pass(
                         nodes[child_id].branch_len = t2_opt;
                         down_cl[child_id] = left2_cl;
                         down_scale[child_id] = left2_sc;
-                        let (br_cl, _) = propagate_cl_across_branch(
+                        down_branch_cl[child_id] = propagate_cl_across_branch(
                             t2_opt,
                             q,
                             rate_cats,
                             &down_cl[child_id],
-                            &down_scale[child_id],
                         );
-                        down_branch_cl[child_id] = br_cl;
+                        precomputed_outside = Some((right2_cl, right2_sc));
+                        nni_already_optimized = true;
                         *nni_accepted += 1;
                         *last_lnl = lnl2;
                     } else {
                         nodes[child_id].branch_len = t0_opt;
                         down_cl[child_id] = left0_cl;
                         down_scale[child_id] = left0_sc;
-                        let (br_cl, _) = propagate_cl_across_branch(
+                        down_branch_cl[child_id] = propagate_cl_across_branch(
                             t0_opt,
                             q,
                             rate_cats,
                             &down_cl[child_id],
-                            &down_scale[child_id],
                         );
-                        down_branch_cl[child_id] = br_cl;
+                        precomputed_outside = Some((right0_cl, right0_sc));
+                        nni_already_optimized = true;
                         *last_lnl = lnl0;
                     }
                 }
@@ -3059,51 +3266,57 @@ pub(crate) fn run_inside_outside_pulley_pass(
             let cur_child = if side == 0 { l_id } else { r_id };
             let cur_sib = if side == 0 { r_id } else { l_id };
 
-            // Compute `outside_cl` at `cur_child` = `up_cl_u * down_branch_cl[cur_sib]`
-            let (outside_child_cl, outside_child_sc) = combine_cl_arrays(
-                up_cl_u,
-                up_scale_u,
-                &down_branch_cl[cur_sib],
-                &down_scale[cur_sib],
-            );
+            // Reuse the winning quartet's exact outside CL when NNI just evaluated this edge;
+            // otherwise compute `up_cl_u * down_branch_cl[cur_sib]`.
+            let (outside_child_cl, outside_child_sc) = match precomputed_outside {
+                Some(pair) => pair,
+                None => combine_cl_arrays(
+                    up_cl_u,
+                    up_scale_u,
+                    &down_branch_cl[cur_sib],
+                    &down_scale[cur_sib],
+                ),
+            };
 
-            // Optimize branch length `nodes[cur_child].branch_len`
-            let (opt_t, opt_lnl) = optimize_single_branch_golden(
-                nodes[cur_child].branch_len,
-                q,
-                pi,
-                pinv,
-                rate_cats,
-                aln,
-                &down_cl[cur_child],
-                &down_scale[cur_child],
-                &outside_child_cl,
-                &outside_child_sc,
-            );
-            nodes[cur_child].branch_len = opt_t;
-            *last_lnl = opt_lnl;
-            let (new_br_cl, _) = propagate_cl_across_branch(
-                opt_t,
-                q,
-                rate_cats,
-                &down_cl[cur_child],
-                &down_scale[cur_child],
-            );
-            down_branch_cl[cur_child] = new_br_cl;
+            // Optimize branch length `nodes[cur_child].branch_len` if not already optimized in NNI above
+            let opt_t = if nni_already_optimized {
+                nodes[cur_child].branch_len
+            } else {
+                let (t, opt_lnl) = optimize_single_branch_golden(
+                    nodes[cur_child].branch_len,
+                    q,
+                    pi,
+                    pinv,
+                    rate_cats,
+                    aln,
+                    &down_cl[cur_child],
+                    &down_scale[cur_child],
+                    &outside_child_cl,
+                    &outside_child_sc,
+                );
+                nodes[cur_child].branch_len = t;
+                *last_lnl = opt_lnl;
+                down_branch_cl[cur_child] = propagate_cl_across_branch(
+                    t,
+                    q,
+                    rate_cats,
+                    &down_cl[cur_child],
+                );
+                t
+            };
 
             // Recurse into `cur_child` if internal
             if cur_child >= n_taxa {
-                let (up_cl_child, up_sc_child) = propagate_cl_across_branch(
+                let up_cl_child = propagate_cl_across_branch(
                     opt_t,
                     q,
                     rate_cats,
                     &outside_child_cl,
-                    &outside_child_sc,
                 );
                 preorder_pulley_walk(
                     cur_child,
                     &up_cl_child,
-                    &up_sc_child,
+                    &outside_child_sc,
                     nodes,
                     n_taxa,
                     aln,
@@ -3132,14 +3345,12 @@ pub(crate) fn run_inside_outside_pulley_pass(
             );
             down_cl[u] = comb_cl;
             down_scale[u] = comb_sc;
-            let (br_cl, _) = propagate_cl_across_branch(
+            down_branch_cl[u] = propagate_cl_across_branch(
                 nodes[u].branch_len,
                 q,
                 rate_cats,
                 &down_cl[u],
-                &down_scale[u],
             );
-            down_branch_cl[u] = br_cl;
         }
     }
 
@@ -3465,11 +3676,13 @@ pub(crate) fn solve_native_ml_tree_with_fit(
     model: PhyloRunModel,
 ) -> FittedMlTreeState {
     if model.is_fast_search() {
-        // Fast mode row (`GTR+F+I+G4 (Fast)`): single saturation-resistant starting tree + Pulley branch+NNI pass
+        // Fast mode row (`GTR+F+I+G4 (Fast)`): build only the codon 1st/2nd + transversion BIONJ
+        // starting tree (index 2) without computing the 4 discarded candidate distance matrices/trees.
         let t0 = Instant::now();
         let n_taxa = labels.len();
-        let mut pool = build_candidate_bionj_pool(seqs, labels, model);
-        let mut best_nodes = pool.swap_remove(2); // Codon 1st/2nd + transversion starting tree
+        let is_bin = detect_binary_ry_columns(seqs);
+        let mut pool = build_weighted_bionj_pool(seqs, labels, model, None, None, &is_bin, &[2]);
+        let mut best_nodes = pool.swap_remove(0).1;
         let (init_q, init_pi) = build_rate_matrix_q_for_run_model(model, aln);
         let (init_pinv, init_cats) = build_rate_cats_from_params(model, 0.34, 0.24, 0.68, 0.08);
         let mut nni_eval = 0usize;
@@ -3570,23 +3783,37 @@ pub(crate) fn solve_native_ml_tree_with_fit(
         _ => build_rate_cats_from_params(model, 0.28, 0.0, 0.68, 0.06),
     };
 
-    let mut best_nodes = candidate_pool[0].clone();
+    // Evaluate all 5 independent BIONJ candidate topologies concurrently via Rayon,
+    // then reduce in deterministic `cand_idx` order.
+    let evaluated_candidates: Vec<(usize, Vec<MlTreeNode>, f64, usize, usize)> = candidate_pool
+        .into_par_iter()
+        .enumerate()
+        .map(|(cand_idx, mut cand_nodes)| {
+            let mut local_eval = 0usize;
+            let mut local_acc = 0usize;
+            let cand_lnl = run_inside_outside_pulley_pass(
+                &mut cand_nodes,
+                n_taxa,
+                aln,
+                &init_q,
+                &init_pi,
+                init_pinv,
+                &init_cats,
+                true,
+                &mut local_eval,
+                &mut local_acc,
+            );
+            (cand_idx, cand_nodes, cand_lnl, local_eval, local_acc)
+        })
+        .collect();
+
+    let mut best_nodes = Vec::new();
     let mut best_lnl = f64::NEG_INFINITY;
     let mut best_pool_idx = 0usize;
-    for (cand_idx, mut cand_nodes) in candidate_pool.into_iter().enumerate() {
-        let cand_lnl = run_inside_outside_pulley_pass(
-            &mut cand_nodes,
-            n_taxa,
-            aln,
-            &init_q,
-            &init_pi,
-            init_pinv,
-            &init_cats,
-            true,
-            &mut nni_evaluated,
-            &mut nni_accepted,
-        );
-        if cand_lnl > best_lnl {
+    for (cand_idx, cand_nodes, cand_lnl, local_eval, local_acc) in evaluated_candidates {
+        nni_evaluated += local_eval;
+        nni_accepted += local_acc;
+        if best_nodes.is_empty() || cand_lnl > best_lnl {
             best_lnl = cand_lnl;
             best_nodes = cand_nodes;
             best_pool_idx = cand_idx;
@@ -6008,5 +6235,322 @@ mod tests {
         let r_low = yang_exact_discrete_gamma4_rates(0.05);
         assert!(r_low[0] < 1e-5, "alpha=0.05 cat 0 should be tiny, got {}", r_low[0]);
         assert!(r_low[3] > 3.5, "alpha=0.05 cat 3 should dominate, got {}", r_low[3]);
+    }
+
+    #[test]
+    fn test_eval_edge_lnl_cached_matches_felsenstein_and_many_rate_cats() {
+        let mut rng = DeterministicLcg64::new(splitmix64(2026120201));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let n_taxa = 10usize;
+        let seq_len = 120usize;
+        let root_seq: Vec<u8> = (0..seq_len)
+            .map(|_| bases[(rng.next_u64() as usize) % 4])
+            .collect();
+        let mut seqs = Vec::with_capacity(n_taxa);
+        let mut labels = Vec::with_capacity(n_taxa);
+        for t in 0..n_taxa {
+            labels.push(format!("Taxon_{t:02}"));
+            let mut s = root_seq.clone();
+            // Keep first 24 sites invariant so pinv branch is exercised
+            for pos in 24..seq_len {
+                if (rng.next_u64() % 100) < (8 + (t as u64) * 2) {
+                    s[pos] = bases[(rng.next_u64() as usize) % 4];
+                }
+            }
+            if t == n_taxa - 1 {
+                s[30] = b'-';
+            }
+            seqs.push(String::from_utf8(s).unwrap());
+        }
+
+        let aln = compress_alignment_and_estimate_rates(&seqs);
+        let dist = compute_model_pairwise_distances(&seqs, PhyloRunModel::GtrInvGamma4Full);
+        let nodes = build_initial_bionj_tree(&dist, &labels);
+        let root_id = nodes.len() - 1;
+        let l_id = nodes[root_id].left.unwrap();
+        let r_id = nodes[root_id].right.unwrap();
+        let pi = [0.31, 0.19, 0.18, 0.32];
+        let q = build_q_from_exch_and_pi(&[1.3, 6.2, 0.9, 0.8, 8.4, 1.0], &pi);
+
+        // Build post-order conditional likelihoods for a given rate_cats vector at root children
+        let check_regime = |pinv: f64, rate_cats: &[(f64, f64)], tag: &str| {
+            let n_cats = rate_cats.len();
+            let n_pats = aln.patterns.len();
+            let mut down_cl = vec![Vec::new(); nodes.len()];
+            let mut down_sc = vec![Vec::new(); nodes.len()];
+            let mut down_br = vec![Vec::new(); nodes.len()];
+            fn fill(
+                u: usize,
+                nodes: &[MlTreeNode],
+                aln: &CompressedAlignment,
+                q: &[[f64; 4]; 4],
+                rate_cats: &[(f64, f64)],
+                down_cl: &mut [Vec<Vec<[f64; 4]>>],
+                down_sc: &mut [Vec<Vec<f64>>],
+                down_br: &mut [Vec<Vec<[f64; 4]>>],
+            ) {
+                let n_cats = rate_cats.len();
+                let n_pats = aln.patterns.len();
+                if let (Some(l), Some(r)) = (nodes[u].left, nodes[u].right) {
+                    fill(l, nodes, aln, q, rate_cats, down_cl, down_sc, down_br);
+                    fill(r, nodes, aln, q, rate_cats, down_cl, down_sc, down_br);
+                    let (c_cl, c_sc) =
+                        combine_cl_arrays(&down_br[l], &down_sc[l], &down_br[r], &down_sc[r]);
+                    down_cl[u] = c_cl;
+                    down_sc[u] = c_sc;
+                } else {
+                    let mut leaf_cl = vec![vec![[0.0; 4]; n_pats]; n_cats];
+                    let leaf_sc = vec![vec![0.0; n_pats]; n_cats];
+                    for p in 0..n_pats {
+                        let m = aln.patterns[p][u];
+                        let tip = [
+                            if (m & 0b0001) != 0 { 1.0 } else { 0.0 },
+                            if (m & 0b0010) != 0 { 1.0 } else { 0.0 },
+                            if (m & 0b0100) != 0 { 1.0 } else { 0.0 },
+                            if (m & 0b1000) != 0 { 1.0 } else { 0.0 },
+                        ];
+                        for c in 0..n_cats {
+                            leaf_cl[c][p] = tip;
+                        }
+                    }
+                    down_cl[u] = leaf_cl;
+                    down_sc[u] = leaf_sc;
+                }
+                down_br[u] = propagate_cl_across_branch(nodes[u].branch_len, q, rate_cats, &down_cl[u]);
+            }
+            fill(root_id, &nodes, &aln, &q, rate_cats, &mut down_cl, &mut down_sc, &mut down_br);
+
+            // Root split length = t_left + t_right; eval_edge_lnl_cached across (l_id, r_id)
+            // with branch length t_left + t_right must equal full-tree Felsenstein lnL by reversibility.
+            let t_root_edge = nodes[l_id].branch_len + nodes[r_id].branch_len;
+            let cached = eval_edge_lnl_cached(
+                t_root_edge,
+                &q,
+                &pi,
+                pinv,
+                rate_cats,
+                &aln,
+                &down_cl[l_id],
+                &down_sc[l_id],
+                &down_cl[r_id],
+                &down_sc[r_id],
+            );
+            let full = evaluate_tree_log_likelihood_seq(&nodes, &aln, &q, &pi, pinv, rate_cats, 1.0);
+            assert!(
+                (cached - full).abs() < 1e-8,
+                "{tag}: eval_edge_lnl_cached ({cached:.10}) != full Felsenstein ({full:.10})"
+            );
+            let _ = (n_cats, n_pats);
+        };
+
+        let (_, g4_cats) = build_rate_cats_from_params(PhyloRunModel::GtrInvGamma4Full, 0.65, 0.25, 0.68, 0.08);
+        check_regime(0.25, &g4_cats, "GTR+F+I+G4 (stack 4-cat)");
+
+        let (_, r2_cats) = build_rate_cats_from_params(PhyloRunModel::GtrFreeRate2, 0.5, 0.0, 0.72, 0.12);
+        check_regime(0.0, &r2_cats, "GTR+F+R2 (stack 2-cat)");
+
+        // 10-category dynamic fallback (> 8 categories + pinv > 0.0)
+        let cats10: Vec<(f64, f64)> = (0..10)
+            .map(|k| (0.1 + 0.2 * (k as f64), 0.085))
+            .collect();
+        check_regime(0.15, &cats10, "GTR+I+10cat (heap fallback)");
+    }
+
+    #[test]
+    fn test_parallel_weighted_distances_and_bionj_pool_determinism() {
+        let mut rng = DeterministicLcg64::new(splitmix64(2026120202));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let n_taxa = 12usize;
+        let seq_len = 150usize; // 50 codons, >= 64 active cols -> exercises Rayon parallel path
+        let base_seq: Vec<u8> = (0..seq_len)
+            .map(|i| {
+                if i % 3 == 2 {
+                    if (rng.next_u64() & 1) == 0 { b'A' } else { b'C' }
+                } else {
+                    bases[(rng.next_u64() as usize) % 4]
+                }
+            })
+            .collect();
+
+        let mut seqs = Vec::with_capacity(n_taxa);
+        let mut labels = Vec::with_capacity(n_taxa);
+        for t in 0..n_taxa {
+            labels.push(format!("Sp_{t:02}"));
+            let mut s = base_seq.clone();
+            for pos in 0..seq_len {
+                if (rng.next_u64() % 100) < 12 {
+                    if pos % 3 == 2 {
+                        s[pos] = if s[pos] == b'A' { b'C' } else { b'A' };
+                    } else {
+                        s[pos] = bases[(rng.next_u64() as usize) % 4];
+                    }
+                }
+            }
+            if t == 3 {
+                s[9] = b'-';
+                s[10] = b'N';
+            }
+            seqs.push(String::from_utf8(s).unwrap());
+        }
+
+        // Sparse bootstrap weights with ~35% zero-weight columns
+        let col_weights: Vec<u16> = (0..seq_len)
+            .map(|c| match c % 5 {
+                0 => 0,
+                1 => 2,
+                2 => 0,
+                3 => 1,
+                _ => 3,
+            })
+            .collect();
+        let is_bin = detect_binary_ry_columns(&seqs);
+
+        let d_par = compute_model_pairwise_distances_weighted(
+            &seqs,
+            PhyloRunModel::GtrInvGamma4Full,
+            Some(0.55),
+            Some(&col_weights),
+            &is_bin,
+        );
+        let d_par_repeat = compute_model_pairwise_distances_weighted(
+            &seqs,
+            PhyloRunModel::GtrInvGamma4Full,
+            Some(0.55),
+            Some(&col_weights),
+            &is_bin,
+        );
+
+        // Verify symmetry, finiteness, and exact bit-for-bit determinism
+        for i in 0..n_taxa {
+            assert_eq!(d_par[i][i], 0.0);
+            for j in 0..n_taxa {
+                assert_eq!(d_par[i][j].to_bits(), d_par[j][i].to_bits());
+                assert_eq!(d_par[i][j].to_bits(), d_par_repeat[i][j].to_bits());
+                assert!(d_par[i][j].is_finite() && d_par[i][j] >= 0.0);
+            }
+        }
+
+        // Verify full 5-candidate pool determinism and exact equality of single-index &[2] fast path
+        let pool_a = build_weighted_bionj_pool(
+            &seqs,
+            &labels,
+            PhyloRunModel::GtrInvGamma4Full,
+            Some(0.55),
+            Some(&col_weights),
+            &is_bin,
+            &[0, 1, 2, 3, 4],
+        );
+        let pool_b = build_weighted_bionj_pool(
+            &seqs,
+            &labels,
+            PhyloRunModel::GtrInvGamma4Full,
+            Some(0.55),
+            Some(&col_weights),
+            &is_bin,
+            &[0, 1, 2, 3, 4],
+        );
+        let pool_only2 = build_weighted_bionj_pool(
+            &seqs,
+            &labels,
+            PhyloRunModel::GtrInvGamma4Full,
+            Some(0.55),
+            Some(&col_weights),
+            &is_bin,
+            &[2],
+        );
+        assert_eq!(pool_a.len(), 5);
+        assert_eq!(pool_only2.len(), 1);
+        for k in 0..5 {
+            assert_eq!(
+                format_ml_newick(&pool_a[k].1, pool_a[k].1.len() - 1),
+                format_ml_newick(&pool_b[k].1, pool_b[k].1.len() - 1),
+                "BIONJ pool candidate {k} must be bit-for-bit deterministic"
+            );
+        }
+        assert_eq!(
+            format_ml_newick(&pool_only2[0].1, pool_only2[0].1.len() - 1),
+            format_ml_newick(&pool_a[2].1, pool_a[2].1.len() - 1),
+            "Single-index &[2] fast path must match pool candidate 2 identically"
+        );
+    }
+
+    #[test]
+    fn test_parallel_pulley_nni_and_stage1_pool_likelihood_consistency() {
+        let mut rng = DeterministicLcg64::new(splitmix64(2026120203));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let n_taxa = 10usize;
+        let seq_len = 180usize;
+
+        // Generate 2 well-separated clades with >= 32 unique site patterns to exercise rayon::join NNI
+        let root_seq: Vec<u8> = (0..seq_len)
+            .map(|_| bases[(rng.next_u64() as usize) % 4])
+            .collect();
+        let mutate = |src: &[u8], rate_pct: u64, rng: &mut DeterministicLcg64| -> Vec<u8> {
+            src.iter()
+                .map(|&b| {
+                    if (rng.next_u64() % 100) < rate_pct {
+                        let mut nb = bases[(rng.next_u64() as usize) % 4];
+                        if nb == b {
+                            nb = bases[((rng.next_u64() as usize) + 1) % 4];
+                        }
+                        nb
+                    } else {
+                        b
+                    }
+                })
+                .collect()
+        };
+        let clade_a = mutate(&root_seq, 18, &mut rng);
+        let clade_b = mutate(&root_seq, 18, &mut rng);
+        let mut seqs = Vec::with_capacity(n_taxa);
+        let mut labels = Vec::with_capacity(n_taxa);
+        for t in 0..n_taxa {
+            labels.push(format!("T{t:02}"));
+            let anc = if t < 5 { &clade_a } else { &clade_b };
+            seqs.push(String::from_utf8(mutate(anc, 6, &mut rng)).unwrap());
+        }
+
+        let aln = compress_alignment_and_estimate_rates(&seqs);
+        assert!(
+            aln.patterns.len() >= 32,
+            "Need >= 32 unique patterns to trigger parallel quartet NNI, got {}",
+            aln.patterns.len()
+        );
+
+        let fit_full_1 =
+            solve_native_ml_tree_with_fit(&seqs, &labels, &aln, PhyloRunModel::GtrInvGamma4Full);
+        let fit_full_2 =
+            solve_native_ml_tree_with_fit(&seqs, &labels, &aln, PhyloRunModel::GtrInvGamma4Full);
+        assert_eq!(fit_full_1.best_pool_idx, fit_full_2.best_pool_idx);
+        assert_eq!(
+            fit_full_1.metrics.nni_moves_evaluated,
+            fit_full_2.metrics.nni_moves_evaluated
+        );
+        assert_eq!(
+            fit_full_1.metrics.nni_moves_accepted,
+            fit_full_2.metrics.nni_moves_accepted
+        );
+        assert_eq!(fit_full_1.metrics.newick_tree, fit_full_2.metrics.newick_tree);
+
+        let exact_lnl = evaluate_tree_log_likelihood_seq(
+            &fit_full_1.nodes,
+            &aln,
+            &fit_full_1.q,
+            &fit_full_1.pi,
+            fit_full_1.pinv,
+            &fit_full_1.rate_cats,
+            1.0,
+        );
+        assert!(
+            (fit_full_1.metrics.ln_l - exact_lnl).abs() < 1e-3,
+            "Reported lnL ({}) must match exact Felsenstein ({})",
+            fit_full_1.metrics.ln_l,
+            exact_lnl
+        );
+
+        let fit_fast =
+            solve_native_ml_tree_with_fit(&seqs, &labels, &aln, PhyloRunModel::GtrInvGamma4Fast);
+        assert!(fit_fast.metrics.ln_l.is_finite() && fit_fast.metrics.ln_l < 0.0);
+        assert_eq!(fit_fast.best_pool_idx, 2);
     }
 }

@@ -1,6 +1,6 @@
 # `RuNIE`: Rust Native Inference Engine — Architecture, Step-Up Loop & Canonical Studies
 
-[← Back to `crvscience-labs` Front Page (`README.md`)](../README.md) • [📋 `runie_changelog.md`](../runie_changelog.md) • [🌐 Live Portal (`crvscience.com/labs/runie`)](https://crvscience.com/labs/runie)
+[← Back to `crvscience-labs` Front Page (`README.md`)](../README.md) • [📋 `RUNIE_CHANGELOG.md`](../RUNIE_CHANGELOG.md) • [🌐 Live Portal (`crvscience.com/labs/runie`)](https://crvscience.com/labs/runie)
 
 ---
 

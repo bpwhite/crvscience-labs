@@ -1,6 +1,6 @@
 # Published Lab Discoveries, Flagged Critical Reports (`🚩`) & Validation Datasets
 
-[← Back to `crvscience-labs` Front Page (`README.md`)](../README.md) • [🎯 Validation Process (`validation_and_calibration_process.md`)](validation_and_calibration_process.md) • [📊 37-Tool Benchmark Matrix (`tool_benchmark_matrix.md`)](tool_benchmark_matrix.md) • [🌐 Live Reader (`crvscience.com/labs#discoveries`)](https://crvscience.com/labs#discoveries)
+[← Back to `crvscience-labs` Front Page (`README.md`)](../README.md) • [🎯 Validation Process (`VALIDATION_AND_CALIBRATION_PROCESS.md`)](VALIDATION_AND_CALIBRATION_PROCESS.md) • [📊 37-Tool Benchmark Matrix (`TOOL_BENCHMARK_MATRIX.md`)](TOOL_BENCHMARK_MATRIX.md) • [🌐 Live Reader (`crvscience.com/labs#discoveries`)](https://crvscience.com/labs#discoveries)
 
 ---
 

@@ -10,14 +10,14 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.2` — November 2026)
+## Summary Telemetry (`v2.0.8` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **38 Native Rust Operators** (`37` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **37 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-037`) |
-| **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-071`, `32` Empirically Verified Preprints & `18` Canonical Studies) |
-| **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-32`)** | **32 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`, `#145`, `#146`, `#147`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **43 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-043`) |
+| **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
+| **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
 | **Runtime Architecture** | Pure-Rust `candle-core` + `candle-nn` CPU Tensors + `rayon` Parallel Tempering (`GA-MCMC`) + 5-Tab Win32 `bio-suite-supervisor` GUI + Native SVG & 3D PDB Graphical Report Suite |
 
@@ -38,6 +38,23 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.8`] — 2026-12-02 — CLI Ergonomics, Telemetry/Header Privacy Hygiene, BOM-Safe FASTA Parsing & Case-Exact 6-Doc Link Sync (`RN-2026-043`)
+
+- **Entry ID**: `RN-2026-043`
+- **Affected Modules & Docs**: `src/privacy.rs`, `src/fetch.rs`, `src/main.rs`, `README.md`, `RUNIE_CHANGELOG.md`, `docs/DISCOVERIES_AND_CRITICAL_REPORTS.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, `docs/TOOL_BENCHMARK_MATRIX.md`
+- **Gap Identified**:
+  1. `bio-suite` exited `0` on unrecognized subcommands, lacked `--version`/`-V`/`commands` introspection, silently ignored dangling `--out` flags or `--flag=value` syntax, panicked via `.expect(...)` on output write errors, created an unrequested local `cache/` directory on `--help`, and duplicated 108 lines of skyline dispatch arms between `main()` and `dispatch_pipeline()`.
+  2. `src/privacy.rs` missed WSL (`/mnt/<drive>/...`) and UNC (`\\server\share\...`) paths in `redact_local_paths`, missed case-insensitive/quoted/tabbed URL credentials, basic-auth URL userinfo, and `Bearer`/`Basic` auth headers in `redact_url_credentials`, and left uncleaned delimiters/control characters in `accession` inside `sanitize_fasta_header_for_log`.
+  3. `src/fetch.rs` logged raw `ureq` HTTP errors without credential redaction and misparsed the first `>header` line as sequence data on Windows UTF-8 BOM (`\u{feff}`) FASTA inputs.
+  4. `README.md` and `docs/*.md` contained case-mismatched lowercase links (`docs/runie_architecture_and_studies.md`, `runie_changelog.md`, `license`) that 404 on case-sensitive Git hosts (GitHub, Codeberg, GitLab), alongside stale `PREPRINT-01`–`PREPRINT-32` / `RN-2026-037` counts.
+- **Implementation**:
+  - Hardened `src/privacy.rs` (`redact_local_paths`, `redact_url_credentials`, `sanitize_fasta_header_for_log`, plus new `redact_telemetry_line`) and expanded unit tests covering WSL/UNC paths, quoted/tabbed/case-insensitive URL credentials, `Bearer` headers, userinfo redaction, and delimiter-scrubbed FASTA headers.
+  - Updated `src/fetch.rs` to strip leading UTF-8 BOMs across `parse_single_fasta`, `parse_single_fasta_raw`, and `parse_multi_fasta_pairs`, support optional `NCBI_API_KEY` rate-limiting (`125 ms` with key vs. `400 ms` without), and sanitize HTTP errors via `redact_telemetry_line`; added BOM unit tests.
+  - Upgraded `src/main.rs` with `--version`/`-V`, `--help`/`-h`, `commands`, `--cache-dir` + `default_workspace_cache()` fallback, `--flag=value` + missing-value validation (`cli_flag_value`), Levenshtein typo suggestions with exit code `2` on unknown subcommands, graceful path-redacted I/O error handling in `emit_json_output`, deduplicated skyline dispatch, and `cli_tests`.
+  - Synchronized case-exact git-tracked doc links and telemetry counts across `README.md`, `RUNIE_CHANGELOG.md`, and `docs/*.md`.
+
+---
 
 ### [`v2.0.7`] — 2026-12-02 — Zero-Warning Workspace Hygiene, NaN-Safe Total-Order Comparators in `bgc_mine.rs`, & Core Fidelity Panic-Safety Guardrails (`RN-2026-042`)
 

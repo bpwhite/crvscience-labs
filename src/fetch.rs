@@ -20,7 +20,8 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const NCBI_EUTILS_BASE: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
-const MIN_REQUEST_INTERVAL_MS: u64 = 400; // <= 2.5 req/sec polite limit (NCBI limit is 3 req/sec)
+const MIN_REQUEST_INTERVAL_MS: u64 = 400; // <= 2.5 req/sec polite limit (NCBI limit is 3 req/sec without key)
+const MIN_REQUEST_INTERVAL_WITH_KEY_MS: u64 = 125; // <= 8 req/sec polite limit (NCBI limit is 10 req/sec with key)
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FastaRecord {
@@ -197,7 +198,12 @@ impl PoliteCacheManager {
     }
 
     /// Enforce polite NCBI rate limiting across processes using a timestamp lockfile.
-    fn wait_for_polite_slot(&self) {
+    fn wait_for_polite_slot(&self, has_api_key: bool) {
+        let min_interval = if has_api_key {
+            MIN_REQUEST_INTERVAL_WITH_KEY_MS
+        } else {
+            MIN_REQUEST_INTERVAL_MS
+        };
         let lock_path = self.cache_dir.join(".ncbi_rate_limit.stamp");
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -207,8 +213,8 @@ impl PoliteCacheManager {
         if let Ok(contents) = fs::read_to_string(&lock_path) {
             if let Ok(last_ms) = contents.trim().parse::<u64>() {
                 let elapsed = now_ms.saturating_sub(last_ms);
-                if elapsed < MIN_REQUEST_INTERVAL_MS {
-                    thread::sleep(Duration::from_millis(MIN_REQUEST_INTERVAL_MS - elapsed));
+                if elapsed < min_interval {
+                    thread::sleep(Duration::from_millis(min_interval - elapsed));
                 }
             }
         }
@@ -265,7 +271,11 @@ impl PoliteCacheManager {
             (accession_spec.trim(), None, None)
         };
 
-        self.wait_for_polite_slot();
+        let ncbi_api_key = std::env::var("NCBI_API_KEY")
+            .ok()
+            .map(|k| k.trim().to_string())
+            .filter(|k| !k.is_empty());
+        self.wait_for_polite_slot(ncbi_api_key.is_some());
 
         let mut url = format!(
             "{}/efetch.fcgi?db=nuccore&id={}&rettype=fasta&retmode=text&tool=crvscience_bio_suite&email=labs@crvscience.com",
@@ -273,6 +283,9 @@ impl PoliteCacheManager {
         );
         if let (Some(s), Some(e)) = (seq_start, seq_stop) {
             url.push_str(&format!("&seq_start={}&seq_stop={}", s, e));
+        }
+        if let Some(ref key) = ncbi_api_key {
+            url.push_str(&format!("&api_key={}", key));
         }
 
         // Retry with exponential backoff on transient 429/5xx
@@ -308,7 +321,11 @@ impl PoliteCacheManager {
                     }
                 }
                 Err(e) => {
-                    last_err = format!("HTTP error fetching {}: {}", accession_spec, e);
+                    last_err = format!(
+                        "HTTP error fetching {}: {}",
+                        accession_spec,
+                        crate::privacy::redact_telemetry_line(&e.to_string())
+                    );
                 }
             }
         }
@@ -397,6 +414,7 @@ impl PoliteCacheManager {
 }
 
 pub fn parse_single_fasta(raw: &str) -> Option<(String, String)> {
+    let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let mut header = String::new();
     let mut seq = String::with_capacity(raw.len());
     for line in raw.lines() {
@@ -445,6 +463,7 @@ pub enum FastaSeqMode {
 
 /// Parses a single-record (or last-header concatenated) cached FASTA slice without altering sequence characters.
 pub fn parse_single_fasta_raw(raw: &str) -> Option<(String, String)> {
+    let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let mut desc = String::new();
     let mut seq = String::new();
     for line in raw.lines() {
@@ -470,6 +489,7 @@ pub fn parse_multi_fasta_pairs(
     default_id: &str,
     mode: FastaSeqMode,
 ) -> Vec<(String, String)> {
+    let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let mut out = Vec::new();
     let mut cur_id = String::new();
     let mut cur_seq = String::new();
@@ -559,9 +579,26 @@ pub fn load_fasta_records_raw(path: impl AsRef<Path>, family: &str, gene: &str) 
         .collect()
 }
 
+/// Format an NCBI/HTTP fetch error with URL query credentials and local filesystem paths redacted.
+pub fn format_sanitized_fetch_error(accession_spec: &str, err_msg: &str) -> String {
+    let raw = format!("HTTP error fetching {}: {}", accession_spec, err_msg);
+    crate::privacy::redact_local_paths(&crate::privacy::redact_url_credentials(&raw))
+}
+
 #[cfg(test)]
 mod fasta_parser_tests {
     use super::*;
+
+    #[test]
+    fn sanitizes_fetch_http_errors() {
+        let msg = format_sanitized_fetch_error(
+            "NC_003427.1:6484-8028",
+            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_003427.1&email=labs@crvscience.com&api_key=SECRET: status code 429",
+        );
+        assert!(msg.contains("efetch.fcgi?...[query-redacted]: status code 429"));
+        assert!(!msg.contains("SECRET"));
+        assert!(!msg.contains("labs@crvscience.com"));
+    }
 
     #[test]
     fn parses_single_and_raw_fasta() {
@@ -614,6 +651,27 @@ mod fasta_parser_tests {
             vec![
                 ("T001".to_string(), "ACGTTGCA".to_string()),
                 ("T002".to_string(), "GGAA".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn strips_leading_utf8_bom_across_fasta_parsers() {
+        let bom_single = "\u{feff}>NC_001234.1 Windows BOM header\nacgt\n";
+        assert_eq!(
+            parse_single_fasta(bom_single),
+            Some(("NC_001234.1 Windows BOM header".to_string(), "ACGT".to_string()))
+        );
+        assert_eq!(
+            parse_single_fasta_raw(bom_single),
+            Some(("NC_001234.1 Windows BOM header".to_string(), "acgt".to_string()))
+        );
+        let bom_multi = "\u{feff}>T001 first\nac-gt\n>T002 second\nTGCA\n";
+        assert_eq!(
+            parse_multi_fasta_pairs(bom_multi, "SEQ", FastaSeqMode::UppercaseAlphaGap),
+            vec![
+                ("T001".to_string(), "AC-GT".to_string()),
+                ("T002".to_string(), "TGCA".to_string()),
             ]
         );
     }

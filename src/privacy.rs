@@ -45,7 +45,8 @@ fn rewrite_path(token: &str) -> String {
     parts.last().map(|s| s.to_string()).unwrap_or_default()
 }
 
-/// Replace absolute local paths (`C:\Users\...`, `C:/...`, `/Users/...`, `/home/...`) in free text,
+/// Replace absolute local paths (`C:\Users\...`, `C:/...`, `\\server\share\...`,
+/// `/Users/...`, `/home/...`, `/mnt/<drive>/...`) in free text,
 /// such as captured stdout/stderr of external tools.
 pub fn redact_local_paths(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -60,10 +61,26 @@ pub fn redact_local_paths(text: &str) -> String {
             && chars[i].is_ascii_alphabetic()
             && chars[i + 1] == ':'
             && (chars[i + 2] == '\\' || chars[i + 2] == '/');
+        let windows_unc = at_boundary
+            && i + 3 < chars.len()
+            && chars[i] == '\\'
+            && chars[i + 1] == '\\'
+            && (chars[i + 2].is_ascii_alphanumeric() || chars[i + 2] == '.');
+        let tail = if chars[i] == '/' {
+            Some(&text[char_offset(&chars, i)..])
+        } else {
+            None
+        };
         let unix_home = at_boundary
-            && chars[i] == '/'
-            && (text[char_offset(&chars, i)..].starts_with("/Users/") || text[char_offset(&chars, i)..].starts_with("/home/"));
-        if windows_abs || unix_home {
+            && tail.is_some_and(|t| {
+                t.starts_with("/Users/")
+                    || t.starts_with("/home/")
+                    || (t.len() >= 7
+                        && t.starts_with("/mnt/")
+                        && t.as_bytes()[5].is_ascii_alphabetic()
+                        && t.as_bytes()[6] == b'/')
+            });
+        if windows_abs || windows_unc || unix_home {
             let start = i;
             while i < chars.len() && is_path_char(chars[i]) {
                 i += 1;
@@ -96,41 +113,153 @@ pub struct MetadataContextFlag {
     pub class: MetadataContextClass,
 }
 
-/// Redact query-string credentials (`api_key=`, `token=`, `password=`, `email=`, `%40`) from log lines.
+fn has_sensitive_cred_marker(lower: &str) -> bool {
+    const MARKERS: [&str; 10] = [
+        "api_key=",
+        "apikey=",
+        "token=",
+        "access_token=",
+        "password=",
+        "passwd=",
+        "secret=",
+        "email=",
+        "auth=",
+        "%40",
+    ];
+    MARKERS.iter().any(|m| lower.contains(m))
+}
+
+fn looks_like_email_address(tok: &str) -> bool {
+    let Some((local, domain)) = tok.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && !domain.is_empty()
+        && !local.contains("://")
+        && !domain.contains('@')
+        && domain.contains('.')
+        && local
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'+'))
+        && domain
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+}
+
+fn redact_single_url_or_cred_token(tok: &str) -> String {
+    let lead_len = tok
+        .bytes()
+        .take_while(|b| matches!(b, b'"' | b'\'' | b'(' | b'[' | b'<' | b'`'))
+        .count();
+    let trail_len = tok[lead_len..]
+        .bytes()
+        .rev()
+        .take_while(|b| matches!(b, b'"' | b'\'' | b')' | b']' | b'>' | b'`' | b',' | b';' | b':'))
+        .count();
+    let core_end = tok.len().saturating_sub(trail_len);
+    let prefix = &tok[..lead_len];
+    let core = &tok[lead_len..core_end];
+    let suffix = &tok[core_end..];
+
+    let core_lower = core.to_ascii_lowercase();
+    let redacted_core = if let Some(q_idx) = core_lower.find(".fcgi?") {
+        format!("{}?...[query-redacted]", &core[..q_idx + 5])
+    } else if core_lower.starts_with("http://") || core_lower.starts_with("https://") {
+        // Redact basic-auth userinfo (`scheme://user:pass@host`) and sensitive query parameters.
+        let scheme_end = core.find("://").map(|p| p + 3).unwrap_or(0);
+        let after_scheme = &core[scheme_end..];
+        let auth_end = after_scheme.find(['/', '?', '#']).unwrap_or(after_scheme.len());
+        let authority = &after_scheme[..auth_end];
+        let rest = &after_scheme[auth_end..];
+
+        let sanitized_authority = if let Some(at_idx) = authority.rfind('@') {
+            format!("[redacted-cred]@{}", &authority[at_idx + 1..])
+        } else {
+            authority.to_string()
+        };
+
+        let sanitized_rest = if let Some(q_idx) = rest.find('?') {
+            let query_lower = rest[q_idx + 1..].to_ascii_lowercase();
+            if has_sensitive_cred_marker(&query_lower) || rest[q_idx + 1..].contains('@') {
+                format!("{}?...[query-redacted]", &rest[..q_idx])
+            } else {
+                rest.to_string()
+            }
+        } else {
+            rest.to_string()
+        };
+
+        format!("{}{}{}", &core[..scheme_end], sanitized_authority, sanitized_rest)
+    } else if has_sensitive_cred_marker(&core_lower) || looks_like_email_address(core) {
+        "[redacted-cred]".to_string()
+    } else if let Some((k, v)) = core.split_once('=') {
+        if looks_like_email_address(v) {
+            format!("{}=[redacted-cred]", k)
+        } else {
+            core.to_string()
+        }
+    } else {
+        core.to_string()
+    };
+
+    format!("{}{}{}", prefix, redacted_core, suffix)
+}
+
+/// Redact query-string credentials (`api_key=`, `token=`, `password=`, `secret=`, `email=`, `%40`),
+/// URL userinfo (`https://user:pass@host`), bare email addresses, and `Bearer`/`Basic` auth tokens
+/// from log lines while preserving whitespace and punctuation.
 pub fn redact_url_credentials(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for (idx, line) in text.split_inclusive('\n').enumerate() {
-        let _ = idx;
-        let mut first = true;
-        let has_nl = line.ends_with('\n');
-        let trimmed_nl = line.strip_suffix('\n').unwrap_or(line);
-        for tok in trimmed_nl.split(' ') {
-            if !first {
-                out.push(' ');
-            }
-            first = false;
-            if let Some(q_idx) = tok.find(".fcgi?") {
-                out.push_str(&tok[..q_idx + 5]);
-                out.push_str("?...[query-redacted]");
-                if tok.ends_with(':') {
-                    out.push(':');
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    let mut redact_next_auth_value = false;
+
+    while i < bytes.len() {
+        if bytes[i].is_ascii_whitespace() {
+            let start = i;
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                if bytes[i] == b'\n' || bytes[i] == b'\r' {
+                    redact_next_auth_value = false;
                 }
-            } else if tok.contains("api_key=")
-                || tok.contains("token=")
-                || tok.contains("password=")
-                || tok.contains("email=")
-                || tok.contains("%40")
-            {
-                out.push_str("[redacted-cred]");
-            } else {
-                out.push_str(tok);
+                i += 1;
             }
+            out.push_str(&text[start..i]);
+            continue;
         }
-        if has_nl {
-            out.push('\n');
+
+        let start = i;
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+            i += 1;
         }
+        let tok = &text[start..i];
+        if redact_next_auth_value {
+            redact_next_auth_value = false;
+            let trail_len = tok
+                .bytes()
+                .rev()
+                .take_while(|b| matches!(b, b'"' | b'\'' | b')' | b']' | b'>' | b',' | b';'))
+                .count();
+            let suffix = &tok[tok.len().saturating_sub(trail_len)..];
+            out.push_str("[redacted-cred]");
+            out.push_str(suffix);
+            continue;
+        }
+
+        let trimmed = tok.trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ':'));
+        if trimmed.eq_ignore_ascii_case("bearer") || trimmed.eq_ignore_ascii_case("basic") {
+            out.push_str(tok);
+            redact_next_auth_value = true;
+            continue;
+        }
+
+        out.push_str(&redact_single_url_or_cred_token(tok));
     }
     out
+}
+
+/// Sanitize a telemetry or CLI error message by redacting both URL credentials and local filesystem paths.
+pub fn redact_telemetry_line(text: &str) -> String {
+    redact_local_paths(&redact_url_credentials(text))
 }
 
 /// Abbreviate binomial species labels in CLI stderr logs (e.g., `"Genus species"` -> `"G. species"`,
@@ -311,36 +440,50 @@ pub fn classify_sequence_metadata_false_positives(header: &str) -> Vec<MetadataC
     flags
 }
 
+fn clean_header_field(raw: &str) -> String {
+    let redacted = redact_telemetry_line(raw);
+    let scrubbed: String = redacted
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '|' | '<' | '>' | '`') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    scrubbed.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Normalize a raw NCBI FASTA header into a concise, structured `accession | taxon | gene`
-/// summary free of noisy free-text descriptions before emitting to logs or model prompts.
+/// summary free of noisy free-text descriptions, control characters, paths, or credentials
+/// before emitting to logs or model prompts.
 pub fn sanitize_fasta_header_for_log(accession: &str, taxon: &str, gene: &str, raw_desc: &str) -> String {
-    let acc = accession.trim();
-    let clean_acc = if !acc.is_empty() {
-        acc.to_string()
+    let acc_clean = clean_header_field(accession);
+    let clean_acc = if !acc_clean.is_empty() {
+        acc_clean
     } else {
-        raw_desc
+        let fallback = raw_desc
+            .trim_start_matches('\u{feff}')
             .trim_start_matches('>')
             .split_whitespace()
             .next()
-            .unwrap_or("UNKNOWN")
-            .to_string()
+            .unwrap_or("UNKNOWN");
+        let cleaned = clean_header_field(fallback);
+        if cleaned.is_empty() {
+            "UNKNOWN".to_string()
+        } else {
+            cleaned
+        }
     };
-    let clean_taxon: String = taxon
-        .chars()
-        .map(|c| if matches!(c, '\r' | '\n' | '|' | '<' | '>' | '`') { ' ' } else { c })
-        .collect();
-    let clean_gene: String = gene
-        .chars()
-        .map(|c| if matches!(c, '\r' | '\n' | '|' | '<' | '>' | '`') { ' ' } else { c })
-        .collect();
-    let t = clean_taxon.trim();
-    let g = clean_gene.trim();
-    if !t.is_empty() || !g.is_empty() {
+    let clean_taxon = clean_header_field(taxon);
+    let clean_gene = clean_header_field(gene);
+    if !clean_taxon.is_empty() || !clean_gene.is_empty() {
         return format!(
             "{} | {} | {}",
             clean_acc,
-            if t.is_empty() { "unclassified" } else { t },
-            if g.is_empty() { "locus" } else { g }
+            if clean_taxon.is_empty() { "unclassified" } else { &clean_taxon },
+            if clean_gene.is_empty() { "locus" } else { &clean_gene }
         );
     }
     clean_acc
@@ -350,8 +493,8 @@ pub fn sanitize_fasta_header_for_log(accession: &str, taxon: &str, gene: &str, r
 mod tests {
     use super::{
         abbreviate_binomial_for_cli_log, classify_sequence_metadata_false_positives,
-        redact_local_paths, redact_url_credentials, sanitize_fasta_header_for_log,
-        MetadataContextClass,
+        redact_local_paths, redact_telemetry_line, redact_url_credentials,
+        sanitize_fasta_header_for_log, MetadataContextClass,
     };
 
     #[test]
@@ -366,6 +509,38 @@ mod tests {
         assert_eq!(
             redact_local_paths("/   8C:\\Users\\someone\\x\\crvscience-labs\\tools\\mafft.exe (nuc)"),
             "/   8tools/mafft.exe (nuc)"
+        );
+        assert_eq!(
+            redact_local_paths("wsl=/mnt/c/Users/someone/crvscience-labs/src/main.rs ok"),
+            "wsl=src/main.rs ok"
+        );
+        assert_eq!(
+            redact_local_paths(r"unc=\\fileserver\users\alice\crvscience-labs\runs\out.json done"),
+            "unc=runs/out.json done"
+        );
+    }
+
+    #[test]
+    fn redacts_urls_auth_headers_and_telemetry_lines() {
+        assert_eq!(
+            redact_url_credentials("GET https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=nuccore&email=labs%40crvscience.com: status 429"),
+            "GET https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?...[query-redacted]: status 429"
+        );
+        assert_eq!(
+            redact_url_credentials("GET \"https://api.ncbi.nlm.nih.gov/datasets/v2/genome?API_KEY=secret123\" failed"),
+            "GET \"https://api.ncbi.nlm.nih.gov/datasets/v2/genome?...[query-redacted]\" failed"
+        );
+        assert_eq!(
+            redact_url_credentials("proxy https://alice:s3cr3t@proxy.local:8080/api\tAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9"),
+            "proxy https://[redacted-cred]@proxy.local:8080/api\tAuthorization: Bearer [redacted-cred]"
+        );
+        assert_eq!(
+            redact_url_credentials("contact=labs@crvscience.com or labs@crvscience.com ok"),
+            "contact=[redacted-cred] or [redacted-cred] ok"
+        );
+        assert_eq!(
+            redact_telemetry_line(r"HTTP error for C:\Users\bob\crvscience-labs\cache\a.fa at https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&api_key=XYZ: 429"),
+            "HTTP error for cache/a.fa at https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?...[query-redacted]: 429"
         );
     }
 
@@ -395,6 +570,19 @@ mod tests {
             sanitize_fasta_header_for_log("AB576780.1", "Aedes albopictus", "apyrase", ">AB576780.1 raw"),
             "AB576780.1 | Aedes albopictus | apyrase"
         );
+        assert_eq!(
+            sanitize_fasta_header_for_log(
+                "AB576780.1|bad",
+                "Aedes\n\talbopictus <raw>",
+                "apyrase `gene`",
+                ">AB576780.1"
+            ),
+            "AB576780.1 bad | Aedes albopictus raw | apyrase gene"
+        );
+        assert_eq!(
+            sanitize_fasta_header_for_log("", "", "", "\u{feff}>NC_001234.1|desc extra"),
+            "NC_001234.1 desc"
+        );
 
         let fungal_benign = classify_sequence_metadata_false_positives(
             ">BK072141.1 TPA_asm: Amanita brunneitoxicaria mitochondrion, complete sequence",
@@ -412,10 +600,5 @@ mod tests {
 
         assert_eq!(abbreviate_binomial_for_cli_log("Puccinia graminis"), "P. graminis");
         assert_eq!(abbreviate_binomial_for_cli_log("Candidatus Heimdallarchaeota"), "Ca. Heimdallarchaeota");
-
-        assert_eq!(
-            redact_url_credentials("GET https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=nuccore&email=labs%40crvscience.com: status 429"),
-            "GET https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?...[query-redacted]: status 429"
-        );
     }
 }

@@ -32,6 +32,7 @@
 //!    bit-score matrices on the fly, and compiles rapid in-memory DNA barcode classifiers.
 
 use crate::complexity::{kmer_shannon_entropy, round4};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -562,9 +563,23 @@ pub fn reverse_complement_nt(seq: &str, is_rna: bool) -> String {
         .collect()
 }
 
+const BLOSUM62_AA_LUT: [i8; 256] = {
+    let mut lut = [-1i8; 256];
+    let order = b"ARNDCQEGHILKMFPSTWYV";
+    let mut i = 0usize;
+    while i < order.len() {
+        let up = order[i];
+        let lo = up + 32;
+        lut[up as usize] = i as i8;
+        lut[lo as usize] = i as i8;
+        i += 1;
+    }
+    lut
+};
+
 /// Standard BLOSUM62 log-odds substitution score for amino acid pairs.
+#[inline]
 pub fn blosum62_score(a: u8, b: u8) -> i32 {
-    const AA_ORDER: &[u8; 20] = b"ARNDCQEGHILKMFPSTWYV";
     const MATRIX: [[i32; 20]; 20] = [
         // A   R   N   D   C   Q   E   G   H   I   L   K   M   F   P   S   T   W   Y   V
         [  4, -1, -2, -2,  0, -1, -1,  0, -2, -1, -1, -1, -1, -2, -1,  1,  0, -3, -2,  0], // A
@@ -588,17 +603,14 @@ pub fn blosum62_score(a: u8, b: u8) -> i32 {
         [ -2, -2, -2, -3, -2, -1, -2, -3,  2, -1, -1, -2, -1,  3, -3, -2, -2,  2,  7, -1], // Y
         [  0, -3, -3, -3, -1, -2, -2, -3, -3,  3,  1, -2,  1, -1, -2, -2,  0, -3, -1,  4], // V
     ];
-    let idx_a = AA_ORDER.iter().position(|&x| x == a.to_ascii_uppercase());
-    let idx_b = AA_ORDER.iter().position(|&x| x == b.to_ascii_uppercase());
-    match (idx_a, idx_b) {
-        (Some(ia), Some(ib)) => MATRIX[ia][ib],
-        _ => {
-            if a.eq_ignore_ascii_case(&b) {
-                4
-            } else {
-                -2
-            }
-        }
+    let ia = BLOSUM62_AA_LUT[a as usize];
+    let ib = BLOSUM62_AA_LUT[b as usize];
+    if ia >= 0 && ib >= 0 {
+        MATRIX[ia as usize][ib as usize]
+    } else if a.eq_ignore_ascii_case(&b) {
+        4
+    } else {
+        -2
     }
 }
 
@@ -774,14 +786,13 @@ fn smith_waterman_gotoh_strand(
     };
 
     let cols = n + 1;
-    let mut h_mat = vec![0i32; (m + 1) * cols];
-    let mut e_mat = vec![neg_inf; (m + 1) * cols]; // Gap in query (insertion in target, horizontal move)
-    let mut f_mat = vec![neg_inf; (m + 1) * cols]; // Gap in target (deletion in target, vertical move)
-    // Traceback state: 0 = stop, 1 = diag, 2 = from E (left), 3 = from F (up)
-    // Plus bit flags for whether E or F extended vs opened
-    let mut tb_h = vec![0u8; (m + 1) * cols];
-    let mut tb_e = vec![0u8; (m + 1) * cols]; // 0 = opened from H, 1 = extended from E
-    let mut tb_f = vec![0u8; (m + 1) * cols]; // 0 = opened from H, 1 = extended from F
+    // Linear-space O(n) Gotoh DP row buffers plus a single packed 1-byte/cell traceback matrix:
+    // bits 0..=1 = direction (0 = stop, 1 = diag, 2 = E, 3 = F),
+    // bit 2 (0x04) = E extended, bit 3 (0x08) = F extended.
+    let mut h_row = vec![0i32; cols];
+    let mut e_row = vec![neg_inf; cols];
+    let mut f_row = vec![neg_inf; cols];
+    let mut tb = vec![0u8; (m + 1) * cols];
 
     let mut best_score = 0i32;
     let mut best_i = 0usize;
@@ -796,39 +807,44 @@ fn smith_waterman_gotoh_strand(
             (1, n)
         };
         let row_offset = i * cols;
-        let prev_row = (i - 1) * cols;
         let qi = q[i - 1];
+        // When the diagonal band advances rightwards, capture H[i-1, j_min-1] before resetting
+        // the outside-of-band left boundary to (H = 0, E = -inf) for row i.
+        let mut prev_diag = if j_min > 1 {
+            let v = h_row[j_min - 1];
+            h_row[j_min - 1] = 0;
+            e_row[j_min - 1] = neg_inf;
+            v
+        } else {
+            0
+        };
 
         for j in j_min..=j_max {
-            let idx = row_offset + j;
-            let left_idx = row_offset + (j - 1);
-            let up_idx = prev_row + j;
-            let diag_idx = prev_row + (j - 1);
+            let h_up = h_row[j];
 
             // E[i, j]: gap in query (horizontal move from j-1)
-            let open_e = h_mat[left_idx].saturating_add(gap_open);
-            let ext_e = e_mat[left_idx].saturating_add(gap_ext);
+            let open_e = h_row[j - 1].saturating_add(gap_open);
+            let ext_e = e_row[j - 1].saturating_add(gap_ext);
             let (e_val, e_ext_flag) = if ext_e >= open_e {
                 (ext_e, 1u8)
             } else {
                 (open_e, 0u8)
             };
-            e_mat[idx] = e_val;
-            tb_e[idx] = e_ext_flag;
+            e_row[j] = e_val;
 
             // F[i, j]: gap in target (vertical move from i-1)
-            let open_f = h_mat[up_idx].saturating_add(gap_open);
-            let ext_f = f_mat[up_idx].saturating_add(gap_ext);
+            let open_f = h_up.saturating_add(gap_open);
+            let ext_f = f_row[j].saturating_add(gap_ext);
             let (f_val, f_ext_flag) = if ext_f >= open_f {
                 (ext_f, 1u8)
             } else {
                 (open_f, 0u8)
             };
-            f_mat[idx] = f_val;
-            tb_f[idx] = f_ext_flag;
+            f_row[j] = f_val;
 
             let sub = residue_pair_score(qi, t[j - 1], biotype);
-            let diag_val = h_mat[diag_idx].saturating_add(sub);
+            let diag_val = prev_diag.saturating_add(sub);
+            prev_diag = h_up;
 
             let mut max_v = 0i32;
             let mut dir = 0u8;
@@ -845,8 +861,8 @@ fn smith_waterman_gotoh_strand(
                 dir = 3;
             }
 
-            h_mat[idx] = max_v;
-            tb_h[idx] = dir;
+            h_row[j] = max_v;
+            tb[row_offset + j] = dir | (e_ext_flag << 2) | (f_ext_flag << 3);
 
             if max_v > best_score {
                 best_score = max_v;
@@ -872,22 +888,22 @@ fn smith_waterman_gotoh_strand(
     let mut gap_bases = 0usize;
 
     while ci > 0 && cj > 0 {
-        let idx = ci * cols + cj;
+        let packed = tb[ci * cols + cj];
         if state == 0 {
-            let dir = tb_h[idx];
-            if dir == 0 || h_mat[idx] == 0 {
+            let dir = packed & 0x03;
+            if dir == 0 {
                 break;
             }
             if dir == 1 {
                 let qa = q[ci - 1];
-                let tb = t[cj - 1];
+                let tb_base = t[cj - 1];
                 aln_q.push(qa);
-                aln_t.push(tb);
+                aln_t.push(tb_base);
                 let ua = match qa.to_ascii_uppercase() {
                     b'U' => b'T',
                     x => x,
                 };
-                let ub = match tb.to_ascii_uppercase() {
+                let ub = match tb_base.to_ascii_uppercase() {
                     b'U' => b'T',
                     x => x,
                 };
@@ -905,7 +921,7 @@ fn smith_waterman_gotoh_strand(
                             transversions += 1;
                             mid.push(b'.');
                         }
-                    } else if residue_pair_score(qa, tb, biotype) > 0 {
+                    } else if residue_pair_score(qa, tb_base, biotype) > 0 {
                         mid.push(b'+');
                     } else {
                         mid.push(b' ');
@@ -924,9 +940,9 @@ fn smith_waterman_gotoh_strand(
             aln_t.push(t[cj - 1]);
             mid.push(b' ');
             gap_bases += 1;
-            let ext = tb_e[idx];
+            let ext = (packed & 0x04) != 0;
             cj -= 1;
-            if ext == 0 {
+            if !ext {
                 gap_opens += 1;
                 state = 0;
             }
@@ -936,9 +952,9 @@ fn smith_waterman_gotoh_strand(
             aln_t.push(b'-');
             mid.push(b' ');
             gap_bases += 1;
-            let ext = tb_f[idx];
+            let ext = (packed & 0x08) != 0;
             ci -= 1;
-            if ext == 0 {
+            if !ext {
                 gap_opens += 1;
                 state = 0;
             }
@@ -1050,6 +1066,62 @@ fn smith_waterman_gotoh_strand(
     }
 }
 
+fn super_blast_pair_prepared(
+    query_id: &str,
+    q_clean: &[u8],
+    q_rc_opt: Option<&[u8]>,
+    target_id: &str,
+    t_clean: &[u8],
+    bio_info: &BiotypeDetectionResult,
+) -> (ExecutionSensitivityReport, SuperBlastHsp) {
+    let sens = analyze_execution_strategy(1, 1, q_clean.len(), t_clean.len(), 1);
+
+    let hsp_fwd = smith_waterman_gotoh_strand(
+        query_id,
+        target_id,
+        q_clean,
+        t_clean,
+        bio_info.detected_biotype,
+        sens.selected_mode,
+        '+',
+        bio_info.karlin_lambda,
+        bio_info.karlin_k,
+        bio_info.low_complexity_dust_fraction,
+        t_clean.len(),
+    );
+
+    if bio_info.check_reverse_complement {
+        let owned_rc;
+        let q_rc = match q_rc_opt {
+            Some(bytes) => bytes,
+            None => {
+                let is_rna = bio_info.detected_biotype == SuperBlastBiotype::Rna;
+                let q_str = std::str::from_utf8(q_clean).unwrap_or("");
+                owned_rc = reverse_complement_nt(q_str, is_rna);
+                owned_rc.as_bytes()
+            }
+        };
+        let hsp_rev = smith_waterman_gotoh_strand(
+            query_id,
+            target_id,
+            q_rc,
+            t_clean,
+            bio_info.detected_biotype,
+            sens.selected_mode,
+            '-',
+            bio_info.karlin_lambda,
+            bio_info.karlin_k,
+            bio_info.low_complexity_dust_fraction,
+            t_clean.len(),
+        );
+        if hsp_rev.raw_score > hsp_fwd.raw_score {
+            return (sens, hsp_rev);
+        }
+    }
+
+    (sens, hsp_fwd)
+}
+
 /// Runs `super-blast` on a pair of sequences/strings, automatically detecting sequence biotype,
 /// running execution-mode sensitivity analysis, and searching both strands if `DNA` or `RNA`.
 pub fn super_blast_pair(
@@ -1062,44 +1134,15 @@ pub fn super_blast_pair(
     let q_clean = clean_sequence_for_biotype(query_raw, bio_info.detected_biotype);
     let t_clean = clean_sequence_for_biotype(target_raw, bio_info.detected_biotype);
 
-    let sens = analyze_execution_strategy(1, 1, q_clean.len(), t_clean.len(), 1);
-
-    let hsp_fwd = smith_waterman_gotoh_strand(
+    let (sens, hsp) = super_blast_pair_prepared(
         query_id,
-        target_id,
         q_clean.as_bytes(),
+        None,
+        target_id,
         t_clean.as_bytes(),
-        bio_info.detected_biotype,
-        sens.selected_mode,
-        '+',
-        bio_info.karlin_lambda,
-        bio_info.karlin_k,
-        bio_info.low_complexity_dust_fraction,
-        t_clean.len(),
+        &bio_info,
     );
-
-    if bio_info.check_reverse_complement {
-        let is_rna = bio_info.detected_biotype == SuperBlastBiotype::Rna;
-        let q_rc = reverse_complement_nt(&q_clean, is_rna);
-        let hsp_rev = smith_waterman_gotoh_strand(
-            query_id,
-            target_id,
-            q_rc.as_bytes(),
-            t_clean.as_bytes(),
-            bio_info.detected_biotype,
-            sens.selected_mode,
-            '-',
-            bio_info.karlin_lambda,
-            bio_info.karlin_k,
-            bio_info.low_complexity_dust_fraction,
-            t_clean.len(),
-        );
-        if hsp_rev.raw_score > hsp_fwd.raw_score {
-            return (bio_info, sens, hsp_rev);
-        }
-    }
-
-    (bio_info, sens, hsp_fwd)
+    (bio_info, sens, hsp)
 }
 
 // ============================================================================
@@ -1118,102 +1161,155 @@ pub fn validate_sequences_for_msa(
 ) -> Vec<MsaSequenceValidationRecord> {
     let bio = detect_sequence_biotype(centroid_seq);
     let c_clean = clean_sequence_for_biotype(centroid_seq, bio.detected_biotype);
-    let mut records = Vec::with_capacity(candidates.len());
+    let c_bytes = c_clean.as_bytes();
+    let is_rna = bio.detected_biotype == SuperBlastBiotype::Rna;
 
-    for (cand_id, cand_raw) in candidates {
-        let q_clean = clean_sequence_for_biotype(cand_raw, bio.detected_biotype);
-        let (_, _, hsp) = super_blast_pair(cand_id, &q_clean, centroid_id, &c_clean);
+    candidates
+        .par_iter()
+        .map(|(cand_id, cand_raw)| {
+            let q_clean = clean_sequence_for_biotype(cand_raw, bio.detected_biotype);
+            let q_bio = detect_sequence_biotype(&q_clean);
+            let t_for_q;
+            let t_bytes = if q_bio.detected_biotype == bio.detected_biotype {
+                c_bytes
+            } else {
+                t_for_q = clean_sequence_for_biotype(&c_clean, q_bio.detected_biotype);
+                t_for_q.as_bytes()
+            };
+            let (_, hsp) = super_blast_pair_prepared(
+                cand_id,
+                q_clean.as_bytes(),
+                None,
+                centroid_id,
+                t_bytes,
+                &q_bio,
+            );
 
-        // Oriented sequence (if reverse-complement matched better, flip it!)
-        let oriented = if hsp.strand == '-' {
-            reverse_complement_nt(&q_clean, bio.detected_biotype == SuperBlastBiotype::Rna)
-        } else {
-            q_clean.clone()
-        };
+            // Oriented sequence (if reverse-complement matched better, flip it!)
+            let oriented = if hsp.strand == '-' {
+                reverse_complement_nt(&q_clean, is_rna)
+            } else {
+                q_clean
+            };
 
-        // Chimera check: split oriented candidate into 5' half and 3' half and blast each against centroid
-        let mid_pt = (oriented.len() / 2).max(1);
-        let five_prime = &oriented[..mid_pt];
-        let three_prime = &oriented[mid_pt..];
-        let (_, _, hsp_5p) = super_blast_pair(&format!("{}_5p", cand_id), five_prime, centroid_id, &c_clean);
-        let (_, _, hsp_3p) = super_blast_pair(&format!("{}_3p", cand_id), three_prime, centroid_id, &c_clean);
+            // Chimera check: split oriented candidate into 5' half and 3' half and blast each against centroid
+            let mid_pt = (oriented.len() / 2).max(1);
+            let five_prime = &oriented[..mid_pt];
+            let three_prime = &oriented[mid_pt..];
+            let bio_5p = detect_sequence_biotype(five_prime);
+            let bio_3p = detect_sequence_biotype(three_prime);
+            let t_5p_owned;
+            let t_5p = if bio_5p.detected_biotype == bio.detected_biotype {
+                c_bytes
+            } else {
+                t_5p_owned = clean_sequence_for_biotype(&c_clean, bio_5p.detected_biotype);
+                t_5p_owned.as_bytes()
+            };
+            let t_3p_owned;
+            let t_3p = if bio_3p.detected_biotype == bio.detected_biotype {
+                c_bytes
+            } else {
+                t_3p_owned = clean_sequence_for_biotype(&c_clean, bio_3p.detected_biotype);
+                t_3p_owned.as_bytes()
+            };
+            let (_, hsp_5p) = super_blast_pair_prepared(
+                &format!("{}_5p", cand_id),
+                five_prime.as_bytes(),
+                None,
+                centroid_id,
+                t_5p,
+                &bio_5p,
+            );
+            let (_, hsp_3p) = super_blast_pair_prepared(
+                &format!("{}_3p", cand_id),
+                three_prime.as_bytes(),
+                None,
+                centroid_id,
+                t_3p,
+                &bio_3p,
+            );
 
-        // Effective half identity weighted by half coverage
-        let id_5p = hsp_5p.pct_identity * (hsp_5p.query_coverage_pct / 100.0);
-        let id_3p = hsp_3p.pct_identity * (hsp_3p.query_coverage_pct / 100.0);
-        let chimera_delta = (id_5p - id_3p).abs();
+            // Effective half identity weighted by half coverage
+            let id_5p = hsp_5p.pct_identity * (hsp_5p.query_coverage_pct / 100.0);
+            let id_3p = hsp_3p.pct_identity * (hsp_3p.query_coverage_pct / 100.0);
+            let chimera_delta = (id_5p - id_3p).abs();
 
-        let (status, incorporate, note) = if hsp.e_value > 1e-3 || hsp.pct_identity < min_identity_pct {
-            (
-                "RejectedNonHomologous".to_string(),
-                false,
-                format!(
-                    "Rejected non-homologous outlier ({:.1}% identity, E = {:.2e} vs. {}); excluded before MSA.",
-                    hsp.pct_identity, hsp.e_value, centroid_id
-                ),
-            )
-        } else if chimera_delta >= 32.0 && id_5p.min(id_3p) < 55.0 {
-            (
-                "RejectedChimera".to_string(),
-                false,
-                format!(
-                    "Rejected 5'/3' chimeric sequence (5' effective identity = {:.1}% vs. 3' = {:.1}%, |Δ| = {:.1}%).",
-                    id_5p, id_3p, chimera_delta
-                ),
-            )
-        } else if hsp.query_coverage_pct < min_coverage_pct {
-            (
-                "RejectedTruncated".to_string(),
-                false,
-                format!(
-                    "Rejected truncated fragment (coverage {:.1}% < {:.1}% minimum MSA threshold).",
-                    hsp.query_coverage_pct, min_coverage_pct
-                ),
-            )
-        } else if hsp.strand == '-' {
-            (
-                "AcceptedAutoRevComp".to_string(),
-                true,
-                format!(
-                    "Reverse-complement orientation detected on '-' strand ({:.1}% identity, {:.1} bits); automatically re-oriented to '+' for MSA.",
-                    hsp.pct_identity, hsp.bit_score
-                ),
-            )
-        } else {
-            (
-                "AcceptedDirect".to_string(),
-                true,
-                format!(
-                    "Validated homologous orthologous sequence ({:.1}% identity, {:.1}% coverage, {:.1} bits).",
-                    hsp.pct_identity, hsp.query_coverage_pct, hsp.bit_score
-                ),
-            )
-        };
+            let (status, incorporate, note) = if hsp.e_value > 1e-3 || hsp.pct_identity < min_identity_pct {
+                (
+                    "RejectedNonHomologous".to_string(),
+                    false,
+                    format!(
+                        "Rejected non-homologous outlier ({:.1}% identity, E = {:.2e} vs. {}); excluded before MSA.",
+                        hsp.pct_identity, hsp.e_value, centroid_id
+                    ),
+                )
+            } else if chimera_delta >= 32.0 && id_5p.min(id_3p) < 55.0 {
+                (
+                    "RejectedChimera".to_string(),
+                    false,
+                    format!(
+                        "Rejected 5'/3' chimeric sequence (5' effective identity = {:.1}% vs. 3' = {:.1}%, |Δ| = {:.1}%).",
+                        id_5p, id_3p, chimera_delta
+                    ),
+                )
+            } else if hsp.query_coverage_pct < min_coverage_pct {
+                (
+                    "RejectedTruncated".to_string(),
+                    false,
+                    format!(
+                        "Rejected truncated fragment (coverage {:.1}% < {:.1}% minimum MSA threshold).",
+                        hsp.query_coverage_pct, min_coverage_pct
+                    ),
+                )
+            } else if hsp.strand == '-' {
+                (
+                    "AcceptedAutoRevComp".to_string(),
+                    true,
+                    format!(
+                        "Reverse-complement orientation detected on '-' strand ({:.1}% identity, {:.1} bits); automatically re-oriented to '+' for MSA.",
+                        hsp.pct_identity, hsp.bit_score
+                    ),
+                )
+            } else {
+                (
+                    "AcceptedDirect".to_string(),
+                    true,
+                    format!(
+                        "Validated homologous orthologous sequence ({:.1}% identity, {:.1}% coverage, {:.1} bits).",
+                        hsp.pct_identity, hsp.query_coverage_pct, hsp.bit_score
+                    ),
+                )
+            };
 
-        records.push(MsaSequenceValidationRecord {
-            seq_id: cand_id.clone(),
-            status,
-            incorporate_into_msa: incorporate,
-            reverse_complement_rescued: hsp.strand == '-' && incorporate,
-            strand: hsp.strand,
-            pct_identity_vs_centroid: hsp.pct_identity,
-            query_coverage_pct: hsp.query_coverage_pct,
-            bit_score: hsp.bit_score,
-            e_value: hsp.e_value,
-            five_prime_half_identity: round4(id_5p),
-            three_prime_half_identity: round4(id_3p),
-            chimera_delta_identity: round4(chimera_delta),
-            oriented_sequence: oriented,
-            diagnostic_note: note,
-        });
-    }
-
-    records
+            MsaSequenceValidationRecord {
+                seq_id: cand_id.clone(),
+                status,
+                incorporate_into_msa: incorporate,
+                reverse_complement_rescued: hsp.strand == '-' && incorporate,
+                strand: hsp.strand,
+                pct_identity_vs_centroid: hsp.pct_identity,
+                query_coverage_pct: hsp.query_coverage_pct,
+                bit_score: hsp.bit_score,
+                e_value: hsp.e_value,
+                five_prime_half_identity: round4(id_5p),
+                three_prime_half_identity: round4(id_3p),
+                chimera_delta_identity: round4(chimera_delta),
+                oriented_sequence: oriented,
+                diagnostic_note: note,
+            }
+        })
+        .collect()
 }
 
 // ============================================================================
 // 5. SYMMETRIC ALL-VS-ALL PAIRWISE DISTANCE MATRIX ON THE FLY
 // ============================================================================
+
+struct PreparedPairwiseSeq {
+    bio: BiotypeDetectionResult,
+    clean: String,
+    rc: Option<String>,
+}
 
 /// Computes a symmetric all-vs-all pairwise distance matrix (`% Identity`, `K2P`, `JC69`, `Bit-Score`)
 /// across a sequence cohort on the fly in memory without persistent database compilation.
@@ -1235,7 +1331,24 @@ pub fn compute_symmetric_pairwise_matrix(
         };
     }
 
-    let bio = detect_sequence_biotype(&sequences[0].1);
+    let prepared: Vec<PreparedPairwiseSeq> = sequences
+        .par_iter()
+        .map(|(_, raw)| {
+            let bio = detect_sequence_biotype(raw);
+            let clean = clean_sequence_for_biotype(raw, bio.detected_biotype);
+            let rc = if bio.check_reverse_complement {
+                Some(reverse_complement_nt(
+                    &clean,
+                    bio.detected_biotype == SuperBlastBiotype::Rna,
+                ))
+            } else {
+                None
+            };
+            PreparedPairwiseSeq { bio, clean, rc }
+        })
+        .collect();
+
+    let bio = prepared[0].bio.clone();
     let total_len: usize = sequences.iter().map(|(_, s)| s.len()).sum();
     let sens = analyze_execution_strategy(n, n, total_len, total_len, 1);
 
@@ -1245,11 +1358,41 @@ pub fn compute_symmetric_pairwise_matrix(
     let mut jc69_mat = vec![vec![0.0; n]; n];
     let mut bit_mat = vec![vec![0.0; n]; n];
 
+    let mut pairs: Vec<(usize, usize)> = Vec::with_capacity(n * (n + 1) / 2);
     for i in 0..n {
-        let (_, _, self_hsp) = super_blast_pair(&sequences[i].0, &sequences[i].1, &sequences[i].0, &sequences[i].1);
-        bit_mat[i][i] = self_hsp.bit_score;
-        for j in (i + 1)..n {
-            let (_, _, hsp) = super_blast_pair(&sequences[i].0, &sequences[i].1, &sequences[j].0, &sequences[j].1);
+        for j in i..n {
+            pairs.push((i, j));
+        }
+    }
+
+    let pair_results: Vec<(usize, usize, SuperBlastHsp)> = pairs
+        .into_par_iter()
+        .map(|(i, j)| {
+            let pi = &prepared[i];
+            let pj = &prepared[j];
+            let t_recleaned;
+            let t_bytes = if pi.bio.detected_biotype == pj.bio.detected_biotype {
+                pj.clean.as_bytes()
+            } else {
+                t_recleaned = clean_sequence_for_biotype(&sequences[j].1, pi.bio.detected_biotype);
+                t_recleaned.as_bytes()
+            };
+            let (_, hsp) = super_blast_pair_prepared(
+                &sequences[i].0,
+                pi.clean.as_bytes(),
+                pi.rc.as_deref().map(str::as_bytes),
+                &sequences[j].0,
+                t_bytes,
+                &pi.bio,
+            );
+            (i, j, hsp)
+        })
+        .collect();
+
+    for (i, j, hsp) in pair_results {
+        if i == j {
+            bit_mat[i][i] = hsp.bit_score;
+        } else {
             id_mat[i][j] = hsp.pct_identity;
             id_mat[j][i] = hsp.pct_identity;
             k2p_mat[i][j] = hsp.k2p_distance;
@@ -1308,75 +1451,90 @@ pub fn audit_phylogeny_tip_concordance(
         anchor_nearest_sister[i] = best_j;
     }
 
-    let mut gene_audits = Vec::with_capacity(secondary_genes.len());
+    let evaluated: Vec<(bool, f64, PhylogenyTipGeneAudit)> = secondary_genes
+        .par_iter()
+        .map(|(gene_name, category, gene_tips)| {
+            let g_mat = compute_symmetric_pairwise_matrix(gene_tips);
+            let mut gene_upper = Vec::new();
+            let mut nn_matches = 0usize;
+            let mut discordant_tips = Vec::new();
+
+            for i in 0..n_tips.min(g_mat.num_sequences) {
+                let mut best_j = 0usize;
+                let mut best_d = f64::MAX;
+                for j in 0..n_tips.min(g_mat.num_sequences) {
+                    if i != j && g_mat.k2p_distance_matrix[i][j] < best_d {
+                        best_d = g_mat.k2p_distance_matrix[i][j];
+                        best_j = j;
+                    }
+                    if j > i {
+                        gene_upper.push(g_mat.k2p_distance_matrix[i][j]);
+                    }
+                }
+                let expected_sister = anchor_nearest_sister[i];
+                let d_to_expected = g_mat.k2p_distance_matrix[i][expected_sister];
+                // Concordant tip if nearest neighbor matches OR distance to expected sister is within 0.015 K2P of best_d
+                if best_j == expected_sister || (d_to_expected - best_d).abs() <= 0.015 {
+                    nn_matches += 1;
+                } else {
+                    discordant_tips.push(format!(
+                        "{} (grouped with {} instead of sister {})",
+                        anchor_tip_sequences[i].0,
+                        anchor_tip_sequences[best_j].0,
+                        anchor_tip_sequences[expected_sister].0
+                    ));
+                }
+            }
+
+            let r = pearson_correlation(&anchor_upper, &gene_upper);
+            let nn_pct = if n_tips > 0 {
+                (nn_matches as f64 / n_tips as f64) * 100.0
+            } else {
+                0.0
+            };
+            let mean_k2p = if gene_upper.is_empty() {
+                0.0
+            } else {
+                gene_upper.iter().sum::<f64>() / (gene_upper.len() as f64)
+            };
+
+            let is_concordant = r >= 0.80 && nn_pct >= 75.0;
+            let verdict = if is_concordant {
+                "ConcordantVerticalInheritance".to_string()
+            } else {
+                "DiscordantHorizontalTransferOrXenolog".to_string()
+            };
+
+            (
+                is_concordant,
+                r,
+                PhylogenyTipGeneAudit {
+                    gene_name: gene_name.clone(),
+                    functional_category: category.clone(),
+                    num_tips_evaluated: n_tips,
+                    pearson_r_vs_anchor_tree: round4(r),
+                    nearest_neighbor_tip_concordance_pct: round4(nn_pct),
+                    mean_tip_k2p_distance: round4(mean_k2p),
+                    discordant_tips_detected: discordant_tips,
+                    concordance_verdict: verdict,
+                },
+            )
+        })
+        .collect();
+
+    let mut gene_audits = Vec::with_capacity(evaluated.len());
     let mut concordant_count = 0usize;
     let mut discordant_count = 0usize;
     let mut concordant_r_sum = 0.0_f64;
 
-    for (gene_name, category, gene_tips) in secondary_genes {
-        let g_mat = compute_symmetric_pairwise_matrix(gene_tips);
-        let mut gene_upper = Vec::new();
-        let mut nn_matches = 0usize;
-        let mut discordant_tips = Vec::new();
-
-        for i in 0..n_tips.min(g_mat.num_sequences) {
-            let mut best_j = 0usize;
-            let mut best_d = f64::MAX;
-            for j in 0..n_tips.min(g_mat.num_sequences) {
-                if i != j && g_mat.k2p_distance_matrix[i][j] < best_d {
-                    best_d = g_mat.k2p_distance_matrix[i][j];
-                    best_j = j;
-                }
-                if j > i {
-                    gene_upper.push(g_mat.k2p_distance_matrix[i][j]);
-                }
-            }
-            let expected_sister = anchor_nearest_sister[i];
-            let d_to_expected = g_mat.k2p_distance_matrix[i][expected_sister];
-            // Concordant tip if nearest neighbor matches OR distance to expected sister is within 0.015 K2P of best_d
-            if best_j == expected_sister || (d_to_expected - best_d).abs() <= 0.015 {
-                nn_matches += 1;
-            } else {
-                discordant_tips.push(format!(
-                    "{} (grouped with {} instead of sister {})",
-                    anchor_tip_sequences[i].0,
-                    anchor_tip_sequences[best_j].0,
-                    anchor_tip_sequences[expected_sister].0
-                ));
-            }
-        }
-
-        let r = pearson_correlation(&anchor_upper, &gene_upper);
-        let nn_pct = if n_tips > 0 {
-            (nn_matches as f64 / n_tips as f64) * 100.0
-        } else {
-            0.0
-        };
-        let mean_k2p = if gene_upper.is_empty() {
-            0.0
-        } else {
-            gene_upper.iter().sum::<f64>() / (gene_upper.len() as f64)
-        };
-
-        let verdict = if r >= 0.80 && nn_pct >= 75.0 {
+    for (is_concordant, r, audit) in evaluated {
+        if is_concordant {
             concordant_count += 1;
             concordant_r_sum += r;
-            "ConcordantVerticalInheritance".to_string()
         } else {
             discordant_count += 1;
-            "DiscordantHorizontalTransferOrXenolog".to_string()
-        };
-
-        gene_audits.push(PhylogenyTipGeneAudit {
-            gene_name: gene_name.clone(),
-            functional_category: category.clone(),
-            num_tips_evaluated: n_tips,
-            pearson_r_vs_anchor_tree: round4(r),
-            nearest_neighbor_tip_concordance_pct: round4(nn_pct),
-            mean_tip_k2p_distance: round4(mean_k2p),
-            discordant_tips_detected: discordant_tips,
-            concordance_verdict: verdict,
-        });
+        }
+        gene_audits.push(audit);
     }
 
     let mean_concordant_r = if concordant_count > 0 {
@@ -1456,35 +1614,42 @@ impl BarcodeBlastDatabase {
         let q_clean = clean_sequence_for_biotype(query_seq, SuperBlastBiotype::Dna);
         let total_db_len: usize = self.entries.iter().map(|e| e.sequence.len()).sum();
 
-        let mut best_hsp: Option<(usize, SuperBlastHsp)> = None;
-        let mut all_hits: Vec<(usize, SuperBlastHsp)> = Vec::with_capacity(self.entries.len());
+        let all_hits: Vec<(usize, SuperBlastHsp)> = self
+            .entries
+            .par_iter()
+            .enumerate()
+            .map(|(idx, entry)| {
+                let t_clean = clean_sequence_for_biotype(&entry.sequence, SuperBlastBiotype::Dna);
+                let hsp = smith_waterman_gotoh_strand(
+                    query_id,
+                    &entry.accession_id,
+                    q_clean.as_bytes(),
+                    t_clean.as_bytes(),
+                    SuperBlastBiotype::Dna,
+                    SuperBlastExecutionMode::JustInTimeTransientIndex,
+                    '+',
+                    0.625,
+                    0.410,
+                    0.0,
+                    total_db_len,
+                );
+                (idx, hsp)
+            })
+            .collect();
 
-        for (idx, entry) in self.entries.iter().enumerate() {
-            let t_clean = clean_sequence_for_biotype(&entry.sequence, SuperBlastBiotype::Dna);
-            let hsp = smith_waterman_gotoh_strand(
-                query_id,
-                &entry.accession_id,
-                q_clean.as_bytes(),
-                t_clean.as_bytes(),
-                SuperBlastBiotype::Dna,
-                SuperBlastExecutionMode::JustInTimeTransientIndex,
-                '+',
-                0.625,
-                0.410,
-                0.0,
-                total_db_len,
-            );
+        let mut best_hsp: Option<(usize, &SuperBlastHsp)> = None;
+        for (idx, hsp) in &all_hits {
             if best_hsp
                 .as_ref()
                 .map(|(_, b)| hsp.bit_score > b.bit_score)
                 .unwrap_or(true)
             {
-                best_hsp = Some((idx, hsp.clone()));
+                best_hsp = Some((*idx, hsp));
             }
-            all_hits.push((idx, hsp));
         }
 
         let (top_idx, top_hsp) = best_hsp.expect("BarcodeBlastDatabase has at least 1 reference entry");
+        let top_hsp = top_hsp.clone();
         let top_entry = &self.entries[top_idx];
 
         let mut min_intra = 0.0_f64;
@@ -1607,4 +1772,236 @@ pub fn jit_blast_genome(
         .as_str()
         .to_string();
     (sens, jit_hsp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn synth_dna(len: usize, seed: u64) -> String {
+        const BASES: [u8; 4] = [b'A', b'C', b'G', b'T'];
+        let mut x = seed ^ 0x9E37_79B9_7F4A_7C15;
+        let mut out = String::with_capacity(len);
+        for _ in 0..len {
+            x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = x;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^= z >> 31;
+            out.push(BASES[(z as usize) & 3] as char);
+        }
+        out
+    }
+
+    fn mutate_dna(seq: &str, step: usize, seed: u64) -> String {
+        const BASES: [u8; 4] = [b'A', b'C', b'G', b'T'];
+        let mut x = seed;
+        let mut bytes = seq.as_bytes().to_vec();
+        for i in (0..bytes.len()).step_by(step.max(1)) {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let cur = bytes[i];
+            let alt = BASES[((x >> 32) as usize) & 3];
+            bytes[i] = if alt == cur {
+                BASES[(((x >> 32) as usize) + 1) & 3]
+            } else {
+                alt
+            };
+        }
+        String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn blosum62_lut_matches_canonical_values() {
+        assert_eq!(blosum62_score(b'W', b'W'), 11);
+        assert_eq!(blosum62_score(b'w', b'W'), 11);
+        assert_eq!(blosum62_score(b'A', b'R'), -1);
+        assert_eq!(blosum62_score(b'D', b'E'), 2);
+        assert_eq!(blosum62_score(b'V', b'v'), 4);
+        assert_eq!(blosum62_score(b'X', b'X'), 4);
+        assert_eq!(blosum62_score(b'X', b'A'), -2);
+    }
+
+    #[test]
+    fn super_blast_pair_rescues_revcomp_and_handles_banded_and_affine_gaps() {
+        let centroid = synth_dna(180, 101);
+        let rc = reverse_complement_nt(&centroid, false);
+        let (bio, _, hsp) = super_blast_pair("q_rc", &rc, "centroid", &centroid);
+        assert_eq!(bio.detected_biotype, SuperBlastBiotype::Dna);
+        assert_eq!(hsp.strand, '-');
+        assert!((hsp.pct_identity - 100.0).abs() < 1e-6);
+        assert_eq!(hsp.matches, 180);
+
+        // Affine gap insertion in target (6 bp indel)
+        let with_gap = format!("{}{}{}", &centroid[..60], "ACGTAC", &centroid[60..]);
+        let (_, _, gap_hsp) = super_blast_pair("q_ref", &centroid, "t_ins", &with_gap);
+        assert_eq!(gap_hsp.gap_opens, 1);
+        assert_eq!(gap_hsp.gap_bases, 6);
+        assert_eq!(gap_hsp.matches, 180);
+
+        // Large banded DP path (m * n > 1_200_000) with leading/trailing flanking sequence
+        let long_core = synth_dna(1150, 202);
+        let long_target = format!("TTTTGGGG{}{}", long_core, "CCCCAAAA");
+        let (_, _, banded_hsp) = super_blast_pair("q_long", &long_core, "t_long", &long_target);
+        assert_eq!(banded_hsp.strand, '+');
+        assert_eq!(banded_hsp.matches, 1150);
+        assert!((banded_hsp.pct_identity - 100.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn validate_sequences_for_msa_parallel_preserves_order_and_statuses() {
+        let centroid = synth_dna(180, 303);
+        let direct = mutate_dna(&centroid, 25, 11);
+        let revcomp = reverse_complement_nt(&mutate_dna(&centroid, 30, 22), false);
+        let chimera = format!("{}{}", &centroid[..90], synth_dna(90, 999));
+        let non_homolog = synth_dna(180, 777);
+        // Symmetric 5'/3' non-homologous flanks around a 70 bp central match -> ~36.8% query coverage
+        // with balanced 5'/3' half identities so it tests RejectedTruncated specifically.
+        let truncated = format!("{}{}{}", synth_dna(60, 881), &centroid[55..125], synth_dna(60, 882));
+
+        let candidates = vec![
+            ("cand_direct".to_string(), direct),
+            ("cand_revcomp".to_string(), revcomp),
+            ("cand_chimera".to_string(), chimera),
+            ("cand_outlier".to_string(), non_homolog),
+            ("cand_trunc".to_string(), truncated),
+        ];
+
+        let records = validate_sequences_for_msa("centroid", &centroid, &candidates, 75.0, 65.0);
+        assert_eq!(records.len(), 5);
+        assert_eq!(records[0].seq_id, "cand_direct");
+        assert_eq!(records[0].status, "AcceptedDirect");
+        assert!(records[0].incorporate_into_msa);
+
+        assert_eq!(records[1].seq_id, "cand_revcomp");
+        assert_eq!(records[1].status, "AcceptedAutoRevComp");
+        assert!(records[1].reverse_complement_rescued);
+        assert_eq!(records[1].strand, '-');
+
+        assert_eq!(records[2].seq_id, "cand_chimera");
+        assert_eq!(records[2].status, "RejectedChimera");
+        assert!(!records[2].incorporate_into_msa);
+
+        assert_eq!(records[3].seq_id, "cand_outlier");
+        assert_eq!(records[3].status, "RejectedNonHomologous");
+        assert!(!records[3].incorporate_into_msa);
+
+        assert_eq!(records[4].seq_id, "cand_trunc");
+        assert_eq!(records[4].status, "RejectedTruncated");
+        assert!(!records[4].incorporate_into_msa);
+    }
+
+    #[test]
+    fn symmetric_matrix_and_tip_concordance_are_symmetric_and_accurate() {
+        let base_a = synth_dna(150, 404);
+        let sister_a = mutate_dna(&base_a, 20, 41);
+        let base_b = mutate_dna(&base_a, 5, 42);
+        let sister_b = mutate_dna(&base_b, 20, 43);
+
+        let anchor = vec![
+            ("Taxon_A1".to_string(), base_a.clone()),
+            ("Taxon_A2".to_string(), sister_a.clone()),
+            ("Taxon_B1".to_string(), base_b.clone()),
+            ("Taxon_B2".to_string(), sister_b.clone()),
+        ];
+
+        let mat = compute_symmetric_pairwise_matrix(&anchor);
+        assert_eq!(mat.num_sequences, 4);
+        assert_eq!(mat.unique_pairs_evaluated, 6);
+        for i in 0..4 {
+            assert!((mat.pct_identity_matrix[i][i] - 100.0).abs() < 1e-6);
+            assert!(mat.k2p_distance_matrix[i][i].abs() < 1e-6);
+            assert!(mat.bit_score_matrix[i][i] > 0.0);
+            for j in 0..4 {
+                assert!((mat.pct_identity_matrix[i][j] - mat.pct_identity_matrix[j][i]).abs() < 1e-9);
+                assert!((mat.k2p_distance_matrix[i][j] - mat.k2p_distance_matrix[j][i]).abs() < 1e-9);
+                assert!((mat.jc69_distance_matrix[i][j] - mat.jc69_distance_matrix[j][i]).abs() < 1e-9);
+                assert!((mat.bit_score_matrix[i][j] - mat.bit_score_matrix[j][i]).abs() < 1e-9);
+            }
+        }
+
+        // Concordant secondary gene preserves (A1,A2) and (B1,B2); discordant swaps A2 and B2
+        let discordant_tips = vec![
+            ("Taxon_A1".to_string(), base_a),
+            ("Taxon_A2".to_string(), sister_b),
+            ("Taxon_B1".to_string(), base_b),
+            ("Taxon_B2".to_string(), sister_a),
+        ];
+        let report = audit_phylogeny_tip_concordance(
+            "16S",
+            &anchor,
+            &[
+                ("rpoB".to_string(), "Core".to_string(), anchor.clone()),
+                ("hgtX".to_string(), "Accessory".to_string(), discordant_tips),
+            ],
+        );
+        assert_eq!(report.concordant_genes_count, 1);
+        assert_eq!(report.discordant_genes_count, 1);
+        assert_eq!(report.gene_audits[0].concordance_verdict, "ConcordantVerticalInheritance");
+        assert_eq!(report.gene_audits[1].concordance_verdict, "DiscordantHorizontalTransferOrXenolog");
+    }
+
+    #[test]
+    fn barcode_blast_classify_parallel_is_deterministic_and_flags_numt() {
+        let sp_a1 = synth_dna(150, 505);
+        let sp_a2 = mutate_dna(&sp_a1, 50, 51);
+        let sp_b1 = mutate_dna(&sp_a1, 6, 52);
+
+        let entries = vec![
+            BarcodeReferenceEntry {
+                accession_id: "ACC_A1".to_string(),
+                species_name: "Species alpha".to_string(),
+                genus_name: "Genus".to_string(),
+                marker_locus: "COX1".to_string(),
+                sequence: sp_a1.clone(),
+            },
+            BarcodeReferenceEntry {
+                accession_id: "ACC_A2".to_string(),
+                species_name: "Species alpha".to_string(),
+                genus_name: "Genus".to_string(),
+                marker_locus: "COX1".to_string(),
+                sequence: sp_a2,
+            },
+            BarcodeReferenceEntry {
+                accession_id: "ACC_B1".to_string(),
+                species_name: "Species beta".to_string(),
+                genus_name: "Genus".to_string(),
+                marker_locus: "COX1".to_string(),
+                sequence: sp_b1,
+            },
+        ];
+
+        let db = BarcodeBlastDatabase::compile("COX1", entries, 8);
+        // Clean coding query (avoid TAA/TAG/AGA/AGG across frame 0)
+        let clean_codons = "GCCGCTATTCTGATGGTTTACTTC".repeat(6);
+        let clean_db = BarcodeBlastDatabase::compile(
+            "COX1",
+            vec![
+                BarcodeReferenceEntry {
+                    accession_id: "CLEAN_A".to_string(),
+                    species_name: "Species clean".to_string(),
+                    genus_name: "Genus".to_string(),
+                    marker_locus: "COX1".to_string(),
+                    sequence: clean_codons.clone(),
+                },
+                BarcodeReferenceEntry {
+                    accession_id: "CLEAN_B".to_string(),
+                    species_name: "Species other".to_string(),
+                    genus_name: "Genus".to_string(),
+                    marker_locus: "COX1".to_string(),
+                    sequence: mutate_dna(&clean_codons, 5, 88),
+                },
+            ],
+            8,
+        );
+        let res = clean_db.classify_barcode("q_clean", &clean_codons);
+        assert_eq!(res.top_hit_accession, "CLEAN_A");
+        assert!(!res.numt_pseudogene_flagged);
+        assert_eq!(res.taxonomic_confidence_regime, "SpeciesLevelConfirmedWithBarcodingGap");
+
+        // NUMT query with premature stop codons in all 3 frames
+        let numt = format!("TAATAGTAATAG{}", &sp_a1[12..]);
+        let numt_res = db.classify_barcode("q_numt", &numt);
+        assert!(numt_res.numt_pseudogene_flagged);
+        assert_eq!(numt_res.taxonomic_confidence_regime, "RejectedNumtPseudogeneArtifact");
+    }
 }

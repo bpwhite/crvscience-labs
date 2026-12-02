@@ -39,6 +39,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
 
+### [`v2.0.4`] — 2026-12-01 — Rayon Parallelism & Linear-Space Gotoh DP in `super_blast.rs` (`RN-2026-039`)
+
+- **Entry ID**: `RN-2026-039`
+- **Affected Module**: `src/super_blast.rs` (`smith_waterman_gotoh_strand`, `blosum62_score`, `validate_sequences_for_msa`, `compute_symmetric_pairwise_matrix`, `audit_phylogeny_tip_concordance`, `BarcodeBlastDatabase::classify_barcode`)
+- **Engineering & Calibration Summary**:
+  - Reduced `smith_waterman_gotoh_strand` DP matrix footprint **15×** (from six `(m+1)×(n+1)` `i32`/`u8` allocations totaling `15` bytes/cell down to three L1-resident `O(n)` 1D row buffers `h_row`/`e_row`/`f_row` plus a single packed `1`-byte/cell traceback matrix) and replaced `AA_ORDER.iter().position(...)` linear scans in `blosum62_score` with an `O(1)` compile-time `[i8; 256]` lookup table (`BLOSUM62_AA_LUT`).
+  - Parallelized `validate_sequences_for_msa`, `compute_symmetric_pairwise_matrix`, `audit_phylogeny_tip_concordance`, and `BarcodeBlastDatabase::classify_barcode` with `rayon`, precomputing biotype detection, cleaned sequences, and reverse-complement strands once per sequence via `super_blast_pair_prepared` instead of redundantly re-scanning across $O(N^2)$ pairs.
+  - Added 5 unit tests in `src/super_blast.rs` (`blosum62_lut_matches_canonical_values`, `super_blast_pair_rescues_revcomp_and_handles_banded_and_affine_gaps`, `validate_sequences_for_msa_parallel_preserves_order_and_statuses`, `symmetric_matrix_and_tip_concordance_are_symmetric_and_accurate`, `barcode_blast_classify_parallel_is_deterministic_and_flags_numt`).
+
+---
+
 ### [`v2.0.3`] — 2026-12-01 — Numerical Accuracy Upgrade in `coalescent.rs` (`compute_local_posterior_probability`): Singularity-Removing Adaptive Log-Space Quadrature
 
 - **Entry ID**: `RN-2026-038`

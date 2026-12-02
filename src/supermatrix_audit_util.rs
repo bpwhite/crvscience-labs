@@ -4606,6 +4606,12 @@ pub struct DeclarativeStudyConfig {
     pub coverage_gate_floor_ratio: Option<f64>,
     #[serde(default)]
     pub coverage_gate_min_otus_per_sector: Option<usize>,
+    #[serde(default)]
+    pub enable_genome_cds_extraction: bool,
+    #[serde(default)]
+    pub reference_protein_species: Option<String>,
+    #[serde(default)]
+    pub keep_raw_genomes: bool,
     pub locus_defs: Vec<DeclarativeLocusDef>,
     pub species_slots: Vec<StudySlotSpec>,
     pub functional_families: Vec<DeclarativeFunctionalFamilySpec>,
@@ -7187,6 +7193,18 @@ pub fn execute_declarative_study(
                 }
             }
         }
+    }
+
+    if !cfg.is_prokaryote && cfg.enable_genome_cds_extraction {
+        crate::genome_cds_extract_util::rescue_missing_nuclear_panel_from_genomes(
+            &cfg.species_slots,
+            &cfg.locus_defs,
+            cfg.reference_protein_species.as_deref(),
+            &mut by_sp_loc,
+            &mut by_genus_loc,
+            &val_cache_dir,
+            cfg.keep_raw_genomes,
+        );
     }
 
     let mut cohort_inputs: Vec<CohortRawInput> = Vec::with_capacity(cfg.skyline_cohorts.len());

@@ -1711,13 +1711,343 @@ Fossil-calibrated \\texttt{{TimeTreeLSD2}} dating places the Sternorrhyncha root
     Ok(written)
 }
 
-fn truncate_ms_cell(s: &str, max_chars: usize) -> String {
-    let chars: Vec<char> = s.chars().collect();
+/// Word-boundary-aware table cell truncation that avoids mid-word `...` slices whenever
+/// a whitespace or delimiter boundary falls within the latter half of the character budget.
+pub fn truncate_ms_cell(s: &str, max_chars: usize) -> String {
+    let trimmed = s.trim();
+    let chars: Vec<char> = trimmed.chars().collect();
     if chars.len() <= max_chars {
-        s.to_string()
+        return trimmed.to_string();
+    }
+    let budget = max_chars.saturating_sub(3);
+    if budget == 0 {
+        return trimmed.chars().take(max_chars).collect();
+    }
+    let min_boundary = budget / 2;
+    let mut cut = budget;
+    // Prefer snapping back to the last word or delimiter boundary in [min_boundary, budget]
+    // unless the character immediately after `budget` is already a boundary.
+    let next_is_boundary = chars
+        .get(budget)
+        .map(|c| c.is_whitespace() || matches!(c, ',' | ';' | '/' | ')' | ']'))
+        .unwrap_or(true);
+    if !next_is_boundary {
+        for i in (min_boundary..budget).rev() {
+            if chars[i].is_whitespace() || matches!(chars[i], ',' | ';' | '/' | '-') {
+                cut = i;
+                break;
+            }
+        }
+    }
+    let head: String = chars.into_iter().take(cut).collect();
+    let clean_head = head
+        .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '/' | '-' | '(' | '['));
+    if clean_head.is_empty() {
+        let fallback: String = trimmed.chars().take(budget).collect();
+        format!("{}...", fallback.trim_end())
     } else {
-        let head: String = chars.into_iter().take(max_chars.saturating_sub(3)).collect();
-        format!("{}...", head)
+        format!("{}...", clean_head)
+    }
+}
+
+/// Severity level for pre-export manuscript table & calibration audit findings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AuditSeverity {
+    Error,
+    Warning,
+}
+
+/// Single structured finding emitted by `audit_manuscript_tables_and_gates`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManuscriptTableAuditIssue {
+    pub code: String,
+    pub severity: AuditSeverity,
+    pub table_or_gate: String,
+    pub message: String,
+}
+
+/// Structured pre-export audit report covering Table 2A, Table 3A, Table 3C,
+/// `ANCH_*` placeholder hygiene, and Stage 5 conspecific skyline gates.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ManuscriptTableAuditReport {
+    pub passed: bool,
+    pub error_count: usize,
+    pub warning_count: usize,
+    pub calibrated_nodes_checked: usize,
+    pub anch_placeholders_found: usize,
+    pub issues: Vec<ManuscriptTableAuditIssue>,
+}
+
+fn has_mid_word_ellipsis(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    let mut idx = 0usize;
+    while let Some(pos) = s[idx..].find("...") {
+        let abs = idx + pos;
+        if abs > 0 && bytes[abs - 1].is_ascii_alphanumeric() {
+            // Check whether the ellipsis sits inside a short word fragment (no preceding space/punct
+            // within the token and preceded by a letter) — allow deliberate sentence ellipses after
+            // full words only when preceded by whitespace; flag letter-adjacent `...` in table labels.
+            return true;
+        }
+        idx = abs + 3;
+    }
+    false
+}
+
+/// Audits `MultiCompartmentStudyReport` and `SupervisorRunManifest` against mandatory
+/// pre-export Table 2A, Table 3A, Table 3C, `ANCH_*` placeholder, and conspecific skyline gates.
+pub fn audit_manuscript_tables_and_gates(
+    report: &MultiCompartmentStudyReport,
+    manifest: &SupervisorRunManifest,
+) -> ManuscriptTableAuditReport {
+    let mut issues: Vec<ManuscriptTableAuditIssue> = Vec::new();
+    let mut seen_node_ids = std::collections::HashSet::new();
+    let mut calibrated_nodes_checked = 0usize;
+
+    // 1. Table 2A calibrated node invariants (UFBoot, Quartet MSC, two-sided 95% HPD, distinct IDs)
+    for cn in &report.calibrated_nodes {
+        if cn.age_ma <= 0.0 {
+            continue;
+        }
+        calibrated_nodes_checked += 1;
+        let nid = cn.node_id.trim();
+        if nid.is_empty() || !seen_node_ids.insert(nid.to_string()) {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_DUPLICATE_OR_EMPTY_NODE_ID".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A".to_string(),
+                message: format!("Calibrated node has empty or duplicate node_id '{}'.", cn.node_id),
+            });
+        }
+        if !cn.ufboot_pct.is_finite() || cn.ufboot_pct <= 0.0 || cn.ufboot_pct > 100.0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_INVALID_UFBOOT".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A".to_string(),
+                message: format!(
+                    "{} ({}) has invalid UFBoot {:.2}% (must be in (0.0, 100.0]).",
+                    cn.node_id, cn.clade_name, cn.ufboot_pct
+                ),
+            });
+        }
+        let q_sum = cn.quartet_q1 + cn.quartet_q2 + cn.quartet_q3;
+        if !cn.quartet_q1.is_finite()
+            || !cn.quartet_q2.is_finite()
+            || !cn.quartet_q3.is_finite()
+            || q_sum <= 1e-6
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_ZERO_QUARTET_MSC".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A".to_string(),
+                message: format!(
+                    "{} ({}) has degenerate quartet MSC {:.3} / {:.3} / {:.3}.",
+                    cn.node_id, cn.clade_name, cn.quartet_q1, cn.quartet_q2, cn.quartet_q3
+                ),
+            });
+        }
+        if !cn.quartet_lpp.is_finite() || !(0.0..=1.0).contains(&cn.quartet_lpp) {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_INVALID_LPP".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A".to_string(),
+                message: format!(
+                    "{} ({}) has out-of-range quartet LPP {:.4}.",
+                    cn.node_id, cn.clade_name, cn.quartet_lpp
+                ),
+            });
+        }
+        if !cn.ci_min_ma.is_finite()
+            || !cn.ci_max_ma.is_finite()
+            || !(cn.ci_min_ma < cn.age_ma && cn.age_ma < cn.ci_max_ma)
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_ONE_SIDED_OR_COLLAPSED_HPD".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A / Figure 1".to_string(),
+                message: format!(
+                    "{} ({}) violates two-sided 95% HPD: age={:.2} Ma, HPD=[{:.2}, {:.2}].",
+                    cn.node_id, cn.clade_name, cn.age_ma, cn.ci_min_ma, cn.ci_max_ma
+                ),
+            });
+        }
+        if has_mid_word_ellipsis(&cn.clade_name) || has_mid_word_ellipsis(&cn.key_enzymes_or_loci) {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_MID_WORD_ELLIPSIS".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Table 2A".to_string(),
+                message: format!(
+                    "{} contains letter-adjacent '...' truncation in clade or loci label.",
+                    cn.node_id
+                ),
+            });
+        }
+    }
+
+    // 2. Zero ANCH_* synthetic placeholder accessions across manifest and study records
+    let mut anch_placeholders_found = 0usize;
+    for seq in &manifest.sequences {
+        if seq.accession.starts_with("ANCH_") {
+            anch_placeholders_found += 1;
+        }
+    }
+    for fam in &report.functional_families {
+        for rec in &fam.records_meta {
+            if rec.accession.starts_with("ANCH_") {
+                anch_placeholders_found += 1;
+            }
+        }
+    }
+    for sky in &report.popset_skylines {
+        for iso in &sky.isolates {
+            if iso.accession.starts_with("ANCH_") {
+                anch_placeholders_found += 1;
+            }
+        }
+    }
+    if anch_placeholders_found > 0 {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "ANCH_PLACEHOLDER_ACCESSION".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "Supermatrix / Supplemental Tables".to_string(),
+            message: format!(
+                "Detected {} unresolved ANCH_* placeholder accession(s) in staged records.",
+                anch_placeholders_found
+            ),
+        });
+    }
+
+    // 3. Table 3A: Canonical 9-column RuNIE pipeline comparison table
+    if manifest.runie_9col_comparison_table.is_empty() {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "T3A_EMPTY_COMPARISON_TABLE".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "Table 3A".to_string(),
+            message: "manifest.runie_9col_comparison_table is empty.".to_string(),
+        });
+    } else {
+        let best = &manifest.runie_9col_comparison_table[0];
+        if !best.marginal_ln_l.is_finite() || !best.delta_ln_l_vs_best.is_finite() {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3A_NON_FINITE_METRIC".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3A".to_string(),
+                message: "Top-ranked Table 3A row contains non-finite ln L or delta ln L.".to_string(),
+            });
+        } else if best.delta_ln_l_vs_best.abs() > 1e-2 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3A_RANK1_DELTA_NONZERO".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Table 3A".to_string(),
+                message: format!(
+                    "Rank-1 Table 3A row has delta_ln_l_vs_best = {:.4} (expected 0.0).",
+                    best.delta_ln_l_vs_best
+                ),
+            });
+        }
+        for (idx, row) in manifest.runie_9col_comparison_table.iter().enumerate() {
+            if !row.marginal_ln_l.is_finite() || !row.rcfv.is_finite() || row.rcfv < 0.0 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "T3A_NON_FINITE_METRIC".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "Table 3A".to_string(),
+                    message: format!("Table 3A row {} has non-finite ln L or negative RCFV.", idx + 1),
+                });
+            }
+        }
+    }
+
+    // 4. Table 3C: 32-chain combinatorial sweep posterior normalization & rank coverage
+    if !report.combinatorial_sweep_32_chains.is_empty() {
+        let mut prob_sum = 0.0_f64;
+        let mut has_rank_1 = false;
+        let mut non_finite_chains = 0usize;
+        for ch in &report.combinatorial_sweep_32_chains {
+            if !ch.marginal_ln_l.is_finite() || !ch.bic.is_finite() || !ch.posterior_prob.is_finite() {
+                non_finite_chains += 1;
+            } else {
+                prob_sum += ch.posterior_prob;
+            }
+            if ch.global_rank == 1 {
+                has_rank_1 = true;
+            }
+        }
+        if non_finite_chains > 0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3C_NON_FINITE_CHAIN".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3C".to_string(),
+                message: format!(
+                    "{} chain(s) in combinatorial_sweep_32_chains have non-finite ln L, BIC, or posterior_prob.",
+                    non_finite_chains
+                ),
+            });
+        }
+        if !has_rank_1 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3C_MISSING_GLOBAL_RANK_1".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3C".to_string(),
+                message: "combinatorial_sweep_32_chains has no global_rank == 1 winner.".to_string(),
+            });
+        }
+        if (prob_sum - 1.0).abs() > 0.02 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3C_POSTERIOR_SUM_DRIFT".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Table 3C".to_string(),
+                message: format!(
+                    "32-chain BIC posterior weights sum to {:.4} (expected 1.0000 +/- 0.02).",
+                    prob_sum
+                ),
+            });
+        }
+    }
+
+    // 5. Stage 5 Conspecific PopSet Skyline Hygiene (no multi-species genus/order `spp.` pooling)
+    for sky in &report.popset_skylines {
+        let sp_lc = sky.species.to_ascii_lowercase();
+        if sp_lc.contains(" spp.") || sp_lc.ends_with(" spp") || sp_lc.contains(" sp.") {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "S5_NON_CONSPECIFIC_SKYLINE".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Stage 5 / Table 4B".to_string(),
+                message: format!(
+                    "Skyline cohort {} ('{}') pools non-conspecific taxa (contains 'spp.'/'sp.').",
+                    sky.cohort_code, sky.species
+                ),
+            });
+        }
+        if sky.num_isolates < 30 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "S5_LOW_ISOLATE_COUNT".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Stage 5 / Table 4B".to_string(),
+                message: format!(
+                    "Skyline cohort {} ('{}') has N = {} isolates (< 30 recommended conspecific floor).",
+                    sky.cohort_code, sky.species, sky.num_isolates
+                ),
+            });
+        }
+    }
+
+    let error_count = issues
+        .iter()
+        .filter(|i| i.severity == AuditSeverity::Error)
+        .count();
+    let warning_count = issues
+        .iter()
+        .filter(|i| i.severity == AuditSeverity::Warning)
+        .count();
+
+    ManuscriptTableAuditReport {
+        passed: error_count == 0,
+        error_count,
+        warning_count,
+        calibrated_nodes_checked,
+        anch_placeholders_found,
+        issues,
     }
 }
 
@@ -2173,6 +2503,27 @@ pub fn export_declarative_manuscript_and_staged_bundle(
     use crate::supervisor_acanthochitonidae::load_inline_svg;
 
     let mut written = Vec::new();
+    let table_audit = audit_manuscript_tables_and_gates(report, manifest);
+    let audit_json_path = run_dir.join("manuscript_table_audit.json");
+    if let Ok(audit_text) = serde_json::to_string_pretty(&table_audit) {
+        if fs::write(&audit_json_path, audit_text).is_ok() {
+            written.push(audit_json_path.to_string_lossy().to_string());
+        }
+    }
+    eprintln!(
+        "[bio-suite-supervisor][audit] Table/Gate Audit: passed={} | errors={} | warnings={} | nodes={} | ANCH_={}",
+        table_audit.passed,
+        table_audit.error_count,
+        table_audit.warning_count,
+        table_audit.calibrated_nodes_checked,
+        table_audit.anch_placeholders_found
+    );
+    for issue in &table_audit.issues {
+        eprintln!(
+            "  [{:?}][{}][{}] {}",
+            issue.severity, issue.table_or_gate, issue.code, issue.message
+        );
+    }
     let labs_dir = ws_root.join("labs");
     let labs_figures_dir = labs_dir.join("figures");
     let labs_releases_dir = labs_dir.join("releases");
@@ -3770,4 +4121,356 @@ r#"<!DOCTYPE html>
     }
 
     Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::coalescent::CoalescentEngineRunResult;
+    use crate::mcmc_skyline::CombinatorialSweepChain;
+    use crate::supervisor::{
+        ModelDesignMode, RunieComparisonRow, SupervisedCalibratedNode, SupervisedSequenceRecord,
+        SupervisorEscalationStatus, SupervisorRunManifest,
+    };
+    use crate::supervisor_study::{DetailedPopsetSkyline, MultiCompartmentStudyReport};
+
+    fn make_minimal_msc() -> CoalescentEngineRunResult {
+        CoalescentEngineRunResult {
+            engine_name: "Native".to_string(),
+            engine_mode: "Exact".to_string(),
+            taxa_count: 4,
+            gene_tree_count: 10,
+            total_quartets_evaluated: 10,
+            satisfied_quartet_score: 9,
+            normalized_quartet_score: 0.9,
+            mean_local_posterior_pp1: 0.99,
+            mean_branch_length_cu: 1.2,
+            wall_clock_ms: 1.0,
+            species_tree_newick: "((A:1,B:1):1,(C:1,D:1):1);".to_string(),
+            focal_branches: Vec::new(),
+        }
+    }
+
+    fn make_clean_fixtures() -> (MultiCompartmentStudyReport, SupervisorRunManifest) {
+        let report = MultiCompartmentStudyReport {
+            study_id: "TEST-STUDY".to_string(),
+            validation_set_id: "VAL-TEST".to_string(),
+            run_id: "run-test".to_string(),
+            total_records_on_disk: 64,
+            quarantined_records_on_disk: 0,
+            total_raw_bp_on_disk: 100_000,
+            mito_aligned_cols: 15_000,
+            nuclear_aligned_cols: 5_000,
+            supermatrix_aligned_cols: 20_000,
+            distinct_patterns_ry3: 4_000,
+            parsimony_informative_ry3: 2_500,
+            rcfv_ry3: 0.015,
+            rcfv_codon12: 0.025,
+            rcfv_unrec4: 0.045,
+            rcfv_raw0: 0.085,
+            stage_fetch_audit_ms: 10,
+            stage_msa_ms: 20,
+            stage_modeltest_ms: 30,
+            stage_ml_ufboot_ms: 40,
+            stage_quartet_msc_ms: 50,
+            stage_codon_dnds_ms: 60,
+            stage_supermatrix_mcmc_ms: 70,
+            stage_popsets_mcmc_ms: 80,
+            total_wall_clock_ms: 360,
+            regime1_ry3_marginal_ln_l: -10_000.0,
+            regime1_ry3_post_mean_ln_l: -9_995.0,
+            regime2_codon12_marginal_ln_l: -10_200.0,
+            regime3_unrec4_marginal_ln_l: -10_500.0,
+            regime4_raw0_marginal_ln_l: -11_000.0,
+            supermatrix_ess: 800.0,
+            supermatrix_rhat: 1.001,
+            solved_ry3_ml_newick: "((A:0.1,B:0.1):0.2,(C:0.1,D:0.1):0.2);".to_string(),
+            solved_timetree_newick: "((A:10.0,B:10.0):20.0,(C:10.0,D:10.0):20.0);".to_string(),
+            msc_regime1_ry3: make_minimal_msc(),
+            msc_regime2_codon12: make_minimal_msc(),
+            msc_regime3_unrec4: make_minimal_msc(),
+            msc_regime4_raw0: make_minimal_msc(),
+            abba_baba_tests: Vec::new(),
+            calibrated_nodes: vec![
+                SupervisedCalibratedNode {
+                    node_id: "Node I".to_string(),
+                    clade_name: "Crown Clade Alpha".to_string(),
+                    sector_code: "[A]".to_string(),
+                    fossil_or_biogeo_anchor: "Fossil Anchor A".to_string(),
+                    age_ma: 120.5,
+                    ci_min_ma: 105.2,
+                    ci_max_ma: 136.8,
+                    ufboot_pct: 99.4,
+                    quartet_q1: 0.842,
+                    quartet_q2: 0.081,
+                    quartet_q3: 0.077,
+                    quartet_lpp: 0.9985,
+                    coalescent_units_cu: 2.15,
+                    trophic_guild: "Autotroph".to_string(),
+                    key_enzymes_or_loci: "COX1, RPB1, RPB2".to_string(),
+                    ecosystem_role: "Primary producer".to_string(),
+                },
+                SupervisedCalibratedNode {
+                    node_id: "Node II".to_string(),
+                    clade_name: "Crown Clade Beta".to_string(),
+                    sector_code: "[B]".to_string(),
+                    fossil_or_biogeo_anchor: "Fossil Anchor B".to_string(),
+                    age_ma: 65.0,
+                    ci_min_ma: 58.1,
+                    ci_max_ma: 72.4,
+                    ufboot_pct: 96.2,
+                    quartet_q1: 0.710,
+                    quartet_q2: 0.145,
+                    quartet_q3: 0.145,
+                    quartet_lpp: 0.9840,
+                    coalescent_units_cu: 1.42,
+                    trophic_guild: "Heterotroph".to_string(),
+                    key_enzymes_or_loci: "EF1A, HSP90".to_string(),
+                    ecosystem_role: "Consumer".to_string(),
+                },
+            ],
+            combinatorial_sweep_32_chains: vec![
+                CombinatorialSweepChain {
+                    regime_id: "R1-Partitioned".to_string(),
+                    chain_rank_in_regime: 1,
+                    global_rank: 1,
+                    tool_chain_summary: "MAFFT -> Partitioned-GTR+G4".to_string(),
+                    model_name: "GTR+G4".to_string(),
+                    k_free_params: 140,
+                    marginal_ln_l: -10_000.0,
+                    delta_ln_l_vs_best: 0.0,
+                    aic: 20_280.0,
+                    bic: 21_386.0,
+                    rcfv: 0.015,
+                    bootstrap_support_pct: 99.4,
+                    posterior_prob: 0.85,
+                    msa_time_ms: 10,
+                    modeltest_time_ms: 10,
+                    tree_mcmc_time_ms: 10,
+                    total_cpu_time_ms: 30,
+                },
+                CombinatorialSweepChain {
+                    regime_id: "R2-Unpartitioned".to_string(),
+                    chain_rank_in_regime: 1,
+                    global_rank: 2,
+                    tool_chain_summary: "MAFFT -> GTR+G4".to_string(),
+                    model_name: "GTR+G4".to_string(),
+                    k_free_params: 120,
+                    marginal_ln_l: -10_050.0,
+                    delta_ln_l_vs_best: -50.0,
+                    aic: 20_340.0,
+                    bic: 21_288.0,
+                    rcfv: 0.032,
+                    bootstrap_support_pct: 94.0,
+                    posterior_prob: 0.15,
+                    msa_time_ms: 10,
+                    modeltest_time_ms: 10,
+                    tree_mcmc_time_ms: 10,
+                    total_cpu_time_ms: 30,
+                },
+            ],
+            functional_families: Vec::new(),
+            popset_skylines: vec![DetailedPopsetSkyline {
+                cohort_code: "COH-01".to_string(),
+                axis_group: "Axis A".to_string(),
+                cohort_source_id: "POPSET-1".to_string(),
+                species: "Apis mellifera".to_string(),
+                clade_lineage: "Apidae".to_string(),
+                region_label: "Global".to_string(),
+                locus_name: "COX1".to_string(),
+                ploidy_scalar: 0.25,
+                evolutionary_context: "Pollinator".to_string(),
+                num_isolates: 48,
+                raw_bp: 31_000,
+                aligned_cols_bp: 658,
+                distinct_patterns_ry3: 90,
+                parsimony_informative_ry3: 45,
+                rcfv_ry3: 0.012,
+                rcfv_codon12: 0.015,
+                rcfv_unrecoded: 0.022,
+                rcfv_raw0: 0.031,
+                tajima_d: -1.12,
+                watterson_theta: 0.014,
+                nucleotide_diversity_pi: 0.009,
+                runie_ry3_marginal_ln_l: -1_500.0,
+                runie_ry3_post_mean_ln_l: -1_495.0,
+                codon12_ln_l: -1_520.0,
+                unrec4_ln_l: -1_540.0,
+                raw0_ln_l: -1_600.0,
+                ess: 600.0,
+                rhat: 1.002,
+                msa_cpu_ms: 5,
+                tree_mcmc_cpu_ms: 15,
+                total_cpu_ms: 20,
+                epochs: Vec::new(),
+                isolates: Vec::new(),
+            }],
+        };
+
+        let manifest = SupervisorRunManifest {
+            run_id: "run-test".to_string(),
+            study_title: "Test Study".to_string(),
+            study_subtitle: "Test Subtitle".to_string(),
+            taxonomic_scope: "Metazoa".to_string(),
+            created_timestamp_utc: "2026-12-02T00:00:00Z".to_string(),
+            model_design: ModelDesignMode::BioSuiteNativeOnly,
+            model_design_label: "100% Native Rust".to_string(),
+            input_source_summary: "NCBI RefSeq".to_string(),
+            rayon_worker_threads: 4,
+            escalation_status: SupervisorEscalationStatus::AutonomousResolved,
+            autonomous_resolution_rate_pct: 100.0,
+            total_wall_clock_ms: 360,
+            stage_fetch_audit_ms: 10,
+            stage_msa_ms: 20,
+            stage_runie_phylo_ms: 90,
+            stage_skyline_pdb_ms: 140,
+            stage_haplotype_clusters_ms: 10,
+            stage_figures_tex_ms: 90,
+            initial_requested_count: 64,
+            final_cleaned_cohort_count: 64,
+            zero_beaker_control_count: 1,
+            total_raw_bp_cleaned: 100_000,
+            sequences: vec![SupervisedSequenceRecord {
+                tip_code: "TIP01".to_string(),
+                sector_code: "[A]".to_string(),
+                accession: "NC_001566.1".to_string(),
+                organism: "Apis mellifera".to_string(),
+                clade_group: "Apidae".to_string(),
+                locus: "COX1".to_string(),
+                source_origin: "LocalCache".to_string(),
+                raw_length_bp: 1545,
+                gc_percent: 32.1,
+                sha256_prefix: "abcdef012345".to_string(),
+                detected_biotype: "CDS".to_string(),
+                strand_orientation: '+',
+                pct_identity_vs_centroid: 96.5,
+                query_coverage_pct: 100.0,
+                super_blast_bit_score: 1200.0,
+                super_blast_e_value: 0.0,
+                nearest_neighbor_accession: "NC_001566.1".to_string(),
+                nearest_neighbor_taxon: "Apis mellifera".to_string(),
+                nearest_neighbor_identity_pct: 100.0,
+                internal_stop_codons: 0,
+                chimera_5p_3p_delta_pct: 0.2,
+                adna_terminal_masked_sites: 0,
+                audit_verdict: "PASS_DIRECT".to_string(),
+                included_in_cleaned_cohort: true,
+                included_in_zero_beaker_control: false,
+                replacement_for_accession: None,
+                cleaned_sequence: "ATG".to_string(),
+            }],
+            ncbi_flagged_anomalies: Vec::new(),
+            loop_back_iterations: Vec::new(),
+            native_mafft_aligned_cols_l: 20_000,
+            native_gotoh_aligned_cols_l: 20_000,
+            external_mafft_aligned_cols_l: 20_000,
+            distinct_site_patterns: 4_000,
+            parsimony_informative_sites: 2_500,
+            rcfv_4state_unrecoded: 0.045,
+            rcfv_ry3_cleaned: 0.015,
+            rcfv_dayhoff6_codon12: 0.025,
+            rcfv_zero_beaker_raw: 0.085,
+            k2p_native_vs_external_r: 0.999,
+            aligned_fasta_rel_path: "aligned.fasta".to_string(),
+            runie_9col_comparison_table: vec![RunieComparisonRow {
+                rank_label: "1st (Best)".to_string(),
+                tool_chain: "partitioned_modeltest -> ufboot2".to_string(),
+                model_summary: "Partitioned GTR+G4".to_string(),
+                marginal_ln_l: -10_000.0,
+                delta_ln_l_vs_best: 0.0,
+                rcfv: 0.015,
+                runie_bootstrap: "99.4%".to_string(),
+                posterior_z: 8.5,
+                cpu_time_summary: "1.2 s".to_string(),
+            }],
+            combinatorial_32chain_sweep: Vec::new(),
+            solved_newick_topology: "((A:0.1,B:0.1):0.2,(C:0.1,D:0.1):0.2);".to_string(),
+            calibrated_nodes: Vec::new(),
+            gene_family_selection: Vec::new(),
+            skyline_cohorts: Vec::new(),
+            haplotype_cohorts: Vec::new(),
+            pdb_structures: Vec::new(),
+            abba_baba_summary: "None".to_string(),
+            figures: Vec::new(),
+            latex_main_tex_rel_path: "main.tex".to_string(),
+            html_manuscript_rel_path: "single-column-manuscript.html".to_string(),
+            pdf_preprint_rel_path: "preprint.pdf".to_string(),
+        };
+
+        (report, manifest)
+    }
+
+    #[test]
+    fn truncate_ms_cell_prefers_word_and_delimiter_boundaries() {
+        assert_eq!(truncate_ms_cell("Short label", 24), "Short label");
+        // Avoids cutting "Mediterranean" mid-word into "Bemisia tabaci Medi..."
+        let res = truncate_ms_cell("Bemisia tabaci Mediterranean cryptic species", 22);
+        assert_eq!(res, "Bemisia tabaci...");
+        assert!(res.chars().count() <= 22);
+
+        // Delimiter boundary handling (slash/comma)
+        let delim = truncate_ms_cell("Alpha/Beta/Gamma-Delta/Epsilon", 20);
+        assert_eq!(delim, "Alpha/Beta/Gamma...");
+        assert!(delim.chars().count() <= 20);
+
+        // Unbroken long identifier falls back cleanly without panicking
+        let unbroken = truncate_ms_cell("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 12);
+        assert_eq!(unbroken, "ABCDEFGHI...");
+        assert!(unbroken.chars().count() <= 12);
+    }
+
+    #[test]
+    fn audit_manuscript_tables_and_gates_passes_clean_fixture() {
+        let (report, manifest) = make_clean_fixtures();
+        let audit = audit_manuscript_tables_and_gates(&report, &manifest);
+        assert!(audit.passed, "expected clean fixture to pass: {:?}", audit.issues);
+        assert_eq!(audit.error_count, 0);
+        assert_eq!(audit.warning_count, 0);
+        assert_eq!(audit.calibrated_nodes_checked, 2);
+        assert_eq!(audit.anch_placeholders_found, 0);
+    }
+
+    #[test]
+    fn audit_manuscript_tables_and_gates_catches_all_table_and_hygiene_violations() {
+        let (mut report, mut manifest) = make_clean_fixtures();
+        // Inject Table 2A violations: zero UFBoot, all-zero quartet MSC, one-sided HPD, mid-word ellipsis
+        report.calibrated_nodes[0].ufboot_pct = 0.0;
+        report.calibrated_nodes[0].quartet_q1 = 0.0;
+        report.calibrated_nodes[0].quartet_q2 = 0.0;
+        report.calibrated_nodes[0].quartet_q3 = 0.0;
+        report.calibrated_nodes[1].ci_min_ma = report.calibrated_nodes[1].age_ma;
+        report.calibrated_nodes[1].clade_name = "Crown Clade Bet...".to_string();
+        // Inject ANCH_* placeholder accession
+        manifest.sequences[0].accession = "ANCH_FAKE01".to_string();
+        // Inject Table 3C posterior drift
+        report.combinatorial_sweep_32_chains[0].posterior_prob = 0.40;
+        report.combinatorial_sweep_32_chains[1].posterior_prob = 0.10;
+        // Inject non-conspecific skyline pooling + low isolate count
+        report.popset_skylines[0].species = "Scleractinia spp.".to_string();
+        report.popset_skylines[0].num_isolates = 18;
+
+        let audit = audit_manuscript_tables_and_gates(&report, &manifest);
+        assert!(!audit.passed);
+        assert_eq!(audit.anch_placeholders_found, 1);
+
+        let codes: std::collections::HashSet<&str> =
+            audit.issues.iter().map(|i| i.code.as_str()).collect();
+        for expected in [
+            "T2A_INVALID_UFBOOT",
+            "T2A_ZERO_QUARTET_MSC",
+            "T2A_ONE_SIDED_OR_COLLAPSED_HPD",
+            "T2A_MID_WORD_ELLIPSIS",
+            "ANCH_PLACEHOLDER_ACCESSION",
+            "T3C_POSTERIOR_SUM_DRIFT",
+            "S5_NON_CONSPECIFIC_SKYLINE",
+            "S5_LOW_ISOLATE_COUNT",
+        ] {
+            assert!(
+                codes.contains(expected),
+                "expected audit code '{}' in {:?}",
+                expected,
+                codes
+            );
+        }
+    }
 }

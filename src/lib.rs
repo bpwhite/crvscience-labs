@@ -27,6 +27,7 @@ pub mod fetch;
 pub mod figure_generator;
 pub mod finemap_coloc_calibration;
 pub mod gene_caller;
+pub mod genome_cds_extract_util;
 pub mod genome_target;
 pub mod gpu_codon_msc;
 pub mod gpu_msa;

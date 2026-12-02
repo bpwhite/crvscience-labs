@@ -39,6 +39,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
 
+### [`v2.0.5`] — 2026-12-02 — Pre-Export Table 2A/3A/3C & Conspecific Skyline Audit Gate + Word-Boundary Cell Truncation in `supervisor_manuscript.rs` (`RN-2026-040`)
+
+- **Entry ID**: `RN-2026-040`
+- **Affected Module**: `src/supervisor_manuscript.rs` (`truncate_ms_cell`, `audit_manuscript_tables_and_gates`, `export_declarative_manuscript_and_staged_bundle`)
+- **Engineering & Calibration Summary**:
+  - Upgraded `truncate_ms_cell` from raw mid-word character slicing to word- and delimiter-boundary-aware truncation, eliminating mid-word `...` splits across Table 1, Table 2B/2C, Table 4C, and Supplemental Tables S1–S4 while preserving strict column character budgets.
+  - Added a structured pre-export manuscript & calibration audit gate (`audit_manuscript_tables_and_gates`, returning `ManuscriptTableAuditReport` and writing `manuscript_table_audit.json` during `export_declarative_manuscript_and_staged_bundle`) enforcing Table 2A invariants (`ufboot_pct ∈ (0, 100]`, non-zero quartet MSC simplex, finite `quartet_lpp ∈ [0, 1]`, strictly two-sided `ci_min_ma < age_ma < ci_max_ma` 95% HPD intervals, distinct node IDs, and zero letter-adjacent `...` truncations), zero `ANCH_*` synthetic placeholder accessions, Table 3A finite/rank-1 consistency, Table 3C 32-chain posterior normalization, and Stage 5 conspecific skyline hygiene (rejecting multi-species `spp.`/`sp.` pooling and warning when `N < 30`).
+  - Added 3 targeted unit tests in `src/supervisor_manuscript.rs` (`truncate_ms_cell_prefers_word_and_delimiter_boundaries`, `audit_manuscript_tables_and_gates_passes_clean_fixture`, `audit_manuscript_tables_and_gates_catches_all_table_and_hygiene_violations`).
+
+---
+
 ### [`v2.0.4`] — 2026-12-01 — Rayon Parallelism & Linear-Space Gotoh DP in `super_blast.rs` (`RN-2026-039`)
 
 - **Entry ID**: `RN-2026-039`

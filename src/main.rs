@@ -1705,6 +1705,66 @@ fn main() {
                 dispatch_pipeline(cmd, &cache, out_file, aligner_mode);
             }
         }
+        "extract-cds" | "genome-cds-extract" => {
+            let assembly_arg = env::args()
+                .position(|a| a == "--assembly" || a == "-a")
+                .and_then(|idx| env::args().nth(idx + 1))
+                .unwrap_or_else(|| {
+                    eprintln!("[bio-suite] Error: --assembly <GCA_acc_or_path> is required for extract-cds");
+                    std::process::exit(1);
+                });
+            let ref_proteins_path = env::args()
+                .position(|a| a == "--ref-proteins" || a == "-r")
+                .and_then(|idx| env::args().nth(idx + 1))
+                .map(PathBuf::from);
+            let ref_species = env::args()
+                .position(|a| a == "--ref-species")
+                .and_then(|idx| env::args().nth(idx + 1));
+            let loci_csv = env::args()
+                .position(|a| a == "--loci")
+                .and_then(|idx| env::args().nth(idx + 1));
+            let genetic_code = env::args()
+                .position(|a| a == "--genetic-code")
+                .and_then(|idx| env::args().nth(idx + 1))
+                .and_then(|s| s.parse::<u8>().ok())
+                .unwrap_or(1);
+            let min_aa_identity = env::args()
+                .position(|a| a == "--min-aa-id")
+                .and_then(|idx| env::args().nth(idx + 1))
+                .and_then(|s| s.parse::<f64>().ok())
+                .unwrap_or(0.42);
+            let min_ref_coverage = env::args()
+                .position(|a| a == "--min-cov")
+                .and_then(|idx| env::args().nth(idx + 1))
+                .and_then(|s| s.parse::<f64>().ok())
+                .unwrap_or(0.45);
+            let keep_raw_genomes = args.iter().any(|a| a == "--keep-raw");
+            let cfg = bio_suite::genome_cds_extract_util::CdsExtractionConfig {
+                genetic_code,
+                min_aa_identity,
+                min_ref_coverage,
+                keep_raw_genomes,
+                ..Default::default()
+            };
+            eprintln!(
+                "[bio-suite] Launching DIAMOND v2.2.8 + Splice-Refiner CDS Extraction on '{}' (gc={}, min_id={:.2}, min_cov={:.2})...",
+                assembly_arg, genetic_code, min_aa_identity, min_ref_coverage
+            );
+            match bio_suite::genome_cds_extract_util::run_extract_cds_cli(
+                &assembly_arg,
+                ref_proteins_path.as_deref(),
+                ref_species.as_deref(),
+                loci_csv.as_deref(),
+                &cache.cache_dir,
+                &cfg,
+            ) {
+                Ok(report) => emit_json_output(&report, report.elapsed_ms, out_file),
+                Err(e) => {
+                    eprintln!("[bio-suite] extract-cds failed: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
         "mcmc-skyline" | "runie-mcmc" | "mcmc-compare" | "beast-compare" => {
             let default_out = "runs/runie-mcmc-skyline-neanderthal-calibration.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);

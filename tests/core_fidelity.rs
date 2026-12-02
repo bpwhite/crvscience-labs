@@ -2781,4 +2781,198 @@ mod empirical_anti_shortcut_tests {
     }
 }
 
+#[test]
+fn test_genome_cds_exon_chaining_splice_refinement_and_pseudogene_rejection() {
+    use bio_suite::genome_cds_extract_util::{
+        chain_exons_and_extract_cds, reverse_complement, translate_dna, CdsExtractionConfig,
+        DiamondHsp,
+    };
+
+    // Build a deterministic 160-codon (480 bp) coding sequence without internal stop codons
+    let base_codons = [
+        "ATG", "GGT", "AAG", "GAA", "AAG", "ACT", "CAT", "ATT", "AAT", "GTT", "GTT", "ATT", "GGT",
+        "CAT", "GTT", "GAT", "TCT", "GGT", "AAG", "TCT", "ACT", "ACT", "ACT", "GGT", "CAT", "CTG",
+        "ATT", "TAT", "AAG", "TGT", "GGT", "GGT", "ATT", "GAT", "AAG", "CGT", "ACT", "ATT", "GAA",
+        "AAG",
+    ];
+    let mut true_cds = String::new();
+    for _ in 0..4 {
+        for c in &base_codons {
+            true_cds.push_str(c);
+        }
+    }
+    assert_eq!(true_cds.len(), 480);
+    let ref_aa = translate_dna(&true_cds, 1);
+    assert!(!ref_aa.contains('*'));
+    assert_eq!(ref_aa.len(), 160);
+
+    // Split into 4 exons exercising phase-0 (120 bp), phase-1 (121 bp), phase-2 (121 bp), rem (118 bp)
+    let e1 = &true_cds[0..120];
+    let e2 = &true_cds[120..241];
+    let e3 = &true_cds[241..362];
+    let e4 = &true_cds[362..480];
+
+    // Safe intron filler (no accidental GT/AG/GC/AT/AC splice sites near boundaries)
+    let filler = "TTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCT";
+    let intron1 = format!("GT{}AG", filler);
+    let intron2 = format!("GT{}AG", filler);
+    let intron3 = format!("GC{}AG", filler);
+
+    // Intronless processed pseudogene decoy with an internal TAA stop codon at codon 40
+    let mut pseudo_cds = true_cds.clone().into_bytes();
+    pseudo_cds[120..123].copy_from_slice(b"TAA");
+    let pseudo_str = String::from_utf8(pseudo_cds).unwrap();
+
+    let pad5 = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+    let pad3 = "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG";
+
+    // Assemble contig with decoy pseudogene upstream + real 4-exon gene downstream
+    let prefix = format!("{}{}{}", pad5, pseudo_str, "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC");
+    let e1_start = prefix.len();
+    let e1_end = e1_start + e1.len();
+    let e2_start = e1_end + intron1.len();
+    let e2_end = e2_start + e2.len();
+    let e3_start = e2_end + intron2.len();
+    let e3_end = e3_start + e3.len();
+    let e4_start = e3_end + intron3.len();
+    let e4_end = e4_start + e4.len();
+    let contig_fwd = format!(
+        "{}{}{}{}{}{}{}{}TAA{}",
+        prefix, e1, intron1, e2, intron2, e3, intron3, e4, pad3
+    );
+
+    // Construct intentionally trimmed/shifted DIAMOND HSPs so the splice refiner must recover true boundaries
+    let make_hsp = |g_start: usize, g_end: usize, p_start: usize, p_end: usize, strand_plus: bool, bitscore: f64| DiamondHsp {
+        chunk_id: "C0|0".to_string(),
+        contig_idx: 0,
+        contig_name: "CONTIG_TEST".to_string(),
+        chunk_offset: 0,
+        locus: "EF1a".to_string(),
+        ref_id: "EF1a|REF".to_string(),
+        pident: 95.0,
+        align_len: p_end - p_start + 1,
+        g_start,
+        g_end,
+        strand_plus,
+        p_start,
+        p_end,
+        evalue: 1e-30,
+        bitscore,
+        ref_len: 160,
+    };
+
+    let pseudo_start = pad5.len();
+    let fwd_hsps = vec![
+        // Decoy pseudogene (must be rejected due to internal stop at codon 40)
+        make_hsp(pseudo_start, pseudo_start + 480, 1, 160, true, 900.0),
+        // Real exons with intentionally offset/trimmed boundaries around phase-0, phase-1, phase-2 introns
+        make_hsp(e1_start + 9, e1_end - 6, 4, 38, true, 180.0),
+        make_hsp(e2_start + 6, e2_end - 7, 43, 78, true, 185.0),
+        make_hsp(e3_start + 8, e3_end - 8, 84, 118, true, 180.0),
+        make_hsp(e4_start + 7, e4_end - 6, 124, 158, true, 175.0),
+    ];
+
+    let cfg = CdsExtractionConfig::default();
+    let fwd_hit = chain_exons_and_extract_cds(&contig_fwd, &fwd_hsps, &ref_aa, &cfg)
+        .expect("Forward-strand 4-exon CDS extraction must succeed and reject pseudogene");
+    assert_eq!(fwd_hit.strand, "+");
+    assert_eq!(fwd_hit.exon_count, 4);
+    assert_eq!(fwd_hit.splice_motifs, vec!["GT..AG", "GT..AG", "GC..AG"]);
+    assert_eq!(fwd_hit.cds_seq, true_cds, "Forward extracted CDS must match true CDS base-for-base");
+    assert!(fwd_hit.aa_identity >= 0.99);
+    assert!(fwd_hit.ref_coverage >= 0.99);
+    assert!(!translate_dna(&fwd_hit.cds_seq, 1).contains('*'));
+
+    // Mirror onto reverse-complement (-) strand and verify identical CDS recovery
+    let clen = contig_fwd.len();
+    let contig_rev = reverse_complement(&contig_fwd);
+    let rev_hsps = vec![
+        make_hsp(clen - (pseudo_start + 480), clen - pseudo_start, 1, 160, false, 900.0),
+        make_hsp(clen - (e1_end - 6), clen - (e1_start + 9), 4, 38, false, 180.0),
+        make_hsp(clen - (e2_end - 7), clen - (e2_start + 6), 43, 78, false, 185.0),
+        make_hsp(clen - (e3_end - 8), clen - (e3_start + 8), 84, 118, false, 180.0),
+        make_hsp(clen - (e4_end - 6), clen - (e4_start + 7), 124, 158, false, 175.0),
+    ];
+    let rev_hit = chain_exons_and_extract_cds(&contig_rev, &rev_hsps, &ref_aa, &cfg)
+        .expect("Reverse-strand 4-exon CDS extraction must succeed");
+    assert_eq!(rev_hit.strand, "-");
+    assert_eq!(rev_hit.exon_count, 4);
+    assert_eq!(rev_hit.splice_motifs, vec!["GT..AG", "GT..AG", "GC..AG"]);
+    assert_eq!(rev_hit.cds_seq, true_cds, "Reverse-strand extracted CDS must match true CDS base-for-base");
+
+    // Verify split_intron_bridged_hsp splits a single bridged phase-0 intron HSP on both '+' and '-' strands
+    use bio_suite::genome_cds_extract_util::split_intron_bridged_hsp;
+    let ph0_intron = "GTTCTTCTTCTTCTTCTTCTTAACTCCTCCTCCTCCTCCTCCTCTCAG"; // 48 bp = 16 codons with internal TAA stop
+    assert_eq!(ph0_intron.len(), 48);
+    let ex_left = &true_cds[0..240];   // 80 aa
+    let ex_right = &true_cds[240..480]; // 80 aa
+    let bridged_contig_fwd = format!("{}{}{}{}{}", pad5, ex_left, ph0_intron, ex_right, pad3);
+    let b_start = pad5.len();
+    let b_end = b_start + ex_left.len() + ph0_intron.len() + ex_right.len();
+    let q_br_aa = format!(
+        "{}{}{}",
+        &ref_aa[..80],
+        translate_dna(ph0_intron, 1),
+        &ref_aa[80..]
+    );
+    let s_br_aa = format!("{}{}{}", &ref_aa[..80], "-".repeat(16), &ref_aa[80..]);
+    let bridged_fwd = make_hsp(b_start, b_end, 1, 160, true, 500.0);
+    let split_fwd = split_intron_bridged_hsp(&bridged_fwd, &q_br_aa, &s_br_aa);
+    assert_eq!(split_fwd.len(), 2, "Must split bridged phase-0 intron into 2 exon HSPs (+ strand)");
+    let hit_br_fwd = chain_exons_and_extract_cds(&bridged_contig_fwd, &split_fwd, &ref_aa, &cfg)
+        .expect("Split bridged HSP must assemble exact 2-exon CDS (+ strand)");
+    assert_eq!(hit_br_fwd.exon_count, 2);
+    assert_eq!(hit_br_fwd.splice_motifs, vec!["GT..AG"]);
+    assert_eq!(hit_br_fwd.cds_seq, true_cds);
+
+    let bclen = bridged_contig_fwd.len();
+    let bridged_contig_rev = reverse_complement(&bridged_contig_fwd);
+    let bridged_rev = make_hsp(bclen - b_end, bclen - b_start, 1, 160, false, 500.0);
+    let split_rev = split_intron_bridged_hsp(&bridged_rev, &q_br_aa, &s_br_aa);
+    assert_eq!(split_rev.len(), 2, "Must split bridged phase-0 intron into 2 exon HSPs (- strand)");
+    let hit_br_rev = chain_exons_and_extract_cds(&bridged_contig_rev, &split_rev, &ref_aa, &cfg)
+        .expect("Split bridged HSP must assemble exact 2-exon CDS (- strand)");
+    assert_eq!(hit_br_rev.exon_count, 2);
+    assert_eq!(hit_br_rev.splice_motifs, vec!["GT..AG"]);
+    assert_eq!(hit_br_rev.cds_seq, true_cds);
+}
+
+#[test]
+fn test_sanger_amplicon_intron_stripping_via_ref_protein() {
+    use bio_suite::genome_cds_extract_util::{
+        strip_introns_from_amplicon_via_ref, translate_dna, CdsExtractionConfig,
+    };
+
+    let base_codons = [
+        "ATG", "GGT", "AAG", "GAA", "AAG", "ACT", "CAT", "ATT", "AAT", "GTT", "GTT", "ATT", "GGT",
+        "CAT", "GTT", "GAT", "TCT", "GGT", "AAG", "TCT", "ACT", "ACT", "ACT", "GGT", "CAT", "CTG",
+        "ATT", "TAT", "AAG", "TGT",
+    ];
+    let mut true_cds = String::new();
+    for _ in 0..4 {
+        for c in &base_codons {
+            true_cds.push_str(c);
+        }
+    }
+    let ref_aa = translate_dna(&true_cds, 1);
+    let intron_a = "GTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTCTAG";
+    let intron_b = "GTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTCTAG";
+    let g_amplicon = format!(
+        "{}{}{}{}{}",
+        &true_cds[0..120],
+        intron_a,
+        &true_cds[120..241],
+        intron_b,
+        &true_cds[241..360]
+    );
+
+    let mut cfg = CdsExtractionConfig::default();
+    cfg.min_cds_bp = 240;
+    let stripped = strip_introns_from_amplicon_via_ref(&g_amplicon, &ref_aa, &cfg)
+        .expect("Amplicon intron stripping must succeed");
+    assert_eq!(stripped, true_cds, "Stripped amplicon must match spliced CDS");
+    assert_eq!(translate_dna(&stripped, 1), ref_aa);
+}
+
+
 

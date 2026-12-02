@@ -1,0 +1,2648 @@
+//! Genome-scale & amplicon CDS/exon extraction engine (`bio_suite::genome_cds_extract_util`).
+//!
+//! Unlocks unannotated GenBank `GCA_*` genome assemblies, RefSeq `_cds_from_genomic.fna.gz`
+//! fast-paths, intron-bearing Sanger amplicons, and WGS mitogenome contigs using compiled Rust +
+//! bundled `DIAMOND v2.2.8` (`tools/diamond/diamond.exe`) with canonical splice-site refinement.
+
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use bio_suite_seqnet::coding_ortholog::{
+    extract_best_sense_orf_with_table, translate_cds_with_table,
+};
+use flate2::read::GzDecoder;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::nuclear_panel_util::is_non_canonical_splice_isoform;
+use crate::privacy::abbreviate_binomial_for_cli_log;
+use crate::supermatrix_audit_util::{
+    clean_acgt_only, norm_species_key, supermatrix_entrez_get_retry, url_encode_sm,
+    DeclarativeLocusDef, StudySlotSpec,
+};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RefProteinEntry {
+    pub locus: String,
+    pub accession: String,
+    pub species: String,
+    pub aa_seq: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CdsExtractionConfig {
+    pub genetic_code: u8,
+    pub max_intron_bp: usize,
+    pub min_aa_identity: f64,
+    pub min_ref_coverage: f64,
+    pub min_cds_bp: usize,
+    pub keep_raw_genomes: bool,
+    pub threads: usize,
+}
+
+impl Default for CdsExtractionConfig {
+    fn default() -> Self {
+        Self {
+            genetic_code: 1,
+            max_intron_bp: 60_000,
+            min_aa_identity: 0.42,
+            min_ref_coverage: 0.45,
+            min_cds_bp: 240,
+            keep_raw_genomes: false,
+            threads: 4,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiamondHsp {
+    pub chunk_id: String,
+    pub contig_idx: usize,
+    pub contig_name: String,
+    pub chunk_offset: usize,
+    pub locus: String,
+    pub ref_id: String,
+    pub pident: f64,
+    pub align_len: usize,
+    pub g_start: usize,
+    pub g_end: usize,
+    pub strand_plus: bool,
+    pub p_start: usize,
+    pub p_end: usize,
+    pub evalue: f64,
+    pub bitscore: f64,
+    pub ref_len: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtractedCdsHit {
+    pub locus: String,
+    pub assembly_accession: String,
+    pub contig_id: String,
+    pub strand: String,
+    pub exon_count: usize,
+    pub exon_coords: Vec<(usize, usize)>,
+    pub splice_motifs: Vec<String>,
+    pub aa_identity: f64,
+    pub ref_coverage: f64,
+    pub cds_bp: usize,
+    pub cds_sha256: String,
+    pub cds_seq: String,
+    pub source_mode: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GenomeExtractionReport {
+    pub assembly_accession: String,
+    pub species: String,
+    pub total_loci_requested: usize,
+    pub extracted_loci: usize,
+    pub elapsed_ms: u128,
+    pub hits: Vec<ExtractedCdsHit>,
+    pub rescued_mitogenome: Option<(String, usize, String)>,
+}
+
+pub(crate) struct TempCleanupGuard {
+    paths: Vec<PathBuf>,
+    enabled: bool,
+}
+
+impl TempCleanupGuard {
+    fn new(enabled: bool) -> Self {
+        Self {
+            paths: Vec::new(),
+            enabled,
+        }
+    }
+    fn track(&mut self, p: PathBuf) {
+        self.paths.push(p);
+    }
+}
+
+impl Drop for TempCleanupGuard {
+    fn drop(&mut self) {
+        if self.enabled {
+            for p in &self.paths {
+                let _ = fs::remove_file(p);
+            }
+        }
+    }
+}
+
+fn sha256_hex(s: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(s.as_bytes());
+    let out = h.finalize();
+    out.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+pub fn reverse_complement(dna: &str) -> String {
+    let mut out = String::with_capacity(dna.len());
+    for b in dna.bytes().rev() {
+        out.push(match b.to_ascii_uppercase() {
+            b'A' => 'T',
+            b'T' | b'U' => 'A',
+            b'C' => 'G',
+            b'G' => 'C',
+            b'R' => 'Y',
+            b'Y' => 'R',
+            b'M' => 'K',
+            b'K' => 'M',
+            b'S' => 'S',
+            b'W' => 'W',
+            b'B' => 'V',
+            b'V' => 'B',
+            b'D' => 'H',
+            b'H' => 'D',
+            _ => 'N',
+        });
+    }
+    out
+}
+
+pub fn translate_dna(dna: &str, genetic_code: u8) -> String {
+    let codons = dna.len() / 3;
+    if codons == 0 {
+        return String::new();
+    }
+    translate_cds_with_table(dna, genetic_code, codons)
+}
+
+#[rustfmt::skip]
+const BLOSUM62_ALPHABET: [u8; 21] = *b"ARNDCQEGHILKMFPSTWYV*";
+
+#[rustfmt::skip]
+const BLOSUM62_MAT: [[i32; 21]; 21] = [
+    [ 4,-1,-2,-2, 0,-1,-1, 0,-2,-1,-1,-1,-1,-2,-1, 1, 0,-3,-2, 0,-4], // A
+    [-1, 5, 0,-2,-3, 1, 0,-2, 0,-3,-2, 2,-1,-3,-2,-1,-1,-3,-2,-3,-4], // R
+    [-2, 0, 6, 1,-3, 0, 0, 0, 1,-3,-3, 0,-2,-3,-2, 1, 0,-4,-2,-3,-4], // N
+    [-2,-2, 1, 6,-3, 0, 2,-1,-1,-3,-4,-1,-3,-3,-1, 0,-1,-4,-3,-3,-4], // D
+    [ 0,-3,-3,-3, 9,-3,-4,-3,-3,-1,-1,-3,-1,-2,-3,-1,-1,-2,-2,-1,-4], // C
+    [-1, 1, 0, 0,-3, 5, 2,-2, 0,-3,-2, 1, 0,-3,-1, 0,-1,-2,-1,-2,-4], // Q
+    [-1, 0, 0, 2,-4, 2, 5,-2, 0,-3,-3, 1,-2,-3,-1, 0,-1,-3,-2,-2,-4], // E
+    [ 0,-2, 0,-1,-3,-2,-2, 6,-2,-4,-4,-2,-3,-3,-2, 0,-2,-2,-3,-3,-4], // G
+    [-2, 0, 1,-1,-3, 0, 0,-2, 8,-3,-3,-1,-2,-1,-2,-1,-2,-2, 2,-3,-4], // H
+    [-1,-3,-3,-3,-1,-3,-3,-4,-3, 4, 2,-3, 1, 0,-3,-2,-1,-3,-1, 3,-4], // I
+    [-1,-2,-3,-4,-1,-2,-3,-4,-3, 2, 4,-2, 2, 0,-3,-2,-1,-2,-1, 1,-4], // L
+    [-1, 2, 0,-1,-3, 1, 1,-2,-1,-3,-2, 5,-1,-3,-1, 0,-1,-3,-2,-2,-4], // K
+    [-1,-1,-2,-3,-1, 0,-2,-3,-2, 1, 2,-1, 5, 0,-2,-1,-1,-1,-1, 1,-4], // M
+    [-2,-3,-3,-3,-2,-3,-3,-3,-1, 0, 0,-3, 0, 6,-4,-2,-2, 1, 3,-1,-4], // F
+    [-1,-2,-2,-1,-3,-1,-1,-2,-2,-3,-3,-1,-2,-4, 7,-1,-1,-4,-3,-2,-4], // P
+    [ 1,-1, 1, 0,-1, 0, 0, 0,-1,-2,-2, 0,-1,-2,-1, 4, 1,-3,-2,-2,-4], // S
+    [ 0,-1, 0,-1,-1,-1,-1,-2,-2,-1,-1,-1,-1,-2,-1, 1, 5,-2,-2, 0,-4], // T
+    [-3,-3,-4,-4,-2,-2,-3,-2,-2,-3,-2,-3,-1, 1,-4,-3,-2,11, 2,-3,-4], // W
+    [-2,-2,-2,-3,-2,-1,-2,-3, 2,-1,-1,-2,-1, 3,-3,-2,-2, 2, 7,-1,-4], // Y
+    [ 0,-3,-3,-3,-1,-2,-2,-3,-3, 3, 1,-2, 1,-1,-2,-2, 0,-3,-1, 4,-4], // V
+    [-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4, 1], // *
+];
+
+fn aa_idx(c: u8) -> Option<usize> {
+    let u = c.to_ascii_uppercase();
+    BLOSUM62_ALPHABET.iter().position(|&x| x == u)
+}
+
+pub fn blosum62(a: u8, b: u8) -> i32 {
+    match (aa_idx(a), aa_idx(b)) {
+        (Some(i), Some(j)) => BLOSUM62_MAT[i][j],
+        _ => -1,
+    }
+}
+
+/// Pairwise affine-gap global protein alignment (Gotoh DP for standard proteins; k-mer banded
+/// projection for very long proteins > 1,800 aa). Returns `(aa_identity, ref_coverage)`.
+pub fn compute_aa_identity_and_coverage(query_aa: &str, ref_aa: &str) -> (f64, f64) {
+    let q: Vec<u8> = query_aa
+        .bytes()
+        .filter(|b| b.is_ascii_alphabetic() || *b == b'*')
+        .map(|b| b.to_ascii_uppercase())
+        .collect();
+    let r: Vec<u8> = ref_aa
+        .bytes()
+        .filter(|b| b.is_ascii_alphabetic() || *b == b'*')
+        .map(|b| b.to_ascii_uppercase())
+        .collect();
+    let m = q.len();
+    let n = r.len();
+    if m == 0 || n == 0 {
+        return (0.0, 0.0);
+    }
+    // Trim terminal stop if present on either side for fair comparison
+    let m_eff = if q.last() == Some(&b'*') { m - 1 } else { m };
+    let n_eff = if r.last() == Some(&b'*') { n - 1 } else { n };
+    if m_eff == 0 || n_eff == 0 {
+        return (0.0, 0.0);
+    }
+    let q = &q[..m_eff];
+    let r = &r[..n_eff];
+
+    if m_eff.saturating_mul(n_eff) > 3_500_000 {
+        // K-mer anchored fast coverage & identity estimate for giant proteins (>1,850 aa)
+        let k = 5usize;
+        if m_eff < k || n_eff < k {
+            let eq = q.iter().zip(r.iter()).filter(|(a, b)| a == b).count();
+            return (eq as f64 / m_eff.max(n_eff) as f64, eq as f64 / n_eff as f64);
+        }
+        let mut r_idx: HashMap<&[u8], Vec<usize>> = HashMap::new();
+        for j in 0..=(n_eff - k) {
+            r_idx.entry(&r[j..j + k]).or_default().push(j);
+        }
+        let mut matched_q = vec![false; m_eff];
+        let mut matched_r = vec![false; n_eff];
+        let mut diag_counts: HashMap<isize, usize> = HashMap::new();
+        for i in 0..=(m_eff - k) {
+            if let Some(js) = r_idx.get(&q[i..i + k]) {
+                for &j in js {
+                    *diag_counts.entry(j as isize - i as isize).or_insert(0) += 1;
+                }
+            }
+        }
+        let mut best_diags: Vec<(isize, usize)> = diag_counts.into_iter().collect();
+        best_diags.sort_by(|a, b| b.1.cmp(&a.1));
+        for &(d, _) in best_diags.iter().take(6) {
+            for i in 0..m_eff {
+                let j = i as isize + d;
+                if j >= 0 && (j as usize) < n_eff {
+                    let ju = j as usize;
+                    if q[i] == r[ju] {
+                        matched_q[i] = true;
+                        matched_r[ju] = true;
+                    }
+                }
+            }
+        }
+        let cov = matched_r.iter().filter(|&&v| v).count() as f64 / n_eff as f64;
+        let id = matched_q.iter().filter(|&&v| v).count() as f64 / m_eff.max(1) as f64;
+        return (id.min(1.0), cov.min(1.0));
+    }
+
+    // Standard Needleman-Wunsch with semi-global end-gap tracking & Gotoh affine gaps
+    let gap_open = -11i32;
+    let gap_ext = -1i32;
+    let neg_inf = -1_000_000_000i32;
+    let w = n_eff + 1;
+    let mut dp_m = vec![neg_inf; (m_eff + 1) * w];
+    let mut dp_x = vec![neg_inf; (m_eff + 1) * w];
+    let mut dp_y = vec![neg_inf; (m_eff + 1) * w];
+    let mut trace = vec![0u8; (m_eff + 1) * w];
+
+    dp_m[0] = 0;
+    for i in 1..=m_eff {
+        dp_x[i * w] = gap_open + (i as i32 - 1) * gap_ext;
+        dp_m[i * w] = dp_x[i * w];
+        trace[i * w] = 1;
+    }
+    for j in 1..=n_eff {
+        dp_y[j] = gap_open + (j as i32 - 1) * gap_ext;
+        dp_m[j] = dp_y[j];
+        trace[j] = 2;
+    }
+
+    for i in 1..=m_eff {
+        let row = i * w;
+        let prev = (i - 1) * w;
+        for j in 1..=n_eff {
+            let sub = blosum62(q[i - 1], r[j - 1]);
+            let best_m_prev = dp_m[prev + j - 1]
+                .max(dp_x[prev + j - 1])
+                .max(dp_y[prev + j - 1]);
+            let m_val = best_m_prev + sub;
+            let x_val = (dp_m[prev + j] + gap_open).max(dp_x[prev + j] + gap_ext);
+            let y_val = (dp_m[row + j - 1] + gap_open).max(dp_y[row + j - 1] + gap_ext);
+            dp_x[row + j] = x_val;
+            dp_y[row + j] = y_val;
+            if m_val >= x_val && m_val >= y_val {
+                dp_m[row + j] = m_val;
+                trace[row + j] = 0;
+            } else if x_val >= y_val {
+                dp_m[row + j] = x_val;
+                trace[row + j] = 1;
+            } else {
+                dp_m[row + j] = y_val;
+                trace[row + j] = 2;
+            }
+        }
+    }
+
+    let mut i = m_eff;
+    let mut j = n_eff;
+    let mut matches = 0usize;
+    let mut aligned_cols = 0usize;
+    let mut covered_ref = 0usize;
+    while i > 0 || j > 0 {
+        let code = if i == 0 {
+            2
+        } else if j == 0 {
+            1
+        } else {
+            trace[i * w + j]
+        };
+        match code {
+            0 => {
+                aligned_cols += 1;
+                covered_ref += 1;
+                if q[i - 1] == r[j - 1] {
+                    matches += 1;
+                }
+                i -= 1;
+                j -= 1;
+            }
+            1 => {
+                aligned_cols += 1;
+                i -= 1;
+            }
+            _ => {
+                aligned_cols += 1;
+                j -= 1;
+            }
+        }
+    }
+    let aa_id = if aligned_cols > 0 {
+        matches as f64 / aligned_cols as f64
+    } else {
+        0.0
+    };
+    let ref_cov = (covered_ref as f64) / (n_eff as f64);
+    (aa_id, ref_cov.min(1.0))
+}
+
+#[derive(Debug, Clone)]
+struct LocalHsp {
+    l_start: usize,
+    l_end: usize,
+    p_start: usize,
+    p_end: usize,
+    bitscore: f64,
+}
+
+fn splice_dinuc_bonus(donor: &[u8], acceptor: &[u8]) -> (f64, &'static str) {
+    let d0 = donor.first().copied().unwrap_or(b'N').to_ascii_uppercase();
+    let d1 = donor.get(1).copied().unwrap_or(b'N').to_ascii_uppercase();
+    let a0 = acceptor.first().copied().unwrap_or(b'N').to_ascii_uppercase();
+    let a1 = acceptor.get(1).copied().unwrap_or(b'N').to_ascii_uppercase();
+    if d0 == b'G' && d1 == b'T' && a0 == b'A' && a1 == b'G' {
+        (12.0, "GT..AG")
+    } else if d0 == b'G' && d1 == b'C' && a0 == b'A' && a1 == b'G' {
+        (7.5, "GC..AG")
+    } else if d0 == b'A' && d1 == b'T' && a0 == b'A' && a1 == b'C' {
+        (5.5, "AT..AC")
+    } else {
+        (0.0, "NONCAN")
+    }
+}
+
+fn refine_splice_junction(
+    local_bytes: &[u8],
+    prev: &LocalHsp,
+    next: &LocalHsp,
+    ref_bytes: &[u8],
+    genetic_code: u8,
+) -> Option<(usize, usize, String)> {
+    let w = local_bytes.len();
+    if next.l_end <= prev.l_start + 30 {
+        return None;
+    }
+    let f_prev = prev.l_start % 3;
+    let f_next = next.l_start % 3;
+
+    let d_lo = prev.l_end.saturating_sub(42).max(prev.l_start + 9);
+    let d_hi = (prev.l_end + 42).min(w.saturating_sub(24));
+    let a_lo = next.l_start.saturating_sub(42).max(24);
+    let a_hi = (next.l_start + 42).min(next.l_end.saturating_sub(9));
+    if d_lo >= d_hi || a_lo >= a_hi {
+        return None;
+    }
+
+    let expected_bridge_nt = (next.p_start as isize - 1 - prev.p_end as isize) * 3;
+    let mut best_score = f64::NEG_INFINITY;
+    let mut best_pair: Option<(usize, usize, String)> = None;
+
+    for d in d_lo..=d_hi {
+        let prefix_phase = (d + 3 - f_prev) % 3;
+        let suffix_need = (3 - prefix_phase) % 3;
+        let d_codon_anchor = d - prefix_phase;
+        if d_codon_anchor < 6 {
+            continue;
+        }
+        let c_start = d_codon_anchor - 6;
+        let ref_idx_0 = (prev.p_end as isize) + (c_start as isize - prev.l_end as isize) / 3;
+
+        let donor_slice = &local_bytes[d..d + 2];
+        let mut dinuc_base = 0.0;
+        let d_up0 = donor_slice[0].to_ascii_uppercase();
+        let d_up1 = donor_slice[1].to_ascii_uppercase();
+        if !((d_up0 == b'G' && (d_up1 == b'T' || d_up1 == b'C'))
+            || (d_up0 == b'A' && d_up1 == b'T'))
+        {
+            dinuc_base = -2.0; // still allow non-canonical fallback with strict penalty
+        }
+
+        for a in a_lo..=a_hi {
+            if a < d + 20 {
+                continue;
+            }
+            if (a + suffix_need) % 3 != f_next {
+                continue;
+            }
+            let a_codon_end = a + suffix_need + 6;
+            if a_codon_end > w || a < 2 {
+                continue;
+            }
+
+            let (motif_score, motif_name) = splice_dinuc_bonus(donor_slice, &local_bytes[a - 2..a]);
+            if dinuc_base < 0.0 && motif_score == 0.0 && best_pair.is_some() {
+                continue;
+            }
+
+            // Build 4-codon straddling junction window (12 bp)
+            let mut junc_nt = Vec::with_capacity(12);
+            junc_nt.extend_from_slice(&local_bytes[c_start..d]);
+            junc_nt.extend_from_slice(&local_bytes[a..a_codon_end]);
+            let junc_str = String::from_utf8_lossy(&junc_nt);
+            let aa = translate_dna(&junc_str, genetic_code);
+            if aa.contains('*') {
+                continue;
+            }
+
+            let mut blos_sum = 0i32;
+            let aa_bytes = aa.as_bytes();
+            for (k, &ab) in aa_bytes.iter().enumerate() {
+                let rpos = ref_idx_0 + k as isize;
+                if rpos >= 0 && (rpos as usize) < ref_bytes.len() {
+                    blos_sum += blosum62(ab, ref_bytes[rpos as usize]);
+                }
+            }
+
+            let actual_bridge_nt =
+                (d as isize - prev.l_end as isize) + (next.l_start as isize - a as isize);
+            let bridge_dev = (actual_bridge_nt - expected_bridge_nt).abs() as f64;
+            let dist_bias =
+                ((d as isize - prev.l_end as isize).abs() + (a as isize - next.l_start as isize).abs())
+                    as f64
+                    * 0.02;
+
+            let total_score = motif_score + (blos_sum as f64) * 0.45 - bridge_dev * 0.55 - dist_bias;
+            if total_score > best_score {
+                best_score = total_score;
+                best_pair = Some((d, a, motif_name.to_string()));
+            }
+        }
+    }
+
+    best_pair
+}
+
+fn is_stop_codon_gc(cod: &[u8], genetic_code: u8) -> bool {
+    let s = String::from_utf8_lossy(cod);
+    translate_dna(&s, genetic_code) == "*"
+}
+
+fn is_start_codon(cod: &[u8]) -> bool {
+    cod.eq_ignore_ascii_case(b"ATG")
+}
+
+/// Clusters, DP-chains, refines splice junctions, trims/extends terminals, and validates an
+/// intact coding sequence from DIAMOND HSPs on a single contig.
+pub fn chain_exons_and_extract_cds(
+    contig_seq: &str,
+    hsps: &[DiamondHsp],
+    ref_aa: &str,
+    cfg: &CdsExtractionConfig,
+) -> Option<ExtractedCdsHit> {
+    if contig_seq.len() < 120 || hsps.is_empty() || ref_aa.is_empty() {
+        return None;
+    }
+
+    // Deduplicate identical/subsumed chunk-overlap HSPs keeping highest bitscore
+    let mut dedup: Vec<DiamondHsp> = Vec::with_capacity(hsps.len());
+    for h in hsps {
+        if h.g_end <= h.g_start || h.p_end < h.p_start || h.g_end > contig_seq.len() {
+            continue;
+        }
+        if let Some(existing) = dedup.iter_mut().find(|e| {
+            e.strand_plus == h.strand_plus
+                && e.g_start == h.g_start
+                && e.g_end == h.g_end
+                && e.p_start == h.p_start
+                && e.p_end == h.p_end
+        }) {
+            if h.bitscore > existing.bitscore {
+                *existing = h.clone();
+            }
+        } else {
+            dedup.push(h.clone());
+        }
+    }
+    if dedup.is_empty() {
+        return None;
+    }
+
+    let ref_clean: String = ref_aa
+        .bytes()
+        .filter(|b| b.is_ascii_alphabetic())
+        .map(|b| b.to_ascii_uppercase() as char)
+        .collect();
+    let ref_bytes = ref_clean.as_bytes();
+    let locus_name = dedup[0].locus.clone();
+    let contig_name = dedup[0].contig_name.clone();
+
+    let mut best_overall: Option<(f64, ExtractedCdsHit)> = None;
+
+    for strand_plus in [true, false] {
+        let mut s_hsps: Vec<&DiamondHsp> = dedup
+            .iter()
+            .filter(|h| h.strand_plus == strand_plus)
+            .collect();
+        if s_hsps.is_empty() {
+            continue;
+        }
+
+        // Order in 5'->3' coding direction
+        if strand_plus {
+            s_hsps.sort_by_key(|h| (h.g_start, h.p_start));
+        } else {
+            s_hsps.sort_by(|a, b| b.g_end.cmp(&a.g_end).then_with(|| a.p_start.cmp(&b.p_start)));
+        }
+
+        // Partition into candidate genomic locus clusters within max_intron_bp
+        let mut clusters: Vec<Vec<&DiamondHsp>> = Vec::new();
+        for h in s_hsps {
+            let mut placed = false;
+            for cl in clusters.iter_mut().rev().take(4) {
+                let last = cl.last().unwrap();
+                let gen_gap = if strand_plus {
+                    h.g_start.saturating_sub(last.g_end)
+                } else {
+                    last.g_start.saturating_sub(h.g_end)
+                };
+                if gen_gap <= cfg.max_intron_bp {
+                    cl.push(h);
+                    placed = true;
+                    break;
+                }
+            }
+            if !placed {
+                clusters.push(vec![h]);
+            }
+        }
+
+        // Rank clusters by total raw bitscore
+        clusters.sort_by(|a, b| {
+            let sa: f64 = a.iter().map(|h| h.bitscore).sum();
+            let sb: f64 = b.iter().map(|h| h.bitscore).sum();
+            sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
+        });
+
+        for cl in clusters.into_iter().take(6) {
+            let min_g = cl.iter().map(|h| h.g_start).min().unwrap_or(0);
+            let max_g = cl.iter().map(|h| h.g_end).max().unwrap_or(0);
+            let win_lo = min_g.saturating_sub(1500);
+            let win_hi = (max_g + 1500).min(contig_seq.len());
+            if win_hi <= win_lo {
+                continue;
+            }
+            let win_len = win_hi - win_lo;
+            let raw_slice = &contig_seq[win_lo..win_hi];
+            let local_seq = if strand_plus {
+                raw_slice.to_ascii_uppercase()
+            } else {
+                reverse_complement(raw_slice)
+            };
+            let local_bytes = local_seq.as_bytes();
+
+            // Convert HSPs to ascending 5'->3' local coordinates
+            let mut local_hsps: Vec<LocalHsp> = cl
+                .iter()
+                .map(|h| {
+                    let a = h.g_start - win_lo;
+                    let b = h.g_end - win_lo;
+                    let (ls, le) = if strand_plus {
+                        (a, b)
+                    } else {
+                        (win_len - b, win_len - a)
+                    };
+                    LocalHsp {
+                        l_start: ls,
+                        l_end: le,
+                        p_start: h.p_start,
+                        p_end: h.p_end,
+                        bitscore: h.bitscore,
+                    }
+                })
+                .collect();
+            local_hsps.sort_by(|a, b| {
+                a.l_start
+                    .cmp(&b.l_start)
+                    .then_with(|| b.bitscore.partial_cmp(&a.bitscore).unwrap_or(std::cmp::Ordering::Equal))
+            });
+
+            // Iterative DP peeling: if top-bitscore chain in cluster fails (e.g. nearby processed pseudogene
+            // containing an internal stop codon), peel its HSPs and re-solve for intact multi-exon ortholog.
+            let mut avail_hsps = local_hsps;
+            for _peel in 0..4 {
+                if avail_hsps.is_empty() {
+                    break;
+                }
+                let m = avail_hsps.len();
+                let mut dp = vec![0.0f64; m];
+                let mut prev_idx: Vec<Option<usize>> = vec![None; m];
+                for i in 0..m {
+                    dp[i] = avail_hsps[i].bitscore;
+                    for j in 0..i {
+                        let a = &avail_hsps[j];
+                        let b = &avail_hsps[i];
+                        if b.l_start + 30 >= a.l_end
+                            && b.l_end > a.l_end
+                            && b.p_start + 30 >= a.p_end
+                            && b.p_end > a.p_end
+                            && b.l_start.saturating_sub(a.l_end) <= cfg.max_intron_bp
+                        {
+                            let p_overlap = a.p_end.saturating_sub(b.p_start) as f64;
+                            let score = dp[j] + b.bitscore - p_overlap * 2.0;
+                            if score > dp[i] {
+                                dp[i] = score;
+                                prev_idx[i] = Some(j);
+                            }
+                        }
+                    }
+                }
+                let best_end = (0..m)
+                    .max_by(|&i, &j| dp[i].partial_cmp(&dp[j]).unwrap_or(std::cmp::Ordering::Equal))
+                    .unwrap_or(0);
+                let mut chain = Vec::new();
+                let mut used_indices = HashSet::new();
+                let mut cur = Some(best_end);
+                while let Some(idx) = cur {
+                    used_indices.insert(idx);
+                    chain.push(avail_hsps[idx].clone());
+                    cur = prev_idx[idx];
+                }
+                chain.reverse();
+                avail_hsps = avail_hsps
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(i, _)| !used_indices.contains(i))
+                    .map(|(_, h)| h)
+                    .collect();
+                if chain.is_empty() {
+                    continue;
+                }
+
+                // Refine splice junctions between consecutive chained HSPs
+                let mut exon_bounds: Vec<(usize, usize)> = Vec::with_capacity(chain.len());
+                let mut motifs: Vec<String> = Vec::new();
+                let mut cur_start = chain[0].l_start;
+                let first_p_start = chain[0].p_start;
+                let last_p_end = chain.last().unwrap().p_end;
+
+                let mut cur_hsp = chain[0].clone();
+                for nxt in chain.iter().skip(1) {
+                    let same_frame = ((nxt.l_start as isize - cur_hsp.l_start as isize).rem_euclid(3)) == 0;
+                    if nxt.l_start < cur_hsp.l_end + 25 && same_frame {
+                        // Merge adjacent HSPs on the same exon if stop-free
+                        let bridge_lo = cur_hsp.l_end.min(nxt.l_start);
+                        let bridge_hi = nxt.l_start.max(cur_hsp.l_end);
+                        let f_anchor = cur_hsp.l_start % 3;
+                        let check_lo = bridge_lo.saturating_sub((bridge_lo + 3 - f_anchor) % 3);
+                        let mut has_stop = false;
+                        let mut p = check_lo;
+                        while p + 3 <= bridge_hi.min(local_bytes.len()) {
+                            if is_stop_codon_gc(&local_bytes[p..p + 3], cfg.genetic_code) {
+                                has_stop = true;
+                                break;
+                            }
+                            p += 3;
+                        }
+                        if !has_stop {
+                            cur_hsp.l_end = cur_hsp.l_end.max(nxt.l_end);
+                            cur_hsp.p_end = cur_hsp.p_end.max(nxt.p_end);
+                            continue;
+                        }
+                    }
+
+                    if let Some((donor, acceptor, motif)) =
+                        refine_splice_junction(local_bytes, &cur_hsp, nxt, ref_bytes, cfg.genetic_code)
+                    {
+                        if donor > cur_start {
+                            exon_bounds.push((cur_start, donor));
+                            motifs.push(motif);
+                            cur_start = acceptor;
+                        }
+                    } else {
+                        // Fallback frame-preserving bridge at exact HSP edges
+                        let f_prev = cur_hsp.l_start % 3;
+                        let donor = cur_hsp.l_end - ((cur_hsp.l_end + 3 - f_prev) % 3);
+                        let f_next = nxt.l_start % 3;
+                        let acceptor = if nxt.l_start > donor + 20 {
+                            let skip = (nxt.l_start + 3 - f_next) % 3;
+                            nxt.l_start.saturating_sub(skip)
+                        } else {
+                            donor
+                        };
+                        if donor > cur_start && acceptor >= donor && acceptor > donor {
+                            exon_bounds.push((cur_start, donor));
+                            let (_ms, mn) = if donor + 2 < local_bytes.len() && acceptor >= 2 {
+                                splice_dinuc_bonus(
+                                    &local_bytes[donor..donor + 2],
+                                    &local_bytes[acceptor - 2..acceptor],
+                                )
+                            } else {
+                                (0.0, "NONCAN")
+                            };
+                            motifs.push(mn.to_string());
+                            cur_start = acceptor;
+                        }
+                    }
+                    cur_hsp = nxt.clone();
+                }
+                if cur_hsp.l_end > cur_start {
+                    exon_bounds.push((cur_start, cur_hsp.l_end));
+                }
+                if exon_bounds.is_empty() {
+                    continue;
+                }
+
+                // Trim first exon start to complete codon boundary matching HSP frame if needed
+                let first_f = chain[0].l_start % 3;
+                let first_adj = (first_f + 3 - (exon_bounds[0].0 % 3)) % 3;
+                if first_adj != 0 && exon_bounds[0].0 + first_adj < exon_bounds[0].1 {
+                    exon_bounds[0].0 += first_adj;
+                }
+
+                // Extend 5' upstream up to ATG near N-terminus
+                if first_p_start <= 30 {
+                    let max_up = ((first_p_start + 12) * 3).min(300);
+                    let mut pos = exon_bounds[0].0;
+                    let mut best_atg: Option<usize> = None;
+                    let mut steps = 0usize;
+                    while pos >= 3 && steps < max_up {
+                        pos -= 3;
+                        steps += 3;
+                        if is_stop_codon_gc(&local_bytes[pos..pos + 3], cfg.genetic_code) {
+                            break;
+                        }
+                        if is_start_codon(&local_bytes[pos..pos + 3]) {
+                            best_atg = Some(pos);
+                        }
+                    }
+                    if let Some(atg_pos) = best_atg {
+                        exon_bounds[0].0 = atg_pos;
+                    }
+                }
+
+                // Extend 3' downstream up to stop codon near C-terminus (keeping phase coherent)
+                let last_idx = exon_bounds.len() - 1;
+                let pre_last_len: usize = exon_bounds[..last_idx].iter().map(|(s, e)| e - s).sum();
+                let last_len = exon_bounds[last_idx].1 - exon_bounds[last_idx].0;
+                let rem = (pre_last_len + last_len) % 3;
+                if rem != 0 && exon_bounds[last_idx].1 >= rem {
+                    exon_bounds[last_idx].1 -= rem;
+                }
+                if ref_bytes.len().saturating_sub(last_p_end) <= 30 {
+                    let max_dn = ((ref_bytes.len().saturating_sub(last_p_end) + 12) * 3).min(300);
+                    let mut pos = exon_bounds[last_idx].1;
+                    let mut steps = 0usize;
+                    while pos + 3 <= local_bytes.len() && steps < max_dn {
+                        if is_stop_codon_gc(&local_bytes[pos..pos + 3], cfg.genetic_code) {
+                            exon_bounds[last_idx].1 = pos;
+                            break;
+                        }
+                        pos += 3;
+                        steps += 3;
+                    }
+                }
+
+                // Concatenate exons
+                let mut cds = String::new();
+                for &(s, e) in &exon_bounds {
+                    if e > s && e <= local_bytes.len() {
+                        cds.push_str(&local_seq[s..e]);
+                    }
+                }
+                let trim_mod = cds.len() - (cds.len() % 3);
+                cds.truncate(trim_mod);
+                if cds.len() < cfg.min_cds_bp {
+                    continue;
+                }
+
+                let mut aa = translate_dna(&cds, cfg.genetic_code);
+                // Strip terminal stop if present, reject internal stops strictly
+                if aa.ends_with('*') {
+                    aa.pop();
+                    cds.truncate(cds.len().saturating_sub(3));
+                }
+                if aa.contains('*') || cds.len() < cfg.min_cds_bp {
+                    continue;
+                }
+
+                let (aa_id, ref_cov) = compute_aa_identity_and_coverage(&aa, &ref_clean);
+                if aa_id < cfg.min_aa_identity || ref_cov < cfg.min_ref_coverage {
+                    continue;
+                }
+
+                // Convert local exon bounds back to forward 1-based inclusive contig coordinates
+                let mut fwd_exons: Vec<(usize, usize)> = exon_bounds
+                    .iter()
+                    .map(|&(ls, le)| {
+                        if strand_plus {
+                            (win_lo + ls + 1, win_lo + le)
+                        } else {
+                            (win_lo + (win_len - le) + 1, win_lo + (win_len - ls))
+                        }
+                    })
+                    .collect();
+                if !strand_plus {
+                    fwd_exons.reverse();
+                }
+
+                let can_ratio = if motifs.is_empty() {
+                    1.0
+                } else {
+                    motifs
+                        .iter()
+                        .filter(|m| m.as_str() == "GT..AG" || m.as_str() == "GC..AG")
+                        .count() as f64
+                        / motifs.len() as f64
+                };
+                let rank_score = aa_id * ref_cov * (cds.len() as f64) * (1.0 + 0.05 * can_ratio);
+
+                let hit = ExtractedCdsHit {
+                    locus: locus_name.clone(),
+                    assembly_accession: String::new(),
+                    contig_id: contig_name.clone(),
+                    strand: if strand_plus { "+" } else { "-" }.to_string(),
+                    exon_count: exon_bounds.len(),
+                    exon_coords: fwd_exons,
+                    splice_motifs: motifs,
+                    aa_identity: (aa_id * 10000.0).round() / 10000.0,
+                    ref_coverage: (ref_cov * 10000.0).round() / 10000.0,
+                    cds_bp: cds.len(),
+                    cds_sha256: sha256_hex(&cds),
+                    cds_seq: cds,
+                    source_mode: "diamond_spliced_exon_chainer".to_string(),
+                };
+
+                if best_overall
+                    .as_ref()
+                    .is_none_or(|(best_sc, _)| rank_score > *best_sc)
+                {
+                    best_overall = Some((rank_score, hit));
+                }
+            }
+        }
+    }
+
+    best_overall.map(|(_, hit)| hit)
+}
+
+pub fn locate_diamond_exe() -> Result<PathBuf, String> {
+    let candidates = [
+        PathBuf::from("tools/diamond/diamond.exe"),
+        PathBuf::from("crvscience-labs/tools/diamond/diamond.exe"),
+        PathBuf::from("../crvscience-labs/tools/diamond/diamond.exe"),
+        PathBuf::from("tools/diamond/diamond"),
+        PathBuf::from("crvscience-labs/tools/diamond/diamond"),
+    ];
+    for c in &candidates {
+        if c.exists() {
+            return Ok(c.clone());
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent().map(|p| p.to_path_buf());
+        for _ in 0..4 {
+            if let Some(d) = dir {
+                let p = d.join("tools/diamond/diamond.exe");
+                if p.exists() {
+                    return Ok(p);
+                }
+                dir = d.parent().map(|q| q.to_path_buf());
+            }
+        }
+    }
+    Ok(PathBuf::from("diamond"))
+}
+
+pub fn resolve_assembly_ftp_base(
+    accession_or_species: &str,
+    is_accession: bool,
+) -> Result<(String, String, String), String> {
+    let term = if is_accession {
+        format!("{}[Assembly Accession]", accession_or_species.trim())
+    } else {
+        format!("\"{}\"[Organism] AND latest[filter]", accession_or_species.trim())
+    };
+    let es_url = format!(
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=assembly&retmode=json&retmax=10&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
+        url_encode_sm(&term)
+    );
+    let es_txt = supermatrix_entrez_get_retry(&es_url)
+        .ok_or_else(|| format!("Entrez assembly search failed for {}", accession_or_species))?;
+    let es_js: serde_json::Value =
+        serde_json::from_str(&es_txt).map_err(|e| format!("Assembly search JSON error: {}", e))?;
+    let ids: Vec<String> = es_js
+        .get("esearchresult")
+        .and_then(|e| e.get("idlist"))
+        .and_then(|a| a.as_array())
+        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .unwrap_or_default();
+    if ids.is_empty() {
+        return Err(format!("No NCBI assembly found for '{}'", accession_or_species));
+    }
+
+    let sum_url = format!(
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=assembly&retmode=json&id={}&tool=bio-suite-supervisor&email=labs@crvscience.com",
+        ids.join(",")
+    );
+    let sum_txt = supermatrix_entrez_get_retry(&sum_url)
+        .ok_or_else(|| format!("Entrez assembly summary failed for {}", accession_or_species))?;
+    let sum_js: serde_json::Value =
+        serde_json::from_str(&sum_txt).map_err(|e| format!("Assembly summary JSON error: {}", e))?;
+    let result_obj = sum_js
+        .get("result")
+        .and_then(|r| r.as_object())
+        .ok_or_else(|| "Missing assembly summary result object".to_string())?;
+
+    let mut ranked: Vec<(i32, String, String, String)> = Vec::new();
+    for id in &ids {
+        let Some(rec) = result_obj.get(id) else {
+            continue;
+        };
+        let acc = rec
+            .get("assemblyaccession")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let org = rec
+            .get("speciesname")
+            .or_else(|| rec.get("organism"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let status = rec
+            .get("assemblystatus")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let ftp_ref = rec
+            .get("ftppath_refseq")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let ftp_gb = rec
+            .get("ftppath_genbank")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let has_refseq_ftp = !ftp_ref.is_empty();
+        let raw_ftp = if has_refseq_ftp { ftp_ref } else { ftp_gb };
+        if raw_ftp.is_empty() {
+            continue;
+        }
+        let https_base = raw_ftp.replacen("ftp://", "https://", 1);
+        let mut score = 0i32;
+        if acc.starts_with("GCF_") {
+            score += 100;
+        }
+        if has_refseq_ftp {
+            score += 50;
+        }
+        if status.contains("complete") {
+            score += 40;
+        } else if status.contains("chromosome") {
+            score += 30;
+        } else if status.contains("scaffold") {
+            score += 15;
+        } else if status.contains("contig") {
+            score += 5;
+        }
+        if is_accession && acc.eq_ignore_ascii_case(accession_or_species.trim()) {
+            score += 1000;
+        }
+        ranked.push((score, acc, org, https_base));
+    }
+    ranked.sort_by(|a, b| b.0.cmp(&a.0));
+    ranked
+        .into_iter()
+        .next()
+        .map(|(_, acc, org, url)| (acc, org, url))
+        .ok_or_else(|| format!("No downloadable FTP path found for {}", accession_or_species))
+}
+
+fn http_head_exists(url: &str) -> bool {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(20))
+        .build();
+    agent
+        .head(url)
+        .set("User-Agent", "CRVScience-BioSuite/1.0")
+        .call()
+        .is_ok_and(|r| r.status() == 200)
+}
+
+pub fn download_file_streaming(url: &str, dest: &Path) -> Result<u64, String> {
+    if let Some(parent) = dest.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(20))
+        .timeout_read(Duration::from_secs(180))
+        .build();
+    let mut last_err = String::new();
+    for attempt in 0..3 {
+        if attempt > 0 {
+            std::thread::sleep(Duration::from_millis(1200 * attempt as u64));
+        }
+        match agent
+            .get(url)
+            .set("User-Agent", "CRVScience-BioSuite/1.0")
+            .call()
+        {
+            Ok(resp) => {
+                let mut reader = resp.into_reader();
+                let tmp = dest.with_extension("part");
+                let file = File::create(&tmp).map_err(|e| format!("Create {}: {}", tmp.display(), e))?;
+                let mut writer = BufWriter::new(file);
+                let bytes = std::io::copy(&mut reader, &mut writer)
+                    .map_err(|e| format!("Stream copy error: {}", e))?;
+                writer.flush().map_err(|e| format!("Flush error: {}", e))?;
+                drop(writer);
+                if dest.exists() {
+                    let _ = fs::remove_file(dest);
+                }
+                fs::rename(&tmp, dest).map_err(|e| format!("Rename {}: {}", dest.display(), e))?;
+                return Ok(bytes);
+            }
+            Err(e) => {
+                last_err = format!("GET {} failed: {}", url, e);
+            }
+        }
+    }
+    Err(last_err)
+}
+
+fn open_fasta_reader(path: &Path) -> Result<Box<dyn BufRead>, String> {
+    let f = File::open(path).map_err(|e| format!("Open {}: {}", path.display(), e))?;
+    let mut magic = [0u8; 2];
+    let mut peek_f = File::open(path).map_err(|e| format!("Open {}: {}", path.display(), e))?;
+    let is_gz = peek_f.read_exact(&mut magic).is_ok() && magic[0] == 0x1f && magic[1] == 0x8b;
+    if is_gz {
+        Ok(Box::new(BufReader::with_capacity(256 * 1024, GzDecoder::new(f))))
+    } else {
+        Ok(Box::new(BufReader::with_capacity(256 * 1024, f)))
+    }
+}
+
+pub fn stream_chunk_fna_gz_for_diamond(
+    fna_path: &Path,
+    chunks_out: &Path,
+    window_bp: usize,
+    overlap_bp: usize,
+) -> Result<Vec<(String, usize)>, String> {
+    let mut reader = open_fasta_reader(fna_path)?;
+    let out_file = File::create(chunks_out).map_err(|e| format!("Create chunk FASTA: {}", e))?;
+    let mut writer = BufWriter::with_capacity(256 * 1024, out_file);
+    let mut contigs: Vec<(String, usize)> = Vec::new();
+    let mut cur_name = String::new();
+    let mut cur_seq = String::new();
+    let mut line = String::new();
+
+    let flush_contig = |idx: usize,
+                        name: &str,
+                        seq: &str,
+                        writer: &mut BufWriter<File>,
+                        contigs: &mut Vec<(String, usize)>|
+     -> Result<(), String> {
+        if name.is_empty() || seq.is_empty() {
+            return Ok(());
+        }
+        let c_len = seq.len();
+        contigs.push((name.to_string(), c_len));
+        if c_len <= window_bp {
+            writeln!(writer, ">C{}|0|{}", idx, c_len).map_err(|e| e.to_string())?;
+            writer.write_all(seq.as_bytes()).map_err(|e| e.to_string())?;
+            writeln!(writer).map_err(|e| e.to_string())?;
+        } else {
+            let step = window_bp.saturating_sub(overlap_bp).max(10_000);
+            let mut off = 0usize;
+            while off < c_len {
+                let end = (off + window_bp).min(c_len);
+                writeln!(writer, ">C{}|{}|{}", idx, off, c_len).map_err(|e| e.to_string())?;
+                writer
+                    .write_all(&seq.as_bytes()[off..end])
+                    .map_err(|e| e.to_string())?;
+                writeln!(writer).map_err(|e| e.to_string())?;
+                if end == c_len {
+                    break;
+                }
+                off += step;
+            }
+        }
+        Ok(())
+    };
+
+    loop {
+        line.clear();
+        let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        let tr = line.trim();
+        if tr.starts_with('>') {
+            if !cur_name.is_empty() {
+                let idx = contigs.len();
+                flush_contig(idx, &cur_name, &cur_seq, &mut writer, &mut contigs)?;
+                cur_seq.clear();
+            }
+            cur_name = tr[1..].split_whitespace().next().unwrap_or("contig").to_string();
+        } else {
+            cur_seq.push_str(tr);
+        }
+    }
+    if !cur_name.is_empty() {
+        let idx = contigs.len();
+        flush_contig(idx, &cur_name, &cur_seq, &mut writer, &mut contigs)?;
+    }
+    writer.flush().map_err(|e| e.to_string())?;
+    Ok(contigs)
+}
+
+pub fn extract_needed_contigs_from_fna_gz(
+    fna_path: &Path,
+    needed_contig_indices: &HashSet<usize>,
+) -> Result<HashMap<usize, String>, String> {
+    let mut out = HashMap::new();
+    if needed_contig_indices.is_empty() {
+        return Ok(out);
+    }
+    let mut reader = open_fasta_reader(fna_path)?;
+    let mut cur_idx: Option<usize> = None;
+    let mut cur_seq = String::new();
+    let mut seen_contigs = 0usize;
+    let mut keep_cur = false;
+    let mut line = String::new();
+
+    loop {
+        line.clear();
+        let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        let tr = line.trim();
+        if tr.starts_with('>') {
+            if keep_cur {
+                if let Some(idx) = cur_idx {
+                    out.insert(idx, std::mem::take(&mut cur_seq));
+                    if out.len() == needed_contig_indices.len() {
+                        return Ok(out);
+                    }
+                }
+            }
+            cur_seq.clear();
+            let idx = seen_contigs;
+            seen_contigs += 1;
+            cur_idx = Some(idx);
+            keep_cur = needed_contig_indices.contains(&idx);
+        } else if keep_cur {
+            cur_seq.push_str(tr);
+        }
+    }
+    if keep_cur {
+        if let Some(idx) = cur_idx {
+            out.insert(idx, cur_seq);
+        }
+    }
+    Ok(out)
+}
+
+fn build_diamond_db(diamond_exe: &Path, ref_faa: &Path, dmnd_db: &Path) -> Result<(), String> {
+    let st = Command::new(diamond_exe)
+        .arg("makedb")
+        .arg("--in")
+        .arg(ref_faa)
+        .arg("-d")
+        .arg(dmnd_db)
+        .arg("--quiet")
+        .status()
+        .map_err(|e| format!("Failed invoking diamond makedb: {}", e))?;
+    if !st.success() {
+        return Err("diamond makedb exited with non-zero status".to_string());
+    }
+    Ok(())
+}
+
+pub fn run_diamond_blastx_on_chunks(
+    diamond_exe: &Path,
+    dmnd_db: &Path,
+    query_fna: &Path,
+    out_tsv: &Path,
+    genetic_code: u8,
+    threads: usize,
+) -> Result<(), String> {
+    let st = Command::new(diamond_exe)
+        .arg("blastx")
+        .arg("-d")
+        .arg(dmnd_db)
+        .arg("-q")
+        .arg(query_fna)
+        .arg("-o")
+        .arg(out_tsv)
+        .arg("--sensitive")
+        .arg("--evalue")
+        .arg("1e-5")
+        .arg("--max-target-seqs")
+        .arg("50")
+        .arg("--max-hsps")
+        .arg("0")
+        .arg("--query-gencode")
+        .arg(genetic_code.to_string())
+        .arg("--threads")
+        .arg(threads.max(1).to_string())
+        .arg("--outfmt")
+        .arg("6")
+        .arg("qseqid")
+        .arg("sseqid")
+        .arg("pident")
+        .arg("length")
+        .arg("qstart")
+        .arg("qend")
+        .arg("sstart")
+        .arg("send")
+        .arg("evalue")
+        .arg("bitscore")
+        .arg("qframe")
+        .arg("qlen")
+        .arg("slen")
+        .arg("qseq_gapped")
+        .arg("sseq_gapped")
+        .arg("--quiet")
+        .status()
+        .map_err(|e| format!("Failed invoking diamond blastx: {}", e))?;
+    if !st.success() {
+        return Err("diamond blastx exited with non-zero status".to_string());
+    }
+    Ok(())
+}
+
+fn write_ref_proteins_fasta(refs: &[RefProteinEntry], faa_path: &Path) -> Result<HashMap<String, RefProteinEntry>, String> {
+    let mut map = HashMap::new();
+    let f = File::create(faa_path).map_err(|e| format!("Create {}: {}", faa_path.display(), e))?;
+    let mut w = BufWriter::new(f);
+    for (idx, r) in refs.iter().enumerate() {
+        if r.aa_seq.len() < 40 {
+            continue;
+        }
+        let sid = format!("{}|{}|R{}", r.locus, r.accession, idx);
+        writeln!(w, ">{}\n{}", sid, r.aa_seq).map_err(|e| e.to_string())?;
+        map.insert(sid, r.clone());
+    }
+    w.flush().map_err(|e| e.to_string())?;
+    Ok(map)
+}
+
+/// Splits single DIAMOND HSPs that bridged short phase-0 introns (indicated by `>= 6` consecutive
+/// gap columns in `sseq_gapped` or internal stop `*` codons in `qseq_gapped`) into clean exon HSPs.
+pub fn split_intron_bridged_hsp(
+    base: &DiamondHsp,
+    qseq_gapped: &str,
+    sseq_gapped: &str,
+) -> Vec<DiamondHsp> {
+    let qb = qseq_gapped.as_bytes();
+    let sb = sseq_gapped.as_bytes();
+    let len = qb.len().min(sb.len());
+    if len == 0 {
+        return vec![base.clone()];
+    }
+
+    let has_stop = qb[..len].contains(&b'*');
+    let mut has_long_s_gap = false;
+    let mut gap_run = 0usize;
+    for &c in &sb[..len] {
+        if c == b'-' {
+            gap_run += 1;
+            if gap_run >= 6 {
+                has_long_s_gap = true;
+                break;
+            }
+        } else {
+            gap_run = 0;
+        }
+    }
+    if !has_stop && !has_long_s_gap {
+        return vec![base.clone()];
+    }
+
+    let mut is_break = vec![false; len];
+    // Mark >= 6 consecutive '-' runs in subject sequence
+    let mut i = 0usize;
+    while i < len {
+        if sb[i] == b'-' {
+            let start = i;
+            while i < len && sb[i] == b'-' {
+                i += 1;
+            }
+            if i - start >= 6 {
+                for k in start..i {
+                    is_break[k] = true;
+                }
+                let mut l = start;
+                while l > 0 && (start - l) <= 4 && (qb[l - 1] == b'-' || blosum62(qb[l - 1], sb[l - 1]) <= 0) {
+                    l -= 1;
+                    is_break[l] = true;
+                }
+                let mut r = i;
+                while r < len && (r - i) < 4 && (qb[r] == b'-' || blosum62(qb[r], sb[r]) <= 0) {
+                    is_break[r] = true;
+                    r += 1;
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    // Mark internal '*' stop codons and weakly aligned intronic flanks around them
+    for idx in 0..len {
+        if qb[idx] == b'*' {
+            is_break[idx] = true;
+            let mut l = idx;
+            while l > 0 && (sb[l - 1] == b'-' || qb[l - 1] == b'-' || blosum62(qb[l - 1], sb[l - 1]) <= 0) {
+                l -= 1;
+                is_break[l] = true;
+            }
+            let mut r = idx + 1;
+            while r < len && (sb[r] == b'-' || qb[r] == b'-' || blosum62(qb[r], sb[r]) <= 0) {
+                is_break[r] = true;
+                r += 1;
+            }
+        }
+    }
+
+    let mut q_pref = vec![0usize; len + 1];
+    let mut s_pref = vec![0usize; len + 1];
+    for k in 0..len {
+        q_pref[k + 1] = q_pref[k] + usize::from(qb[k] != b'-' && qb[k] != b'/' && qb[k] != b'\\');
+        s_pref[k + 1] = s_pref[k] + usize::from(sb[k] != b'-');
+    }
+    let total_s = s_pref[len].max(1);
+
+    let mut sub_hsps = Vec::new();
+    let mut col = 0usize;
+    while col < len {
+        while col < len && is_break[col] {
+            col += 1;
+        }
+        if col >= len {
+            break;
+        }
+        let col_s = col;
+        while col < len && !is_break[col] {
+            col += 1;
+        }
+        let col_e = col;
+
+        let q_before = q_pref[col_s];
+        let q_end_cnt = q_pref[col_e];
+        let s_before = s_pref[col_s];
+        let s_end_cnt = s_pref[col_e];
+        let q_span = q_end_cnt.saturating_sub(q_before);
+        let s_span = s_end_cnt.saturating_sub(s_before);
+        if q_span < 8 || s_span < 8 {
+            continue;
+        }
+        let matches = (col_s..col_e)
+            .filter(|&k| qb[k] != b'-' && sb[k] != b'-' && qb[k].eq_ignore_ascii_case(&sb[k]))
+            .count();
+        if matches < 3 {
+            continue;
+        }
+
+        let (sub_g_start, sub_g_end) = if base.strand_plus {
+            (base.g_start + q_before * 3, base.g_start + q_end_cnt * 3)
+        } else {
+            (
+                base.g_end.saturating_sub(q_end_cnt * 3),
+                base.g_end.saturating_sub(q_before * 3),
+            )
+        };
+        if sub_g_end <= sub_g_start {
+            continue;
+        }
+        let sub_p_start = base.p_start + s_before;
+        let sub_p_end = base.p_start + s_end_cnt - 1;
+        let sub_bitscore = base.bitscore * (s_span as f64 / total_s as f64);
+        sub_hsps.push(DiamondHsp {
+            chunk_id: base.chunk_id.clone(),
+            contig_idx: base.contig_idx,
+            contig_name: base.contig_name.clone(),
+            chunk_offset: base.chunk_offset,
+            locus: base.locus.clone(),
+            ref_id: base.ref_id.clone(),
+            pident: (matches as f64 / s_span.max(1) as f64) * 100.0,
+            align_len: col_e - col_s,
+            g_start: sub_g_start,
+            g_end: sub_g_end,
+            strand_plus: base.strand_plus,
+            p_start: sub_p_start,
+            p_end: sub_p_end,
+            evalue: base.evalue,
+            bitscore: sub_bitscore,
+            ref_len: base.ref_len,
+        });
+    }
+    if sub_hsps.is_empty() {
+        vec![base.clone()]
+    } else {
+        sub_hsps
+    }
+}
+
+fn parse_diamond_chunk_tsv(
+    tsv_path: &Path,
+    contigs: &[(String, usize)],
+    ref_map: &HashMap<String, RefProteinEntry>,
+) -> Result<Vec<DiamondHsp>, String> {
+    let txt = fs::read_to_string(tsv_path).map_err(|e| format!("Read TSV: {}", e))?;
+    let mut out = Vec::new();
+    for line in txt.lines() {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 13 {
+            continue;
+        }
+        let qseqid = cols[0];
+        let sseqid = cols[1];
+        let Some(ref_entry) = ref_map.get(sseqid) else {
+            continue;
+        };
+        let mut qparts = qseqid.split('|');
+        let cidx: usize = qparts
+            .next()
+            .and_then(|s| s.strip_prefix('C'))
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        let chunk_offset: usize = qparts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let contig_name = contigs
+            .get(cidx)
+            .map(|x| x.0.clone())
+            .unwrap_or_else(|| qseqid.to_string());
+
+        let pident: f64 = cols[2].parse().unwrap_or(0.0);
+        let align_len: usize = cols[3].parse().unwrap_or(0);
+        let qstart: usize = cols[4].parse().unwrap_or(1);
+        let qend: usize = cols[5].parse().unwrap_or(1);
+        let sstart: usize = cols[6].parse().unwrap_or(1);
+        let send: usize = cols[7].parse().unwrap_or(1);
+        let evalue: f64 = cols[8].parse().unwrap_or(1.0);
+        let bitscore: f64 = cols[9].parse().unwrap_or(0.0);
+        let qframe: isize = cols[10].parse().unwrap_or(1);
+        let slen: usize = cols[12].parse().unwrap_or(ref_entry.aa_seq.len());
+
+        let g_start = qstart.min(qend).saturating_sub(1) + chunk_offset;
+        let g_end = qstart.max(qend) + chunk_offset;
+        let strand_plus = qframe > 0;
+        let base_hsp = DiamondHsp {
+            chunk_id: qseqid.to_string(),
+            contig_idx: cidx,
+            contig_name,
+            chunk_offset,
+            locus: ref_entry.locus.clone(),
+            ref_id: sseqid.to_string(),
+            pident,
+            align_len,
+            g_start,
+            g_end,
+            strand_plus,
+            p_start: sstart.min(send),
+            p_end: sstart.max(send),
+            evalue,
+            bitscore,
+            ref_len: slen,
+        };
+        if cols.len() >= 15 {
+            out.extend(split_intron_bridged_hsp(&base_hsp, cols[13], cols[14]));
+        } else {
+            out.push(base_hsp);
+        }
+    }
+    Ok(out)
+}
+
+fn run_cds_fastpath(
+    diamond_exe: &Path,
+    dmnd_db: &Path,
+    cds_gz_path: &Path,
+    asm_acc: &str,
+    ref_map: &HashMap<String, RefProteinEntry>,
+    work_dir: &Path,
+    cfg: &CdsExtractionConfig,
+    guard: &mut TempCleanupGuard,
+) -> Result<Vec<ExtractedCdsHit>, String> {
+    let raw_fna = work_dir.join(format!("{}_cds_plain.fna", asm_acc));
+    guard.track(raw_fna.clone());
+    {
+        let mut reader = open_fasta_reader(cds_gz_path)?;
+        let out_f = File::create(&raw_fna).map_err(|e| e.to_string())?;
+        let mut w = BufWriter::with_capacity(256 * 1024, out_f);
+        let mut line = String::new();
+        while reader.read_line(&mut line).map_err(|e| e.to_string())? > 0 {
+            w.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+            line.clear();
+        }
+        w.flush().map_err(|e| e.to_string())?;
+    }
+
+    let out_tsv = work_dir.join(format!("{}_cds_fast.tsv", asm_acc));
+    guard.track(out_tsv.clone());
+    let st = Command::new(diamond_exe)
+        .arg("blastx")
+        .arg("-d")
+        .arg(dmnd_db)
+        .arg("-q")
+        .arg(&raw_fna)
+        .arg("-o")
+        .arg(&out_tsv)
+        .arg("--sensitive")
+        .arg("--evalue")
+        .arg("1e-5")
+        .arg("--max-target-seqs")
+        .arg("8")
+        .arg("--strand")
+        .arg("plus")
+        .arg("--query-gencode")
+        .arg(cfg.genetic_code.to_string())
+        .arg("--threads")
+        .arg(cfg.threads.max(1).to_string())
+        .arg("--outfmt")
+        .arg("6")
+        .arg("qseqid")
+        .arg("sseqid")
+        .arg("pident")
+        .arg("length")
+        .arg("qstart")
+        .arg("qend")
+        .arg("sstart")
+        .arg("send")
+        .arg("evalue")
+        .arg("bitscore")
+        .arg("qframe")
+        .arg("qlen")
+        .arg("slen")
+        .arg("qseq_gapped")
+        .arg("sseq_gapped")
+        .arg("--quiet")
+        .status()
+        .map_err(|e| format!("Failed invoking diamond fastpath: {}", e))?;
+    if !st.success() {
+        return Err("diamond fastpath failed".to_string());
+    }
+
+    let txt = fs::read_to_string(&out_tsv).map_err(|e| e.to_string())?;
+    let mut best_q_for_locus: HashMap<String, (f64, String, String)> = HashMap::new();
+    for line in txt.lines() {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 13 {
+            continue;
+        }
+        let qseqid = cols[0].to_string();
+        let sseqid = cols[1];
+        let Some(re) = ref_map.get(sseqid) else {
+            continue;
+        };
+        let bs: f64 = cols[9].parse().unwrap_or(0.0);
+        if best_q_for_locus
+            .get(&re.locus)
+            .is_none_or(|(prev_bs, _, _)| bs > *prev_bs)
+        {
+            best_q_for_locus.insert(re.locus.clone(), (bs, qseqid, re.aa_seq.clone()));
+        }
+    }
+    let needed_qids: HashSet<String> = best_q_for_locus.values().map(|x| x.1.clone()).collect();
+    let mut qseqs: HashMap<String, String> = HashMap::new();
+    if !needed_qids.is_empty() {
+        let f = File::open(&raw_fna).map_err(|e| e.to_string())?;
+        let mut r = BufReader::new(f);
+        let mut cur_id = String::new();
+        let mut cur_seq = String::new();
+        let mut keep = false;
+        let mut line = String::new();
+        while r.read_line(&mut line).map_err(|e| e.to_string())? > 0 {
+            let tr = line.trim();
+            if tr.starts_with('>') {
+                if keep && !cur_id.is_empty() {
+                    qseqs.insert(cur_id.clone(), std::mem::take(&mut cur_seq));
+                }
+                cur_seq.clear();
+                cur_id = tr[1..].split_whitespace().next().unwrap_or("").to_string();
+                keep = needed_qids.contains(&cur_id);
+            } else if keep {
+                cur_seq.push_str(tr);
+            }
+            line.clear();
+        }
+        if keep && !cur_id.is_empty() {
+            qseqs.insert(cur_id, cur_seq);
+        }
+    }
+
+    let mut hits = Vec::new();
+    for (locus, (_, qid, ref_aa)) in best_q_for_locus {
+        let Some(raw_dna) = qseqs.get(&qid) else {
+            continue;
+        };
+        let mut cds = extract_best_sense_orf_with_table(
+            raw_dna,
+            raw_dna.len().max(12_000),
+            cfg.genetic_code,
+            true,
+        );
+        if cds.len() < cfg.min_cds_bp {
+            cds = extract_best_sense_orf_with_table(
+                raw_dna,
+                raw_dna.len().max(12_000),
+                cfg.genetic_code,
+                false,
+            );
+        }
+        if cds.len() < cfg.min_cds_bp {
+            continue;
+        }
+        let aa = translate_dna(&cds, cfg.genetic_code);
+        if aa.contains('*') {
+            continue;
+        }
+        let (aa_id, ref_cov) = compute_aa_identity_and_coverage(&aa, &ref_aa);
+        if aa_id < cfg.min_aa_identity || ref_cov < cfg.min_ref_coverage {
+            continue;
+        }
+        hits.push(ExtractedCdsHit {
+            locus,
+            assembly_accession: asm_acc.to_string(),
+            contig_id: qid,
+            strand: "+".to_string(),
+            exon_count: 1,
+            exon_coords: vec![(1, cds.len())],
+            splice_motifs: Vec::new(),
+            aa_identity: (aa_id * 10000.0).round() / 10000.0,
+            ref_coverage: (ref_cov * 10000.0).round() / 10000.0,
+            cds_bp: cds.len(),
+            cds_sha256: sha256_hex(&cds),
+            cds_seq: cds,
+            source_mode: "cds_from_genomic_fastpath".to_string(),
+        });
+    }
+    hits.sort_by(|a, b| a.locus.cmp(&b.locus));
+    Ok(hits)
+}
+
+/// Core extractor operating on either a local `.fna`/`.fna.gz` or an NCBI `GCA_`/`GCF_` assembly.
+pub(crate) fn extract_loci_from_assembly_source(
+    assembly_path_or_acc: &Path,
+    assembly_acc_label: &str,
+    ref_proteins: &[RefProteinEntry],
+    work_dir: &Path,
+    cfg: &CdsExtractionConfig,
+    guard: &mut TempCleanupGuard,
+) -> Result<Vec<ExtractedCdsHit>, String> {
+    if ref_proteins.is_empty() {
+        return Ok(Vec::new());
+    }
+    fs::create_dir_all(work_dir).map_err(|e| format!("mkdir {}: {}", work_dir.display(), e))?;
+    let diamond_exe = locate_diamond_exe()?;
+    let ref_faa = work_dir.join(format!("{}_refs.faa", assembly_acc_label));
+    let dmnd_db = work_dir.join(format!("{}_refs.dmnd", assembly_acc_label));
+    guard.track(ref_faa.clone());
+    guard.track(dmnd_db.clone());
+    let ref_map = write_ref_proteins_fasta(ref_proteins, &ref_faa)?;
+    if ref_map.is_empty() {
+        return Ok(Vec::new());
+    }
+    build_diamond_db(&diamond_exe, &ref_faa, &dmnd_db)?;
+
+    let chunks_fna = work_dir.join(format!("{}_chunks.fna", assembly_acc_label));
+    let tsv_out = work_dir.join(format!("{}_blastx.tsv", assembly_acc_label));
+    guard.track(chunks_fna.clone());
+    guard.track(tsv_out.clone());
+
+    let contigs = stream_chunk_fna_gz_for_diamond(assembly_path_or_acc, &chunks_fna, 150_000, 15_000)?;
+    run_diamond_blastx_on_chunks(
+        &diamond_exe,
+        &dmnd_db,
+        &chunks_fna,
+        &tsv_out,
+        cfg.genetic_code,
+        cfg.threads,
+    )?;
+
+    let all_hsps = parse_diamond_chunk_tsv(&tsv_out, &contigs, &ref_map)?;
+    if all_hsps.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    // Group HSPs by (locus, contig_idx) and rank candidate contigs per locus (top 3 contigs/locus)
+    let mut by_loc_contig: HashMap<(String, usize), Vec<DiamondHsp>> = HashMap::new();
+    for h in all_hsps {
+        by_loc_contig
+            .entry((h.locus.clone(), h.contig_idx))
+            .or_default()
+            .push(h);
+    }
+
+    let mut loci_set: Vec<String> = by_loc_contig
+        .keys()
+        .map(|(l, _)| l.clone())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    loci_set.sort();
+
+    let mut needed_contigs: HashSet<usize> = HashSet::new();
+    let mut top_candidates: HashMap<String, Vec<usize>> = HashMap::new();
+    for loc in &loci_set {
+        let mut contig_scores: Vec<(usize, f64)> = by_loc_contig
+            .iter()
+            .filter(|((l, _), _)| l == loc)
+            .map(|((_, cidx), hs)| {
+                let s: f64 = hs.iter().map(|h| h.bitscore).sum();
+                (*cidx, s)
+            })
+            .collect();
+        contig_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        let top_c: Vec<usize> = contig_scores.into_iter().take(3).map(|x| x.0).collect();
+        for &c in &top_c {
+            needed_contigs.insert(c);
+        }
+        top_candidates.insert(loc.clone(), top_c);
+    }
+
+    // Second streaming pass: load ONLY the winning candidate contigs
+    let contig_seqs = extract_needed_contigs_from_fna_gz(assembly_path_or_acc, &needed_contigs)?;
+
+    let mut final_hits = Vec::new();
+    for loc in loci_set {
+        let Some(cand_contigs) = top_candidates.get(&loc) else {
+            continue;
+        };
+        let mut best_loc_hit: Option<ExtractedCdsHit> = None;
+        for &cidx in cand_contigs {
+            let Some(cseq) = contig_seqs.get(&cidx) else {
+                continue;
+            };
+            let Some(hsps) = by_loc_contig.get(&(loc.clone(), cidx)) else {
+                continue;
+            };
+            // Partition HSPs by reference accession used
+            let mut by_ref: HashMap<&str, Vec<DiamondHsp>> = HashMap::new();
+            for h in hsps {
+                by_ref.entry(h.ref_id.as_str()).or_default().push(h.clone());
+            }
+            for (rid, r_hsps) in by_ref {
+                let Some(re) = ref_map.get(rid) else {
+                    continue;
+                };
+                if let Some(mut hit) = chain_exons_and_extract_cds(cseq, &r_hsps, &re.aa_seq, cfg) {
+                    hit.assembly_accession = assembly_acc_label.to_string();
+                    let replace = best_loc_hit.as_ref().is_none_or(|prev| {
+                        (hit.aa_identity * hit.ref_coverage * hit.cds_bp as f64)
+                            > (prev.aa_identity * prev.ref_coverage * prev.cds_bp as f64)
+                    });
+                    if replace {
+                        best_loc_hit = Some(hit);
+                    }
+                }
+            }
+        }
+        if let Some(hit) = best_loc_hit {
+            final_hits.push(hit);
+        }
+    }
+    final_hits.sort_by(|a, b| a.locus.cmp(&b.locus));
+    Ok(final_hits)
+}
+
+/// Pure-Rust in-memory 6-frame k-mer seed-and-extend HSP builder + exon chainer to strip nuclear
+/// introns from genomic Sanger amplicons (`dna` records) using a conserved reference protein.
+pub fn strip_introns_from_amplicon_via_ref(
+    raw_dna: &str,
+    ref_aa: &str,
+    cfg: &CdsExtractionConfig,
+) -> Option<String> {
+    let clean_dna = clean_acgt_only(raw_dna);
+    let ref_clean: String = ref_aa
+        .bytes()
+        .filter(|b| b.is_ascii_alphabetic())
+        .map(|b| b.to_ascii_uppercase() as char)
+        .collect();
+    if clean_dna.len() < cfg.min_cds_bp || ref_clean.len() < 30 {
+        return None;
+    }
+
+    let k = 4usize;
+    let ref_b = ref_clean.as_bytes();
+    if ref_b.len() < k {
+        return None;
+    }
+    let mut ref_kmers: HashMap<&[u8], Vec<usize>> = HashMap::new();
+    for p in 0..=(ref_b.len() - k) {
+        ref_kmers.entry(&ref_b[p..p + k]).or_default().push(p);
+    }
+
+    let rc_dna = reverse_complement(&clean_dna);
+    let mut synthetic_hsps: Vec<DiamondHsp> = Vec::new();
+    let d_len = clean_dna.len();
+
+    for strand_plus in [true, false] {
+        let s_dna = if strand_plus { &clean_dna } else { &rc_dna };
+        for frame in 0..3 {
+            if frame + 15 > s_dna.len() {
+                continue;
+            }
+            let aa_frame = translate_dna(&s_dna[frame..], cfg.genetic_code);
+            let aa_b = aa_frame.as_bytes();
+            if aa_b.len() < k {
+                continue;
+            }
+            // Group matching k-mers by diagonal (r_pos - q_aa_pos)
+            let mut diag_hits: HashMap<isize, Vec<usize>> = HashMap::new();
+            for q_aa in 0..=(aa_b.len() - k) {
+                if aa_b[q_aa..q_aa + k].contains(&b'*') {
+                    continue;
+                }
+                if let Some(rps) = ref_kmers.get(&aa_b[q_aa..q_aa + k]) {
+                    for &rp in rps {
+                        diag_hits
+                            .entry(rp as isize - q_aa as isize)
+                            .or_default()
+                            .push(q_aa);
+                    }
+                }
+            }
+
+            for (diag, mut q_positions) in diag_hits {
+                q_positions.sort_unstable();
+                q_positions.dedup();
+                if q_positions.is_empty() {
+                    continue;
+                }
+                // Merge adjacent seeds within 8 aa on same diagonal if stop-free
+                let mut segs: Vec<(usize, usize)> = Vec::new();
+                let mut cur_s = q_positions[0];
+                let mut cur_e = q_positions[0] + k;
+                for &qp in q_positions.iter().skip(1) {
+                    if qp <= cur_e + 8 && !aa_b[cur_s..qp + k].contains(&b'*') {
+                        cur_e = qp + k;
+                    } else {
+                        segs.push((cur_s, cur_e));
+                        cur_s = qp;
+                        cur_e = qp + k;
+                    }
+                }
+                segs.push((cur_s, cur_e));
+
+                for (mut qa_s, mut qa_e) in segs {
+                    // Extend greedily forward and backward along diagonal while stop-free and BLOSUM positive
+                    let mut score = 0i32;
+                    for i in qa_s..qa_e {
+                        let r_i = (i as isize + diag) as usize;
+                        if r_i < ref_b.len() {
+                            score += blosum62(aa_b[i], ref_b[r_i]);
+                        }
+                    }
+                    let mut drop = 0i32;
+                    while qa_s > 0 && drop > -12 {
+                        let nq = qa_s - 1;
+                        let nr = nq as isize + diag;
+                        if nr < 0 || aa_b[nq] == b'*' {
+                            break;
+                        }
+                        let bsc = blosum62(aa_b[nq], ref_b[nr as usize]);
+                        if bsc > 0 {
+                            qa_s = nq;
+                            score += bsc;
+                            drop = 0;
+                        } else {
+                            drop += bsc - 1;
+                            if drop > -10 {
+                                qa_s = nq;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    drop = 0;
+                    while qa_e < aa_b.len() && drop > -12 {
+                        let nr = qa_e as isize + diag;
+                        if nr < 0 || (nr as usize) >= ref_b.len() || aa_b[qa_e] == b'*' {
+                            break;
+                        }
+                        let bsc = blosum62(aa_b[qa_e], ref_b[nr as usize]);
+                        if bsc > 0 {
+                            qa_e += 1;
+                            score += bsc;
+                            drop = 0;
+                        } else {
+                            drop += bsc - 1;
+                            if drop > -10 {
+                                qa_e += 1;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    let len_aa = qa_e.saturating_sub(qa_s);
+                    if len_aa < 8 || score < 24 {
+                        continue;
+                    }
+                    let r_s = (qa_s as isize + diag) as usize + 1;
+                    let r_e = (qa_e as isize + diag) as usize;
+                    let l_s = frame + qa_s * 3;
+                    let l_e = frame + qa_e * 3;
+                    let (g_start, g_end) = if strand_plus {
+                        (l_s, l_e)
+                    } else {
+                        (d_len - l_e, d_len - l_s)
+                    };
+                    synthetic_hsps.push(DiamondHsp {
+                        chunk_id: "AMPLICON".to_string(),
+                        contig_idx: 0,
+                        contig_name: "AMPLICON".to_string(),
+                        chunk_offset: 0,
+                        locus: "AMPLICON".to_string(),
+                        ref_id: "REF".to_string(),
+                        pident: 85.0,
+                        align_len: len_aa,
+                        g_start,
+                        g_end,
+                        strand_plus,
+                        p_start: r_s,
+                        p_end: r_e,
+                        evalue: 1e-6,
+                        bitscore: score as f64,
+                        ref_len: ref_b.len(),
+                    });
+                }
+            }
+        }
+    }
+
+    chain_exons_and_extract_cds(&clean_dna, &synthetic_hsps, &ref_clean, cfg).map(|h| h.cds_seq)
+}
+
+/// Rescues a complete mitogenome contig (13,500–22,000 bp) from a whole-genome `.fna`/`.fna.gz`
+/// assembly via `COX1` DIAMOND alignment under the clade's mitochondrial genetic code.
+pub fn extract_mitogenome_from_assembly(
+    fna_path: &Path,
+    cox1_ref_aa: &str,
+    mito_genetic_code: u8,
+    work_dir: &Path,
+) -> Option<(String, usize, String)> {
+    if cox1_ref_aa.len() < 100 || !fna_path.exists() {
+        return None;
+    }
+    let diamond_exe = locate_diamond_exe().ok()?;
+    let _ = fs::create_dir_all(work_dir);
+    let mut guard = TempCleanupGuard::new(true);
+
+    let cand_fna = work_dir.join("mito_cand.fna");
+    let ref_faa = work_dir.join("cox1_ref.faa");
+    let dmnd_db = work_dir.join("cox1_ref.dmnd");
+    let out_tsv = work_dir.join("mito_cand.tsv");
+    guard.track(cand_fna.clone());
+    guard.track(ref_faa.clone());
+    guard.track(dmnd_db.clone());
+    guard.track(out_tsv.clone());
+
+    let mut cand_seqs: HashMap<String, String> = HashMap::new();
+    {
+        let mut reader = open_fasta_reader(fna_path).ok()?;
+        let cf = File::create(&cand_fna).ok()?;
+        let mut cw = BufWriter::new(cf);
+        let mut cur_name = String::new();
+        let mut cur_seq = String::new();
+        let mut line = String::new();
+        while reader.read_line(&mut line).ok()? > 0 {
+            let tr = line.trim();
+            if tr.starts_with('>') {
+                if !cur_name.is_empty() && (13_500..=22_000).contains(&cur_seq.len()) {
+                    let _ = writeln!(cw, ">{}\n{}", cur_name, cur_seq);
+                    cand_seqs.insert(cur_name.clone(), cur_seq.clone());
+                }
+                cur_seq.clear();
+                cur_name = tr[1..].split_whitespace().next().unwrap_or("").to_string();
+            } else {
+                cur_seq.push_str(tr);
+            }
+            line.clear();
+        }
+        if !cur_name.is_empty() && (13_500..=22_000).contains(&cur_seq.len()) {
+            let _ = writeln!(cw, ">{}\n{}", cur_name, cur_seq);
+            cand_seqs.insert(cur_name, cur_seq);
+        }
+        let _ = cw.flush();
+    }
+    if cand_seqs.is_empty() {
+        return None;
+    }
+
+    fs::write(&ref_faa, format!(">COX1_REF\n{}\n", cox1_ref_aa)).ok()?;
+    build_diamond_db(&diamond_exe, &ref_faa, &dmnd_db).ok()?;
+    run_diamond_blastx_on_chunks(&diamond_exe, &dmnd_db, &cand_fna, &out_tsv, mito_genetic_code, 2)
+        .ok()?;
+
+    let txt = fs::read_to_string(&out_tsv).ok()?;
+    let mut best: Option<(f64, String)> = None;
+    for line in txt.lines() {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 10 {
+            continue;
+        }
+        let pident: f64 = cols[2].parse().unwrap_or(0.0);
+        let bs: f64 = cols[9].parse().unwrap_or(0.0);
+        if pident >= 50.0 && best.as_ref().is_none_or(|(pbs, _)| bs > *pbs) {
+            best = Some((bs, cols[0].to_string()));
+        }
+    }
+    best.and_then(|(_, cname)| {
+        cand_seqs
+            .remove(&cname)
+            .map(|seq| {
+                let c = clean_acgt_only(&seq);
+                let l = c.len();
+                (cname, l, c)
+            })
+    })
+}
+
+fn fetch_entrez_ref_proteins_for_loci(
+    ref_species: &str,
+    loci: &[DeclarativeLocusDef],
+) -> Vec<RefProteinEntry> {
+    let mut out = Vec::new();
+    let mut best: HashMap<String, (bool, RefProteinEntry)> = HashMap::new();
+    let org_clause = format!("\"{}\"[Organism]", ref_species.trim());
+
+    for ld in loci {
+        let sym_up = ld.canonical.to_ascii_uppercase();
+        let gene_clause: String = match sym_up.as_str() {
+            "EF1A" => "(EF1a[Gene] OR \"EF-1a\"[Gene] OR \"elongation factor 1-alpha\"[All Fields] OR \"elongation factor 1 alpha\"[All Fields]) AND 350:550[SLEN] NOT \"1-gamma\"[Title] NOT \"1-delta\"[Title] NOT \"1-beta\"[Title] NOT \"release factor\"[Title]".into(),
+            "EF2" => "(EF2[Gene] OR \"elongation factor 2\"[Title]) AND 700:1000[SLEN]".into(),
+            "LWO" => "(LWO[Gene] OR \"long-wavelength opsin\"[All Fields] OR \"long-wavelength-sensitive opsin\"[All Fields] OR \"opsin-1\"[Title] OR (\"opsin\"[Title] AND 300:460[SLEN]))".into(),
+            "HSP70" => "(Hsp70[Gene] OR Hsc70[Gene] OR \"heat shock 70 kDa protein\"[Title] OR \"heat shock cognate 70\"[Title]) AND 550:750[SLEN]".into(),
+            "HSP90" => "(Hsp90[Gene] OR Hsp83[Gene] OR \"heat shock protein 83\"[Title] OR \"heat shock protein 90\"[Title]) AND 600:850[SLEN]".into(),
+            "ACTB" | "ACT" => "(Actin[Gene] OR Act5C[Gene] OR \"actin-87E\"[Title] OR \"actin-5C\"[Title] OR \"actin, cytoplasmic\"[Title] OR \"actin\"[Title]) AND 365:390[SLEN] NOT \"actin-related\"[Title] NOT \"actin related\"[Title] NOT \"actin-binding\"[Title] NOT \"remodeling\"[Title] NOT \"regulator\"[Title] NOT \"regulatory\"[Title] NOT \"pan1\"[Title] NOT \"dependent\"[Title]".into(),
+            "TUBA" => "(alphaTub84B[Gene] OR \"tubulin alpha\"[Title] OR \"alpha-tubulin\"[Title]) AND 400:520[SLEN]".into(),
+            "RPB1" => "(RpII215[Gene] OR RPB1[Gene] OR \"DNA-directed RNA polymerase II subunit RPB1\"[Title] OR \"RNA polymerase II\"[Title]) AND 1400:2300[SLEN] NOT mediator[Title]".into(),
+            "ATP1A" => "(Atpalpha[Gene] OR ATP1A[Gene] OR \"sodium/potassium-transporting ATPase subunit alpha\"[Title]) AND 850:1200[SLEN]".into(),
+            "AK" => "(ArgK[Gene] OR AK[Gene] OR \"arginine kinase\"[Title]) AND 300:450[SLEN]".into(),
+            _ => format!("({}[Gene] OR \"{}\"[Title])", ld.canonical, ld.display_name),
+        };
+
+        for filter in [" AND refseq[Filter]", ""] {
+            let q = format!(
+                "({}) AND ({}){} NOT mitochondri*[Title] NOT pseudo*[Title]",
+                org_clause, gene_clause, filter
+            );
+            let es_url = format!(
+                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&retmode=json&retmax=12&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
+                url_encode_sm(&q)
+            );
+            let Some(es_txt) = supermatrix_entrez_get_retry(&es_url) else {
+                continue;
+            };
+            let Ok(es_js) = serde_json::from_str::<serde_json::Value>(&es_txt) else {
+                continue;
+            };
+            let ids: Vec<String> = es_js
+                .get("esearchresult")
+                .and_then(|e| e.get("idlist"))
+                .and_then(|a| a.as_array())
+                .map(|arr| arr.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                .unwrap_or_default();
+            if ids.is_empty() {
+                continue;
+            }
+            let ef_url = format!(
+                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={}&rettype=fasta&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
+                url_encode_sm(&ids.join(","))
+            );
+            let Some(fa_txt) = supermatrix_entrez_get_retry(&ef_url) else {
+                continue;
+            };
+            let mut cur_hdr = String::new();
+            let mut cur_seq = String::new();
+            let mut entries = Vec::new();
+            for line in fa_txt.lines() {
+                if line.starts_with('>') {
+                    if !cur_hdr.is_empty() && !cur_seq.is_empty() {
+                        entries.push((cur_hdr.clone(), cur_seq.clone()));
+                    }
+                    cur_hdr = line.to_string();
+                    cur_seq.clear();
+                } else {
+                    cur_seq.push_str(line.trim());
+                }
+            }
+            if !cur_hdr.is_empty() && !cur_seq.is_empty() {
+                entries.push((cur_hdr, cur_seq));
+            }
+            let min_aa = (ld.min_bp / 3).max(50);
+            let max_aa = (ld.max_bp.max(8000) / 3).max(min_aa + 200);
+            for (hdr, seq) in entries {
+                let low = hdr.to_ascii_lowercase();
+                if (low.contains("-like") || low.contains("low quality protein"))
+                    && best.contains_key(&ld.canonical)
+                {
+                    continue;
+                }
+                if low.contains("partial") && seq.len() < min_aa {
+                    continue;
+                }
+                if seq.len() < min_aa || seq.len() > max_aa {
+                    continue;
+                }
+                let acc = hdr
+                    .trim_start_matches('>')
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("PROT")
+                    .to_string();
+                let is_ref = acc.starts_with("NP_") || acc.starts_with("XP_");
+                let is_clean = !low.contains("low quality protein") && !low.contains("-like");
+                if is_non_canonical_splice_isoform(&hdr) && best.contains_key(&ld.canonical) {
+                    continue;
+                }
+                let replace = best
+                    .get(&ld.canonical)
+                    .map(|(pr, pe)| {
+                        let pe_clean = !pe.species.contains("LOW_QUAL");
+                        if is_ref != *pr {
+                            is_ref
+                        } else if is_clean != pe_clean {
+                            is_clean
+                        } else {
+                            seq.len() > pe.aa_seq.len()
+                        }
+                    })
+                    .unwrap_or(true);
+                if replace {
+                    best.insert(
+                        ld.canonical.clone(),
+                        (
+                            is_ref,
+                            RefProteinEntry {
+                                locus: ld.canonical.clone(),
+                                accession: acc,
+                                species: ref_species.to_string(),
+                                aa_seq: seq,
+                            },
+                        ),
+                    );
+                }
+            }
+            if best.contains_key(&ld.canonical) {
+                break;
+            }
+        }
+    }
+
+    for ld in loci {
+        if let Some((_, entry)) = best.remove(&ld.canonical) {
+            out.push(entry);
+        }
+    }
+    out
+}
+
+fn parse_ref_proteins_faa(path: &Path) -> Result<Vec<RefProteinEntry>, String> {
+    let txt = fs::read_to_string(path).map_err(|e| format!("Read {}: {}", path.display(), e))?;
+    let mut out = Vec::new();
+    let mut cur_hdr = String::new();
+    let mut cur_seq = String::new();
+    let push_one = |hdr: &str, seq: &str, out: &mut Vec<RefProteinEntry>| {
+        if hdr.is_empty() || seq.is_empty() {
+            return;
+        }
+        let first_tok = hdr.trim_start_matches('>').split_whitespace().next().unwrap_or("LOCUS");
+        let mut parts = first_tok.split('|');
+        let p0 = parts.next().unwrap_or("LOCUS").to_string();
+        let p1 = parts.next().unwrap_or(first_tok).to_string();
+        out.push(RefProteinEntry {
+            locus: p0,
+            accession: p1,
+            species: "Reference".to_string(),
+            aa_seq: seq.to_ascii_uppercase(),
+        });
+    };
+    for line in txt.lines() {
+        let tr = line.trim();
+        if tr.starts_with('>') {
+            push_one(&cur_hdr, &cur_seq, &mut out);
+            cur_hdr = tr.to_string();
+            cur_seq.clear();
+        } else {
+            cur_seq.push_str(tr);
+        }
+    }
+    push_one(&cur_hdr, &cur_seq, &mut out);
+    Ok(out)
+}
+
+pub fn extract_missing_loci_from_genome_assembly(
+    safe_k: &str,
+    slot: &StudySlotSpec,
+    missing_loci: &[&DeclarativeLocusDef],
+    ref_proteins: &[RefProteinEntry],
+    cache_dir: &Path,
+    cfg: &CdsExtractionConfig,
+) -> Vec<ExtractedCdsHit> {
+    if missing_loci.is_empty() || ref_proteins.is_empty() {
+        return Vec::new();
+    }
+    let gcds_dir = cache_dir.join("genome_cds");
+    let _ = fs::create_dir_all(&gcds_dir);
+    let cache_path = gcds_dir.join(format!("{}_v1.json", safe_k));
+
+    let wanted: HashSet<&str> = missing_loci.iter().map(|l| l.canonical.as_str()).collect();
+    let mut cached_hits: Vec<ExtractedCdsHit> = fs::read_to_string(&cache_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Vec<ExtractedCdsHit>>(&raw).ok())
+        .unwrap_or_default();
+    let cached_loci: HashSet<String> = cached_hits.iter().map(|h| h.locus.clone()).collect();
+    if wanted.iter().all(|w| cached_loci.contains(*w)) {
+        return cached_hits
+            .into_iter()
+            .filter(|h| wanted.contains(h.locus.as_str()))
+            .collect();
+    }
+
+    let missing_subset: Vec<RefProteinEntry> = ref_proteins
+        .iter()
+        .filter(|r| wanted.contains(r.locus.as_str()) && !cached_loci.contains(&r.locus))
+        .cloned()
+        .collect();
+    if missing_subset.is_empty() {
+        return cached_hits;
+    }
+
+    let (asm_acc, _sp_name, https_base) = match slot.genome_accession.as_deref().filter(|s| !s.is_empty()) {
+        Some(acc) => match resolve_assembly_ftp_base(acc, true) {
+            Ok(v) => v,
+            Err(_) => return cached_hits,
+        },
+        None => match resolve_assembly_ftp_base(&slot.species, false) {
+            Ok(v) => v,
+            Err(_) => return cached_hits,
+        },
+    };
+    let asm_dir = https_base.rsplit('/').next().unwrap_or(&asm_acc);
+    let work_dir = gcds_dir.join(format!("tmp_{}", safe_k));
+    let _ = fs::create_dir_all(&work_dir);
+    let mut guard = TempCleanupGuard::new(!cfg.keep_raw_genomes);
+
+    let cds_url = format!("{}/{}_cds_from_genomic.fna.gz", https_base, asm_dir);
+    let mut newly_extracted = Vec::new();
+    let mut remaining_refs = missing_subset.clone();
+
+    if http_head_exists(&cds_url) {
+        let cds_gz = work_dir.join(format!("{}_cds_from_genomic.fna.gz", asm_acc));
+        guard.track(cds_gz.clone());
+        if download_file_streaming(&cds_url, &cds_gz).is_ok() {
+            let diamond_exe = match locate_diamond_exe() {
+                Ok(p) => p,
+                Err(_) => return cached_hits,
+            };
+            let ref_faa = work_dir.join(format!("{}_fp_refs.faa", asm_acc));
+            let dmnd_db = work_dir.join(format!("{}_fp_refs.dmnd", asm_acc));
+            guard.track(ref_faa.clone());
+            guard.track(dmnd_db.clone());
+            if let Ok(ref_map) = write_ref_proteins_fasta(&remaining_refs, &ref_faa) {
+                if build_diamond_db(&diamond_exe, &ref_faa, &dmnd_db).is_ok() {
+                    if let Ok(fp_hits) = run_cds_fastpath(
+                        &diamond_exe,
+                        &dmnd_db,
+                        &cds_gz,
+                        &asm_acc,
+                        &ref_map,
+                        &work_dir,
+                        cfg,
+                        &mut guard,
+                    ) {
+                        let got: HashSet<String> = fp_hits.iter().map(|h| h.locus.clone()).collect();
+                        newly_extracted.extend(fp_hits);
+                        remaining_refs.retain(|r| !got.contains(&r.locus));
+                    }
+                }
+            }
+        }
+    }
+
+    if !remaining_refs.is_empty() {
+        let gen_url = format!("{}/{}_genomic.fna.gz", https_base, asm_dir);
+        let gen_gz = work_dir.join(format!("{}_genomic.fna.gz", asm_acc));
+        guard.track(gen_gz.clone());
+        if download_file_streaming(&gen_url, &gen_gz).is_ok() {
+            if let Ok(gen_hits) = extract_loci_from_assembly_source(
+                &gen_gz,
+                &asm_acc,
+                &remaining_refs,
+                &work_dir,
+                cfg,
+                &mut guard,
+            ) {
+                newly_extracted.extend(gen_hits);
+            }
+        }
+    }
+
+    drop(guard);
+    if !cfg.keep_raw_genomes {
+        let _ = fs::remove_dir_all(&work_dir);
+    }
+
+    for h in newly_extracted {
+        if !cached_hits.iter().any(|c| c.locus == h.locus) {
+            cached_hits.push(h);
+        }
+    }
+    if !cached_hits.is_empty() {
+        if let Ok(js) = serde_json::to_string(&cached_hits) {
+            let _ = fs::write(&cache_path, js);
+        }
+    }
+    eprintln!(
+        "  [Genome CDS Extractor] {} ({} / {}) -> {} loci extracted",
+        slot.tip_code,
+        abbreviate_binomial_for_cli_log(&slot.species),
+        asm_acc,
+        cached_hits.iter().filter(|h| wanted.contains(h.locus.as_str())).count()
+    );
+    cached_hits
+        .into_iter()
+        .filter(|h| wanted.contains(h.locus.as_str()))
+        .collect()
+}
+
+/// Supervisor helper: builds reference protein anchors from already-fetched verified nuclear slots
+/// (plus optional Entrez `reference_protein_species` lookup), then rescues missing nuclear loci
+/// from `GCA_*` / `GCF_*` assemblies for every incomplete `StudySlotSpec`.
+pub fn rescue_missing_nuclear_panel_from_genomes(
+    slots: &[StudySlotSpec],
+    locus_defs: &[DeclarativeLocusDef],
+    reference_protein_species: Option<&str>,
+    by_sp_loc: &mut HashMap<(String, String), (String, String)>,
+    by_genus_loc: &mut HashMap<(String, String), (String, String, String)>,
+    cache_dir: &Path,
+    keep_raw_genomes: bool,
+) {
+    let nuc_coding: Vec<DeclarativeLocusDef> = locus_defs
+        .iter()
+        .filter(|ld| ld.is_nuclear && ld.is_protein_coding && !ld.canonical.starts_with("univ_"))
+        .cloned()
+        .collect();
+    if nuc_coding.is_empty() {
+        return;
+    }
+
+    let mut refs: Vec<RefProteinEntry> = Vec::new();
+    let mut covered_loci: HashSet<String> = HashSet::new();
+    for ld in &nuc_coding {
+        let mut candidates: Vec<(usize, String, String, String)> = Vec::new();
+        for slot in slots {
+            let tk = format!("__tip__:{}", slot.tip_code);
+            if let Some((acc, seq)) = by_sp_loc.get(&(tk, ld.canonical.clone())) {
+                let aa = translate_dna(seq, 1);
+                if aa.len() >= (ld.min_bp / 3).max(40) && !aa.trim_end_matches('*').contains('*') {
+                    candidates.push((aa.len(), acc.clone(), slot.species.clone(), aa));
+                }
+            }
+        }
+        candidates.sort_by(|a, b| b.0.cmp(&a.0));
+        let mut seen_sp = HashSet::new();
+        for (_, acc, sp, aa) in candidates {
+            if seen_sp.insert(sp.clone()) {
+                refs.push(RefProteinEntry {
+                    locus: ld.canonical.clone(),
+                    accession: acc,
+                    species: sp,
+                    aa_seq: aa,
+                });
+                covered_loci.insert(ld.canonical.clone());
+                if seen_sp.len() >= 3 {
+                    break;
+                }
+            }
+        }
+    }
+
+    if let Some(ref_sp) = reference_protein_species.filter(|s| !s.trim().is_empty()) {
+        let still_missing: Vec<DeclarativeLocusDef> = nuc_coding
+            .iter()
+            .filter(|ld| !covered_loci.contains(&ld.canonical))
+            .cloned()
+            .collect();
+        if !still_missing.is_empty() {
+            refs.extend(fetch_entrez_ref_proteins_for_loci(ref_sp, &still_missing));
+        }
+    }
+    if refs.is_empty() {
+        return;
+    }
+
+    let cfg = CdsExtractionConfig {
+        keep_raw_genomes,
+        ..Default::default()
+    };
+
+    for slot in slots {
+        let tk = format!("__tip__:{}", slot.tip_code);
+        let sp_k = norm_species_key(&slot.species);
+        let missing_loci: Vec<&DeclarativeLocusDef> = nuc_coding
+            .iter()
+            .filter(|ld| !by_sp_loc.contains_key(&(tk.clone(), ld.canonical.clone())))
+            .collect();
+        if missing_loci.is_empty() {
+            continue;
+        }
+        if slot.genome_accession.as_deref().unwrap_or("").is_empty() {
+            // Only resolve by species when not explicitly skipped
+        }
+        let hits = extract_missing_loci_from_genome_assembly(
+            &slot.tip_code.replace(':', "_").to_ascii_lowercase(),
+            slot,
+            &missing_loci,
+            &refs,
+            cache_dir,
+            &cfg,
+        );
+        let genus_low = sp_k.split_whitespace().next().unwrap_or("").to_string();
+        for h in hits {
+            let acc = format!("{}:{}", h.assembly_accession, h.contig_id);
+            by_sp_loc.insert((tk.clone(), h.locus.clone()), (acc.clone(), h.cds_seq.clone()));
+            by_sp_loc.insert((sp_k.clone(), h.locus.clone()), (acc.clone(), h.cds_seq.clone()));
+            for alt_sp in &slot.synonyms {
+                by_sp_loc.insert(
+                    (norm_species_key(alt_sp), h.locus.clone()),
+                    (acc.clone(), h.cds_seq.clone()),
+                );
+            }
+            if !genus_low.is_empty() {
+                let rep = by_genus_loc
+                    .get(&(genus_low.clone(), h.locus.clone()))
+                    .map(|(_, _, old_s)| old_s.len() < h.cds_seq.len())
+                    .unwrap_or(true);
+                if rep {
+                    by_genus_loc.insert(
+                        (genus_low.clone(), h.locus),
+                        (acc, slot.species.clone(), h.cds_seq),
+                    );
+                }
+            }
+        }
+    }
+}
+
+pub fn run_extract_cds_cli(
+    assembly_arg: &str,
+    ref_proteins_path: Option<&Path>,
+    ref_species: Option<&str>,
+    loci_csv: Option<&str>,
+    cache_dir: &Path,
+    cfg: &CdsExtractionConfig,
+) -> Result<GenomeExtractionReport, String> {
+    let t0 = Instant::now();
+    let local_path = Path::new(assembly_arg);
+    let is_local = local_path.exists();
+
+    let (asm_acc, sp_name, https_base_opt) = if is_local {
+        let lbl = local_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("LOCAL_ASM")
+            .trim_end_matches(".fna")
+            .to_string();
+        (lbl, "Local FASTA".to_string(), None)
+    } else {
+        let is_acc = assembly_arg.starts_with("GCA_") || assembly_arg.starts_with("GCF_");
+        let (acc, sp, base) = resolve_assembly_ftp_base(assembly_arg, is_acc)?;
+        (acc, sp, Some(base))
+    };
+
+    let ref_entries: Vec<RefProteinEntry> = if let Some(rp) = ref_proteins_path {
+        parse_ref_proteins_faa(rp)?
+    } else {
+        let sp = ref_species.ok_or_else(|| {
+            "Specify either --ref-proteins <path.faa> or --ref-species <Species>".to_string()
+        })?;
+        let symbols: Vec<&str> = loci_csv
+            .unwrap_or("EF1a,EF2,LWO,HSP70,HSP90,ACTB,TUBA,RPB1,ATP1A,AK")
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let defs: Vec<DeclarativeLocusDef> = symbols
+            .into_iter()
+            .map(|sym| DeclarativeLocusDef {
+                canonical: sym.to_string(),
+                display_name: sym.to_string(),
+                is_protein_coding: true,
+                is_nuclear: true,
+                min_bp: cfg.min_cds_bp,
+                max_bp: 8000,
+                min_taxa: 4,
+                min_aa: 60,
+                min_aa_identity: None,
+                min_dayhoff6_sim: None,
+            })
+            .collect();
+        fetch_entrez_ref_proteins_for_loci(sp, &defs)
+    };
+    if ref_entries.is_empty() {
+        return Err("No reference proteins available for extraction".to_string());
+    }
+    let total_loci_requested = ref_entries
+        .iter()
+        .map(|r| r.locus.as_str())
+        .collect::<HashSet<_>>()
+        .len();
+
+    let work_dir = cache_dir.join("genome_cds").join(format!("cli_{}", asm_acc));
+    fs::create_dir_all(&work_dir).map_err(|e| e.to_string())?;
+    let mut guard = TempCleanupGuard::new(!cfg.keep_raw_genomes);
+
+    let mut remaining_refs = ref_entries.clone();
+    let mut hits: Vec<ExtractedCdsHit> = Vec::new();
+
+    if is_local {
+        hits = extract_loci_from_assembly_source(
+            local_path,
+            &asm_acc,
+            &remaining_refs,
+            &work_dir,
+            cfg,
+            &mut guard,
+        )?;
+    } else if let Some(https_base) = https_base_opt {
+        let asm_dir = https_base.rsplit('/').next().unwrap_or(&asm_acc);
+        let cds_url = format!("{}/{}_cds_from_genomic.fna.gz", https_base, asm_dir);
+        if http_head_exists(&cds_url) {
+            let cds_gz = work_dir.join(format!("{}_cds_from_genomic.fna.gz", asm_acc));
+            guard.track(cds_gz.clone());
+            download_file_streaming(&cds_url, &cds_gz)?;
+            let diamond_exe = locate_diamond_exe()?;
+            let ref_faa = work_dir.join(format!("{}_fp_refs.faa", asm_acc));
+            let dmnd_db = work_dir.join(format!("{}_fp_refs.dmnd", asm_acc));
+            guard.track(ref_faa.clone());
+            guard.track(dmnd_db.clone());
+            let ref_map = write_ref_proteins_fasta(&remaining_refs, &ref_faa)?;
+            build_diamond_db(&diamond_exe, &ref_faa, &dmnd_db)?;
+            let fp_hits = run_cds_fastpath(
+                &diamond_exe,
+                &dmnd_db,
+                &cds_gz,
+                &asm_acc,
+                &ref_map,
+                &work_dir,
+                cfg,
+                &mut guard,
+            )?;
+            let got: HashSet<String> = fp_hits.iter().map(|h| h.locus.clone()).collect();
+            hits.extend(fp_hits);
+            remaining_refs.retain(|r| !got.contains(&r.locus));
+        }
+        if !remaining_refs.is_empty() {
+            let gen_url = format!("{}/{}_genomic.fna.gz", https_base, asm_dir);
+            let gen_gz = work_dir.join(format!("{}_genomic.fna.gz", asm_acc));
+            guard.track(gen_gz.clone());
+            download_file_streaming(&gen_url, &gen_gz)?;
+            let gen_hits = extract_loci_from_assembly_source(
+                &gen_gz,
+                &asm_acc,
+                &remaining_refs,
+                &work_dir,
+                cfg,
+                &mut guard,
+            )?;
+            hits.extend(gen_hits);
+        }
+    }
+
+    drop(guard);
+    if !cfg.keep_raw_genomes {
+        let _ = fs::remove_dir_all(&work_dir);
+    }
+
+    hits.sort_by(|a, b| a.locus.cmp(&b.locus));
+    Ok(GenomeExtractionReport {
+        assembly_accession: asm_acc,
+        species: sp_name,
+        total_loci_requested,
+        extracted_loci: hits.len(),
+        elapsed_ms: t0.elapsed().as_millis(),
+        hits,
+        rescued_mitogenome: None,
+    })
+}

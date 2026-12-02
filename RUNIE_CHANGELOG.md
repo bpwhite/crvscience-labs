@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.12` — December 2026)
+## Summary Telemetry (`v2.0.13` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **47 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-047`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **48 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-048`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,23 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.13`] — 2026-12-02 — Supervisor Figure Panic-Free 1D Layout, Nested-Bracket Newick HPD Parser, Exact MRCA Vertex Matching & Dynamic MSC Scaling (`RN-2026-048`)
+
+- **Entry ID**: `RN-2026-048`
+- **Affected Modules**: `src/supervisor_figures.rs` (`layout_non_overlapping_1d`, `compute_centered_hpd_bar_bounds`, `match_calibrated_node_vertex`, `find_comment_key`, `parse_comment_block_annotations`, `parse_annotated_newick`, `render_bemisia_fig1_chronogram`, `render_bemisia_fig2_circular_phylogram`, `render_bemisia_fig3_quartet_msc`, `render_bemisia_skyline_6panel`)
+- **Gap Identified**:
+  1. `parse_annotated_newick` stopped comment scanning at the first `]` without tracking `[...]` nesting depth, and `parse_comment_block_annotations` greedily stripped trailing `]` characters without boundary-safe key matching—truncating LSD2/BEAST bracketed intervals (`ci95=[lo,hi]`, `CI_date=[lo,hi]`) and risking false substring matches (e.g., `stage=` matching `age=`).
+  2. Figure 1 right-hand clade cards and Figure 2 left/right perimeter pills used forward-only `.clamp(prev_bottom + gap, y_max)`, which could panic at runtime (`min > max`) when clades clustered near the bottom edge, while Figure 4 Skyline right-margin labels collided when clamped at the bottom axis.
+  3. Figure 1 calibrated node matching penalized only disjoint sector masks (`(v_mask & want_mask) == 0`), allowing partial-sector clades or the root to outscore an exact multi-sector MRCA; narrow two-sided 95% HPD bars also protruded asymmetrically right of `x_hi` when widened to minimum pixel width.
+  4. Figure 3 hardcoded `y_tree_step = 18.70` and a `"64-Species"` Panel A header (overflowing the canvas when `N > 64`), fell back to `"Aleyrodidae sp."` on missing taxon names, and Figure 4 lacked an empty-epoch `NaN` guard and full 3-trajectory `min_ne` scaling.
+- **Implementation**:
+  - Upgraded `parse_annotated_newick` (`read_comment`) with nested `[...]` depth tracking and `parse_comment_block_annotations` with single-bracket stripping, delimiter-boundary key matching (`find_comment_key`), and LSD2/BEAST `date=`/`caheight=`/`CI_date=`/`height_95%_HPD=` key aliases.
+  - Added panic-free 1D forward+backward bounded spacing solver `layout_non_overlapping_1d` across Figure 1 clade cards, Figure 2 perimeter pills, and Figure 4 Skyline endpoint labels; delegated `xml_esc` to `crate::prng_util::xml_escape` and escaped Figure 1 era headings.
+  - Added `match_calibrated_node_vertex` (strict exact-MRCA > tightest-superset > partial > disjoint scoring with deterministic post-order internal node indexing) and `compute_centered_hpd_bar_bounds` (symmetric pixel expansion strictly inside `[x_root, x_tips]`) in Figure 1.
+  - Made Figure 3 Panel A dynamically scale `y_tree_step` and its species-count header from the true MSC leaf count with a neutral `"Unassigned taxon"` fallback; hardened Figure 4 against empty epochs, `NaN` log scaling, top-edge Codon-12 offset overflow, and `< 6`-epoch pill placement; added 4 targeted unit tests in `src/supervisor_figures.rs`.
+
+---
 
 ### [`v2.0.12`] — 2026-12-02 — Native Rust 6-Frame Translated BLASTX Engine (`runie-blastx-cds`) & Spliced-Exon Nuclear CDS Extractor vs. `DIAMOND v2.2.8` (`RN-2026-047`)
 

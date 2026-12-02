@@ -17,11 +17,153 @@ use std::fs;
 use std::path::Path;
 
 pub(crate) fn xml_esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
+    crate::prng_util::xml_escape(s)
+}
+
+/// Panic-free 1D bounded non-overlapping layout solver for vertically stacked cards, pills, and labels.
+///
+/// Accepts `desired_tops` (already in ascending order of anchor position), item height `item_h`,
+/// minimum inter-item gap `min_gap`, and inclusive top bounds `[y_min, y_max]` (`y_max` is the
+/// maximum allowed top coordinate). Performs forward + backward relaxation and gracefully
+/// compresses inter-item spacing if `(n - 1) * (item_h + min_gap) > y_max - y_min` so `f64::clamp`
+/// can never panic with `min > max` and items never pile up or overflow the bottom canvas edge.
+pub(crate) fn layout_non_overlapping_1d(
+    desired_tops: &[f64],
+    item_h: f64,
+    min_gap: f64,
+    y_min: f64,
+    y_max: f64,
+) -> Vec<f64> {
+    let n = desired_tops.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let lo = y_min.min(y_max);
+    let hi = y_min.max(y_max);
+    if n == 1 {
+        let v = desired_tops[0];
+        return vec![if v.is_finite() { v.clamp(lo, hi) } else { lo }];
+    }
+    let span = (hi - lo).max(0.0);
+    let raw_step = (item_h + min_gap).max(0.0);
+    let max_fit_step = span / ((n - 1) as f64);
+    let step = raw_step.min(max_fit_step);
+
+    let mut pos: Vec<f64> = desired_tops
+        .iter()
+        .map(|&v| if v.is_finite() { v.clamp(lo, hi) } else { lo })
+        .collect();
+    for i in 1..n {
+        if pos[i] < pos[i - 1] + step {
+            pos[i] = pos[i - 1] + step;
+        }
+    }
+    if pos[n - 1] > hi {
+        pos[n - 1] = hi;
+    }
+    for i in (0..n - 1).rev() {
+        if pos[i] > pos[i + 1] - step {
+            pos[i] = pos[i + 1] - step;
+        }
+    }
+    for p in &mut pos {
+        *p = p.clamp(lo, hi);
+    }
+    pos
+}
+
+/// Computes symmetric, bounds-safe horizontal pixel endpoints `(vis_lo, vis_hi)` for a two-sided
+/// 95% HPD bar anchored on node vertex `bx`, guaranteeing `vis_lo <= bx <= vis_hi`, a minimum
+/// legible bar width `min_w` expanded symmetrically around `bx` (never protruding asymmetrically
+/// past `x_hi` or into tip labels), and strict clamping within `[x_min, x_max]`.
+pub(crate) fn compute_centered_hpd_bar_bounds(
+    bx: f64,
+    x_lo: f64,
+    x_hi: f64,
+    min_w: f64,
+    x_min: f64,
+    x_max: f64,
+) -> (f64, f64) {
+    let bound_lo = x_min.min(x_max);
+    let bound_hi = x_min.max(x_max);
+    let center = if bx.is_finite() {
+        bx.clamp(bound_lo, bound_hi)
+    } else {
+        0.5 * (bound_lo + bound_hi)
+    };
+    let mut left = if x_lo.is_finite() {
+        x_lo.min(center)
+    } else {
+        center
+    };
+    let mut right = if x_hi.is_finite() {
+        x_hi.max(center)
+    } else {
+        center
+    };
+    let target_w = min_w.max(0.0).min((bound_hi - bound_lo).max(0.0));
+    if right - left < target_w {
+        let half = 0.5 * target_w;
+        left = left.min(center - half);
+        right = right.max(center + half);
+        if right - left < target_w {
+            let mid = 0.5 * (left + right);
+            left = mid - half;
+            right = mid + half;
+        }
+    }
+    if left < bound_lo {
+        let shift = bound_lo - left;
+        left = bound_lo;
+        right = (right + shift).min(bound_hi);
+    }
+    if right > bound_hi {
+        let shift = right - bound_hi;
+        right = bound_hi;
+        left = (left - shift).max(bound_lo);
+    }
+    (left.clamp(bound_lo, bound_hi), right.clamp(bound_lo, bound_hi))
+}
+
+/// Scores internal chronogram vertices `(age_ma, y_slot, sector_mask, subtree_leaves)` to select
+/// the best unused 1-to-1 MRCA vertex for a calibrated node, strictly preferring exact sector-set
+/// matches over tightest supersets, partial overlaps, and disjoint clades.
+pub(crate) fn match_calibrated_node_vertex(
+    internal_verts: &[(f64, f64, u8, usize)],
+    used_verts: &[bool],
+    target_age_ma: f64,
+    want_mask: u8,
+    max_ma: f64,
+) -> Option<usize> {
+    let scale = max_ma.max(1.0);
+    let mut best_vi: Option<usize> = None;
+    let mut best_cost = f64::INFINITY;
+    for (vi, &(v_age, _v_slot, v_mask, _v_sz)) in internal_verts.iter().enumerate() {
+        if used_verts.get(vi).copied().unwrap_or(false) {
+            continue;
+        }
+        let age_diff = (v_age - target_age_ma).abs();
+        let sec_penalty = if want_mask == 0 {
+            0.0
+        } else if v_mask == want_mask {
+            0.0
+        } else if (v_mask & want_mask) == want_mask {
+            let extra = (v_mask & !want_mask).count_ones() as f64;
+            extra * 2.5 * scale
+        } else if (v_mask & want_mask) != 0 {
+            let missing = (want_mask & !v_mask).count_ones() as f64;
+            let extra = (v_mask & !want_mask).count_ones() as f64;
+            (12.0 * missing + 2.5 * extra) * scale
+        } else {
+            50.0 * scale
+        };
+        let cost = age_diff + sec_penalty;
+        if cost < best_cost {
+            best_cost = cost;
+            best_vi = Some(vi);
+        }
+    }
+    best_vi
 }
 
 pub(crate) fn sector_hex(sec: &str) -> &'static str {
@@ -1257,19 +1399,46 @@ fn sector_tag_of_rank(rk: usize) -> &'static str {
     }
 }
 
+fn find_comment_key(lower: &str, key: &str) -> Option<usize> {
+    let bytes = lower.as_bytes();
+    let mut search_from = 0usize;
+    while search_from < lower.len() {
+        let rel = lower[search_from..].find(key)?;
+        let pos = search_from + rel;
+        let boundary_ok = pos == 0
+            || matches!(
+                bytes[pos - 1],
+                b',' | b'&' | b';' | b':' | b' ' | b'\t' | b'\r' | b'\n'
+            );
+        if boundary_ok {
+            return Some(pos);
+        }
+        search_from = pos + 1;
+    }
+    None
+}
+
 fn parse_comment_block_annotations(comment: &str) -> (Option<f64>, Option<(f64, f64)>) {
-    let inner = comment
-        .trim()
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .trim_start_matches('&')
+    let trimmed = comment.trim();
+    let stripped = trimmed
+        .strip_prefix('[')
+        .unwrap_or(trimmed);
+    let stripped = stripped
+        .strip_suffix(']')
+        .unwrap_or(stripped)
+        .trim();
+    let inner = stripped
+        .strip_prefix('&')
+        .unwrap_or(stripped)
         .trim();
     let lower = inner.to_ascii_lowercase();
     let mut age_ma = None;
-    for key in ["age_ma=", "age=", "height="] {
-        if let Some(pos) = lower.find(key) {
+    for key in ["age_ma=", "age=", "date=", "height=", "caheight="] {
+        if let Some(pos) = find_comment_key(&lower, key) {
             let tail = &inner[pos + key.len()..];
-            let end = tail.find(|c: char| c == ',' || c == ']' || c.is_whitespace()).unwrap_or(tail.len());
+            let end = tail
+                .find(|c: char| c == ',' || c == ']' || c == ';' || c.is_whitespace())
+                .unwrap_or(tail.len());
             if let Ok(v) = tail[..end].trim().parse::<f64>() {
                 if v.is_finite() {
                     age_ma = Some(v);
@@ -1279,14 +1448,26 @@ fn parse_comment_block_annotations(comment: &str) -> (Option<f64>, Option<(f64, 
         }
     }
     let mut ci_95 = None;
-    for key in ["ci95=", "ci95_ma=", "95%_hpd=", "hpd95=", "hpd="] {
-        if let Some(pos) = lower.find(key) {
+    for key in [
+        "ci95=",
+        "ci95_ma=",
+        "ci_date=",
+        "ci_height=",
+        "height_95%_hpd=",
+        "caheight_95%_hpd=",
+        "95%_hpd=",
+        "hpd95=",
+        "hpd=",
+    ] {
+        if let Some(pos) = find_comment_key(&lower, key) {
             let tail = inner[pos + key.len()..].trim_start();
             let rest = tail.trim_start_matches(|c: char| c == '{' || c == '[');
             if let Some(close) = rest.find(|c: char| c == '}' || c == ']') {
                 let parts: Vec<&str> = rest[..close].split(',').collect();
                 if parts.len() == 2 {
-                    if let (Ok(a), Ok(b)) = (parts[0].trim().parse::<f64>(), parts[1].trim().parse::<f64>()) {
+                    if let (Ok(a), Ok(b)) =
+                        (parts[0].trim().parse::<f64>(), parts[1].trim().parse::<f64>())
+                    {
                         if a.is_finite() && b.is_finite() {
                             ci_95 = Some((a.min(b), a.max(b)));
                             break;
@@ -1314,11 +1495,14 @@ fn parse_annotated_newick(newick: &str) -> Option<RawNewickNode> {
             skip_ws(b, i);
             if *i < b.len() && b[*i] == b'[' {
                 let start = *i;
+                let mut depth = 1usize;
                 *i += 1;
-                while *i < b.len() && b[*i] != b']' {
-                    *i += 1;
-                }
-                if *i < b.len() && b[*i] == b']' {
+                while *i < b.len() && depth > 0 {
+                    if b[*i] == b'[' {
+                        depth += 1;
+                    } else if b[*i] == b']' {
+                        depth -= 1;
+                    }
                     *i += 1;
                 }
                 let s = String::from_utf8_lossy(&b[start..*i]);
@@ -2144,7 +2328,7 @@ fn render_bemisia_fig1_chronogram(
             r##"<text x="{:.1}" y="36" text-anchor="middle" font-size="{:.1}" font-weight="700" fill="#475569">{}</text>"##,
             bx0 + bw * 0.5,
             era_fs,
-            nm
+            xml_esc(nm)
         ));
     }
 
@@ -2210,7 +2394,7 @@ fn render_bemisia_fig1_chronogram(
     let mut internal_verts: Vec<(f64, f64, u8, usize)> = Vec::new();
     collect_internal_vertices(root, &mut internal_verts);
     let mut used_verts = vec![false; internal_verts.len()];
-    let mut cal_vert_keys: std::collections::HashSet<(u64, u64)> =
+    let mut cal_vert_indices: std::collections::HashSet<usize> =
         std::collections::HashSet::with_capacity(manifest.calibrated_nodes.len());
     let node_y_slots = theme.fig1_node_y_slots;
     let mut bar_coords: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(manifest.calibrated_nodes.len());
@@ -2220,28 +2404,17 @@ fn render_bemisia_fig1_chronogram(
             continue;
         }
         let want_mask = sector_letters_mask(&cn.sector_code);
-        let mut best_vi: Option<usize> = None;
-        let mut best_cost = f64::INFINITY;
-        for (vi, &(v_age, _v_slot, v_mask, _v_sz)) in internal_verts.iter().enumerate() {
-            if used_verts[vi] {
-                continue;
-            }
-            let age_diff = (v_age - cn.age_ma).abs();
-            let sec_penalty = if want_mask != 0 && (v_mask & want_mask) == 0 {
-                50.0 * max_ma.max(1.0)
-            } else {
-                0.0
-            };
-            let cost = age_diff + sec_penalty;
-            if cost < best_cost {
-                best_cost = cost;
-                best_vi = Some(vi);
-            }
-        }
+        let best_vi = match_calibrated_node_vertex(
+            &internal_verts,
+            &used_verts,
+            cn.age_ma,
+            want_mask,
+            max_ma,
+        );
         let (matched_age, exact_slot) = if let Some(vi) = best_vi {
             used_verts[vi] = true;
+            cal_vert_indices.insert(vi);
             let (va, vs, _, _) = internal_verts[vi];
-            cal_vert_keys.insert((va.to_bits(), vs.to_bits()));
             (va, vs)
         } else {
             let fallback_slot = node_y_slots[idx.min(node_y_slots.len() - 1)]
@@ -2249,8 +2422,10 @@ fn render_bemisia_fig1_chronogram(
             (cn.age_ma, fallback_slot)
         };
         let bx = x_ma(matched_age);
-        let x_lo = x_ma(cn.ci_max_ma.max(matched_age));
-        let x_hi = x_ma(cn.ci_min_ma.min(matched_age));
+        let raw_x_lo = x_ma(cn.ci_max_ma.max(matched_age));
+        let raw_x_hi = x_ma(cn.ci_min_ma.min(matched_age));
+        let (x_lo, x_hi) =
+            compute_centered_hpd_bar_bounds(bx, raw_x_lo, raw_x_hi, 6.0, x_root, x_tips);
         let by = y_of(exact_slot);
         bar_coords.push((bx, by, x_lo, x_hi));
     }
@@ -2311,7 +2486,10 @@ fn render_bemisia_fig1_chronogram(
     // (satisfying Rule 2.00.5: N - 1 / N - 1 internal nodes carry empirical two-sided 95% HPD bars)
     fn draw_chrono_intervals_rec(
         n: &EmpiricalBifNode,
-        cal_vert_keys: &std::collections::HashSet<(u64, u64)>,
+        cal_vert_indices: &std::collections::HashSet<usize>,
+        postorder_idx: &mut usize,
+        x_root: f64,
+        x_tips: f64,
         x_ma: &dyn Fn(f64) -> f64,
         y_of: &dyn Fn(f64) -> f64,
         svg: &mut String,
@@ -2321,9 +2499,21 @@ fn render_bemisia_fig1_chronogram(
             return;
         }
         for ch in &n.children {
-            draw_chrono_intervals_rec(ch, cal_vert_keys, x_ma, y_of, svg, fb);
+            draw_chrono_intervals_rec(
+                ch,
+                cal_vert_indices,
+                postorder_idx,
+                x_root,
+                x_tips,
+                x_ma,
+                y_of,
+                svg,
+                fb,
+            );
         }
-        if cal_vert_keys.contains(&(n.age_ma.to_bits(), n.y_slot.to_bits())) {
+        let my_idx = *postorder_idx;
+        *postorder_idx += 1;
+        if cal_vert_indices.contains(&my_idx) {
             return;
         }
         let nx = x_ma(n.age_ma);
@@ -2334,9 +2524,11 @@ fn render_bemisia_fig1_chronogram(
             let lo_ma = ci_lo_ma.min(n.age_ma).max(0.0);
             let hi_ma = ci_hi_ma.max(n.age_ma);
             if hi_ma > lo_ma {
-                let x_lo = x_ma(hi_ma);
-                let x_hi = x_ma(lo_ma);
-                let bar_w = (x_hi - x_lo).max(4.0);
+                let raw_x_lo = x_ma(hi_ma);
+                let raw_x_hi = x_ma(lo_ma);
+                let (x_lo, x_hi) =
+                    compute_centered_hpd_bar_bounds(nx, raw_x_lo, raw_x_hi, 4.0, x_root, x_tips);
+                let bar_w = (x_hi - x_lo).max(1.0);
                 let dot_fill = if n.ufboot >= 95.0 { "#ffffff" } else { col };
                 svg.push_str(&format!(
                     r##"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="5.2" rx="1.8" fill="{}" fill-opacity="0.24" stroke="{}" stroke-width="0.95"/><line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.45" stroke-linecap="butt"/><line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.2"/><line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.2"/><circle cx="{:.2}" cy="{:.2}" r="2.4" fill="{}" stroke="{}" stroke-width="1.35"/>"##,
@@ -2367,7 +2559,18 @@ fn render_bemisia_fig1_chronogram(
             fb.fill_rect(nx as i32 - 2, ny as i32 - 2, 4, 4, rgb);
         }
     }
-    draw_chrono_intervals_rec(root, &cal_vert_keys, &x_ma, &y_of, &mut svg, &mut fb);
+    let mut postorder_idx = 0usize;
+    draw_chrono_intervals_rec(
+        root,
+        &cal_vert_indices,
+        &mut postorder_idx,
+        x_root,
+        x_tips,
+        &x_ma,
+        &y_of,
+        &mut svg,
+        &mut fb,
+    );
 
     let mut placed_badges: Vec<(f64, f64)> = Vec::with_capacity(manifest.calibrated_nodes.len());
     for (idx, cn) in manifest.calibrated_nodes.iter().enumerate() {
@@ -2375,7 +2578,7 @@ fn render_bemisia_fig1_chronogram(
             continue;
         }
         let (bx, by, x_lo, x_hi) = bar_coords[idx];
-        let bar_w = (x_hi - x_lo).max(6.0);
+        let bar_w = (x_hi - x_lo).max(1.0);
         svg.push_str(&format!(
             r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="7.6" rx="2.5" fill="#2563eb" fill-opacity="0.32" stroke="#1e3a8a" stroke-width="1.3"/><line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#0f172a" stroke-width="2.4" stroke-linecap="butt"/><line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#0f172a" stroke-width="2.0"/><line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#0f172a" stroke-width="2.0"/><circle cx="{:.1}" cy="{:.1}" r="3.6" fill="#ffffff" stroke="#0f172a" stroke-width="1.8"/>"##,
             x_lo, by - 3.8, bar_w,
@@ -2529,13 +2732,15 @@ fn render_bemisia_fig1_chronogram(
             .cmp(&b.anchor_i0)
             .then_with(|| a.anchor_ym.partial_cmp(&b.anchor_ym).unwrap_or(std::cmp::Ordering::Equal))
     });
-    let mut prev_card_bottom = 16.0_f64;
-    for card in &card_anchors {
+    let card_h = 54.0_f64;
+    let desired_card_ys: Vec<f64> = card_anchors
+        .iter()
+        .map(|card| card.anchor_ym - card_h * 0.5)
+        .collect();
+    let placed_card_ys = layout_non_overlapping_1d(&desired_card_ys, card_h, 8.0, 24.0, 1120.0);
+    for (card, &card_y) in card_anchors.iter().zip(placed_card_ys.iter()) {
         let col = sector_hex(card.sec);
         let rgb = sector_rgb(card.sec);
-        let card_h = 54.0_f64;
-        let card_y = (card.anchor_ym - card_h * 0.5).clamp(prev_card_bottom + 8.0, 1120.0);
-        prev_card_bottom = card_y + card_h;
         svg.push_str(&format!(
             r##"<line x1="1048" y1="{:.1}" x2="1068" y2="{:.1}" stroke="{}" stroke-width="1.4" stroke-dasharray="3,2"/>"##,
             card.anchor_ym,
@@ -2760,21 +2965,23 @@ fn render_bemisia_fig2_circular_phylogram(
             .partial_cmp(&active_pills[b].amid.sin())
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    let mut prev_r_bot = 16.0_f64;
-    for ai in right_idxs {
-        let py = (cy + 475.0 * active_pills[ai].amid.sin() - ph * 0.5)
-            .clamp(prev_r_bot + 10.0, 980.0);
-        prev_r_bot = py + ph;
+    let desired_r_ys: Vec<f64> = right_idxs
+        .iter()
+        .map(|&ai| cy + 475.0 * active_pills[ai].amid.sin() - ph * 0.5)
+        .collect();
+    let placed_r_ys = layout_non_overlapping_1d(&desired_r_ys, ph, 10.0, 26.0, 980.0 - ph);
+    for (&ai, &py) in right_idxs.iter().zip(placed_r_ys.iter()) {
         let dy = (py + ph * 0.5) - cy;
         let x_circ = (474.0_f64.powi(2) - dy * dy).max(0.0).sqrt();
         let px = (cx + x_circ + 36.0).clamp(760.0, 1218.0);
         pill_coords[ai] = (px, py);
     }
-    let mut prev_l_bot = 16.0_f64;
-    for ai in left_idxs {
-        let py = (cy + 475.0 * active_pills[ai].amid.sin() - ph * 0.5)
-            .clamp(prev_l_bot + 10.0, 980.0);
-        prev_l_bot = py + ph;
+    let desired_l_ys: Vec<f64> = left_idxs
+        .iter()
+        .map(|&ai| cy + 475.0 * active_pills[ai].amid.sin() - ph * 0.5)
+        .collect();
+    let placed_l_ys = layout_non_overlapping_1d(&desired_l_ys, ph, 10.0, 26.0, 980.0 - ph);
+    for (&ai, &py) in left_idxs.iter().zip(placed_l_ys.iter()) {
         let dy = (py + ph * 0.5) - cy;
         let x_circ = (474.0_f64.powi(2) - dy * dy).max(0.0).sqrt();
         let px = (cx - x_circ - 36.0 - pw).clamp(16.0, 720.0 - pw);
@@ -3269,36 +3476,6 @@ fn render_bemisia_fig3_quartet_msc(
         );
     }
 
-    // =========================================================================
-    // PANEL A (Left: x=18..902, y=16..1344): Full 64-Species ASTRAL-Native Species Tree
-    // =========================================================================
-    svg.push_str(r##"<rect x="18" y="16" width="884" height="1328" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>"##);
-    svg.push_str(r##"<rect x="18" y="16" width="884" height="36" rx="8" fill="#0f172a"/>"##);
-    svg.push_str(&format!(
-        r##"<text x="34" y="39" font-size="11.6" font-weight="800" fill="#f8fafc">Panel A | 64-Species ASTRAL-Equivalent Quartet Coalescent Species Tree ({} Loci; {} Quartets; CU Scale)</text>"##,
-        study.msc_regime1_ry3.gene_tree_count,
-        study.msc_regime1_ry3.total_quartets_evaluated
-    ));
-    svg.push_str(&format!(
-        r##"<text x="34" y="68" font-size="9.3" font-weight="700" fill="#334155">Satisfied = {} / {} (Normalized Q = {:.4}) | Mean LPP = {:.4} | Internal = Empirical d_CU; Terminal Stub = 0.55 CU</text>"##,
-        study.msc_regime1_ry3.satisfied_quartet_score as usize,
-        study.msc_regime1_ry3.total_quartets_evaluated,
-        study.msc_regime1_ry3.normalized_quartet_score,
-        study.msc_regime1_ry3.mean_local_posterior_pp1
-    ));
-    fb.fill_rect(18, 16, 884, 36, (15, 23, 42));
-    fb.draw_text(
-        32,
-        28,
-        &format!(
-            "Panel A | 64-Species ASTRAL-Equivalent Quartet Coalescent Tree ({} Loci; CU Scale)",
-            study.msc_regime1_ry3.gene_tree_count
-        ),
-        (56, 189, 248),
-        1,
-        Some(850),
-    );
-
     let empty = HashMap::new();
     let parsed_msc = parse_phylo_tree(&study.msc_regime1_ry3.species_tree_newick, false, &empty)
         .or_else(|| parse_phylo_tree(&manifest.solved_newick_topology, false, &empty))
@@ -3319,10 +3496,43 @@ fn render_bemisia_fig3_quartet_msc(
         find_best_outgroup_path(&unrooted_msc, &mut cur_path, &mut best_sc, &mut best_path);
     }
     let mut msc_root = reroot_msc_tree_at_path(unrooted_msc, &best_path);
+    let msc_leaf_count = (msc_root.a_count + msc_root.non_a_count).max(1);
+
+    // =========================================================================
+    // PANEL A (Left: x=18..902, y=16..1344): Full ASTRAL-Native Species Tree
+    // =========================================================================
+    svg.push_str(r##"<rect x="18" y="16" width="884" height="1328" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>"##);
+    svg.push_str(r##"<rect x="18" y="16" width="884" height="36" rx="8" fill="#0f172a"/>"##);
+    svg.push_str(&format!(
+        r##"<text x="34" y="39" font-size="11.6" font-weight="800" fill="#f8fafc">Panel A | {}-Species ASTRAL-Equivalent Quartet Coalescent Species Tree ({} Loci; {} Quartets; CU Scale)</text>"##,
+        msc_leaf_count,
+        study.msc_regime1_ry3.gene_tree_count,
+        study.msc_regime1_ry3.total_quartets_evaluated
+    ));
+    svg.push_str(&format!(
+        r##"<text x="34" y="68" font-size="9.3" font-weight="700" fill="#334155">Satisfied = {} / {} (Normalized Q = {:.4}) | Mean LPP = {:.4} | Internal = Empirical d_CU; Terminal Stub = 0.55 CU</text>"##,
+        study.msc_regime1_ry3.satisfied_quartet_score as usize,
+        study.msc_regime1_ry3.total_quartets_evaluated,
+        study.msc_regime1_ry3.normalized_quartet_score,
+        study.msc_regime1_ry3.mean_local_posterior_pp1
+    ));
+    fb.fill_rect(18, 16, 884, 36, (15, 23, 42));
+    fb.draw_text(
+        32,
+        28,
+        &format!(
+            "Panel A | {}-Species ASTRAL-Equivalent Quartet Coalescent Tree ({} Loci; CU Scale)",
+            msc_leaf_count,
+            study.msc_regime1_ry3.gene_tree_count
+        ),
+        (56, 189, 248),
+        1,
+        Some(850),
+    );
 
     let mut leaf_counter = 0usize;
     let y_tree_top = 86.0_f64;
-    let y_tree_step = 18.70_f64; // 64 taxa -> 86 + 63*18.70 = 1264.1 px
+    let y_tree_step = (1178.0_f64 / (msc_leaf_count.saturating_sub(1).max(1) as f64)).clamp(9.0, 28.0);
     orient_and_layout_msc_tree(&mut msc_root, 0.0, true, &mut leaf_counter, y_tree_top, y_tree_step);
 
     let max_cu_raw = max_cum_cu(&msc_root).max(4.0);
@@ -3403,7 +3613,7 @@ fn render_bemisia_fig3_quartet_msc(
             let org = org_by_tip
                 .get(&n.tip_code)
                 .map(|(o, _)| o.as_str())
-                .unwrap_or("Aleyrodidae sp.");
+                .unwrap_or("Unassigned taxon");
             let disp_lbl = format!("{} {}", n.tip_code, truncate_word_clean(org, 36));
             svg.push_str(&format!(
                 r##"<text x="{:.1}" y="{:.1}" font-size="8.4" font-weight="700" fill="#0f172a">{}</text>"##,
@@ -3918,165 +4128,184 @@ pub(crate) fn render_bemisia_skyline_6panel(
             .epochs
             .iter()
             .flat_map(|e| [e.runie_ry3_ne_hi95, e.codon12_ne_median, e.raw0_ne_median])
+            .filter(|v| v.is_finite() && *v > 0.0)
             .fold(10_000.0_f64, f64::max)
             * 1.15;
-        let min_ne = (c
+        let raw_min_ne = c
             .epochs
             .iter()
-            .map(|e| e.runie_ry3_ne_lo95)
-            .fold(f64::INFINITY, f64::min)
-            * 0.72)
-            .max(400.0);
+            .flat_map(|e| [e.runie_ry3_ne_lo95, e.codon12_ne_median, e.raw0_ne_median])
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .fold(f64::INFINITY, f64::min);
+        let min_ne = if raw_min_ne.is_finite() {
+            (raw_min_ne * 0.72).max(400.0)
+        } else {
+            400.0
+        };
 
         let log_min = min_ne.log10();
         let log_max = (max_ne.log10()).max(log_min + 0.5);
         let y_ne = |ne: f64| -> f64 {
-            let lv = ne.max(min_ne).log10();
+            let safe_ne = if ne.is_finite() { ne.max(min_ne) } else { min_ne };
+            let lv = safe_ne.log10();
             gy1 - ((lv - log_min) / (log_max - log_min)).clamp(0.0, 1.0) * (gy1 - gy0)
         };
         let n_ep = c.epochs.len().max(2);
         let x_ep = |ei: usize| -> f64 { gx0 + (ei as f64 / ((n_ep - 1) as f64)) * (gx1 - gx0) };
 
-        // Shaded 95% HPD polygon for RuNIE RY3 MCMC
-        let mut poly = String::new();
-        for (ei, ep) in c.epochs.iter().enumerate() {
-            poly.push_str(&format!("{:.1},{:.1} ", x_ep(ei), y_ne(ep.runie_ry3_ne_hi95)));
-        }
-        for (ei, ep) in c.epochs.iter().enumerate().rev() {
-            poly.push_str(&format!("{:.1},{:.1} ", x_ep(ei), y_ne(ep.runie_ry3_ne_lo95)));
-        }
-        svg.push_str(&format!(
-            r##"<polygon points="{}" fill="{}" fill-opacity="0.16"/>"##,
-            poly.trim(),
-            pcol
-        ));
-
-        let mut path_ry3 = String::new();
-        let mut path_c12 = String::new();
-        let mut path_rw0 = String::new();
-        let mut c12_ys = Vec::with_capacity(n_ep);
-
-        for (ei, ep) in c.epochs.iter().enumerate() {
-            let xp = x_ep(ei);
-            let yr = y_ne(ep.runie_ry3_ne_median);
-            let mut yc = y_ne(ep.codon12_ne_median);
-            if (yc - yr).abs() < 7.0 {
-                yc = yr - 6.5; // Mandatory -6.5 px visual offset guard!
+        if !c.epochs.is_empty() {
+            // Shaded 95% HPD polygon for RuNIE RY3 MCMC
+            let mut poly = String::new();
+            for (ei, ep) in c.epochs.iter().enumerate() {
+                poly.push_str(&format!("{:.1},{:.1} ", x_ep(ei), y_ne(ep.runie_ry3_ne_hi95)));
             }
-            c12_ys.push(yc);
-            let y0 = y_ne(ep.raw0_ne_median);
-            let cmd = if ei == 0 { "M" } else { "L" };
-            path_ry3.push_str(&format!("{} {:.1},{:.1} ", cmd, xp, yr));
-            path_c12.push_str(&format!("{} {:.1},{:.1} ", cmd, xp, yc));
-            path_rw0.push_str(&format!("{} {:.1},{:.1} ", cmd, xp, y0));
+            for (ei, ep) in c.epochs.iter().enumerate().rev() {
+                poly.push_str(&format!("{:.1},{:.1} ", x_ep(ei), y_ne(ep.runie_ry3_ne_lo95)));
+            }
+            svg.push_str(&format!(
+                r##"<polygon points="{}" fill="{}" fill-opacity="0.16"/>"##,
+                poly.trim(),
+                pcol
+            ));
 
-            // Dynamic X-axis epoch ticks from actual empirical UPGMA+MCMC skyline time midpoints
-            let t_ka = ep.time_midpoint_ka;
-            let x_lbl = if ei + 1 == c.epochs.len() && t_ka < 0.5 {
-                "Present".to_string()
-            } else if t_ka >= 1000.0 {
-                format!("{:.1}Ma", t_ka / 1000.0)
-            } else if t_ka >= 10.0 {
-                format!("{:.0}ka", t_ka)
-            } else if t_ka >= 1.0 {
-                format!("{:.1}ka", t_ka)
-            } else if t_ka >= 0.05 {
-                format!("{:.2}ka", t_ka)
+            let mut path_ry3 = String::new();
+            let mut path_c12 = String::new();
+            let mut path_rw0 = String::new();
+            let mut c12_ys = Vec::with_capacity(c.epochs.len());
+
+            for (ei, ep) in c.epochs.iter().enumerate() {
+                let xp = x_ep(ei);
+                let yr = y_ne(ep.runie_ry3_ne_median);
+                let mut yc = y_ne(ep.codon12_ne_median);
+                if (yc - yr).abs() < 7.0 {
+                    yc = if yr - 6.5 >= gy0 + 3.0 {
+                        yr - 6.5
+                    } else {
+                        (yr + 6.5).min(gy1 - 3.0)
+                    }; // Mandatory 6.5 px visual offset guard clamped inside plot box!
+                }
+                c12_ys.push(yc);
+                let y0 = y_ne(ep.raw0_ne_median);
+                let cmd = if ei == 0 { "M" } else { "L" };
+                path_ry3.push_str(&format!("{} {:.1},{:.1} ", cmd, xp, yr));
+                path_c12.push_str(&format!("{} {:.1},{:.1} ", cmd, xp, yc));
+                path_rw0.push_str(&format!("{} {:.1},{:.1} ", cmd, xp, y0));
+
+                // Dynamic X-axis epoch ticks from actual empirical UPGMA+MCMC skyline time midpoints
+                let t_ka = ep.time_midpoint_ka;
+                let x_lbl = if ei + 1 == c.epochs.len() && t_ka < 0.5 {
+                    "Present".to_string()
+                } else if t_ka >= 1000.0 {
+                    format!("{:.1}Ma", t_ka / 1000.0)
+                } else if t_ka >= 10.0 {
+                    format!("{:.0}ka", t_ka)
+                } else if t_ka >= 1.0 {
+                    format!("{:.1}ka", t_ka)
+                } else if t_ka >= 0.05 {
+                    format!("{:.2}ka", t_ka)
+                } else {
+                    "Present".to_string()
+                };
+                svg.push_str(&format!(
+                    r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#e2e8f0" stroke-width="0.8"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="8.6" font-weight="600" fill="#475569">{}</text>"##,
+                    xp, gy0, xp, gy1, xp, gy1 + 16.0, x_lbl
+                ));
+            }
+
+            svg.push_str(&format!(
+                r##"<path d="{}" fill="none" stroke="#dc2626" stroke-width="2.1" stroke-dasharray="2.5,3.5"/>"##,
+                path_rw0.trim()
+            ));
+            svg.push_str(&format!(
+                r##"<path d="{}" fill="none" stroke="#d97706" stroke-width="2.2" stroke-dasharray="9,4"/>"##,
+                path_c12.trim()
+            ));
+            svg.push_str(&format!(
+                r##"<path d="{}" fill="none" stroke="{}" stroke-width="2.7"/>"##,
+                path_ry3.trim(),
+                pcol
+            ));
+
+            // Geometric markers + dual-line value pills on key epochs
+            let second_pill_idx = if c.epochs.len() > 5 {
+                5
             } else {
-                "Present".to_string()
+                c.epochs.len().saturating_sub(2)
             };
-            svg.push_str(&format!(
-                r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#e2e8f0" stroke-width="0.8"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="8.6" font-weight="600" fill="#475569">{}</text>"##,
-                xp, gy0, xp, gy1, xp, gy1 + 16.0, x_lbl
-            ));
-        }
-
-        svg.push_str(&format!(
-            r##"<path d="{}" fill="none" stroke="#dc2626" stroke-width="2.1" stroke-dasharray="2.5,3.5"/>"##,
-            path_rw0.trim()
-        ));
-        svg.push_str(&format!(
-            r##"<path d="{}" fill="none" stroke="#d97706" stroke-width="2.2" stroke-dasharray="9,4"/>"##,
-            path_c12.trim()
-        ));
-        svg.push_str(&format!(
-            r##"<path d="{}" fill="none" stroke="{}" stroke-width="2.7"/>"##,
-            path_ry3.trim(),
-            pcol
-        ));
-
-        // Geometric markers + dual-line value pills on key epochs
-        for (ei, ep) in c.epochs.iter().enumerate() {
-            let xp = x_ep(ei);
-            let yr = y_ne(ep.runie_ry3_ne_median);
-            let yc = c12_ys[ei];
-            let y0 = y_ne(ep.raw0_ne_median);
-            svg.push_str(&format!(
-                r##"<polygon points="{:.1},{:.1} {:.1},{:.1} {:.1},{:.1}" fill="#ffffff" stroke="#dc2626" stroke-width="1.3"/>"##,
-                xp, y0 - 3.5, xp - 3.2, y0 + 2.8, xp + 3.2, y0 + 2.8
-            ));
-            svg.push_str(&format!(
-                r##"<rect x="{:.1}" y="{:.1}" width="6.2" height="6.2" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>"##,
-                xp - 3.1, yc - 3.1
-            ));
-            svg.push_str(&format!(
-                r##"<circle cx="{:.1}" cy="{:.1}" r="3.6" fill="{}"/>"##,
-                xp, yr, pcol
-            ));
-            if ei == 1 || ei == 5 {
-                let pill_y = (yr + 10.0).clamp(gy0 + 8.0, gy1 - 28.0);
+            for (ei, ep) in c.epochs.iter().enumerate() {
+                let xp = x_ep(ei);
+                let yr = y_ne(ep.runie_ry3_ne_median);
+                let yc = c12_ys[ei];
+                let y0 = y_ne(ep.raw0_ne_median);
                 svg.push_str(&format!(
-                    r##"<rect x="{:.1}" y="{:.1}" width="78" height="22" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#cbd5e1" stroke-width="0.8"/>"##,
-                    xp - 39.0, pill_y
+                    r##"<polygon points="{:.1},{:.1} {:.1},{:.1} {:.1},{:.1}" fill="#ffffff" stroke="#dc2626" stroke-width="1.3"/>"##,
+                    xp, y0 - 3.5, xp - 3.2, y0 + 2.8, xp + 3.2, y0 + 2.8
                 ));
                 svg.push_str(&format!(
-                    r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="7.6" font-weight="700" fill="{}">● {:.0}k</text><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="7.4" font-weight="700" fill="#b45309">□ {:.0}k</text>"##,
-                    xp,
-                    pill_y + 9.0,
-                    pcol,
-                    ep.runie_ry3_ne_median / 1000.0,
-                    xp,
-                    pill_y + 18.5,
-                    ep.codon12_ne_median / 1000.0
+                    r##"<rect x="{:.1}" y="{:.1}" width="6.2" height="6.2" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>"##,
+                    xp - 3.1, yc - 3.1
                 ));
-            }
-        }
-
-        // Direct right-margin on-curve endpoint labels with leader lines pointing to all 3 trajectory endpoints!
-        if let Some(last_ep) = c.epochs.last() {
-            let xe = x_ep(n_ep - 1);
-            let yr_e = y_ne(last_ep.runie_ry3_ne_median);
-            let yc_e = *c12_ys.last().unwrap_or(&yr_e);
-            let y0_e = y_ne(last_ep.raw0_ne_median);
-
-            let mut end_pts = [
-                (y0_e, "△ 0-Beaker", "#dc2626"),
-                (yc_e, "□ Codon-12", "#b45309"),
-                (yr_e, "● RuNIE RY3", pcol),
-            ];
-            end_pts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-            // Enforce minimum 15 px vertical spacing between right-margin endpoint labels
-            let mut label_ys = [end_pts[0].0, end_pts[1].0, end_pts[2].0];
-            if label_ys[1] < label_ys[0] + 15.0 {
-                label_ys[1] = label_ys[0] + 15.0;
-            }
-            if label_ys[2] < label_ys[1] + 15.0 {
-                label_ys[2] = label_ys[1] + 15.0;
-            }
-            for k in 0..3 {
-                let ly = label_ys[k].clamp(gy0 + 8.0, gy1 - 4.0);
                 svg.push_str(&format!(
-                    r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="{}" stroke-width="1.0" stroke-dasharray="2,2"/><text x="{:.1}" y="{:.1}" font-size="8.2" font-weight="800" fill="{}">{}</text>"##,
-                    xe + 4.0,
-                    end_pts[k].0,
-                    gx1 + 14.0,
-                    ly - 2.5,
-                    end_pts[k].2,
-                    gx1 + 17.0,
-                    ly,
-                    end_pts[k].2,
-                    end_pts[k].1
+                    r##"<circle cx="{:.1}" cy="{:.1}" r="3.6" fill="{}"/>"##,
+                    xp, yr, pcol
                 ));
+                if ei == 1 || (ei == second_pill_idx && second_pill_idx > 1) {
+                    let pill_x = (xp - 39.0).clamp(gx0 + 2.0, gx1 - 80.0);
+                    let pill_cx = pill_x + 39.0;
+                    let pill_y = (yr + 10.0).clamp(gy0 + 8.0, gy1 - 28.0);
+                    svg.push_str(&format!(
+                        r##"<rect x="{:.1}" y="{:.1}" width="78" height="22" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#cbd5e1" stroke-width="0.8"/>"##,
+                        pill_x, pill_y
+                    ));
+                    svg.push_str(&format!(
+                        r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="7.6" font-weight="700" fill="{}">● {:.0}k</text><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="7.4" font-weight="700" fill="#b45309">□ {:.0}k</text>"##,
+                        pill_cx,
+                        pill_y + 9.0,
+                        pcol,
+                        ep.runie_ry3_ne_median / 1000.0,
+                        pill_cx,
+                        pill_y + 18.5,
+                        ep.codon12_ne_median / 1000.0
+                    ));
+                }
+            }
+
+            // Direct right-margin on-curve endpoint labels with leader lines pointing to all 3 trajectory endpoints!
+            if let Some(last_ep) = c.epochs.last() {
+                let xe = x_ep(c.epochs.len() - 1);
+                let yr_e = y_ne(last_ep.runie_ry3_ne_median);
+                let yc_e = *c12_ys.last().unwrap_or(&yr_e);
+                let y0_e = y_ne(last_ep.raw0_ne_median);
+
+                let mut end_pts = [
+                    (y0_e, "△ 0-Beaker", "#dc2626"),
+                    (yc_e, "□ Codon-12", "#b45309"),
+                    (yr_e, "● RuNIE RY3", pcol),
+                ];
+                end_pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+                // Enforce minimum 15 px vertical spacing with forward+backward relaxation inside [gy0+8, gy1-4]
+                let label_ys = layout_non_overlapping_1d(
+                    &[end_pts[0].0, end_pts[1].0, end_pts[2].0],
+                    15.0,
+                    0.0,
+                    gy0 + 8.0,
+                    gy1 - 4.0,
+                );
+                for k in 0..3 {
+                    let ly = label_ys[k];
+                    svg.push_str(&format!(
+                        r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="{}" stroke-width="1.0" stroke-dasharray="2,2"/><text x="{:.1}" y="{:.1}" font-size="8.2" font-weight="800" fill="{}">{}</text>"##,
+                        xe + 4.0,
+                        end_pts[k].0,
+                        gx1 + 14.0,
+                        ly - 2.5,
+                        end_pts[k].2,
+                        gx1 + 17.0,
+                        ly,
+                        end_pts[k].2,
+                        end_pts[k].1
+                    ));
+                }
             }
         }
 
@@ -6993,4 +7222,215 @@ pub fn generate_gram_positive_locked_figures(
         ];
     }
     generate_locked_figures_with_theme(manifest, study, &theme, run_dir, web_figures_dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::supervisor_study::DetailedPopsetEpoch;
+
+    #[test]
+    fn test_parse_annotated_newick_nested_brackets_and_lsd2_beast_keys() {
+        // Bracketed CIs (`ci95=[lo,hi]` and LSD2 `CI_date=[lo,hi]`) must not prematurely
+        // close the outer `[&...]` comment block or corrupt downstream branch lengths,
+        // and boundary-safe key matching must ignore substrings like `stage=99`.
+        let nwk = "((A:T001:12.5,B:T002:12.5)[&stage=99,age_ma=42.5,ci95=[34.1,51.8]]:30.0,(C:T003:18.0,D:T004:18.0)[&date=31.2,CI_date=[24.0,39.4]]:41.3)[&height=72.5,height_95%_HPD={60.2,85.9}];";
+        let root = parse_annotated_newick(nwk).expect("nested-bracket annotated Newick parses");
+        assert_eq!(count_raw_leaves(&root), 4);
+        assert!((root.age_ma.unwrap() - 72.5).abs() < 1e-6);
+        assert_eq!(root.ci_95, Some((60.2, 85.9)));
+
+        let left = &root.children[0];
+        assert!((left.age_ma.unwrap() - 42.5).abs() < 1e-6);
+        assert_eq!(left.ci_95, Some((34.1, 51.8)));
+        assert!(
+            (left.branch_len - 30.0).abs() < 1e-6,
+            "Branch length after nested ci95=[...] must remain intact (got {})",
+            left.branch_len
+        );
+
+        let right = &root.children[1];
+        assert!((right.age_ma.unwrap() - 31.2).abs() < 1e-6);
+        assert_eq!(right.ci_95, Some((24.0, 39.4)));
+        assert!((right.branch_len - 41.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_layout_non_overlapping_1d_bottom_cluster_no_panic_no_overlap() {
+        // Previously triggered `f64::clamp(min > max)` panic when multiple Figure 1 cards
+        // or Figure 2 perimeter pills clustered near the bottom boundary.
+        let clustered = [910.0, 935.0, 960.0, 970.0];
+        let placed = layout_non_overlapping_1d(&clustered, 32.0, 10.0, 26.0, 948.0);
+        assert_eq!(placed.len(), 4);
+        for (i, &y) in placed.iter().enumerate() {
+            assert!(y.is_finite() && y >= 26.0 && y <= 948.0);
+            if i > 0 {
+                assert!(
+                    y - placed[i - 1] >= 42.0 - 1e-6,
+                    "Expected >= 42px center-to-center spacing, got {:.2}",
+                    y - placed[i - 1]
+                );
+            }
+        }
+
+        // Over-subscribed span must compress gracefully instead of panicking or overflowing
+        let tight = [100.0, 100.0, 100.0, 100.0, 100.0];
+        let compressed = layout_non_overlapping_1d(&tight, 40.0, 10.0, 50.0, 150.0);
+        assert_eq!(compressed.len(), 5);
+        assert!((compressed[0] - 50.0).abs() < 1e-6);
+        assert!((compressed[4] - 150.0).abs() < 1e-6);
+        for w in compressed.windows(2) {
+            assert!(w[1] >= w[0] - 1e-6);
+        }
+    }
+
+    #[test]
+    fn test_match_calibrated_node_vertex_prefers_exact_mrca_and_centered_hpd_bounds() {
+        let mask_b = 1u8 << 1;
+        let mask_bc = (1u8 << 1) | (1u8 << 2);
+        let mask_all = 0b0111_1111u8;
+        let verts = vec![
+            (50.2, 4.0, mask_b, 4),    // Partial ([B] only) — closest in age, wrong clade
+            (50.0, 10.0, mask_all, 32), // Root superset — exact age, too broad
+            (51.5, 6.5, mask_bc, 8),   // Exact [B]-[C] MRCA — must win!
+        ];
+        let used = vec![false; verts.len()];
+        let picked = match_calibrated_node_vertex(&verts, &used, 50.0, mask_bc, 120.0);
+        assert_eq!(picked, Some(2), "Exact sector-mask MRCA must beat partial clade and root");
+
+        // Narrow HPD bar near the tip boundary must expand symmetrically without overflowing x_max
+        let (lo_mid, hi_mid) = compute_centered_hpd_bar_bounds(400.0, 399.4, 400.6, 6.0, 68.0, 740.0);
+        assert!((hi_mid - lo_mid - 6.0).abs() < 1e-6);
+        assert!((lo_mid - 397.0).abs() < 1e-6 && (hi_mid - 403.0).abs() < 1e-6);
+
+        let (lo_edge, hi_edge) = compute_centered_hpd_bar_bounds(739.5, 739.2, 740.0, 6.0, 68.0, 740.0);
+        assert!(lo_edge >= 68.0 && hi_edge <= 740.0);
+        assert!((hi_edge - lo_edge - 6.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_render_skyline_6panel_handles_empty_and_bottom_clustered_epochs_cleanly() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_supervisor_figures_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::create_dir_all(&tmp_dir);
+
+        let make_cohort = |code: &str, epochs: Vec<DetailedPopsetEpoch>| DetailedPopsetSkyline {
+            cohort_code: code.to_string(),
+            axis_group: "Test".to_string(),
+            cohort_source_id: "SRC".to_string(),
+            species: "Testus specius".to_string(),
+            clade_lineage: "Clade A & B".to_string(),
+            region_label: "Region X".to_string(),
+            locus_name: "COX1".to_string(),
+            ploidy_scalar: 1.0,
+            evolutionary_context: "Empirical test".to_string(),
+            num_isolates: 32,
+            raw_bp: 658,
+            aligned_cols_bp: 658,
+            distinct_patterns_ry3: 40,
+            parsimony_informative_ry3: 24,
+            rcfv_ry3: 0.015,
+            rcfv_codon12: 0.018,
+            rcfv_unrecoded: 0.029,
+            rcfv_raw0: 0.064,
+            tajima_d: -0.4,
+            watterson_theta: 0.01,
+            nucleotide_diversity_pi: 0.008,
+            runie_ry3_marginal_ln_l: -1200.0,
+            runie_ry3_post_mean_ln_l: -1198.0,
+            codon12_ln_l: -1210.0,
+            unrec4_ln_l: -1230.0,
+            raw0_ln_l: -1290.0,
+            ess: 450.0,
+            rhat: 1.001,
+            msa_cpu_ms: 10,
+            tree_mcmc_cpu_ms: 20,
+            total_cpu_ms: 30,
+            epochs,
+            isolates: Vec::new(),
+        };
+
+        let bottom_epochs = vec![
+            DetailedPopsetEpoch {
+                epoch_index: 0,
+                epoch_label: "E0".to_string(),
+                time_start_ka: 50.0,
+                time_end_ka: 25.0,
+                time_midpoint_ka: 37.5,
+                horizon_label: "H0".to_string(),
+                biogeographic_driver: "D0".to_string(),
+                runie_ry3_ne_median: 50_000.0,
+                runie_ry3_ne_lo95: 30_000.0,
+                runie_ry3_ne_hi95: 80_000.0,
+                codon12_ne_median: 51_000.0,
+                unrec4_ne_median: 49_000.0,
+                raw0_ne_median: 60_000.0,
+                active_lineages: 12,
+                coalescent_events: 4,
+                coalescent_exposure: 1.0,
+            },
+            DetailedPopsetEpoch {
+                epoch_index: 1,
+                epoch_label: "E1".to_string(),
+                time_start_ka: 25.0,
+                time_end_ka: 5.0,
+                time_midpoint_ka: 15.0,
+                horizon_label: "H1".to_string(),
+                biogeographic_driver: "D1".to_string(),
+                runie_ry3_ne_median: 1_200.0,
+                runie_ry3_ne_lo95: 900.0,
+                runie_ry3_ne_hi95: 2_000.0,
+                codon12_ne_median: 1_210.0,
+                unrec4_ne_median: 1_190.0,
+                raw0_ne_median: 1_150.0,
+                active_lineages: 24,
+                coalescent_events: 8,
+                coalescent_exposure: 0.5,
+            },
+            DetailedPopsetEpoch {
+                epoch_index: 2,
+                epoch_label: "E2".to_string(),
+                time_start_ka: 5.0,
+                time_end_ka: 0.0,
+                time_midpoint_ka: 0.2,
+                horizon_label: "H2".to_string(),
+                biogeographic_driver: "D2".to_string(),
+                runie_ry3_ne_median: 500.0,
+                runie_ry3_ne_lo95: 420.0,
+                runie_ry3_ne_hi95: 700.0,
+                codon12_ne_median: 505.0,
+                unrec4_ne_median: 495.0,
+                raw0_ne_median: 480.0,
+                active_lineages: 32,
+                coalescent_events: 10,
+                coalescent_exposure: 0.2,
+            },
+        ];
+
+        let cohorts = vec![
+            make_cohort("C-EMPTY", Vec::new()),
+            make_cohort("C-BOTTOM", bottom_epochs),
+        ];
+        let art = render_bemisia_skyline_6panel(
+            4,
+            "fig4-test-skyline",
+            "test-skyline.svg",
+            "Test Skyline",
+            "Test caption",
+            &cohorts,
+            &tmp_dir,
+            None,
+        )
+        .expect("skyline renders without panic on empty & bottom-clustered cohorts");
+
+        let svg = fs::read_to_string(tmp_dir.join(&art.svg_rel_path)).expect("read rendered SVG");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("</svg>"));
+        assert!(!svg.contains("NaN"), "Rendered SVG must never contain NaN coordinates");
+        assert!(svg.contains("Clade A &amp; B"), "Header text must be XML-escaped");
+        assert!(!svg.contains(r#"<polygon points="""#), "Empty cohort must not emit empty polygon");
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
 }

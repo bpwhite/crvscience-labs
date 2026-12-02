@@ -3133,6 +3133,81 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         bare_partial_cmp_unwraps
     );
 
+    // 1b. Static guardrail: forbid non-transitive `.partial_cmp(...).unwrap_or(...)` float
+    //     ordering in all 16 hardened core RuNIE & Bio-Suite library modules (Rust 1.81+
+    //     `slice::sort_by` panics on non-transitive `NaN == x` comparators, and `min_by`/`max_by`
+    //     can silently select `NaN` over finite values). Use `crate::prng_util::cmp_f{32,64}_*`.
+    let hardened_core_modules = [
+        "src/align_viewer.rs",
+        "src/bgc_mine.rs",
+        "src/coalescent.rs",
+        "src/dag_pipelines.rs",
+        "src/empirical_inference_util.rs",
+        "src/genome_cds_extract_util.rs",
+        "src/haplotype.rs",
+        "src/mafft_native.rs",
+        "src/mcmc_skyline.rs",
+        "src/modeltest.rs",
+        "src/partitioned_modeltest.rs",
+        "src/prng_util.rs",
+        "src/profile_hmm.rs",
+        "src/runie_blastx.rs",
+        "src/supermatrix_audit_util.rs",
+        "src/supervisor_manuscript.rs",
+        "src/tree_builder.rs",
+    ];
+    let mut non_transitive_partial_cmps = Vec::new();
+    for rel in &hardened_core_modules {
+        let p = root.join(rel);
+        let content = fs::read_to_string(&p)
+            .unwrap_or_else(|e| panic!("Failed to read {}: {}", p.display(), e));
+        let needle = ".partial_cmp(";
+        let mut search_from = 0usize;
+        while let Some(rel_idx) = content[search_from..].find(needle) {
+            let start = search_from + rel_idx;
+            let mut idx = start + needle.len();
+            let bytes = content.as_bytes();
+            let mut depth = 1usize;
+            while idx < bytes.len() && depth > 0 {
+                match bytes[idx] {
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    _ => {}
+                }
+                idx += 1;
+            }
+            let tail = content[idx..].trim_start();
+            if tail.starts_with(".unwrap_or(") {
+                let line_no = content[..start].bytes().filter(|&b| b == b'\n').count() + 1;
+                non_transitive_partial_cmps.push(format!("{}:{}", rel, line_no));
+            }
+            search_from = start + needle.len();
+        }
+    }
+    assert!(
+        non_transitive_partial_cmps.is_empty(),
+        "Found non-transitive `.partial_cmp(...).unwrap_or(...)` in hardened core modules: {:?}",
+        non_transitive_partial_cmps
+    );
+
+    // 1c. Verify no build/CI workflow files are added to `.github/workflows` beyond the
+    //     pre-existing owner-only PR restriction policy (`restrict-pull-requests.yml`).
+    let workflows_dir = root.join(".github").join("workflows");
+    if workflows_dir.exists() {
+        let unexpected_wf: Vec<String> = fs::read_dir(&workflows_dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|name| name != "restrict-pull-requests.yml")
+            .collect();
+        assert!(
+            unexpected_wf.is_empty(),
+            "Unexpected workflow files found in .github/workflows: {:?}",
+            unexpected_wf
+        );
+    }
+
     // 2. Standalone repository isolation guardrail
     let cargo_toml = fs::read_to_string(root.join("Cargo.toml"))
         .expect("Failed to read Cargo.toml");
@@ -3186,6 +3261,45 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         "compute_local_posterior_probability(NaN, 10.0, 10.0) must be finite in [0, 1], got {}",
         lpp_nan
     );
+
+    // 4. Shared NaN-safe total-order comparator & native BLASTX / CDS edge-case panic-safety
+    use bio_suite::genome_cds_extract_util::{chain_exons_and_extract_cds, CdsExtractionConfig};
+    use bio_suite::prng_util::{
+        cmp_f32_asc_nan_first, cmp_f64_asc_nan_first, cmp_f64_asc_nan_last, cmp_f64_desc_nan_last,
+    };
+    use bio_suite::runie_blastx::{
+        build_codon_table, search_slice_native_blastx, RunieBlastxIndex,
+    };
+
+    let mut mixed = vec![f64::NAN, 12.0, -3.5, f64::NAN, 0.0, f64::NEG_INFINITY, f64::INFINITY];
+    mixed.sort_by(|a, b| cmp_f64_asc_nan_last(*a, *b));
+    assert_eq!(mixed[0], f64::NEG_INFINITY);
+    assert!(mixed[5].is_nan() && mixed[6].is_nan());
+    mixed.sort_by(|a, b| cmp_f64_desc_nan_last(*a, *b));
+    assert_eq!(mixed[0], f64::INFINITY);
+    assert!(mixed[5].is_nan() && mixed[6].is_nan());
+    assert_eq!(
+        [f64::NAN, -1.0, 4.0]
+            .into_iter()
+            .max_by(|a, b| cmp_f64_asc_nan_first(*a, *b)),
+        Some(4.0)
+    );
+    assert_eq!(
+        [f32::NAN, -2.5_f32, 7.5_f32]
+            .into_iter()
+            .max_by(|a, b| cmp_f32_asc_nan_first(*a, *b)),
+        Some(7.5_f32)
+    );
+
+    let empty_idx = RunieBlastxIndex::build(&[]);
+    let lut = build_codon_table(1);
+    assert!(search_slice_native_blastx(0, "EMPTY", 0, b"", &empty_idx, &lut, false).is_empty());
+    assert!(search_slice_native_blastx(0, "SHORT", 0, b"AT", &empty_idx, &lut, false).is_empty());
+    assert!(
+        search_slice_native_blastx(0, "AMBIG", 0, b"NNNNNNNNNNNNNNNNNNNN", &empty_idx, &lut, false)
+            .is_empty()
+    );
+    assert!(chain_exons_and_extract_cds("", &[], "MKT", &CdsExtractionConfig::default()).is_none());
 }
 
 

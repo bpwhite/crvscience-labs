@@ -1038,7 +1038,7 @@ impl AlignmentWorkspace {
                 }
                 step += 30;
             }
-            best_cons_windows.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
+            best_cons_windows.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.2, b.2));
             for (idx, (s, e, score)) in best_cons_windows.into_iter().take(4).enumerate() {
                 let aa_motif = self.extract_consensus_aa_window(s, e, genetic_code, frame_offset);
                 features.push(AlignmentFeatureAnnotation {

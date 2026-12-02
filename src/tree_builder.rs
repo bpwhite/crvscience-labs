@@ -5215,7 +5215,7 @@ fn infer_native_ml_tree_with_bootstrap_inner(
         let ref_exact_lnl = ref_metrics.ln_l;
         if let Some(best_cand) = bank
             .iter()
-            .max_by(|a, b| a.exact_lnl.partial_cmp(&b.exact_lnl).unwrap_or(std::cmp::Ordering::Equal))
+            .max_by(|a, b| crate::prng_util::cmp_f64_asc_nan_first(a.exact_lnl, b.exact_lnl))
         {
             if best_cand.exact_lnl.is_finite() && best_cand.exact_lnl > ref_exact_lnl + 1e-4 {
                 ref_nodes = best_cand.nodes.clone();

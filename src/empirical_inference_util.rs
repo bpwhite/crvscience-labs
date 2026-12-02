@@ -416,7 +416,7 @@ pub fn solve_empirical_lsd2_core(
                 tip_rtts.push(cum_sub[u]);
             }
         }
-        tip_rtts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        tip_rtts.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let med_rtt = tip_rtts.get(tip_rtts.len() / 2).copied().unwrap_or(0.25).max(0.02);
         let root_target = match (b_min.first().copied().flatten(), b_max.first().copied().flatten()) {
             (Some(lo), Some(hi)) => 0.5 * (lo + hi),
@@ -643,7 +643,7 @@ pub fn solve_empirical_lsd2_core(
         }
     }
     let sigma_step = if step_diffs.len() >= 4 {
-        step_diffs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        step_diffs.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         (1.4826 * step_diffs[step_diffs.len() / 2]).clamp(0.045, 0.13)
     } else {
         0.08
@@ -729,7 +729,7 @@ pub fn solve_empirical_lsd2_core(
         } else {
             let age = solved_t[u];
             let mut s = boot_samples[u].clone();
-            s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            s.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
             let lo_idx = ((n_boot as f64) * 0.025).floor() as usize;
             let hi_idx = (((n_boot as f64) * 0.975).ceil() as usize).min(n_boot - 1);
             let max_tip_ch = children_of[u]
@@ -1043,7 +1043,7 @@ pub fn solve_empirical_lsd2_from_ml_tree(
                         None
                     }
                 })
-                .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+                .max_by(|a, b| crate::prng_util::cmp_f64_asc_nan_first(a.1, b.1))
                 .map(|(nid, _)| nid)
         };
 
@@ -1360,7 +1360,7 @@ pub fn solve_empirical_lsd2_from_ml_tree(
                     let err_b = (b.local_posterior_pp1 - lbl_lpp).abs()
                         + (b.branch_length_cu - bl_cu).abs()
                         + size_pen_b;
-                    err_a.partial_cmp(&err_b).unwrap_or(std::cmp::Ordering::Equal)
+                    crate::prng_util::cmp_f64_asc_nan_last(err_a, err_b)
                 }) {
                     (
                         round4(bm.q1_main_freq),
@@ -1518,7 +1518,7 @@ pub fn run_empirical_bayesian_skyline_mcmc(
             active.push(new_c);
         }
     }
-    coal_heights.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    coal_heights.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
     for i in 1..coal_heights.len() {
         if coal_heights[i] <= coal_heights[i - 1] {
             coal_heights[i] = coal_heights[i - 1] + 1e-6;
@@ -1722,7 +1722,7 @@ pub fn run_empirical_bayesian_skyline_mcmc(
     let mut epochs = Vec::with_capacity(6);
     for m in 0..6 {
         let mut s = ne_draws[m].clone();
-        s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        s.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let len = s.len().max(1);
         let lo = s[((len as f64) * 0.025).floor() as usize];
         let med = s[len / 2];

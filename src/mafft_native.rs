@@ -1227,7 +1227,7 @@ pub fn find_fft_homologous_anchors_mode(
     let sd = (m2 / count.max(1.0)).sqrt().max(1e-6);
 
     // Select top peak lags with Z >= 2.2
-    lags.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    lags.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.1, b.1));
     let mut candidate_segments: Vec<(usize, usize, usize, i32)> = Vec::new();
     let win = if is_protein { 12usize } else { 16usize };
 

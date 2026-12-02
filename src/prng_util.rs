@@ -1,5 +1,81 @@
 //! Shared zero-dependency deterministic PRNG (`SplitMix64`, Knuth MMIX `DeterministicLcg64`),
-//! 5-entity XML/SVG text escaping, and clade-separation permutation Z-score engine.
+//! strictly transitive NaN-safe IEEE-754 total-order comparators, 5-entity XML/SVG text
+//! escaping, and clade-separation permutation Z-score engine.
+
+use std::cmp::Ordering;
+
+/// Strictly transitive ascending `f64` comparator that places `NaN` strictly last.
+///
+/// Safe for `slice::sort_by` / `slice::sort_unstable_by` under Rust 1.81+ strict-weak-ordering
+/// checks and for `Iterator::min_by` so finite values always beat `NaN`.
+#[inline]
+pub fn cmp_f64_asc_nan_last(a: f64, b: f64) -> Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
+        (false, false) => a.total_cmp(&b),
+    }
+}
+
+/// Strictly transitive ascending `f64` comparator that places `NaN` strictly first.
+///
+/// Safe for `Iterator::max_by` so finite values always beat `NaN` without panicking.
+#[inline]
+pub fn cmp_f64_asc_nan_first(a: f64, b: f64) -> Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+        (false, false) => a.total_cmp(&b),
+    }
+}
+
+/// Strictly transitive descending `f64` comparator that places `NaN` strictly last.
+///
+/// Safe for descending `slice::sort_by` so `NaN` values never panic and always demote to the end.
+#[inline]
+pub fn cmp_f64_desc_nan_last(a: f64, b: f64) -> Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
+        (false, false) => b.total_cmp(&a),
+    }
+}
+
+/// Strictly transitive ascending `f32` comparator that places `NaN` strictly last.
+#[inline]
+pub fn cmp_f32_asc_nan_last(a: f32, b: f32) -> Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
+        (false, false) => a.total_cmp(&b),
+    }
+}
+
+/// Strictly transitive ascending `f32` comparator that places `NaN` strictly first.
+#[inline]
+pub fn cmp_f32_asc_nan_first(a: f32, b: f32) -> Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+        (false, false) => a.total_cmp(&b),
+    }
+}
+
+/// Strictly transitive descending `f32` comparator that places `NaN` strictly last.
+#[inline]
+pub fn cmp_f32_desc_nan_last(a: f32, b: f32) -> Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
+        (false, false) => b.total_cmp(&a),
+    }
+}
 
 /// Deterministic SplitMix64 mixing function for index-addressable Monte Carlo seeds.
 #[inline]
@@ -163,5 +239,98 @@ mod tests {
         let obs_delta = ((0.45 + 0.48 + 0.44 + 0.47) / 4.0) - ((0.02 + 0.03) / 2.0);
         let z = permutation_between_within_z(&labels, &pairs, obs_delta, 100, 0x5DEE_CE66_Du64);
         assert!(z > 1.5, "expected positive clade separation Z, got {z}");
+    }
+
+    #[test]
+    fn f64_and_f32_comparators_satisfy_strict_total_order_and_nan_placement() {
+        let samples_f64 = [
+            f64::NAN,
+            -f64::NAN,
+            f64::NEG_INFINITY,
+            -42.5,
+            -0.0,
+            0.0,
+            1.25,
+            f64::INFINITY,
+        ];
+        for cmp in [
+            cmp_f64_asc_nan_last as fn(f64, f64) -> Ordering,
+            cmp_f64_asc_nan_first,
+            cmp_f64_desc_nan_last,
+        ] {
+            for &a in &samples_f64 {
+                assert_eq!(cmp(a, a), Ordering::Equal, "reflexivity failed for {a}");
+                for &b in &samples_f64 {
+                    assert_eq!(
+                        cmp(a, b),
+                        cmp(b, a).reverse(),
+                        "antisymmetry failed for ({a}, {b})"
+                    );
+                    for &c in &samples_f64 {
+                        let ab = cmp(a, b);
+                        let bc = cmp(b, c);
+                        let ac = cmp(a, c);
+                        if ab == Ordering::Less && bc == Ordering::Less {
+                            assert_eq!(ac, Ordering::Less, "transitivity < failed for ({a}, {b}, {c})");
+                        }
+                        if ab == Ordering::Equal && bc == Ordering::Equal {
+                            assert_eq!(ac, Ordering::Equal, "transitivity == failed for ({a}, {b}, {c})");
+                        }
+                    }
+                }
+            }
+        }
+
+        // Verify sort_by never panics on mixed NaN/finite arrays and puts NaN in the intended slot.
+        let mut asc = vec![f64::NAN, 3.0, f64::NEG_INFINITY, -1.0, f64::NAN, 0.5, f64::INFINITY];
+        asc.sort_by(|a, b| cmp_f64_asc_nan_last(*a, *b));
+        assert_eq!(asc[0], f64::NEG_INFINITY);
+        assert_eq!(asc[1], -1.0);
+        assert_eq!(asc[2], 0.5);
+        assert_eq!(asc[3], 3.0);
+        assert_eq!(asc[4], f64::INFINITY);
+        assert!(asc[5].is_nan() && asc[6].is_nan());
+
+        let mut desc = asc.clone();
+        desc.sort_by(|a, b| cmp_f64_desc_nan_last(*a, *b));
+        assert_eq!(desc[0], f64::INFINITY);
+        assert_eq!(desc[1], 3.0);
+        assert_eq!(desc[4], f64::NEG_INFINITY);
+        assert!(desc[5].is_nan() && desc[6].is_nan());
+
+        // Verify min_by / max_by never let a leading NaN outrank finite values.
+        assert_eq!(
+            [f64::NAN, 5.0, -2.0, f64::NAN]
+                .into_iter()
+                .min_by(|a, b| cmp_f64_asc_nan_last(*a, *b)),
+            Some(-2.0)
+        );
+        assert_eq!(
+            [f64::NAN, -5.0, 2.0, f64::NAN]
+                .into_iter()
+                .max_by(|a, b| cmp_f64_asc_nan_first(*a, *b)),
+            Some(2.0)
+        );
+
+        // Verify f32 variants as well.
+        let mut asc32 = vec![f32::NAN, 2.0, -4.0, f32::NAN, 0.0];
+        asc32.sort_by(|a, b| cmp_f32_asc_nan_last(*a, *b));
+        assert_eq!(asc32[0], -4.0);
+        assert_eq!(asc32[1], 0.0);
+        assert_eq!(asc32[2], 2.0);
+        assert!(asc32[3].is_nan() && asc32[4].is_nan());
+
+        let mut desc32 = asc32.clone();
+        desc32.sort_by(|a, b| cmp_f32_desc_nan_last(*a, *b));
+        assert_eq!(desc32[0], 2.0);
+        assert_eq!(desc32[2], -4.0);
+        assert!(desc32[3].is_nan() && desc32[4].is_nan());
+
+        assert_eq!(
+            [f32::NAN, -9.0, 1.5, f32::NAN]
+                .into_iter()
+                .max_by(|a, b| cmp_f32_asc_nan_first(*a, *b)),
+            Some(1.5)
+        );
     }
 }

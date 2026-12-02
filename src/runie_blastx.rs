@@ -619,7 +619,7 @@ fn prune_redundant_hsps(mut all_hsps: Vec<DiamondHsp>) -> Vec<DiamondHsp> {
             .cmp(&b.contig_idx)
             .then_with(|| a.ref_id.cmp(&b.ref_id))
             .then_with(|| a.strand_plus.cmp(&b.strand_plus))
-            .then_with(|| b.bitscore.partial_cmp(&a.bitscore).unwrap_or(std::cmp::Ordering::Equal))
+            .then_with(|| crate::prng_util::cmp_f64_desc_nan_last(a.bitscore, b.bitscore))
             .then_with(|| a.g_start.cmp(&b.g_start))
     });
 
@@ -662,7 +662,7 @@ fn prune_redundant_hsps(mut all_hsps: Vec<DiamondHsp>) -> Vec<DiamondHsp> {
             .then_with(|| a.ref_id.cmp(&b.ref_id))
             .then_with(|| a.strand_plus.cmp(&b.strand_plus))
             .then_with(|| a.g_start.cmp(&b.g_start))
-            .then_with(|| b.bitscore.partial_cmp(&a.bitscore).unwrap_or(std::cmp::Ordering::Equal))
+            .then_with(|| crate::prng_util::cmp_f64_desc_nan_last(a.bitscore, b.bitscore))
     });
     kept
 }
@@ -725,9 +725,7 @@ pub fn search_cds_fastpath_native(
                 true,
             );
             let best = hsps.into_iter().max_by(|a, b| {
-                a.bitscore
-                    .partial_cmp(&b.bitscore)
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                crate::prng_util::cmp_f64_asc_nan_first(a.bitscore, b.bitscore)
             })?;
             Some((best.locus, tidx, best.bitscore))
         })
@@ -1192,7 +1190,7 @@ fn compare_cohorts(
         }
         let best_c = by_contig
             .into_iter()
-            .max_by(|a, b| a.1 .0.partial_cmp(&b.1 .0).unwrap_or(std::cmp::Ordering::Equal));
+            .max_by(|a, b| crate::prng_util::cmp_f64_asc_nan_first(a.1 .0, b.1 .0));
         let ref_len = refs
             .iter()
             .find(|r| r.locus == *loc)

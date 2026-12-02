@@ -1158,9 +1158,7 @@ pub(crate) fn run_partitioned_4regime_stage3(
             });
         }
         r_chains.sort_by(|a, b| {
-            b.marginal_ln_l
-                .partial_cmp(&a.marginal_ln_l)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l)
         });
         for (rk, ch) in r_chains.iter_mut().enumerate() {
             ch.chain_rank_in_regime = rk + 1;
@@ -1169,10 +1167,10 @@ pub(crate) fn run_partitioned_4regime_stage3(
     }
     let mut order_idx: Vec<usize> = (0..combinatorial_sweep_32_chains.len()).collect();
     order_idx.sort_by(|&a, &b| {
-        combinatorial_sweep_32_chains[b]
-            .marginal_ln_l
-            .partial_cmp(&combinatorial_sweep_32_chains[a].marginal_ln_l)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(
+            combinatorial_sweep_32_chains[a].marginal_ln_l,
+            combinatorial_sweep_32_chains[b].marginal_ln_l,
+        )
     });
     for (grk, idx) in order_idx.into_iter().enumerate() {
         combinatorial_sweep_32_chains[idx].global_rank = grk + 1;
@@ -3527,7 +3525,7 @@ pub fn build_pdb_structure_from_template(
                 if let Some(nearest) = het_atoms.iter().min_by(|a, b| {
                     let da = (a.x - ax).powi(2) + (a.y - ay).powi(2) + (a.z - az).powi(2);
                     let db = (b.x - ax).powi(2) + (b.y - ay).powi(2) + (b.z - az).powi(2);
-                    da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                    crate::prng_util::cmp_f64_asc_nan_last(da, db)
                 }) {
                     fe_xyz = Some((nearest.x, nearest.y, nearest.z));
                 }

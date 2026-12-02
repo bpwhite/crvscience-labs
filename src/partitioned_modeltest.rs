@@ -804,16 +804,8 @@ pub fn infer_partitioned_supermatrix_ml_with_bootstrap(
                 .collect();
 
             evals.sort_by(|a, b| {
-                a.score
-                    .bic
-                    .partial_cmp(&b.score.bic)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-                    .then_with(|| {
-                        b.score
-                            .ln_l
-                            .partial_cmp(&a.score.ln_l)
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                    })
+                crate::prng_util::cmp_f64_asc_nan_last(a.score.bic, b.score.bic)
+                    .then_with(|| crate::prng_util::cmp_f64_desc_nan_last(a.score.ln_l, b.score.ln_l))
                     .then_with(|| a.score.k_subst_params.cmp(&b.score.k_subst_params))
             });
             let min_bic = evals.first().map(|e| e.score.bic).unwrap_or(0.0);
@@ -1300,7 +1292,7 @@ fn run_partitioned_genesite_ufboot_stage(
     if allow_topology_promotion {
         if let Some(best_c) = bank
             .iter()
-            .max_by(|a, b| a.exact_lnl.partial_cmp(&b.exact_lnl).unwrap_or(std::cmp::Ordering::Equal))
+            .max_by(|a, b| crate::prng_util::cmp_f64_asc_nan_first(a.exact_lnl, b.exact_lnl))
         {
             if best_c.exact_lnl.is_finite() && best_c.exact_lnl > *part_exact_lnl + 1e-4 {
                 *part_nodes = best_c.nodes.clone();

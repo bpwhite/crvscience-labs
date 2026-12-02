@@ -1154,9 +1154,8 @@ fn convex_hull_2d(mut pts: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
         return pts;
     }
     pts.sort_by(|a, b| {
-        a.0.partial_cmp(&b.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        crate::prng_util::cmp_f64_asc_nan_last(a.0, b.0)
+            .then_with(|| crate::prng_util::cmp_f64_asc_nan_last(a.1, b.1))
     });
     let cross = |o: (f64, f64), a: (f64, f64), b: (f64, f64)| -> f64 {
         (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
@@ -1505,25 +1504,20 @@ fn layout_radiative_haplotype_network(
             }
         }
         same_ch.sort_by(|a, b| {
-            ang_w[b.0]
-                .partial_cmp(&ang_w[a.0])
-                .unwrap_or(std::cmp::Ordering::Equal)
+            crate::prng_util::cmp_f64_desc_nan_last(ang_w[a.0], ang_w[b.0])
                 .then_with(|| a.0.cmp(&b.0))
         });
         let mut foreign_groups: Vec<Vec<(usize, usize, bool)>> = by_foreign.into_values().collect();
         for g in &mut foreign_groups {
             g.sort_by(|a, b| {
-                ang_w[b.0]
-                    .partial_cmp(&ang_w[a.0])
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                crate::prng_util::cmp_f64_desc_nan_last(ang_w[a.0], ang_w[b.0])
                     .then_with(|| a.0.cmp(&b.0))
             });
         }
         foreign_groups.sort_by(|a, b| {
             let wa: f64 = a.iter().map(|x| ang_w[x.0]).sum();
             let wb: f64 = b.iter().map(|x| ang_w[x.0]).sum();
-            wb.partial_cmp(&wa)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            crate::prng_util::cmp_f64_desc_nan_last(wa, wb)
                 .then_with(|| a[0].0.cmp(&b[0].0))
         });
 
@@ -2275,7 +2269,7 @@ fn render_standalone_svg_haplotype_network(
         let len_b = (pos[vb].0 - pos[ub].0).hypot(pos[vb].1 - pos[ub].1) - radii[ub] - radii[vb];
         tier_a
             .cmp(&tier_b)
-            .then_with(|| len_b.partial_cmp(&len_a).unwrap_or(std::cmp::Ordering::Equal))
+            .then_with(|| crate::prng_util::cmp_f64_desc_nan_last(len_a, len_b))
             .then_with(|| a.cmp(&b))
     });
 
@@ -3368,9 +3362,10 @@ pub fn compute_haplotype_kcore_and_betweenness(
         b.k_core
             .cmp(&a.k_core)
             .then_with(|| {
-                b.brandes_betweenness_cb
-                    .partial_cmp(&a.brandes_betweenness_cb)
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                crate::prng_util::cmp_f64_desc_nan_last(
+                    a.brandes_betweenness_cb,
+                    b.brandes_betweenness_cb,
+                )
             })
             .then_with(|| b.sample_count.cmp(&a.sample_count))
             .then_with(|| a.haplotype_id.cmp(&b.haplotype_id))

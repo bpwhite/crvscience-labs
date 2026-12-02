@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.13` — December 2026)
+## Summary Telemetry (`v2.0.14` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **48 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-048`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **49 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-049`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,22 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.14`] — 2026-12-02 — Centralized Strictly Transitive NaN-Safe Float Comparators Across 16 Core RuNIE Modules, `modeltest` Weight Hardening & Expanded Core Fidelity Guardrails (`RN-2026-049`)
+
+- **Entry ID**: `RN-2026-049`
+- **Affected Modules & Tests**: `src/prng_util.rs` (`cmp_f64_asc_nan_last`, `cmp_f64_asc_nan_first`, `cmp_f64_desc_nan_last`, `cmp_f32_asc_nan_last`, `cmp_f32_asc_nan_first`, `cmp_f32_desc_nan_last`), `src/bgc_mine.rs`, `src/modeltest.rs` (`finalize_information_criteria`), `src/partitioned_modeltest.rs`, `src/tree_builder.rs`, `src/coalescent.rs`, `src/mcmc_skyline.rs`, `src/empirical_inference_util.rs`, `src/runie_blastx.rs`, `src/genome_cds_extract_util.rs`, `src/haplotype.rs`, `src/mafft_native.rs`, `src/profile_hmm.rs`, `src/dag_pipelines.rs`, `src/align_viewer.rs`, `src/supermatrix_audit_util.rs`, `src/supervisor_manuscript.rs`, `tests/core_fidelity.rs`
+- **Gap Identified**:
+  1. Sixty-one sort and extrema call sites across 15 core `RuNIE` and `bio-suite` library modules relied on `.partial_cmp(...).unwrap_or(Ordering::Equal)`. Under Rust 1.81+ strict-weak-ordering checks (`slice::sort_by`), any `NaN` value triggers a runtime panic (`NaN == a`, `NaN == b`, `a < b` violates transitivity), while `.min_by`/`.max_by` can silently select a leading `NaN` candidate over finite scores; meanwhile `bgc_mine.rs` held private comparator copies.
+  2. `finalize_information_criteria` in `src/modeltest.rs` folded `delta_aic`/`delta_aicc`/`delta_bic` without filtering non-finite candidates, allowing a single `NaN` candidate to poison `sum_w_*` and corrupt every finite model's Akaike/BIC weights.
+  3. `tests/core_fidelity.rs` only audited bare `.partial_cmp(...).unwrap()` and lacked static regression checks against `.partial_cmp(...).unwrap_or(...)` in core engines, unexpected `.github/workflows` additions, and edge-case panic-safety assertions on the new `runie_blastx` and `genome_cds_extract_util` APIs.
+- **Implementation**:
+  - Centralized 6 strictly transitive IEEE-754 total-order comparators (`cmp_f64_{asc_nan_last,asc_nan_first,desc_nan_last}` and `cmp_f32_*`) in `src/prng_util.rs` with exhaustive algebraic reflexivity/antisymmetry/transitivity unit tests, and deduplicated `src/bgc_mine.rs` onto them.
+  - Migrated all 61 non-transitive `.partial_cmp(...).unwrap_or(Ordering::Equal)` sort/min/max sites across `modeltest.rs`, `partitioned_modeltest.rs`, `tree_builder.rs`, `coalescent.rs`, `mcmc_skyline.rs`, `empirical_inference_util.rs`, `runie_blastx.rs`, `genome_cds_extract_util.rs`, `haplotype.rs`, `mafft_native.rs`, `profile_hmm.rs`, `dag_pipelines.rs`, `align_viewer.rs`, `supermatrix_audit_util.rs`, and `supervisor_manuscript.rs`.
+  - Hardened `modeltest::finalize_information_criteria` to exclude non-finite scores from minimum/weight denominators (assigning `0.0` weight to non-finite entries) with a dedicated regression unit test.
+  - Expanded `test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety` in `tests/core_fidelity.rs` to statically forbid `.partial_cmp(...).unwrap_or(...)` across all 17 hardened core modules, guard against unexpected `.github/workflows` additions, and assert panic-free behavior on `prng_util` comparators and empty/short/ambiguous `runie_blastx` & `genome_cds_extract_util` inputs.
+
+---
 
 ### [`v2.0.13`] — 2026-12-02 — Supervisor Figure Panic-Free 1D Layout, Nested-Bracket Newick HPD Parser, Exact MRCA Vertex Matching & Dynamic MSC Scaling (`RN-2026-048`)
 

@@ -3594,9 +3594,7 @@ pub fn export_declarative_manuscript_and_staged_bundle(
             let s = &fam.selection_result;
             let mut sorted_sites = s.candidate_sites.clone();
             sorted_sites.sort_by(|a, b| {
-                b.beb_prob_pos
-                    .partial_cmp(&a.beb_prob_pos)
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                crate::prng_util::cmp_f64_desc_nan_last(a.beb_prob_pos, b.beb_prob_pos)
             });
             let top_sites: String = sorted_sites
                 .iter()

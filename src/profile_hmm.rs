@@ -2400,7 +2400,7 @@ pub fn run_profile_hmm_vs_hmmer3_calibration(
                 nat_hit
                     .domains
                     .iter()
-                    .max_by(|a, b| a.bitscore.partial_cmp(&b.bitscore).unwrap_or(std::cmp::Ordering::Equal))
+                    .max_by(|a, b| crate::prng_util::cmp_f32_asc_nan_first(a.bitscore, b.bitscore))
                     .into_iter()
                     .collect()
             };
@@ -2412,7 +2412,7 @@ pub fn run_profile_hmm_vs_hmmer3_calibration(
                     .max_by(|a, b| {
                         let iou_a = interval_iou(nat_dom.ienv, nat_dom.jenv, a.env_from, a.env_to);
                         let iou_b = interval_iou(nat_dom.ienv, nat_dom.jenv, b.env_from, b.env_to);
-                        iou_a.partial_cmp(&iou_b).unwrap_or(std::cmp::Ordering::Equal)
+                        crate::prng_util::cmp_f64_asc_nan_first(iou_a, iou_b)
                     })
                     .or_else(|| h_rows.get(d_idx).copied());
 

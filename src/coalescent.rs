@@ -2005,8 +2005,8 @@ pub fn compare_coalescent_cohort(
         .iter()
         .map(|b| b.q1_main_freq)
         .collect();
-    nat_q1s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    ast_q1s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    nat_q1s.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    ast_q1s.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
     let q1_r = round4(compute_pearson_r(&nat_q1s, &ast_q1s));
 
     let mut nat_cus: Vec<f64> = native_res
@@ -2019,8 +2019,8 @@ pub fn compare_coalescent_cohort(
         .iter()
         .map(|b| b.branch_length_cu)
         .collect();
-    nat_cus.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    ast_cus.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    nat_cus.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    ast_cus.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
     let cu_r = round4(compute_pearson_r(&nat_cus, &ast_cus));
 
     let speedup = if native_res.wall_clock_ms > 0.05 {

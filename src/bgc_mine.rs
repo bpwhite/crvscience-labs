@@ -15,6 +15,7 @@
 //! 5. Head-to-head calibration harness versus `GECCO` and `MIBiG` ground truth.
 
 use crate::gene_caller::{run_native_prokaryotic_gene_caller, translate_nt_to_aa};
+use crate::prng_util::{cmp_f32_asc_nan_first, cmp_f64_desc_nan_last};
 use crate::profile_hmm::{
     build_native_plan7_from_msa, digitize_protein_seq, p7_bg_null_one, p7_gmsv,
     score_sequence_plan7_native, P7Hmm, P7Profile,
@@ -2795,30 +2796,6 @@ pub fn run_bgc_calibration_round4(ws_root: &Path) -> Result<Round3Report, String
         families_added: BGC_FAMILIES_EXTRA2.iter().map(|f| format!("{} {}", f.0, f.1)).collect(),
         total_duration_ms: t_start.elapsed().as_millis(),
     })
-}
-
-/// Strictly transitive ascending `f32` comparator that places `NaN` first so `.max_by`
-/// never panics and never allows `NaN` to outrank a finite score.
-#[inline]
-fn cmp_f32_asc_nan_first(a: f32, b: f32) -> std::cmp::Ordering {
-    match (a.is_nan(), b.is_nan()) {
-        (true, true) => std::cmp::Ordering::Equal,
-        (true, false) => std::cmp::Ordering::Less,
-        (false, true) => std::cmp::Ordering::Greater,
-        (false, false) => a.total_cmp(&b),
-    }
-}
-
-/// Strictly transitive descending `f64` comparator that places `NaN` last so `slice::sort_by`
-/// never panics on `NaN` (including Rust 1.81+ transitivity checks) and never ranks `NaN` first.
-#[inline]
-fn cmp_f64_desc_nan_last(a: f64, b: f64) -> std::cmp::Ordering {
-    match (a.is_nan(), b.is_nan()) {
-        (true, true) => std::cmp::Ordering::Equal,
-        (true, false) => std::cmp::Ordering::Greater,
-        (false, true) => std::cmp::Ordering::Less,
-        (false, false) => b.total_cmp(&a),
-    }
 }
 
 #[cfg(test)]

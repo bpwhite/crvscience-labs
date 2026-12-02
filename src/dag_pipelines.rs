@@ -171,7 +171,7 @@ pub fn compute_apc_corrected_mi_and_potts_couplings(
             results.push((i, j, round4(raw_mi), round4(mi_apc), round4(j_ij)));
         }
     }
-    results.sort_by(|a, b| b.4.partial_cmp(&a.4).unwrap_or(std::cmp::Ordering::Equal));
+    results.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.4, b.4));
     results
 }
 
@@ -578,7 +578,7 @@ pub fn compute_3d_contact_laplacian_spectral_metrics(adj: &[Vec<f64>]) -> (f64, 
     }
 
     let mut eigvals: Vec<f64> = (0..n).map(|i| a[i][i].max(0.0)).collect();
-    eigvals.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
+    eigvals.sort_by(|x, y| crate::prng_util::cmp_f64_asc_nan_last(*x, *y));
 
     let fiedler_lambda2 = eigvals.get(1).copied().unwrap_or(0.0);
     let tr = trace.max(1e-9);

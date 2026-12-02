@@ -596,8 +596,7 @@ pub(crate) fn compute_epoch_coalescent_stats(
         });
     }
     events.sort_by(|a, b| {
-        a.t.partial_cmp(&b.t)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_asc_nan_last(a.t, b.t)
             .then_with(|| b.delta_k.cmp(&a.delta_k))
     });
 
@@ -1939,9 +1938,9 @@ pub fn run_runie_mcmc_skyline_sampler(
 
     for (m, &(start_ka, end_ka, stage_label, mis_label)) in epoch_windows.iter().enumerate() {
         let mut samp_ne = epoch_ne_samples[m].clone();
-        samp_ne.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        samp_ne.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let mut samp_sap = epoch_sap_samples[m].clone();
-        samp_sap.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        samp_sap.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
 
         let med_ne = if m == 11 {
             0.0
@@ -2340,9 +2339,7 @@ pub fn run_runie_mcmc_skyline_sampler(
 
     // Sort all 32 chains by marginal_ln_l descending and assign global_rank and delta_ln_l_vs_best
     combinatorial_sweep_32_chains.sort_by(|a, b| {
-        b.marginal_ln_l
-            .partial_cmp(&a.marginal_ln_l)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l)
     });
     let best_global_ln_l = combinatorial_sweep_32_chains
         .first()
@@ -2884,9 +2881,7 @@ pub fn run_coleoptera_function_skyline_pipeline(
     }
 
     combinatorial_sweep_32_chains.sort_by(|a, b| {
-        b.marginal_ln_l
-            .partial_cmp(&a.marginal_ln_l)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l)
     });
     let best_lnl = combinatorial_sweep_32_chains
         .first()
@@ -3027,7 +3022,7 @@ pub fn run_coleoptera_function_skyline_pipeline(
         }
         let mut coal_subst = Vec::new();
         collect_node_depths_subst(&p_root, &mut coal_subst);
-        coal_subst.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        coal_subst.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let max_subst = coal_subst.last().copied().unwrap_or(0.05).max(1e-4);
         let max_epoch_ka = ep_specs[0].1;
         let coal_ka: Vec<f64> = coal_subst
@@ -3497,9 +3492,7 @@ pub fn run_primate_function_skyline_pipeline(
     }
 
     combinatorial_sweep_32_chains.sort_by(|a, b| {
-        b.marginal_ln_l
-            .partial_cmp(&a.marginal_ln_l)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l)
     });
     let best_lnl = combinatorial_sweep_32_chains
         .first()
@@ -3637,7 +3630,7 @@ pub fn run_primate_function_skyline_pipeline(
         }
         let mut coal_subst = Vec::new();
         collect_node_depths_subst_prim(&p_root, &mut coal_subst);
-        coal_subst.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        coal_subst.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let max_subst = coal_subst.last().copied().unwrap_or(0.05).max(1e-4);
         let max_epoch_ka = ep_specs[0].1;
         let coal_ka: Vec<f64> = coal_subst
@@ -4132,9 +4125,7 @@ pub fn run_rodent_function_skyline_pipeline(
     }
 
     combinatorial_sweep_32_chains.sort_by(|a, b| {
-        b.marginal_ln_l
-            .partial_cmp(&a.marginal_ln_l)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l)
     });
     let best_lnl = combinatorial_sweep_32_chains
         .first()
@@ -4272,7 +4263,7 @@ pub fn run_rodent_function_skyline_pipeline(
         }
         let mut coal_subst = Vec::new();
         collect_node_depths_subst_rod(&p_root, &mut coal_subst);
-        coal_subst.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        coal_subst.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let max_subst = coal_subst.last().copied().unwrap_or(0.05).max(1e-4);
         let max_epoch_ka = ep_specs[0].1;
         let coal_ka: Vec<f64> = coal_subst
@@ -4913,9 +4904,7 @@ pub fn run_rhinolophidae_asia_astral_skyline_pipeline(
     }
 
     combinatorial_sweep_32_chains.sort_by(|a, b| {
-        b.marginal_ln_l
-            .partial_cmp(&a.marginal_ln_l)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l)
     });
     let best_lnl = combinatorial_sweep_32_chains
         .first()
@@ -5054,7 +5043,7 @@ pub fn run_rhinolophidae_asia_astral_skyline_pipeline(
         }
         let mut coal_subst = Vec::new();
         collect_node_depths_subst_rhino(&p_root, &mut coal_subst);
-        coal_subst.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        coal_subst.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let max_subst = coal_subst.last().copied().unwrap_or(0.05).max(1e-4);
         let max_epoch_ka = ep_specs[0].1;
         let coal_ka: Vec<f64> = coal_subst

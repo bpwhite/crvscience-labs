@@ -614,7 +614,7 @@ pub fn chain_exons_and_extract_cds(
         clusters.sort_by(|a, b| {
             let sa: f64 = a.iter().map(|h| h.bitscore).sum();
             let sb: f64 = b.iter().map(|h| h.bitscore).sum();
-            sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
+            crate::prng_util::cmp_f64_desc_nan_last(sa, sb)
         });
 
         for cl in clusters.into_iter().take(10) {
@@ -657,7 +657,7 @@ pub fn chain_exons_and_extract_cds(
             local_hsps.sort_by(|a, b| {
                 a.l_start
                     .cmp(&b.l_start)
-                    .then_with(|| b.bitscore.partial_cmp(&a.bitscore).unwrap_or(std::cmp::Ordering::Equal))
+                    .then_with(|| crate::prng_util::cmp_f64_desc_nan_last(a.bitscore, b.bitscore))
             });
 
             // Iterative DP peeling with surgical stop-exon peeling: when an internal stop '*' appears,
@@ -721,7 +721,7 @@ pub fn chain_exons_and_extract_cds(
                     }
                 }
                 let best_end = (0..m)
-                    .max_by(|&i, &j| dp[i].partial_cmp(&dp[j]).unwrap_or(std::cmp::Ordering::Equal))
+                    .max_by(|&i, &j| crate::prng_util::cmp_f64_asc_nan_first(dp[i], dp[j]))
                     .unwrap_or(0);
                 let mut chain = Vec::new();
                 let mut chain_orig_indices = Vec::new();
@@ -921,10 +921,10 @@ pub fn chain_exons_and_extract_cds(
                             } else if let Some(&worst_orig) = (c_lo..c_hi)
                                 .map(|k| &chain_orig_indices[k])
                                 .min_by(|&&ia, &&ib| {
-                                    avail_hsps[ia]
-                                        .bitscore
-                                        .partial_cmp(&avail_hsps[ib].bitscore)
-                                        .unwrap_or(std::cmp::Ordering::Equal)
+                                    crate::prng_util::cmp_f64_asc_nan_last(
+                                        avail_hsps[ia].bitscore,
+                                        avail_hsps[ib].bitscore,
+                                    )
                                 })
                             {
                                 peel_set.insert(worst_orig);
@@ -933,10 +933,10 @@ pub fn chain_exons_and_extract_cds(
                     }
                     if peel_set.is_empty() {
                         if let Some(&worst_orig) = chain_orig_indices.iter().min_by(|&&ia, &&ib| {
-                            avail_hsps[ia]
-                                .bitscore
-                                .partial_cmp(&avail_hsps[ib].bitscore)
-                                .unwrap_or(std::cmp::Ordering::Equal)
+                            crate::prng_util::cmp_f64_asc_nan_last(
+                                avail_hsps[ia].bitscore,
+                                avail_hsps[ib].bitscore,
+                            )
                         }) {
                             peel_set.insert(worst_orig);
                         }
@@ -1912,7 +1912,7 @@ pub(crate) fn extract_loci_from_assembly_source(
                 (*cidx, s)
             })
             .collect();
-        contig_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        contig_scores.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.1, b.1));
         let top_c: Vec<usize> = contig_scores.into_iter().take(3).map(|x| x.0).collect();
         for &c in &top_c {
             needed_contigs.insert(c);

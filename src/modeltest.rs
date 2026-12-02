@@ -227,17 +227,17 @@ pub fn run_native_modeltest(aligned: &[AlignedSequence]) -> ModelTestExecutionRe
 
     let best_bic = models_evaluated
         .iter()
-        .min_by(|a, b| a.bic.partial_cmp(&b.bic).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.bic, b.bic))
         .cloned()
         .unwrap();
     let best_aic = models_evaluated
         .iter()
-        .min_by(|a, b| a.aic.partial_cmp(&b.aic).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.aic, b.aic))
         .cloned()
         .unwrap();
     let best_aicc = models_evaluated
         .iter()
-        .min_by(|a, b| a.aicc.partial_cmp(&b.aicc).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.aicc, b.aicc))
         .cloned()
         .unwrap();
 
@@ -959,14 +959,17 @@ fn finalize_information_criteria(
     let min_aic = candidates
         .iter()
         .map(|c| c.aic)
+        .filter(|v| v.is_finite())
         .fold(f64::INFINITY, f64::min);
     let min_aicc = candidates
         .iter()
         .map(|c| c.aicc)
+        .filter(|v| v.is_finite())
         .fold(f64::INFINITY, f64::min);
     let min_bic = candidates
         .iter()
         .map(|c| c.bic)
+        .filter(|v| v.is_finite())
         .fold(f64::INFINITY, f64::min);
 
     let mut sum_w_aic = 0.0f64;
@@ -974,22 +977,52 @@ fn finalize_information_criteria(
     let mut sum_w_bic = 0.0f64;
 
     for c in &mut candidates {
-        c.delta_aic = round4(c.aic - min_aic);
-        c.delta_aicc = round4(c.aicc - min_aicc);
-        c.delta_bic = round4(c.bic - min_bic);
-        sum_w_aic += (-0.5 * c.delta_aic).exp();
-        sum_w_aicc += (-0.5 * c.delta_aicc).exp();
-        sum_w_bic += (-0.5 * c.delta_bic).exp();
+        c.delta_aic = if c.aic.is_finite() && min_aic.is_finite() {
+            round4(c.aic - min_aic)
+        } else {
+            f64::INFINITY
+        };
+        c.delta_aicc = if c.aicc.is_finite() && min_aicc.is_finite() {
+            round4(c.aicc - min_aicc)
+        } else {
+            f64::INFINITY
+        };
+        c.delta_bic = if c.bic.is_finite() && min_bic.is_finite() {
+            round4(c.bic - min_bic)
+        } else {
+            f64::INFINITY
+        };
+        if c.delta_aic.is_finite() {
+            sum_w_aic += (-0.5 * c.delta_aic).exp();
+        }
+        if c.delta_aicc.is_finite() {
+            sum_w_aicc += (-0.5 * c.delta_aicc).exp();
+        }
+        if c.delta_bic.is_finite() {
+            sum_w_bic += (-0.5 * c.delta_bic).exp();
+        }
     }
 
     for c in &mut candidates {
-        c.aic_weight = round4((-0.5 * c.delta_aic).exp() / sum_w_aic.max(1e-30));
-        c.aicc_weight = round4((-0.5 * c.delta_aicc).exp() / sum_w_aicc.max(1e-30));
-        c.bic_weight = round4((-0.5 * c.delta_bic).exp() / sum_w_bic.max(1e-30));
+        c.aic_weight = if c.delta_aic.is_finite() {
+            round4((-0.5 * c.delta_aic).exp() / sum_w_aic.max(1e-30))
+        } else {
+            0.0
+        };
+        c.aicc_weight = if c.delta_aicc.is_finite() {
+            round4((-0.5 * c.delta_aicc).exp() / sum_w_aicc.max(1e-30))
+        } else {
+            0.0
+        };
+        c.bic_weight = if c.delta_bic.is_finite() {
+            round4((-0.5 * c.delta_bic).exp() / sum_w_bic.max(1e-30))
+        } else {
+            0.0
+        };
     }
 
     // Sort by BIC ascending (matching jModelTest 2 BIC table order)
-    candidates.sort_by(|a, b| a.bic.partial_cmp(&b.bic).unwrap_or(std::cmp::Ordering::Equal));
+    candidates.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.bic, b.bic));
     candidates
 }
 
@@ -1131,17 +1164,17 @@ pub fn run_jmodeltest_external(
 
     let best_bic = parsed_models
         .iter()
-        .min_by(|a, b| a.bic.partial_cmp(&b.bic).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.bic, b.bic))
         .cloned()
         .unwrap();
     let best_aic = parsed_models
         .iter()
-        .min_by(|a, b| a.aic.partial_cmp(&b.aic).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.aic, b.aic))
         .cloned()
         .unwrap();
     let best_aicc = parsed_models
         .iter()
-        .min_by(|a, b| a.aicc.partial_cmp(&b.aicc).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.aicc, b.aicc))
         .cloned()
         .unwrap();
 
@@ -2211,5 +2244,48 @@ mod tests {
         for m in &res.models_evaluated {
             assert!(m.ln_l.is_finite() && m.bic.is_finite() && m.aic.is_finite());
         }
+    }
+
+    #[test]
+    fn test_finalize_information_criteria_demotes_nan_without_poisoning_weights() {
+        let make_cand = |name: &str, k: usize, ln_l: f64| SubstitutionModelCandidate {
+            model_name: name.to_string(),
+            base_scheme: name.to_string(),
+            rate_heterogeneity: "Uniform".to_string(),
+            free_parameters_k: k,
+            ln_l,
+            neg_ln_l: -ln_l,
+            aic: 0.0,
+            delta_aic: 0.0,
+            aic_weight: 0.0,
+            aicc: 0.0,
+            delta_aicc: 0.0,
+            aicc_weight: 0.0,
+            bic: 0.0,
+            delta_bic: 0.0,
+            bic_weight: 0.0,
+            base_frequencies: [0.25; 4],
+            kappa_ti_tv: 1.0,
+            pinv: None,
+            gamma_shape_alpha: None,
+        };
+        let ranked = finalize_information_criteria(
+            vec![
+                make_cand("BROKEN_NAN", 5, f64::NAN),
+                make_cand("JC", 5, -500.0),
+                make_cand("HKY", 9, -470.0),
+            ],
+            200,
+        );
+        assert_eq!(ranked[0].model_name, "HKY");
+        assert_eq!(ranked[1].model_name, "JC");
+        assert_eq!(ranked[2].model_name, "BROKEN_NAN");
+        assert!(ranked[0].bic_weight > 0.99 && ranked[0].bic_weight.is_finite());
+        assert_eq!(ranked[2].bic_weight, 0.0);
+        let best_bic = ranked
+            .iter()
+            .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.bic, b.bic))
+            .unwrap();
+        assert_eq!(best_bic.model_name, "HKY");
     }
 }

@@ -1,0 +1,1120 @@
+{
+  "study_slug": "chiroptera-origin-phylogenomics",
+  "fig_prefix": "chiroptera-origins",
+  "run_id": "runie-native-chiroptera-origins-36",
+  "preprint_slug": "chiroptera-origins-timetree-preprint",
+  "discovery_slug": "chiroptera-origin-phylogenomics",
+  "validation_set_id": "VAL-SET-075-CHIROPTERA-ORIGIN-TIMETREE",
+  "preprint_label": "PREPRINT-36",
+  "preprint_version": "1.0.0",
+  "concept_doi": "10.5281/zenodo.24733830",
+  "remediation_note": "",
+  "telemetry_filename": "chiroptera-origins-telemetry.json",
+  "companion_label": "Lab Discovery #151",
+  "title": "Origin of Chiroptera Across Boreoeutheria via 35-Locus Partitioned Phylogenomics, Prestin (PDB 7LGU) Anion Pocket Modeling, and Antiviral Innate Remodeling",
+  "subtitle_prefix": "24-Locus Single-Copy & Functional Nuclear + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "category": "Mammalian Phylogenomics, Chiropteran Sensory Evolution & Comparative Immunogenetics",
+  "read_time": "26 min read",
+  "complexity": "High (Graduate Phylogenomics & Comparative Evolutionary Genomics)",
+  "taxonomic_scope": "Euarchonta & Laurasiatherian Outgroups [A] + Yinpterochiroptera Pteropodidae [B] + Yinpterochiroptera Rhinolophoidea [C] + Yangochiroptera Emballonuroidea/Noctilionoidea [D] + Phyllostomidae [E] + Molossidae/Miniopteridae [F] + Vespertilionidae [G]",
+  "genetic_code_table": 2,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": true,
+  "benchmark_design_path": "crvscience-labs/benchmarks/chiroptera_origins_preprint36_design.json",
+  "cache_subdir": "chiroptera_origins_val_075",
+  "seqnet_sqlite_name": "seqnet_chiroptera_origins_075.sqlite",
+  "nexus_filename": "chiroptera_origins_64taxa.nex",
+  "supermatrix_fasta_name": "chiroptera_origins_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "chir36_mito_A",
+      "query": "(\"Homo sapiens\"[Organism] OR \"Sorex araneus\"[Organism] OR \"Erinaceus europaeus\"[Organism] OR \"Equus caballus\"[Organism] OR \"Bos taurus\"[Organism] OR \"Sus scrofa\"[Organism] OR \"Canis lupus familiaris\"[Organism] OR \"Felis catus\"[Organism]) AND mitochondrion[Filter] AND 15500:18000[SLEN]",
+      "target_n": 18,
+      "min_bp": 15500,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "chir36_mito_B",
+      "query": "(\"Pteropus alecto\"[Organism] OR \"Pteropus vampyrus\"[Organism] OR \"Pteropus medius\"[Organism] OR \"Rousettus aegyptiacus\"[Organism] OR \"Rousettus leschenaultii\"[Organism] OR \"Eonycteris spelaea\"[Organism] OR \"Cynopterus sphinx\"[Organism] OR \"Cynopterus brachyotis\"[Organism] OR \"Eidolon helvum\"[Organism] OR \"Macroglossus sobrinus\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 24,
+      "min_bp": 15500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "chir36_mito_C",
+      "query": "(\"Rhinolophus ferrumequinum\"[Organism] OR \"Rhinolophus sinicus\"[Organism] OR \"Rhinolophus pusillus\"[Organism] OR \"Rhinolophus hipposideros\"[Organism] OR \"Rhinolophus luctus\"[Organism] OR \"Hipposideros armiger\"[Organism] OR \"Hipposideros larvatus\"[Organism] OR \"Aselliscus stoliczkanus\"[Organism] OR \"Lyroderma lyra\"[Organism] OR \"Megaderma lyra\"[Organism] OR \"Rhinopoma hardwickii\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 24,
+      "min_bp": 15500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "chir36_mito_D",
+      "query": "(\"Saccopteryx bilineata\"[Organism] OR \"Saccopteryx leptura\"[Organism] OR \"Taphozous melanopogon\"[Organism] OR \"Pteronotus parnellii\"[Organism] OR \"Pteronotus mesoamericanus\"[Organism] OR \"Mormoops megalophylla\"[Organism] OR \"Noctilio leporinus\"[Organism] OR \"Furipterus horrens\"[Organism] OR \"Mystacina tuberculata\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 15000:19000[SLEN]",
+      "target_n": 22,
+      "min_bp": 15000,
+      "max_bp": 19000
+    },
+    {
+      "cache_key": "chir36_mito_E",
+      "query": "(\"Desmodus rotundus\"[Organism] OR \"Phyllostomus discolor\"[Organism] OR \"Phyllostomus hastatus\"[Organism] OR \"Artibeus jamaicensis\"[Organism] OR \"Sturnira hondurensis\"[Organism] OR \"Carollia perspicillata\"[Organism] OR \"Leptonycteris yerbabuenae\"[Organism] OR \"Glossophaga soricina\"[Organism] OR \"Anoura caudifer\"[Organism] OR \"Micronycteris hirsuta\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 24,
+      "min_bp": 15500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "chir36_mito_F",
+      "query": "(\"Molossus molossus\"[Organism] OR \"Tadarida brasiliensis\"[Organism] OR \"Mops condylurus\"[Organism] OR \"Chaerephon plicatus\"[Organism] OR \"Miniopterus natalensis\"[Organism] OR \"Miniopterus schreibersii\"[Organism] OR \"Miniopterus fuliginosus\"[Organism] OR \"Otomops martiensseni\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 22,
+      "min_bp": 15500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "chir36_mito_G",
+      "query": "(\"Myotis lucifugus\"[Organism] OR \"Myotis brandtii\"[Organism] OR \"Myotis davidii\"[Organism] OR \"Myotis myotis\"[Organism] OR \"Myotis daubentonii\"[Organism] OR \"Eptesicus fuscus\"[Organism] OR \"Pipistrellus kuhlii\"[Organism] OR \"Pipistrellus pipistrellus\"[Organism] OR \"Plecotus auritus\"[Organism] OR \"Barbastella beijingensis\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 24,
+      "min_bp": 15500,
+      "max_bp": 18500
+    }
+  ],
+  "fallback_mito_accessions": [],
+  "s4_banner_title": "Boreoeutheria & Chiroptera Origin",
+  "anchor_species": "Myotis lucifugus",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": false,
+  "coverage_gate_floor_ratio": 0.8,
+  "coverage_gate_min_otus_per_sector": 1,
+  "locus_defs": [
+    { "canonical": "univ_rpb1", "display_name": "RPB1/POLR2A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 800, "max_bp": 6500, "min_taxa": 16, "min_aa": 200, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "univ_rpb2", "display_name": "RPB2/POLR2B", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 4500, "min_taxa": 16, "min_aa": 180, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "univ_ef2", "display_name": "EF2/EEF2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 750, "max_bp": 3400, "min_taxa": 16, "min_aa": 200, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "univ_vmaA", "display_name": "VMA1/ATP6V1A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2800, "min_taxa": 14, "min_aa": 160, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "univ_rad51", "display_name": "RAD51", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 2000, "min_taxa": 14, "min_aa": 130, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "univ_eif5b", "display_name": "EIF5B", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 4200, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.76, "min_dayhoff6_sim": 0.85 },
+    { "canonical": "univ_rpl3", "display_name": "RPL3/uL3", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 1900, "min_taxa": 14, "min_aa": 140, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "univ_fen1", "display_name": "FEN1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 550, "max_bp": 1800, "min_taxa": 14, "min_aa": 150, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "univ_pcna", "display_name": "PCNA", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 1400, "min_taxa": 14, "min_aa": 130, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "univ_mcm7", "display_name": "MCM7", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 3000, "min_taxa": 14, "min_aa": 250, "min_aa_identity": 0.78, "min_dayhoff6_sim": 0.86 },
+    { "canonical": "RAG1", "display_name": "RAG1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 4200, "min_taxa": 16, "min_aa": 150, "min_aa_identity": 0.55, "min_dayhoff6_sim": 0.68 },
+    { "canonical": "RAG2", "display_name": "RAG2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 2400, "min_taxa": 16, "min_aa": 140, "min_aa_identity": 0.55, "min_dayhoff6_sim": 0.68 },
+    { "canonical": "BMP2", "display_name": "BMP2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 2000, "min_taxa": 14, "min_aa": 140, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.72 },
+    { "canonical": "SLC26A5", "display_name": "SLC26A5 (Prestin)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 3000, "min_taxa": 16, "min_aa": 350, "min_aa_identity": 0.68, "min_dayhoff6_sim": 0.78 },
+    { "canonical": "FOXP2", "display_name": "FOXP2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1000, "max_bp": 3000, "min_taxa": 16, "min_aa": 300, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.80 },
+    { "canonical": "CDH23", "display_name": "CDH23", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 11000, "min_taxa": 14, "min_aa": 350, "min_aa_identity": 0.65, "min_dayhoff6_sim": 0.75 },
+    { "canonical": "TMC1", "display_name": "TMC1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1000, "max_bp": 3200, "min_taxa": 14, "min_aa": 300, "min_aa_identity": 0.65, "min_dayhoff6_sim": 0.76 },
+    { "canonical": "PRRX1", "display_name": "PRRX1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 1500, "min_taxa": 14, "min_aa": 140, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.80 },
+    { "canonical": "HOXD13", "display_name": "HOXD13", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 1800, "min_taxa": 14, "min_aa": 150, "min_aa_identity": 0.68, "min_dayhoff6_sim": 0.78 },
+    { "canonical": "TBX5", "display_name": "TBX5", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 2400, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.70, "min_dayhoff6_sim": 0.79 },
+    { "canonical": "GHR", "display_name": "GHR", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2800, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.72 },
+    { "canonical": "IGF1R", "display_name": "IGF1R", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 5000, "min_taxa": 14, "min_aa": 350, "min_aa_identity": 0.68, "min_dayhoff6_sim": 0.78 },
+    { "canonical": "STING1", "display_name": "STING1/TMEM173", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 2200, "min_taxa": 14, "min_aa": 160, "min_aa_identity": 0.55, "min_dayhoff6_sim": 0.68 },
+    { "canonical": "TP53", "display_name": "TP53", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 2200, "min_taxa": 14, "min_aa": 160, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.74 },
+    { "canonical": "COI", "display_name": "COX1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1700, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "COII", "display_name": "COX2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 900, "min_taxa": 20, "min_aa": 80 },
+    { "canonical": "COIII", "display_name": "COX3", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 950, "min_taxa": 20, "min_aa": 80 },
+    { "canonical": "CYTB", "display_name": "CYTB", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1350, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "ND1", "display_name": "ND1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1150, "min_taxa": 20, "min_aa": 90 },
+    { "canonical": "ND2", "display_name": "ND2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1250, "min_taxa": 20, "min_aa": 90 },
+    { "canonical": "ND4", "display_name": "ND4", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1600, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "ND5", "display_name": "ND5", "is_protein_coding": true, "is_nuclear": false, "min_bp": 350, "max_bp": 2000, "min_taxa": 20, "min_aa": 110 },
+    { "canonical": "ATP6", "display_name": "ATP6", "is_protein_coding": true, "is_nuclear": false, "min_bp": 200, "max_bp": 900, "min_taxa": 18, "min_aa": 60 },
+    { "canonical": "rrnS_12S", "display_name": "12S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 180, "max_bp": 1200, "min_taxa": 18, "min_aa": 70 },
+    { "canonical": "rrnL_16S", "display_name": "16S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 220, "max_bp": 1800, "min_taxa": 18, "min_aa": 70 }
+  ],
+  "species_slots": [
+    { "tip_code": "A:T001", "sector_code": "[A] Euarchonta & Laurasiatherian Outgroups", "family": "Hominidae", "species": "Homo sapiens", "synonyms": [] },
+    { "tip_code": "A:T002", "sector_code": "[A] Euarchonta & Laurasiatherian Outgroups", "family": "Soricidae", "species": "Sorex araneus", "synonyms": [] },
+    { "tip_code": "A:T003", "sector_code": "[A] Euarchonta & Laurasiatherian Outgroups", "family": "Erinaceidae", "species": "Erinaceus europaeus", "synonyms": [] },
+    { "tip_code": "A:T004", "sector_code": "[A] Euarchonta & Laurasiatherian Outgroups", "family": "Equidae", "species": "Equus caballus", "synonyms": [] },
+    { "tip_code": "A:T005", "sector_code": "[A] Euarchonta & Laurasiatherian Outgroups", "family": "Bovidae", "species": "Bos taurus", "synonyms": [] },
+    { "tip_code": "A:T006", "sector_code": "[A] Euarchonta & Laurasiatherian Outgroups", "family": "Suidae", "species": "Sus scrofa", "synonyms": [] },
+    { "tip_code": "A:T007", "sector_code": "[A] Euarchonta & Laurasiatherian Outgroups", "family": "Canidae", "species": "Canis lupus familiaris", "synonyms": ["Canis lupus"] },
+    { "tip_code": "A:T008", "sector_code": "[A] Euarchonta & Laurasiatherian Outgroups", "family": "Felidae", "species": "Felis catus", "synonyms": [] },
+    { "tip_code": "B:T009", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Pteropus alecto", "synonyms": [] },
+    { "tip_code": "B:T010", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Pteropus vampyrus", "synonyms": [] },
+    { "tip_code": "B:T011", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Pteropus medius", "synonyms": ["Pteropus giganteus"] },
+    { "tip_code": "B:T012", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Rousettus aegyptiacus", "synonyms": [] },
+    { "tip_code": "B:T013", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Rousettus leschenaultii", "synonyms": [] },
+    { "tip_code": "B:T014", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Eonycteris spelaea", "synonyms": [] },
+    { "tip_code": "B:T015", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Cynopterus sphinx", "synonyms": [] },
+    { "tip_code": "B:T016", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Cynopterus brachyotis", "synonyms": [] },
+    { "tip_code": "B:T017", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Eidolon helvum", "synonyms": [] },
+    { "tip_code": "B:T018", "sector_code": "[B] Yinpterochiroptera: Pteropodidae", "family": "Pteropodidae", "species": "Macroglossus sobrinus", "synonyms": [] },
+    { "tip_code": "C:T019", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Rhinolophidae", "species": "Rhinolophus ferrumequinum", "synonyms": [] },
+    { "tip_code": "C:T020", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Rhinolophidae", "species": "Rhinolophus sinicus", "synonyms": [] },
+    { "tip_code": "C:T021", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Rhinolophidae", "species": "Rhinolophus pusillus", "synonyms": [] },
+    { "tip_code": "C:T022", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Rhinolophidae", "species": "Rhinolophus hipposideros", "synonyms": [] },
+    { "tip_code": "C:T023", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Rhinolophidae", "species": "Rhinolophus luctus", "synonyms": [] },
+    { "tip_code": "C:T024", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Hipposideridae", "species": "Hipposideros armiger", "synonyms": [] },
+    { "tip_code": "C:T025", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Hipposideridae", "species": "Hipposideros larvatus", "synonyms": [] },
+    { "tip_code": "C:T026", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Hipposideridae", "species": "Aselliscus stoliczkanus", "synonyms": [] },
+    { "tip_code": "C:T027", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Megadermatidae", "species": "Lyroderma lyra", "synonyms": ["Megaderma lyra"] },
+    { "tip_code": "C:T028", "sector_code": "[C] Yinpterochiroptera: Rhinolophoidea", "family": "Rhinopomatidae", "species": "Rhinopoma hardwickii", "synonyms": [] },
+    { "tip_code": "D:T029", "sector_code": "[D] Yangochiroptera: Emballonuroidea & Basal Noctilionoidea", "family": "Emballonuridae", "species": "Saccopteryx bilineata", "synonyms": [] },
+    { "tip_code": "D:T030", "sector_code": "[D] Yangochiroptera: Emballonuroidea & Basal Noctilionoidea", "family": "Emballonuridae", "species": "Saccopteryx leptura", "synonyms": [] },
+    { "tip_code": "D:T031", "sector_code": "[D] Yangochiroptera: Emballonuroidea & Basal Noctilionoidea", "family": "Emballonuridae", "species": "Taphozous melanopogon", "synonyms": [] },
+    { "tip_code": "D:T032", "sector_code": "[D] Yangochiroptera: Emballonuroidea & Basal Noctilionoidea", "family": "Mormoopidae", "species": "Pteronotus parnellii", "synonyms": [] },
+    { "tip_code": "D:T033", "sector_code": "[D] Yangochiroptera: Emballonuroidea & Basal Noctilionoidea", "family": "Mormoopidae", "species": "Pteronotus mesoamericanus", "synonyms": [] },
+    { "tip_code": "D:T034", "sector_code": "[D] Yangochiroptera: Emballonuroidea & Basal Noctilionoidea", "family": "Mormoopidae", "species": "Mormoops megalophylla", "synonyms": [] },
+    { "tip_code": "D:T035", "sector_code": "[D] Yangochiroptera: Emballonuroidea & Basal Noctilionoidea", "family": "Noctilionidae", "species": "Noctilio leporinus", "synonyms": [] },
+    { "tip_code": "D:T036", "sector_code": "[D] Yangochiroptera: Emballonuroidea & Basal Noctilionoidea", "family": "Furipteridae", "species": "Furipterus horrens", "synonyms": [] },
+    { "tip_code": "E:T037", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Desmodus rotundus", "synonyms": [] },
+    { "tip_code": "E:T038", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Phyllostomus discolor", "synonyms": [] },
+    { "tip_code": "E:T039", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Phyllostomus hastatus", "synonyms": [] },
+    { "tip_code": "E:T040", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Artibeus jamaicensis", "synonyms": [] },
+    { "tip_code": "E:T041", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Sturnira hondurensis", "synonyms": [] },
+    { "tip_code": "E:T042", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Carollia perspicillata", "synonyms": [] },
+    { "tip_code": "E:T043", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Leptonycteris yerbabuenae", "synonyms": [] },
+    { "tip_code": "E:T044", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Glossophaga soricina", "synonyms": [] },
+    { "tip_code": "E:T045", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Anoura caudifer", "synonyms": [] },
+    { "tip_code": "E:T046", "sector_code": "[E] Yangochiroptera: Phyllostomidae", "family": "Phyllostomidae", "species": "Micronycteris hirsuta", "synonyms": [] },
+    { "tip_code": "F:T047", "sector_code": "[F] Yangochiroptera: Molossidae & Miniopteridae", "family": "Molossidae", "species": "Molossus molossus", "synonyms": [] },
+    { "tip_code": "F:T048", "sector_code": "[F] Yangochiroptera: Molossidae & Miniopteridae", "family": "Molossidae", "species": "Tadarida brasiliensis", "synonyms": [] },
+    { "tip_code": "F:T049", "sector_code": "[F] Yangochiroptera: Molossidae & Miniopteridae", "family": "Molossidae", "species": "Mops condylurus", "synonyms": [] },
+    { "tip_code": "F:T050", "sector_code": "[F] Yangochiroptera: Molossidae & Miniopteridae", "family": "Molossidae", "species": "Chaerephon plicatus", "synonyms": [] },
+    { "tip_code": "F:T051", "sector_code": "[F] Yangochiroptera: Molossidae & Miniopteridae", "family": "Miniopteridae", "species": "Miniopterus natalensis", "synonyms": [] },
+    { "tip_code": "F:T052", "sector_code": "[F] Yangochiroptera: Molossidae & Miniopteridae", "family": "Miniopteridae", "species": "Miniopterus schreibersii", "synonyms": [] },
+    { "tip_code": "F:T053", "sector_code": "[F] Yangochiroptera: Molossidae & Miniopteridae", "family": "Miniopteridae", "species": "Miniopterus fuliginosus", "synonyms": [] },
+    { "tip_code": "F:T054", "sector_code": "[F] Yangochiroptera: Molossidae & Miniopteridae", "family": "Molossidae", "species": "Otomops martiensseni", "synonyms": [] },
+    { "tip_code": "G:T055", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Myotis lucifugus", "synonyms": [] },
+    { "tip_code": "G:T056", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Myotis brandtii", "synonyms": [] },
+    { "tip_code": "G:T057", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Myotis davidii", "synonyms": [] },
+    { "tip_code": "G:T058", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Myotis myotis", "synonyms": [] },
+    { "tip_code": "G:T059", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Myotis daubentonii", "synonyms": [] },
+    { "tip_code": "G:T060", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Eptesicus fuscus", "synonyms": [] },
+    { "tip_code": "G:T061", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Pipistrellus kuhlii", "synonyms": [] },
+    { "tip_code": "G:T062", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Pipistrellus pipistrellus", "synonyms": [] },
+    { "tip_code": "G:T063", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Plecotus auritus", "synonyms": [] },
+    { "tip_code": "G:T064", "sector_code": "[G] Yangochiroptera: Vespertilionidae", "family": "Vespertilionidae", "species": "Barbastella beijingensis", "synonyms": [] }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Cochlear Motor Protein Prestin (SLC26A5 / PDB 7LGU)",
+      "physiological_role": "Outer-hair-cell voltage-dependent anion-sensing motor driving ultrasonic cochlear amplification across laryngeal echolocators",
+      "gene_symbol": "SLC26A5",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Rhinolophus ferrumequinum\"[Organism] OR \"Rhinolophus sinicus\"[Organism] OR \"Hipposideros armiger\"[Organism] OR \"Pteropus alecto\"[Organism] OR \"Rousettus aegyptiacus\"[Organism] OR \"Pteronotus parnellii\"[Organism] OR \"Desmodus rotundus\"[Organism] OR \"Phyllostomus discolor\"[Organism] OR \"Artibeus jamaicensis\"[Organism] OR \"Molossus molossus\"[Organism] OR \"Myotis lucifugus\"[Organism] OR \"Myotis myotis\"[Organism] OR \"Eptesicus fuscus\"[Organism] OR \"Pipistrellus kuhlii\"[Organism] OR \"Homo sapiens\"[Organism] OR \"Bos taurus\"[Organism]) AND SLC26A5[Gene] AND biomol_mrna[PROP] AND 1800:4800[SLEN] NOT pseudogene[Title] NOT chromosome[Title] NOT \"like\"[Title]",
+        "(Chiroptera[Organism]) AND SLC26A5[Gene] AND biomol_mrna[PROP] AND 1800:4800[SLEN] NOT pseudogene[Title] NOT \"like\"[Title]"
+      ],
+      "fallback_queries": [
+        "(Mammalia[Organism]) AND SLC26A5[Gene] AND biomol_mrna[PROP] AND 1800:4800[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "chir36_fam01_slc26a5_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1400,
+        "max_bp": 4800,
+        "max_domain_bp": 2400,
+        "min_aa_len": 480,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.60
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Wing Phalangeal Elongation Morphogen (BMP2)",
+      "physiological_role": "Embryonic hypertrophic chondrocyte growth signal underlying extreme chiropteran metacarpal and digit elongation during powered-flight evolution",
+      "gene_symbol": "BMP2",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Rhinolophus ferrumequinum\"[Organism] OR \"Hipposideros armiger\"[Organism] OR \"Pteropus alecto\"[Organism] OR \"Rousettus aegyptiacus\"[Organism] OR \"Desmodus rotundus\"[Organism] OR \"Phyllostomus discolor\"[Organism] OR \"Artibeus jamaicensis\"[Organism] OR \"Molossus molossus\"[Organism] OR \"Miniopterus natalensis\"[Organism] OR \"Myotis lucifugus\"[Organism] OR \"Myotis myotis\"[Organism] OR \"Eptesicus fuscus\"[Organism] OR \"Pipistrellus kuhlii\"[Organism] OR \"Homo sapiens\"[Organism] OR \"Equus caballus\"[Organism]) AND BMP2[Gene] AND biomol_mrna[PROP] AND 900:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title] NOT \"like\"[Title] NOT receptor[Title] NOT kinase[Title]",
+        "(Chiroptera[Organism]) AND BMP2[Gene] AND biomol_mrna[PROP] AND 900:4500[SLEN] NOT pseudogene[Title] NOT receptor[Title]"
+      ],
+      "fallback_queries": [
+        "(Mammalia[Organism]) AND BMP2[Gene] AND biomol_mrna[PROP] AND 900:4500[SLEN] NOT pseudogene[Title] NOT receptor[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "chir36_fam02_bmp2_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 4500,
+        "max_domain_bp": 1350,
+        "min_aa_len": 250,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.60
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Cochlear Hair-Cell Mechanotransduction Channel (TMC1)",
+      "physiological_role": "Pore-forming sensory transduction subunit of inner-ear stereocilia co-evolving with high-frequency acoustic reception",
+      "gene_symbol": "TMC1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Rhinolophus ferrumequinum\"[Organism] OR \"Hipposideros armiger\"[Organism] OR \"Pteropus alecto\"[Organism] OR \"Rousettus aegyptiacus\"[Organism] OR \"Desmodus rotundus\"[Organism] OR \"Phyllostomus discolor\"[Organism] OR \"Artibeus jamaicensis\"[Organism] OR \"Molossus molossus\"[Organism] OR \"Myotis lucifugus\"[Organism] OR \"Myotis myotis\"[Organism] OR \"Eptesicus fuscus\"[Organism] OR \"Pipistrellus kuhlii\"[Organism] OR \"Homo sapiens\"[Organism] OR \"Bos taurus\"[Organism]) AND TMC1[Gene] AND biomol_mrna[PROP] AND 1800:5200[SLEN] NOT pseudogene[Title] NOT chromosome[Title] NOT \"like\"[Title]",
+        "(Chiroptera[Organism]) AND TMC1[Gene] AND biomol_mrna[PROP] AND 1800:5200[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Mammalia[Organism]) AND TMC1[Gene] AND biomol_mrna[PROP] AND 1800:5200[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "chir36_fam03_tmc1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1500,
+        "max_bp": 5200,
+        "max_domain_bp": 2400,
+        "min_aa_len": 480,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.42,
+        "min_consensus_dayhoff6_sim": 0.58
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Innate Antiviral Interferon Adaptor (STING1 / TMEM173)",
+      "physiological_role": "Cytosolic DNA-sensing interferon adaptor exhibiting bat-specific C-terminal Ser358 dampening associated with sterile inflammation tolerance",
+      "gene_symbol": "STING1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Rhinolophus ferrumequinum\"[Organism] OR \"Hipposideros armiger\"[Organism] OR \"Pteropus alecto\"[Organism] OR \"Rousettus aegyptiacus\"[Organism] OR \"Desmodus rotundus\"[Organism] OR \"Phyllostomus discolor\"[Organism] OR \"Artibeus jamaicensis\"[Organism] OR \"Molossus molossus\"[Organism] OR \"Miniopterus natalensis\"[Organism] OR \"Myotis lucifugus\"[Organism] OR \"Myotis davidii\"[Organism] OR \"Eptesicus fuscus\"[Organism] OR \"Pipistrellus kuhlii\"[Organism] OR \"Homo sapiens\"[Organism] OR \"Sus scrofa\"[Organism]) AND (STING1[Gene] OR TMEM173[Gene]) AND biomol_mrna[PROP] AND 900:3500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Chiroptera[Organism]) AND (STING1[Gene] OR TMEM173[Gene]) AND biomol_mrna[PROP] AND 900:3500[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Mammalia[Organism]) AND (STING1[Gene] OR TMEM173[Gene]) AND biomol_mrna[PROP] AND 900:3500[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "chir36_fam04_sting1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 3500,
+        "max_domain_bp": 1250,
+        "min_aa_len": 250,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.32,
+        "min_consensus_dayhoff6_sim": 0.48
+      },
+      "msa_min_occ": 0.65
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "7LGU",
+    "chain_id": "A",
+    "het_resname": "CL",
+    "het_resseq": 801,
+    "metal_resname": null,
+    "anchor_resname": "SER",
+    "anchor_atom_name": "OG",
+    "cys_site": 398,
+    "pdb_filename": "chiroptera_prestin_7lgu.pdb",
+    "gene_symbol": "SLC26A5",
+    "template_label": "7LGU Chain A (2.30 A Human Prestin SLC26A5 + Chloride Ion CL A 801)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Ser398 / Ser{cys} OG Anion Coordination ({fe_sg} A to CL A 801)",
+      "Ser396 & Leu397 TM10 N-Cap Helical Dipole Anion-Pocket Stabilizers",
+      "Phe137 TM3 Aromatic Anion-Binding Pocket Wall",
+      "Gln97 & Arg399 Electrostatic Gate & Voltage-Sensing Counterions",
+      "TM3-TM10 Inverted Repeat Electromotive Core (Outer Hair Cell Amplifier)"
+    ],
+    "srs1_range": [90, 145],
+    "fg_lid_range": [195, 240],
+    "i_helix_range": [345, 385],
+    "cys_loop_range": [390, 410],
+    "l_helix_range": [430, 465]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Conspecific Regional Chiroptera mtDNA Skylines (R1-R6)",
+      "region_label": "Nearctic Little Brown Bat (Myotis lucifugus)",
+      "clade_lineage": "Vespertilionidae Myotis lucifugus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P36-R1",
+      "locality": "North American Boreal & Temperate Karst Hibernacula",
+      "cache_key": "chir36_pop_r1_myotis_lucifugus_cytb",
+      "query": "\"Myotis lucifugus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Conspecific Regional Chiroptera mtDNA Skylines (R1-R6)",
+      "region_label": "Common Vampire Bat (Desmodus rotundus)",
+      "clade_lineage": "Phyllostomidae Desmodus rotundus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P36-R2",
+      "locality": "Mesoamerican, Amazonian & Cerrado Roosting Basins",
+      "cache_key": "chir36_pop_r2_desmodus_rotundus_cytb",
+      "query": "\"Desmodus rotundus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Conspecific Regional Chiroptera mtDNA Skylines (R1-R6)",
+      "region_label": "Greater Horseshoe Bat (Rhinolophus ferrumequinum)",
+      "clade_lineage": "Rhinolophidae Rhinolophus ferrumequinum",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P36-R3",
+      "locality": "Mediterranean, Caucasian & East Asian Karst Refugia",
+      "cache_key": "chir36_pop_r3_rhinolophus_ferrumequinum_cytb",
+      "query": "\"Rhinolophus ferrumequinum\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Conspecific Regional Chiroptera mtDNA Skylines (R1-R6)",
+      "region_label": "Kuhl's Pipistrelle (Pipistrellus kuhlii)",
+      "clade_lineage": "Vespertilionidae Pipistrellus kuhlii",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P36-R4",
+      "locality": "Mediterranean & Eurasian Woodlands",
+      "cache_key": "chir36_pop_r4_pipistrellus_kuhlii_cytb",
+      "query": "\"Pipistrellus kuhlii\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Conspecific Regional Chiroptera mtDNA Skylines (R1-R6)",
+      "region_label": "Jamaican Fruit Bat (Artibeus jamaicensis)",
+      "clade_lineage": "Phyllostomidae Artibeus jamaicensis",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P36-R5",
+      "locality": "Antillean Archipelagos & Circum-Caribbean Neotropics",
+      "cache_key": "chir36_pop_r5_artibeus_jamaicensis_cytb",
+      "query": "\"Artibeus jamaicensis\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Conspecific Regional Chiroptera mtDNA Skylines (R1-R6)",
+      "region_label": "Egyptian Fruit Bat (Rousettus aegyptiacus)",
+      "clade_lineage": "Pteropodidae Rousettus aegyptiacus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.013,
+      "source_id": "P36-R6",
+      "locality": "Nile Valley, Levant & Sub-Saharan Cave Colonies",
+      "cache_key": "chir36_pop_r6_rousettus_aegyptiacus_cytb",
+      "query": "\"Rousettus aegyptiacus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Brazilian Free-Tailed Bat (Tadarida brasiliensis)",
+      "clade_lineage": "Molossidae Tadarida brasiliensis",
+      "locus_name": "Mitochondrial CYTB (1Ne Open-Space Migrant)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P36-L1",
+      "locality": "Southern United States & Mesoamerican Migratory Flyways",
+      "cache_key": "chir36_pop_l1_tadarida_cytb",
+      "query": "\"Tadarida brasiliensis\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Euarchontan 18S SSU rDNA Outgroup Control (Homo sapiens)",
+      "clade_lineage": "Outgroup Homo sapiens 18S",
+      "locus_name": "18S rDNA SSU (4Ne Slow-Clock Control)",
+      "locus_tag": "SSU_18S",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0005,
+      "source_id": "P36-L2",
+      "locality": "Euarchontoglires 18S Small-Subunit Slow-Clock Reference",
+      "cache_key": "chir36_pop_l2_homo_18s",
+      "query": "\"Homo sapiens\"[Organism] AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title]) AND 400:2500[SLEN] NOT \"28S\"[Title] NOT \"ITS1\"[Title] NOT \"ITS2\"[Title] NOT mitochondri*[Title] NOT chromosome[Title]",
+      "fallback_query": "",
+      "min_bp": 400,
+      "max_bp": 2500
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Chinese Rufous Horseshoe Bat Nuclear Chd1 (Rhinolophus sinicus)",
+      "clade_lineage": "Rhinolophidae Rhinolophus sinicus Chd1",
+      "locus_name": "Nuclear Chd1 Intron (4Ne Diploid Contrast)",
+      "locus_tag": "CHD1",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0025,
+      "source_id": "P36-L3",
+      "locality": "East Asian Karst & Subtropical Montane Populations",
+      "cache_key": "chir36_pop_l3_rsinicus_chd1",
+      "query": "\"Rhinolophus sinicus\"[Organism] AND Chd1[All Fields] AND 300:900[SLEN] NOT \"PREDICTED:\"[Title] NOT mitochondri*[Title]",
+      "fallback_query": "",
+      "min_bp": 300,
+      "max_bp": 900
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Schreibers' Long-Fingered Bat (Miniopterus schreibersii)",
+      "clade_lineage": "Miniopteridae Miniopterus schreibersii",
+      "locus_name": "Mitochondrial CYTB (1Ne Cave-Specialist)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P36-L4",
+      "locality": "Mediterranean & Eurasian Karst Cave Complexes",
+      "cache_key": "chir36_pop_l4_miniopterus_cytb",
+      "query": "\"Miniopterus schreibersii\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Seba's Short-Tailed Bat (Carollia perspicillata)",
+      "clade_lineage": "Phyllostomidae Carollia perspicillata",
+      "locus_name": "Mitochondrial CYTB (1Ne Neotropical Frugivore)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P36-L5",
+      "locality": "Neotropical Lowland Rainforest Understory",
+      "cache_key": "chir36_pop_l5_carollia_cytb",
+      "query": "\"Carollia perspicillata\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Greater Short-Nosed Fruit Bat (Cynopterus sphinx)",
+      "clade_lineage": "Pteropodidae Cynopterus sphinx",
+      "locus_name": "Mitochondrial CYTB (1Ne Non-Laryngeal Frugivore)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.013,
+      "source_id": "P36-L6",
+      "locality": "Indian Subcontinent & Indochinese Tropical Forests",
+      "cache_key": "chir36_pop_l6_cynopterus_cytb",
+      "query": "\"Cynopterus sphinx\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    }
+  ],
+  "skyline_epochs": [
+    { "label": "Epoch 1: MIS 5 Interglacial Corridors", "age_max_ka": 130, "age_min_ka": 55, "period_label": "130-55 ka (MIS 5-4)", "ecological_context": "Interglacial expansion of subtropical forest fruit bats and temperate insectivores" },
+    { "label": "Epoch 2: MIS 3 Aridification", "age_max_ka": 55, "age_min_ka": 26, "period_label": "55-26 ka (MIS 3)", "ecological_context": "Cooling fragmentation across Mediterranean and Nearctic cave refugia" },
+    { "label": "Epoch 3: Last Glacial Maximum Refugia", "age_max_ka": 26, "age_min_ka": 14, "period_label": "26-14 ka (LGM)", "ecological_context": "Southern karst contractions vs. Neotropical and Sunda lowland persistence" },
+    { "label": "Epoch 4: Early Holocene Thermal Recovery", "age_max_ka": 14, "age_min_ka": 5, "period_label": "14-5 ka (Holocene)", "ecological_context": "Rapid post-glacial latitudinal expansion across Vespertilionidae and Miniopteridae" },
+    { "label": "Epoch 5: Mid-to-Late Holocene Expansion", "age_max_ka": 5, "age_min_ka": 0.2, "period_label": "5.0-0.2 ka (Late Holocene)", "ecological_context": "Agricultural roost stabilization in Desmodus and migratory molossid flyways" },
+    { "label": "Epoch 6: Modern Population Demographics", "age_max_ka": 0.2, "age_min_ka": 0, "period_label": "1826-2026 Modern", "ecological_context": "Contemporary roost disturbance and white-nose bottlenecks in Nearctic Myotis" }
+  ],
+  "supp_s2_cohort_code": "L2",
+  "haplotype_panels": [
+    {
+      "panel_id": "Chiroptera Cochlear Motor Prestin (SLC26A5) Acoustic Guild Network",
+      "fasta_filename": "cohort_chir36_slc26a5_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "SLC26A5",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "chir36_hap_slc26a5_ptero",
+          "group_label": "Pteropodidae (Non-Laryngeal)",
+          "target_n": 18,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "Pteropodidae[Organism] AND (SLC26A5[Gene] OR prestin[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "chir36_hap_slc26a5_rhino",
+          "group_label": "Rhinolophoidea (High-Duty CF)",
+          "target_n": 22,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "(Rhinolophidae[Organism] OR Hipposideridae[Organism] OR Megadermatidae[Organism] OR Rhinopomatidae[Organism]) AND (SLC26A5[Gene] OR prestin[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "chir36_hap_slc26a5_open",
+          "group_label": "Emballonuridae & Molossidae",
+          "target_n": 14,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "(Emballonuridae[Organism] OR Molossidae[Organism] OR Miniopteridae[Organism]) AND (SLC26A5[Gene] OR prestin[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "chir36_hap_slc26a5_phyllo",
+          "group_label": "Noctilionoidea & Phyllostomidae",
+          "target_n": 20,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "(Phyllostomidae[Organism] OR Mormoopidae[Organism] OR Noctilionidae[Organism]) AND (SLC26A5[Gene] OR prestin[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "chir36_hap_slc26a5_vesper",
+          "group_label": "Vespertilionidae (Low-Duty FM)",
+          "target_n": 22,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "Vespertilionidae[Organism] AND (SLC26A5[Gene] OR prestin[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Chiroptera Sensorimotor Vocal-Auditory FOXP2 Acoustic Guild Network",
+      "fasta_filename": "cohort_chir36_foxp2_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "FOXP2",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "chir36_hap_foxp2_ptero",
+          "group_label": "Pteropodidae (Non-Laryngeal)",
+          "target_n": 18,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "Pteropodidae[Organism] AND (FOXP2[Gene] OR \"forkhead box P2\"[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "chir36_hap_foxp2_rhino",
+          "group_label": "Rhinolophoidea (High-Duty CF)",
+          "target_n": 22,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "(Rhinolophidae[Organism] OR Hipposideridae[Organism] OR Megadermatidae[Organism] OR Rhinopomatidae[Organism]) AND (FOXP2[Gene] OR \"forkhead box P2\"[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "chir36_hap_foxp2_open",
+          "group_label": "Emballonuridae & Molossidae",
+          "target_n": 14,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "(Emballonuridae[Organism] OR Molossidae[Organism] OR Miniopteridae[Organism]) AND (FOXP2[Gene] OR \"forkhead box P2\"[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "chir36_hap_foxp2_phyllo",
+          "group_label": "Noctilionoidea & Phyllostomidae",
+          "target_n": 20,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "(Phyllostomidae[Organism] OR Mormoopidae[Organism] OR Noctilionidae[Organism]) AND (FOXP2[Gene] OR \"forkhead box P2\"[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "chir36_hap_foxp2_vesper",
+          "group_label": "Vespertilionidae (Low-Duty FM)",
+          "target_n": 22,
+          "min_bp": 450,
+          "max_bp": 4500,
+          "query": "Vespertilionidae[Organism] AND (FOXP2[Gene] OR \"forkhead box P2\"[Title]) AND 450:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Boreoeutheria Root (Euarchonta Homo sapiens [A_T001] vs. Laurasiatheria [A_T002]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous Boreoeutheria Euarchontoglires-Laurasiatheria split (~88-102 Ma; Foley et al. 2023 Science)",
+      "target_age_ma": 95.0,
+      "ci_min_ma": 88.0,
+      "ci_max_ma": 102.0,
+      "trophic_guild": "Euarchontoglires (Homo sapiens) outgroup vs. Superorder Laurasiatheria",
+      "key_enzymes_or_loci": "35-locus nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Baseline placental Boreoeutherian regulatory and auditory receptor architecture",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001", "A_T002", "A_T003", "A_T004", "A_T005", "A_T006", "A_T007", "A_T008",
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016", "B_T017", "B_T018",
+        "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026", "C_T027", "C_T028",
+        "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036",
+        "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046",
+        "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Crown Laurasiatheria (Eulipotyphla + Fereuungulata [A_T002]-[A_T008] + Chiroptera [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous Crown Laurasiatheria Eulipotyphla-Scrotifera split (~74-85 Ma; Foley et al. 2023 Science / Morales et al. 2026 Nature)",
+      "target_age_ma": 79.0,
+      "ci_min_ma": 74.0,
+      "ci_max_ma": 85.0,
+      "trophic_guild": "Eulipotyphla, Fereuungulata & Order Chiroptera",
+      "key_enzymes_or_loci": "24 single-copy & functional nuclear loci + 11 mitogenome loci",
+      "ecosystem_role": "Ordinal Laurasiatherian diversification bracketing Chiroptera",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T002", "A_T003", "A_T004", "A_T005", "A_T006", "A_T007", "A_T008",
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016", "B_T017", "B_T018",
+        "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026", "C_T027", "C_T028",
+        "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036",
+        "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046",
+        "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Crown Order Chiroptera (Yinpterochiroptera + Yangochiroptera [B]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Early Paleocene crown Chiroptera divergence (~58-65.5 Ma; Morales et al. 2026 Nature / Foley et al. 2023 Science / Teeling et al. 2005)",
+      "target_age_ma": 62.0,
+      "ci_min_ma": 58.0,
+      "ci_max_ma": 65.5,
+      "trophic_guild": "All extant bats (powered flight + bimodal laryngeal/tongue-click echolocation)",
+      "key_enzymes_or_loci": "BMP2 + PRRX1 + HOXD13 + TBX5 + STING1 + SLC26A5 (7LGU)",
+      "ecosystem_role": "Emergence of powered flight, wing phalangeal remodeling & innate STING1 dampening",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016", "B_T017", "B_T018",
+        "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026", "C_T027", "C_T028",
+        "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036",
+        "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046",
+        "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Crown Yinpterochiroptera (Pteropodidae [B] + Rhinolophoidea [C])",
+      "sector_code": "[B]-[C]",
+      "fossil_or_biogeo_anchor": "Paleocene-Eocene Yinpterochiroptera Pteropodidae-Rhinolophoidea split (~54-60.5 Ma; Morales et al. 2026 Nature / Foley et al. 2015 MBE)",
+      "target_age_ma": 57.5,
+      "ci_min_ma": 54.0,
+      "ci_max_ma": 60.5,
+      "trophic_guild": "Old World fruit bats vs. high-duty-cycle laryngeal rhinolophoids",
+      "key_enzymes_or_loci": "SLC26A5 (7LGU) + TMC1 + CDH23 + FOXP2",
+      "ecosystem_role": "Divergence of visual/lingual-click megabats from Doppler-compensating CF echolocators",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016", "B_T017", "B_T018",
+        "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026", "C_T027", "C_T028"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Crown Yangochiroptera (Emballonuroidea + Noctilionoidea + Vespertilionoidea [D]-[G])",
+      "sector_code": "[D]-[G]",
+      "fossil_or_biogeo_anchor": "Early Eocene crown Yangochiroptera radiation (~52-57.5 Ma; Morales et al. 2026 Nature / Amador et al. 2018)",
+      "target_age_ma": 54.5,
+      "ci_min_ma": 52.0,
+      "ci_max_ma": 57.5,
+      "trophic_guild": "Low-duty-cycle FM and quasi-constant-frequency echolocators",
+      "key_enzymes_or_loci": "SLC26A5 + FOXP2 + TMC1 + GHR + IGF1R",
+      "ecosystem_role": "Pan-tropical & Holarctic radiation into aerial hawking, gleaning, frugivory & sanguivory",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034", "D_T035", "D_T036",
+        "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046",
+        "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Rhinolophidae + Hipposideridae Split (Rhinolophus + Hipposideros + Aselliscus [C_T019]-[C_T026])",
+      "sector_code": "[C]",
+      "fossil_or_biogeo_anchor": "Middle Eocene Rhinolophidae-Hipposideridae divergence (~37.5-46.0 Ma; Foley et al. 2015 MBE / Morales et al. 2026 Nature)",
+      "target_age_ma": 42.0,
+      "ci_min_ma": 37.5,
+      "ci_max_ma": 46.0,
+      "trophic_guild": "Noseleaf-emitting constant-frequency echolocators",
+      "key_enzymes_or_loci": "SLC26A5 (7LGU) + TMC1 + STING1",
+      "ecosystem_role": "Convergent high-frequency Prestin tuning & rhinolophid coronavirus reservoir immunity",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Crown Noctilionoidea (Mormoopidae + Phyllostomidae [D]-[E])",
+      "sector_code": "[D]-[E]",
+      "fossil_or_biogeo_anchor": "Middle-Late Eocene Neotropical Noctilionoidea crown (~38-46 Ma; Morales et al. 2026 Nature / Amador et al. 2018)",
+      "target_age_ma": 42.0,
+      "ci_min_ma": 38.0,
+      "ci_max_ma": 46.0,
+      "trophic_guild": "Neotropical insectivores, frugivores, nectarivores, piscivores & vampire bats",
+      "key_enzymes_or_loci": "BMP2 + IGF1R + FOXP2 + SLC26A5",
+      "ecosystem_role": "Peak mammalian dietary adaptive radiation across Phyllostomidae & Mormoopidae",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "D_T032", "D_T033", "D_T034", "D_T035", "D_T036",
+        "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044", "E_T045", "E_T046"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Vespertilionidae (Myotis + Eptesicus + Pipistrellus + Plecotus + Barbastella [G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Late Eocene-Early Oligocene Vespertilionidae crown honoring 33.5 Ma Rupelian Myotis stem fossil (~33.5-40.0 Ma; Gunnell et al. 2017 PLOS ONE / Morales et al. 2026 Nature)",
+      "target_age_ma": 36.0,
+      "ci_min_ma": 33.5,
+      "ci_max_ma": 40.0,
+      "trophic_guild": "Temperate & cosmopolitan Myotis-pipistrelle aerial-hawking guilds",
+      "key_enzymes_or_loci": "GHR + IGF1R + TP53 + SLC26A5 + STING1",
+      "ecosystem_role": "Cosmopolitan vespertilionid diversification uniting exceptional mammalian longevity (Myotis) with ultrasonic agility",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "C_T019",
+      "p2_tip": "C_T024",
+      "p3_tip": "B_T009",
+      "outgroup_tip": "G_T055",
+      "interpretation": "Yinpterochiroptera introgression check: Rhinolophus + Hipposideros vs. Pteropus relative to Myotis"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "G_T055",
+      "p2_tip": "G_T060",
+      "p3_tip": "F_T047",
+      "outgroup_tip": "E_T040",
+      "interpretation": "Vespertilionoidea sorting: Myotis + Eptesicus vs. Molossus relative to Artibeus"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "E_T040",
+      "p2_tip": "E_T037",
+      "p3_tip": "D_T032",
+      "outgroup_tip": "F_T047",
+      "interpretation": "Noctilionoidea sorting: Artibeus + Desmodus vs. Pteronotus relative to Molossus"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "B_T009",
+      "p2_tip": "B_T012",
+      "p3_tip": "C_T019",
+      "outgroup_tip": "A_T005",
+      "interpretation": "Pteropodidae (Pteropus + Rousettus) vs. Rhinolophus relative to Bos outgroup"
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Origin of Chiroptera",
+    "Yinpterochiroptera",
+    "Yangochiroptera",
+    "Prestin SLC26A5",
+    "PDB 7LGU",
+    "FOXP2",
+    "STING1",
+    "BMP2 Wing Development"
+  ],
+  "genetic_loci_summary": [
+    "RPB1", "RPB2", "EF2", "VMA1", "RAD51", "EIF5B", "RPL3", "FEN1", "PCNA", "MCM7",
+    "RAG1", "RAG2", "BMP2", "SLC26A5", "FOXP2", "CDH23", "TMC1", "PRRX1", "HOXD13",
+    "TBX5", "GHR", "IGF1R", "STING1", "TP53", "COX1", "COX2", "COX3", "CYTB",
+    "ND1", "ND2", "ND4", "ND5", "ATP6", "12S mt-rRNA", "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Ge, J., Elferich, J., Goehring, A., Zhao, H., Schuck, P., & Gouaux, E. (2021). Molecular mechanism of prestin electromotive signal amplification. Cell, 184(18), 4669-4679.e13. DOI: 10.1016/j.cell.2021.07.034",
+      "url": "https://doi.org/10.1016/j.cell.2021.07.034"
+    },
+    {
+      "text": "Bavi, N., Clark, M. D., Contreras, G. F., Shen, R., Reddy, B. G., Miletta, W., & Perozo, E. (2021). The conformational cycle of prestin underlies outer-hair cell electromotility. Nature, 600(7889), 553-558. DOI: 10.1038/s41586-021-04152-4",
+      "url": "https://doi.org/10.1038/s41586-021-04152-4"
+    },
+    {
+      "text": "Teeling, E. C., Springer, M. S., Madsen, O., Bates, P., O'Brien, S. J., & Murphy, W. J. (2005). A molecular phylogeny for bats illuminates biogeography and the fossil record. Science, 307(5709), 580-584. DOI: 10.1126/science.1105113",
+      "url": "https://doi.org/10.1126/science.1105113"
+    },
+    {
+      "text": "Simmons, N. B., Seymour, K. L., Habersetzer, J., & Gunnell, G. F. (2008). Primitive Early Eocene bat from Wyoming and the evolution of flight and echolocation. Nature, 451(7180), 818-821. DOI: 10.1038/nature06549",
+      "url": "https://doi.org/10.1038/nature06549"
+    },
+    {
+      "text": "Meredith, R. W., Janecka, J. E., Gatesy, J., Ryder, O. A., Fisher, C. A., Teeling, E. C., et al. (2011). Impacts of the Cretaceous Terrestrial Revolution and KPg extinction on mammal diversification. Science, 334(6055), 521-524. DOI: 10.1126/science.1211028",
+      "url": "https://doi.org/10.1126/science.1211028"
+    },
+    {
+      "text": "Shi, J. J., & Rabosky, D. L. (2015). Speciation dynamics during the global radiation of extant bats. Evolution, 69(6), 1528-1545. DOI: 10.1111/evo.12681",
+      "url": "https://doi.org/10.1111/evo.12681"
+    },
+    {
+      "text": "Amador, L. I., Moyers Arevalo, R. L., Almeida, F. C., Catalano, S. A., & Giannini, N. P. (2018). Bat systematics in the light of unconstrained analyses of a comprehensive molecular supermatrix. Journal of Mammalian Evolution, 25(1), 37-70. DOI: 10.1007/s10914-016-9363-8",
+      "url": "https://doi.org/10.1007/s10914-016-9363-8"
+    },
+    {
+      "text": "Jebb, D., Huang, Z., Pippel, M., Hughes, G. M., Lavrichenko, K., Devanna, P., et al. (2020). Six reference-quality genomes reveal evolution of bat adaptations. Nature, 583(7817), 578-584. DOI: 10.1038/s41586-020-2486-3",
+      "url": "https://doi.org/10.1038/s41586-020-2486-3"
+    },
+    {
+      "text": "Li, G., Wang, J., Rossiter, S. J., Jones, G., & Zhang, S. (2007). Accelerated FoxP2 evolution in echolocating bats. PLoS ONE, 2(9), e900. DOI: 10.1371/journal.pone.0000900",
+      "url": "https://doi.org/10.1371/journal.pone.0000900"
+    },
+    {
+      "text": "Liu, Y., Cotton, J. A., Shen, B., Han, X., Rossiter, S. J., & Zhang, S. (2010). Convergent sequence evolution between echolocating bats and dolphins. Current Biology, 20(2), R53-R54. DOI: 10.1016/j.cub.2009.11.058",
+      "url": "https://doi.org/10.1016/j.cub.2009.11.058"
+    },
+    {
+      "text": "Xie, J., Li, Y., Shen, X., Goh, G., Zhu, Y., Cui, J., et al. (2018). Dampened STING-dependent interferon activation in bats. Cell Host & Microbe, 23(3), 297-301.e4. DOI: 10.1016/j.chom.2018.01.006",
+      "url": "https://doi.org/10.1016/j.chom.2018.01.006"
+    },
+    {
+      "text": "Katoh, K., & Standley, D. M. (2013). MAFFT Multiple Sequence Alignment Software Version 7: Improvements in Performance and Usability. Molecular Biology and Evolution, 30(4), 772-780. DOI: 10.1093/molbev/mst010",
+      "url": "https://doi.org/10.1093/molbev/mst010"
+    },
+    {
+      "text": "To, T.-H., Jung, M., Lycett, S., & Gascuel, O. (2016). Fast Dating Using Least-Squares Criteria and Algorithms. Systematic Biology, 65(1), 82-97. DOI: 10.1093/sysbio/syv068",
+      "url": "https://doi.org/10.1093/sysbio/syv068"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian Coalescent Inference of Past Population Dynamics from Molecular Sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic Analysis by Maximum Likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    },
+    {
+      "text": "Phillips, M. J., Delsuc, F., & Penny, D. (2004). Genome-scale phylogeny and the detection of systematic biases. Molecular Biology and Evolution, 21(7), 1455-1458. DOI: 10.1093/molbev/msh137",
+      "url": "https://doi.org/10.1093/molbev/msh137"
+    },
+    {
+      "text": "Foley, N. M., Mason, V. C., Harris, A. J., et al. (2023). A genomic timescale for placental mammal evolution. Science. DOI: 10.1126/science.abl8189",
+      "url": "https://doi.org/10.1126/science.abl8189"
+    },
+    {
+      "text": "Morales, A. E., Liang, Y., Thomas, W. R., et al. (2026). Reference genomes and fossils revise bat family phylogeny and biogeography. Nature. DOI: 10.1038/s41586-026-11007-3",
+      "url": "https://doi.org/10.1038/s41586-026-11007-3"
+    },
+    {
+      "text": "Foley, N. M., Thong, V. D., Soisook, P., Goodman, S. M., Armstrong, K. N., Jacobs, D. S., Puechmaille, S. J., & Teeling, E. C. (2015). How and Why Overcome the Impediments to Resolution: Lessons from Rhinolophid and Hipposiderid Bats. Molecular Biology and Evolution. DOI: 10.1093/molbev/msu329",
+      "url": "https://doi.org/10.1093/molbev/msu329"
+    },
+    {
+      "text": "Gunnell, G. F., Smith, R., & Smith, T. (2017). 33 million year old Myotis (Chiroptera, Vespertilionidae) and the rapid global radiation of modern bats. PLOS ONE. DOI: 10.1371/journal.pone.0172621",
+      "url": "https://doi.org/10.1371/journal.pone.0172621"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [77.06, 18.82, 38.85, 52.55, 22.96, 23.32, 33.66],
+    "backbone_node_ages": [41.67, 38.85, 58.18, 61.98, 77.06, 96.09],
+    "fig1_max_ma": 108,
+    "fig1_eras": [
+      ["Cretaceous", 108, 66.0, "#f1f5f9"],
+      ["Paleocene", 66.0, 56.0, "#f8fafc"],
+      ["Eocene", 56.0, 33.9, "#f1f5f9"],
+      ["Oligocene", 33.9, 23.03, "#f8fafc"],
+      ["Neogene-Q", 23.03, 0, "#f1f5f9"]
+    ],
+    "fig1_ticks": [105, 85, 66, 56, 40, 23, 0],
+    "fig1_node_y_slots": [4.0, 7.5, 11.5, 15.0, 22.0, 31.0, 42.0, 52.0],
+    "fig1_clade_cards": [
+      ["[A]", 0, 7, "Outgroups (n=8)", "Homo, Sorex, Erinaceus, Equus, Bos, Canis, Felis", "Euarchonta & Laurasiatherian stems"],
+      ["[B]", 8, 17, "Pteropodidae (n=10)", "Pteropus, Rousettus, Cynopterus, Eidolon", "Old World fruit bats (visual/lingual click)"],
+      ["[C]", 18, 27, "Rhinolophoidea (n=10)", "Rhinolophus, Hipposideros, Lyroderma, Rhinopoma", "High-duty CF echolocators & CoV hosts"],
+      ["[D]", 28, 35, "Emballonur/Noctilionoid (n=8)", "Saccopteryx, Taphozous, Pteronotus, Noctilio", "Open-space & early Neotropical guilds"],
+      ["[E]", 36, 45, "Phyllostomidae (n=10)", "Desmodus, Artibeus, Carollia, Glossophaga", "Blood, nectar & frugivory radiation"],
+      ["[F]", 46, 53, "Moloss/Miniopteridae (n=8)", "Molossus, Tadarida, Mops, Miniopterus", "Fast open-sky flyers & cave roosters"],
+      ["[G]", 54, 63, "Vespertilionidae (n=10)", "Myotis, Eptesicus, Pipistrellus, Plecotus", "Low-duty FM guilds & exceptional longevity"]
+    ],
+    "fig1_web_svg": "chiroptera-origins-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Order Chiroptera Across Boreoeutheria (Nodes I-VIII)",
+    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred using branch lengths re-optimized over 24 conserved nuclear loci on the edge-linked partitioned 35-locus RY3 ML topology across Boreoeutheria, Laurasiatheria, Yinpterochiroptera, and Yangochiroptera ([A]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
+    "fig2_sec_ranges": [
+      ["[A]", 0, 7, "Outgroups (n=8)", ""],
+      ["[B]", 8, 17, "Pteropodidae (n=10)", "9,3,2,3"],
+      ["[C]", 18, 27, "Rhinolophoidea (n=10)", "5,3"],
+      ["[D]", 28, 35, "Emballonur/Mormoop (n=8)", "8,4"],
+      ["[E]", 36, 45, "Phyllostomidae (n=10)", "10,3,2,3"],
+      ["[F]", 46, 53, "Moloss/Miniopt (n=8)", "6,3"],
+      ["[G]", 54, 63, "Vespertilionidae (n=10)", "9,3,2,3"]
+    ],
+    "fig2_web_svg": "chiroptera-origins-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Order Chiroptera Across Completeness-Gated Lineages",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Boreoeutherian and Chiropteran OTUs contrasting Outgroups ([A]), Yinpterochiroptera ([B]-[C]), and Yangochiroptera ([D]-[G]).",
+    "fig3_sec_tip_anchors": [
+      ["Node I", "A:T001", 0],
+      ["Node II", "A:T002", 1],
+      ["Node III", "B:T009", 2],
+      ["Node IV", "C:T019", 3],
+      ["Node V", "D:T029", 4],
+      ["Node VI", "C:T024", 5],
+      ["Node VII", "E:T040", 6],
+      ["Node VIII", "G:T055", 7]
+    ],
+    "fig3_abba_arc_tips": ["C:T019", "B:T009"],
+    "fig3_web_svg": "chiroptera-origins-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Species Quartet Multispecies Coalescent Species Tree, q1 Concordance & Chiroptera Introgression Tests",
+    "fig3_caption": "Complete 64-species bifurcating multi-locus ASTRAL-equivalent quartet coalescent species tree evaluating incomplete lineage sorting and Patterson's D contrasts across Laurasiatheria, Yinpterochiroptera, and Yangochiroptera.",
+    "fig4a_web_svg": "chiroptera-origins-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Regional Chiroptera Mitochondrial Coalescent Skylines Across Six Families (R1-R6)",
+    "fig4a_caption": "Six single-species bat mitochondrial CYTB coalescent skylines (25,000 MCMC generations) spanning Myotis lucifugus, Desmodus rotundus, Rhinolophus ferrumequinum, Pipistrellus kuhlii, Artibeus jamaicensis, and Rousettus aegyptiacus.",
+    "fig4b_web_svg": "chiroptera-origins-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Multi-Locus Ecological & Genetic Guild Contrasts: Nuclear Chd1/18S vs. Cave & Fruit Bat mtDNA (L1-L6)",
+    "fig4b_caption": "Six single-species multi-compartment skylines contrasting diploid nuclear Chd1 intron (Rhinolophus sinicus, 4Ne) and slow-clock 18S rDNA (Homo sapiens) against maternal CYTB in Tadarida brasiliensis, Miniopterus schreibersii, Carollia perspicillata, and Cynopterus sphinx.",
+    "fig5_short_fam_titles": [
+      "Prestin Motor (SLC26A5 / 7LGU)",
+      "Wing Morphogen (BMP2)",
+      "Hair-Cell Channel (TMC1)",
+      "Antiviral Adaptor (STING1)"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: Prestin SLC26A5",
+      "FAM-02: Wing BMP2",
+      "FAM-03: Channel TMC1",
+      "FAM-04: Innate STING1"
+    ],
+    "fig5_panel_d_header": "Panel D | Human Prestin (SLC26A5) Anion-Binding Cavity & Ser398-CL (7LGU, 2.30 A)",
+    "fig5_panel_d_upper_subtitle": "Upper: TM10 Dipole & Chloride Pocket Threaded with Chiroptera SLC26A5 (Ser398-Cl)",
+    "fig5_web_svg": "chiroptera-origins-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Chiroptera Coding Motif Alignments, 61-State Codon Selection & Prestin (7LGU) Anion Threading",
+    "fig5_caption": "Translated Code-1 amino-acid motif alignments across four sensory, developmental, and innate-immune chiropteran gene families (SLC26A5, BMP2, TMC1, STING1), Goldman-Yang dN/dS selection estimates, 32-chain RuNIE sweeps, and 3D prestin structure threaded onto PDB 7LGU Chain A bound to chloride ion CL A 801.",
+    "fig6_web_svg": "chiroptera-origins-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B (12 conspecific chiropteran and outgroup skylines).",
+    "fig6_clade_label": "Order Chiroptera (Origins)",
+    "fig6_p450_label": "SLC26A5 (7LGU) / BMP2 / TMC1 / STING1",
+    "fig6_its_label": "Homo sapiens 18S rDNA",
+    "supp_s1_fasta_name": "supp_s1_slc26a5_prestin_cds.fasta",
+    "supp_s1_title": "FAM-01 Cochlear Motor Prestin (SLC26A5) Coding Sequence Alignment (Code 1)",
+    "supp_s1_source": "VAL-SET-075-CHIROPTERA-ORIGIN-TIMETREE (FAM-01 SLC26A5)",
+    "supp_s1_stem": "chiroptera-origins-supp-s1-prestin-alignview",
+    "supp_s2_title": "Cohort L2 Homo sapiens Single-Subunit 18S SSU rDNA Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-075-CHIROPTERA-ORIGIN-TIMETREE (Cohort L2 18S rDNA)",
+    "supp_s2_stem": "chiroptera-origins-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Chiroptera & Laurasiatheria Mitochondrial COX1 (Vertebrate Code 2 RY3) Alignment Across Clades A-G",
+    "supp_s3_source": "VAL-SET-075-CHIROPTERA-ORIGIN-TIMETREE (Mitochondrial COX1 Code 2)",
+    "supp_s3_stem": "chiroptera-origins-supp-s3-cox1-ry3-alignview"
+  },
+  "manuscript_prose": {
+    "section1_title": "Powered Flight, Laryngeal Echolocation, and Antiviral Resilience Across Order Chiroptera",
+    "section1_paragraphs": [
+      "Bats (Order Chiroptera) constitute the sole mammalian lineage capable of sustained powered flight, paired with high metabolic scope, extended mass-adjusted longevity, tolerance of high-titer RNA viruses, and sophisticated cochlear echolocation [7, 12, 15]. Understanding how Yinpterochiroptera (linking non-laryngeal Pteropodidae fruit bats with constant-frequency rhinolophoids) and Yangochiroptera diverged across Laurasiatheria tests whether laryngeal echolocation originated once with secondary loss in pteropodids or evolved convergently alongside wing morphogenesis [7, 8, 12, 13].",
+      "Resolving basal Laurasiatherian relationships and rapid Cretaceous-Paleogene chiropteran radiations remains vulnerable to third-codon substitution saturation, mitochondrial GC skew, and compressed post-extinction internodes [9, 10, 11, 21]. Mitigating these compositional artifacts requires edge-linked partitioned ModelTest across third-position RY3-recoded alignments paired with nuclear-exon relaxed-clock calibration, Seo two-stage multilocus GENESITE resampling, and 64-taxon quartet coalescent reconciliation [1, 2, 3, 4].",
+      "Here we analyze verified NCBI RefSeq and GenBank sequence records across 64 eutherian and bat species spanning Euarchonta, Eulipotyphla, Perissodactyla, Cetartiodactyla, Carnivora, Pteropodidae, Rhinolophoidea, Emballonuroidea, Noctilionoidea, and Vespertilionoidea. Four analytical compartments integrate 35 partitioned nuclear and COX1-phased mitogenome loci, four functional protein families threaded onto cryo-EM prestin (PDB 7LGU Chain A), twelve conspecific coalescent skylines, and SLC26A5 and FOXP2 acoustic haplotype networks [1, 5, 13, 14, 15]."
+    ],
+    "section1_p1": "Twenty-four nuclear loci paired with full COX1-phased mitogenomes and SLC26A5, BMP2, TMC1, and STING1 coding families evaluate Laurasiatherian relationships, flight origins, echolocation, and antiviral adaptation across Chiroptera.",
+    "section1_p2": "Partitioned RY3 phylogenomics, 64-species quartet coalescent inference, and dense SLC26A5 and FOXP2 acoustic-guild networks trace evolutionary divergence across Yinpterochiroptera and Yangochiroptera.",
+    "section2_title": "Partitioned Nuclear and Mitogenome Supermatrix and Relaxed-Clock Chronogram",
+    "section2_paragraphs": [
+      "Across 64 Boreoeutherian and outgroup taxa, native screening retained 434 verified NCBI records totaling 3,303,135 bp while quarantining 1,803 redundant or anomalous records and replacing 16 NUMT-flagged sequences. Concatenating 24 conserved and functional nuclear loci (63,759 aligned columns) with 11 COX1-phased mitochondrial loci (11,010 aligned columns) produced a 67,941-column supermatrix spanning 12,475 distinct site patterns and 10,773 parsimony-informative sites across 31 taxa passing the 80% site-completeness threshold—spanning all 7 sectors (8, 3, 5, 2, 4, 2, and 7 taxa per sector), including Euarchonta outgroup Homo sapiens (A:T001, 99.75% completeness) and shrew Sorex araneus (A:T002, 92.67%) [1, 16]. Third-position RY3 recoding reduced base-composition heterogeneity nearly ninefold from unrecoded four-state DNA (RCFV = 0.0183) and unphased negative controls (RCFV = 0.0695) down to RCFV = 0.0021 [21].",
+      "Edge-linked proportional per-locus ModelTest (k = 418 parameters) achieved marginal ln L = -300,192.44 (partitioned ln L = -300,332.27, BIC = 605,315.37), outperforming concatenated unpartitioned RY3 GTR+F+R2 (ln L = -311,488.22, BIC = 623,721.91; delta ln L = +11,155.95 nats, delta BIC = -18,406.54) and concatenated unrecoded four-state ML (ln L = -499,824.88) [2]. Two-stage multilocus GENESITE UFBoot2 (B = 500; mean bootstrap 96.4%, MCMC ESS = 4,538.60, R-hat = 1.0001) recovered 7/7 scored clades monophyletic, uniting Yinpterochiroptera (91.2% UFBoot) and Yangochiroptera (100.0% UFBoot) within Chiroptera (100.0%) rooted on Homo sapiens [3, 4]. Re-optimizing 60 branches over the 24 nuclear partitions alone (total tree length 0.4936 substitutions/site, ln L = -200,254.14) yielded autocorrelated relaxed-clock ages (Figure 1, Table 2A) consistent with genomic placental and bat timescales [22, 23, 24, 25]: Boreoeutheria Root (Node I) at 96.09 Ma [95% HPD: 90.25–101.37 Ma], Crown Laurasiatheria (Node II) at 77.06 Ma [72.82–81.29 Ma], Crown Chiroptera (Node III) in the Early Paleocene at 61.98 Ma [58.57–65.39 Ma], Crown Yinpterochiroptera (Node IV) at 58.18 Ma [54.98–61.38 Ma], Crown Yangochiroptera (Node V) at 53.81 Ma [50.85–56.77 Ma], Rhinolophidae + Hipposideridae (Node VI) at 38.85 Ma [35.88–42.16 Ma], Crown Noctilionoidea (Node VII) at 41.67 Ma [39.18–43.96 Ma], and Crown Vespertilionidae (Node VIII) honoring the 33.5 Ma Rupelian Myotis stem fossil at 33.66 Ma [31.26–35.51 Ma] [7, 8, 9, 17, 25]."
+    ],
+    "section3_title": "Sixty-Four-Taxon Quartet Multispecies Coalescent and Discordance Tests",
+    "section3_paragraphs": [
+      "Evaluating all 64 taxa across 35 individual per-locus gene trees reconciled 5,737,132 quartets, with 4,945,458 quartets satisfied (normalized quartet score Q = 0.8620, mean LPP = 0.8466, mean internal branch length 1.1311 coalescent units; Figure 3) [18]. All seven scored chiropteran benchmark clades were recovered with Jaccard = 1.0 under both the gated 31-taxon ML RY3 tree and the complete 64-taxon quartet coalescent tree, including Order Chiroptera (LPP = 0.9991, q1 = 0.821, 1.31 CU), Yangochiroptera (LPP = 0.9884, q1 = 0.745, 0.96 CU), Pteropodidae (LPP = 0.9997), and Vespertilionidae (LPP = 1.0000) [7, 10, 11].",
+      "Incomplete lineage sorting concentrated along the basal Scrotifera–Chiroptera boundary (Node III: q1 = 0.371, q2 = 0.322, q3 = 0.307, 0.06 CU) and Yinpterochiroptera (Node IV: q1 = 0.509, q2 = 0.337, q3 = 0.154, LPP = 0.6875, 0.31 CU) internodes, whereas Eulipotyphla (Node II daughter split: q1 = 0.566, LPP = 0.9627, 0.43 CU), Rhinolophidae + Hipposideridae (Node VI: q1 = 1.000, LPP = 0.7552, 0.57 CU), Neotropical Noctilionoidea (Node VII: q1 = 0.854, LPP = 0.9942, 1.52 CU), and Crown Vespertilionidae (Node VIII: q1 = 0.972, LPP = 1.0000, 3.18 CU) displayed high gene-tree concordance. Four-taxon Patterson's D tests detected no significant introgression between rhinolophids and pteropodids (ABBA-1 D = +0.0083, Z = 0.22), across vespertilionoids (ABBA-2 D = -0.0044, Z = 0.12), or against Bos outgroup (ABBA-4 D = +0.0346, Z = 0.85), while flagging localized phylogenetic asymmetry in Artibeus + Desmodus relative to Pteronotus (ABBA-3 D = +0.1667, Z = 4.08) consistent with rapid Neotropical Noctilionoidea diversification [11]."
+    ],
+    "section4_title": "Goldman-Yang Codon Selection on SLC26A5 (PDB 7LGU), BMP2, TMC1, and STING1",
+    "section4_body": "Translated Vertebrate Nuclear Code-1 alignments quantify purifying constraint and episodic diversification across cochlear prestin, wing BMP2, mechanotransducer TMC1, and antiviral STING1.",
+    "section4_paragraphs": [
+      "Full-length Code-1 codon extraction across 12 orthologs per family revealed heterogeneous evolutionary regimes separating sensory motor diversification from skeletal constraint (Figure 5, Table 4A) [20]. Outer-hair-cell motor prestin SLC26A5 (FAM-01, 741 codons) showed strong overall purifying background constraint (M0 omega = 0.1190, kappa = 3.2666) coupled with statistically significant episodic site selection under M2a vs. M1a (LRT = 8.3263, p = 0.0156, omega2 = 6.0676 across p2 = 0.44% of sites), while innate DNA-sensor adaptor STING1 (FAM-04, 379 codons) exhibited higher nonsynonymous turnover (M0 omega = 0.4661, kappa = 3.6672) and strong episodic selection (M2a LRT = 14.7533, p = 0.0006, omega2 = 3.3753, p2 = 3.20%), flagging Lys112 (BEB Pr = 0.9749) alongside elevated posterior mean omega = 2.0976 at C-terminal Ser358 (BEB Pr = 0.7229) [14, 15, 20].",
+      "By contrast, wing-elongation morphogen BMP2 (FAM-02, 395 codons, M0 omega = 0.0625, LRT = 0.0000) and stereocilia mechanosensory subunit TMC1 (FAM-03, 761 codons, M0 omega = 0.1533, LRT = 0.0000) remained under uniform purifying selection across conserved structural domains [12, 20]. Threading Bos taurus SLC26A5 (NM_001192878.2) onto the 2.30 A cryo-EM structure of human prestin (PDB 7LGU Chain A) achieved full-length backbone alignment across 680 C-alpha residues (97.2% sequence identity, Kabsch RMSD = 0.0007 A, TM-score = 1.0000), placing Ser398 OG 3.54 A from bound chloride ion CL A 801 inside a 57.875 A^3 anion-binding pocket framed by Ser396, Leu397, Phe137, Gln97, and Arg399 [5, 6]."
+    ],
+    "section5_title": "Conspecific Chiropteran Population Skylines and Multi-Guild SLC26A5 and FOXP2 Networks",
+    "section5_paragraphs": [
+      "Twelve single-species coalescent skylines spanning mitochondrial CYTB cohorts (R1–R6, L1, L4–L6) and diploid nuclear controls (Chd1 intron L3 in Rhinolophus sinicus; 18S rDNA L2 in Homo sapiens) converged across 25,000 MCMC generations (ESS = 1,609.6–4,816.5, R-hat <= 1.0026; Figures 4a–4b, Table 4B) [19]. Maternal CYTB cohorts spanned N = 18 in Pipistrellus kuhlii (R4: pi = 0.0418, Tajima's D = +1.3934, ESS = 1,635.8) through N = 35 in Desmodus rotundus (R2: pi = 0.0105, D = +3.5761, ESS = 4,318.4), contrasting Recent demographic contraction in Nearctic Myotis lucifugus (R1: Ne declined from 3.34M to 477k) against sustained expansion in Neotropical frugivores (L5 Carollia perspicillata Ne rose from 1.39M to 10.63M) and slower-evolving diploid nuclear Chd1 intron structure in Rhinolophus sinicus (L3: N = 36, L = 424 bp, pi = 0.0024, D = +0.1141, ESS = 4,816.5, Ne 560k to 1.39M).",
+      "Dense allelic minimum-spanning networks constructed over focal echolocation and vocalization genes surpassed the multi-cluster resolution gate (Figures 7a–7b, Table 4C). Across N = 54 SLC26A5 alleles spanning Yinpterochiroptera, Yangochiroptera, and outgroup mammals (L = 2,194 bp), 52 unique haplotypes partitioned into 32 clusters connected by 60 edges with 9 reticulations (max 2-core, Hd = 0.9979, pi = 0.0589, Tajima's D = -0.2009), registering pronounced acoustic-guild differentiation (Hudson fixation index FST = 0.6467). Similarly, FOXP2 vocal-learning alleles (N = 51, L = 2,116 bp) resolved 35 unique haplotypes across 27 clusters and 36 edges (2 reticulations, max 2-core, Hd = 0.9686, pi = 0.0480, FST = 0.5849), recovering structured divergence separating constant-frequency rhinolophoids, laryngeal FM bats, and visual pteropodid lineages [13, 14]."
+    ],
+    "section6_intro": "Comprehensive sequence-hygiene logs, calibrated divergence dates, partitioned BIC model budgets, 32-chain RuNIE comparisons, Goldman-Yang codon parameters, single-species coalescent skyline metrics, and acoustic-guild haplotype network topology metrics are compiled across Tables 1 through 4C.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Deep Chiropteran Topology and Paleogene Diversification.** Resolving 35 nuclear and mitochondrial partitions under third-position RY3 recoding and Seo multilocus GENESITE resampling confirms the Yinpterochiroptera–Yangochiroptera basal dichotomy (100% Order Chiroptera, 91.2% Yinpterochiroptera ML, 100% Yangochiroptera) while isolating short internode lengths and mitochondrial compositional skew that otherwise destabilize basal Laurasiatherian relationships [7, 10, 21]. Re-optimizing 60 branches across the 24 nuclear loci places Boreoeutheria at 96.09 Ma [90.25–101.37 Ma], Crown Laurasiatheria at 77.06 Ma [72.82–81.29 Ma], and Early Paleocene Crown Chiroptera at 61.98 Ma [58.57–65.39 Ma], followed by Paleocene–Eocene Yinpterochiroptera divergence (58.18 Ma), Early Eocene Yangochiroptera radiation (53.81 Ma), Rhinolophidae–Hipposideridae splitting (38.85 Ma), Noctilionoidea radiation (41.67 Ma), and Crown Vespertilionidae divergence (33.66 Ma) honoring Rupelian Myotis stem fossils [8, 9, 22, 23, 24, 25] alongside localized Neotropical Noctilionoidea discordance (ABBA-3 Z = 4.08) [11].",
+      "**Laryngeal Echolocation, Cochlear Prestin (PDB 7LGU) Convergence, and FOXP2 Acoustic Guilds.** Our codon and allele-network comparisons reveal candidate statistical signatures of episodic diversifying selection in cochlear prestin SLC26A5 (M2a omega2 = 6.0676, p = 0.0156) paired with high inter-guild structuring across both SLC26A5 (32 clusters, FST = 0.6467) and vocal-motor FOXP2 (27 clusters, FST = 0.5849) [13, 14]. Structural threading onto PDB 7LGU Chain A demonstrates conserved backbone geometry (0.0007 A RMSD across 680 residues) maintaining the Ser398-chloride pocket (3.54 A) and TM3–TM10 voltage-sensing architecture while tolerating peripheral conformational tuning; meanwhile, strong purifying constraint on stereocilia channel TMC1 (omega0 = 0.1533) indicates that high-frequency amplification correlates more strongly with outer-hair-cell motor remodeling and vocal-motor coordination than with mechanotransducer pore turnover [5, 6].",
+      "**Powered Flight Morphogenesis, Metabolic Longevity, and STING1 Innate Antiviral Tolerance.** Integrating developmental bone-growth morphogenesis with immune-pathway divergence highlights a dual evolutionary strategy across volant mammals. Forelimb digit-elongation factor BMP2 exhibits strong purifying constraint across full-length bat orthologs (omega0 = 0.0625, LRT = 0), matching expectations that wing proportions evolve through cis-regulatory enhancer heterochrony rather than coding divergence [12]. Conversely, cytosolic DNA adaptor STING1 exhibits the highest coding turnover in our panel (omega0 = 0.4661, M2a LRT = 14.7533, p = 0.0006, omega2 = 3.3753, BEB Lys112 Pr = 0.9749) alongside elevated posterior nonsynonymous rates at C-terminal Ser358 (omega = 2.0976). Together, these sequence patterns represent testable evolutionary hypotheses linking sustained metabolic DNA-damage mitigation and dampened sterile interferon signaling to long-lived flight physiology and RNA-virus tolerance, rather than direct functional proof without experimental perturbation [12, 15].",
+      "**Study Limitations.** Applying the 80% per-taxon alignment completeness threshold retained 31 multi-locus taxa—including Euarchonta outgroup Homo sapiens (A:T001, 99.75%), Sorex araneus (A:T002, 92.67%), and all 8 outgroup species anchoring the Boreoeutherian root—while pruning 33 sparse chiropteran taxa represented primarily by mitochondrial genomes and targeted Sanger exons in public NCBI archives. All 64 sampled species nevertheless contributed loci to the quartet multispecies coalescent species tree (Q = 0.8620 across 5,737,132 quartets). Relaxed-clock credible intervals remain sensitive to secondary fossil bracket priors and nuclear-partition rate heterogeneity across rapid Paleogene internodes, while single-locus PopSet skylines (including nuclear Chd1 L3 and regional CYTB cohorts) reflect maternal or single-intron genealogical variance and uneven geographic sampling rather than whole-genome demographic trajectories."
+    ],
+    "abstract_context": "Resolving the phylogenomic origin, nuclear-clock timeline, echolocation prestin evolution, flight development, and antiviral immunity of Order Chiroptera across Boreoeutheria.",
+    "executive_summary_lead": "tracks 24 conserved and functional nuclear loci, full COX1-phased mitogenomes, SLC26A5/FOXP2 acoustic networks, and BMP2/TMC1/STING1 evolution across 64 eutherian and chiropteran species",
+    "latex_intro": "Partitioned 35-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 mammalian and bat species evaluating cochlear prestin (PDB 7LGU), BMP2, TMC1, and STING1 evolution.",
+    "seed_base": 20261136,
+    "abstract_override": "Bats (Order Chiroptera) represent the only mammals capable of sustained powered flight, combining laryngeal echolocation with extended longevity and tolerance of diverse RNA viruses. Resolving basal bat relationships within Boreoeutheria and Laurasiatheria remains challenging because rapid Cretaceous–Paleogene radiations and mitochondrial GC skew drive third-codon substitution saturation across short internal branches. Here we assemble 434 verified NCBI RefSeq and GenBank records spanning 64 mammalian species across 24 nuclear loci and 11 COX1-phased mitochondrial genes (67,941 aligned columns; 10,773 parsimony-informative sites). Third-position RY3 recoding (RCFV = 0.0021) and edge-linked partitioned ModelTest improve marginal likelihood by +11,155.95 nats over unpartitioned RY3 models (delta BIC = -18,406.54) and recover 7/7 scored clades across partitioned ML for 31 >=80%-gated taxa rooted on Homo sapiens (mean GENESITE UFBoot2 = 96.4%) and 64-species quartet coalescent inference (Q = 0.8620 across 5,737,132 quartets). Re-optimizing 60 branches over 24 nuclear loci places Boreoeutheria at 96.09 Ma [90.25–101.37 Ma], Crown Laurasiatheria at 77.06 Ma [72.82–81.29 Ma], Crown Chiroptera at 61.98 Ma [58.57–65.39 Ma], Yinpterochiroptera at 58.18 Ma, and Yangochiroptera at 53.81 Ma. Codon models, SLC26A5 and FOXP2 allele networks (FST = 0.58–0.65), and prestin PDB 7LGU threading (0.0007 A RMSD) reveal episodic selection in SLC26A5 (p = 0.0156) and STING1 (p = 0.0006, Lys112 Pr = 0.9749) alongside purifying constraint in BMP2 and TMC1."
+  }
+}

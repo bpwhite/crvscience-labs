@@ -1,0 +1,259 @@
+{
+  "benchmark_id": "chiroptera-origins-preprint36-design-v1",
+  "title": "Origin of Chiroptera Across Laurasiatheria (Outgroups [A] -> Yinpterochiroptera [B]-[C] + Yangochiroptera [D]-[G]) 64-species x 24-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-11-30",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep at PREPRINT-36 dimensions (64 eutherian and bat species x 24 conserved nuclear loci + 11 full COX1-phased mitochondrial loci under Vertebrate Code 2 + PDB 7LGU Prestin anion pocket + 12 conspecific skylines + dense SLC26A5/FOXP2 acoustic networks) scored against established Laurasiatherian/Chiropteran clades (VAL-SET-075).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-36",
+    "species": 64,
+    "loci": 35
+  },
+  "sources": [
+    {
+      "key": "Teeling2005",
+      "citation": "Teeling et al. (2005) Science 307(5709): 580-584",
+      "doi": "10.1126/science.1105113"
+    },
+    {
+      "key": "Simmons2008",
+      "citation": "Simmons et al. (2008) Nature 451(7180): 818-821",
+      "doi": "10.1038/nature06549"
+    },
+    {
+      "key": "Meredith2011",
+      "citation": "Meredith et al. (2011) Science 334(6055): 521-524",
+      "doi": "10.1126/science.1211028"
+    },
+    {
+      "key": "ShiRabosky2015",
+      "citation": "Shi & Rabosky (2015) Evolution 69(6): 1528-1545",
+      "doi": "10.1111/evo.12681"
+    },
+    {
+      "key": "Amador2018",
+      "citation": "Amador et al. (2018) Journal of Mammalian Evolution 25(1): 37-70",
+      "doi": "10.1007/s10914-016-9363-8"
+    },
+    {
+      "key": "Jebb2020",
+      "citation": "Jebb et al. (2020) Nature 583(7817): 578-584",
+      "doi": "10.1038/s41586-020-2486-3"
+    },
+    {
+      "key": "Ge2021",
+      "citation": "Ge et al. (2021) Cell 184(18): 4669-4679.e13 (7LGU)",
+      "doi": "10.1016/j.cell.2021.07.034"
+    },
+    {
+      "key": "Bavi2021",
+      "citation": "Bavi et al. (2021) Nature 600(7889): 553-558",
+      "doi": "10.1038/s41586-021-04152-4"
+    }
+  ],
+  "taxon_group": "Chiroptera",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "univ_rpb1",
+    "univ_rpb2",
+    "univ_ef2",
+    "univ_vmaA",
+    "univ_rad51",
+    "univ_eif5b",
+    "univ_rpl3",
+    "univ_fen1",
+    "univ_pcna",
+    "univ_mcm7",
+    "RAG1",
+    "RAG2",
+    "BMP2",
+    "SLC26A5",
+    "FOXP2",
+    "CDH23",
+    "TMC1",
+    "PRRX1",
+    "HOXD13",
+    "TBX5",
+    "GHR",
+    "IGF1R",
+    "STING1",
+    "TP53",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Hominidae",
+      "Soricidae",
+      "Erinaceidae",
+      "Equidae",
+      "Bovidae",
+      "Suidae",
+      "Canidae",
+      "Felidae"
+    ],
+    "Sector_B": [
+      "Pteropodidae"
+    ],
+    "Sector_C": [
+      "Rhinolophidae",
+      "Hipposideridae",
+      "Megadermatidae",
+      "Rhinopomatidae"
+    ],
+    "Sector_D": [
+      "Emballonuridae",
+      "Mormoopidae",
+      "Noctilionidae",
+      "Furipteridae"
+    ],
+    "Sector_E": [
+      "Phyllostomidae"
+    ],
+    "Sector_F": [
+      "Molossidae",
+      "Miniopteridae"
+    ],
+    "Sector_G": [
+      "Vespertilionidae"
+    ]
+  },
+  "species_per_family": {
+    "Hominidae": 1,
+    "Soricidae": 1,
+    "Erinaceidae": 1,
+    "Equidae": 1,
+    "Bovidae": 1,
+    "Suidae": 1,
+    "Canidae": 1,
+    "Felidae": 1,
+    "Pteropodidae": 10,
+    "Rhinolophidae": 5,
+    "Hipposideridae": 3,
+    "Megadermatidae": 1,
+    "Rhinopomatidae": 1,
+    "Emballonuridae": 3,
+    "Mormoopidae": 3,
+    "Noctilionidae": 1,
+    "Furipteridae": 1,
+    "Phyllostomidae": 10,
+    "Molossidae": 5,
+    "Miniopteridae": 3,
+    "Vespertilionidae": 10
+  },
+  "scored_clades": [
+    {
+      "id": "chiroptera",
+      "name": "Order Chiroptera (Yinpterochiroptera + Yangochiroptera [B]-[G])",
+      "families": [
+        "Pteropodidae",
+        "Rhinolophidae",
+        "Hipposideridae",
+        "Megadermatidae",
+        "Rhinopomatidae",
+        "Emballonuridae",
+        "Mormoopidae",
+        "Noctilionidae",
+        "Furipteridae",
+        "Phyllostomidae",
+        "Molossidae",
+        "Miniopteridae",
+        "Vespertilionidae"
+      ]
+    },
+    {
+      "id": "yinpterochiroptera",
+      "name": "Suborder Yinpterochiroptera (Pteropodidae + Rhinolophoidea [B]-[C])",
+      "families": [
+        "Pteropodidae",
+        "Rhinolophidae",
+        "Hipposideridae",
+        "Megadermatidae",
+        "Rhinopomatidae"
+      ]
+    },
+    {
+      "id": "pteropodidae",
+      "name": "Family Pteropodidae (Old World Fruit Bats [B])",
+      "families": [
+        "Pteropodidae"
+      ]
+    },
+    {
+      "id": "rhinolophoidea",
+      "name": "Superfamily Rhinolophoidea (Horseshoe, Leaf-Nosed & False Vampire Bats [C])",
+      "families": [
+        "Rhinolophidae",
+        "Hipposideridae",
+        "Megadermatidae",
+        "Rhinopomatidae"
+      ]
+    },
+    {
+      "id": "yangochiroptera",
+      "name": "Suborder Yangochiroptera (Emballonuroidea + Noctilionoidea + Vespertilionoidea [D]-[G])",
+      "families": [
+        "Emballonuridae",
+        "Mormoopidae",
+        "Noctilionidae",
+        "Furipteridae",
+        "Phyllostomidae",
+        "Molossidae",
+        "Miniopteridae",
+        "Vespertilionidae"
+      ]
+    },
+    {
+      "id": "phyllostomidae",
+      "name": "Family Phyllostomidae (Neotropical Leaf-Nosed Bats [E])",
+      "families": [
+        "Phyllostomidae"
+      ]
+    },
+    {
+      "id": "vespertilionidae",
+      "name": "Family Vespertilionidae (Vesper Bats [G])",
+      "families": [
+        "Vespertilionidae"
+      ]
+    }
+  ],
+  "report_only_clades": [
+    {
+      "id": "laurasiatheria",
+      "name": "Superorder Laurasiatheria (Eulipotyphla + Scrotifera [A]-[G] excluding Euarchonta)",
+      "families": [
+        "Soricidae",
+        "Erinaceidae",
+        "Equidae",
+        "Bovidae",
+        "Suidae",
+        "Canidae",
+        "Felidae",
+        "Pteropodidae",
+        "Rhinolophidae",
+        "Hipposideridae",
+        "Megadermatidae",
+        "Rhinopomatidae",
+        "Emballonuridae",
+        "Mormoopidae",
+        "Noctilionidae",
+        "Furipteridae",
+        "Phyllostomidae",
+        "Molossidae",
+        "Miniopteridae",
+        "Vespertilionidae"
+      ],
+      "why_not_scored": "Rooted on Euarchontoglires (Homo sapiens A:T001) to test inter-ordinal Scrotifera/Laurasiatheria branching."
+    }
+  ]
+}

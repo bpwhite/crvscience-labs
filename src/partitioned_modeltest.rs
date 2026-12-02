@@ -1507,7 +1507,7 @@ fn build_fitted_partitions_from_summary(
     let filtered: Vec<&_> = part_res
         .per_locus_models
         .iter()
-        .filter(|lm| !nuclear_only || lm.locus_class.to_ascii_lowercase().contains("nuc"))
+        .filter(|lm| !nuclear_only || is_nuclear_partition_summary(lm))
         .collect();
 
     let mut fitted: Vec<FittedPartition> = filtered
@@ -1559,7 +1559,7 @@ fn build_fitted_partitions_from_summary(
                     locus_name: lm.locus_name.clone(),
                     locus_class: lm.locus_class.clone(),
                     protein_coding: lm.alphabet_mode.contains("RY3"),
-                    is_nuclear: lm.locus_class.to_ascii_lowercase().contains("nuc"),
+                    is_nuclear: is_nuclear_partition_summary(lm),
                     start_col_1based: lm.start_col_1based,
                     end_col_1based: lm.end_col_1based,
                 },
@@ -1599,6 +1599,44 @@ fn build_fitted_partitions_from_summary(
 
 /// Re-optimize branch lengths on a fixed partitioned ML topology using only a selected subset of
 /// partitions (e.g., slow-evolving nuclear exons for `--nuclear-clock` relaxed-clock calibration).
+/// Returns `true` if a partition summary belongs to a nuclear locus rather than mitochondrial DNA.
+pub fn is_nuclear_partition_summary(lm: &PerLocusModelTestSummary) -> bool {
+    let lc = lm.locus_class.to_ascii_lowercase();
+    if lc.contains("mito") {
+        return false;
+    }
+    if lc.contains("nuc") {
+        return true;
+    }
+    let ln = lm.locus_name.trim().to_ascii_uppercase();
+    if ln.starts_with("MT-") || ln.contains("MT-RRNA") || ln.contains("MITO") {
+        return false;
+    }
+    !matches!(
+        ln.as_str(),
+        "COX1"
+            | "COI"
+            | "COX2"
+            | "COII"
+            | "COX3"
+            | "COIII"
+            | "CYTB"
+            | "ND1"
+            | "ND2"
+            | "ND3"
+            | "ND4"
+            | "ND4L"
+            | "ND5"
+            | "ND6"
+            | "ATP6"
+            | "ATP8"
+            | "12S"
+            | "16S"
+            | "12S RRNA"
+            | "16S RRNA"
+    )
+}
+
 pub fn reoptimize_branch_lengths_on_subset_partitions(
     ml_newick: &str,
     ry3_strings: &[String],

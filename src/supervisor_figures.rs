@@ -1457,8 +1457,26 @@ fn raw_is_rooted_on_sector_a(n: &RawNewickNode) -> bool {
     (a0 > 0 && na0 == 0 && na1 > 0) || (a1 > 0 && na1 == 0 && na0 > 0)
 }
 
-fn reroot_raw_tree_on_outgroup(root: RawNewickNode) -> RawNewickNode {
-    if root.children.len() == 2 && (raw_is_rooted_on_sector_a(&root) || raw_tree_has_annotations(&root)) {
+fn basal_outgroup_tip_filter(manifest: &SupervisorRunManifest) -> Option<String> {
+    if manifest.calibrated_nodes.len() >= 2
+        && manifest.calibrated_nodes[0].sector_code == "[A]-[G]"
+        && manifest.calibrated_nodes[1].sector_code == "[A]-[G]"
+        && manifest
+            .sequences
+            .first()
+            .is_some_and(|s| s.included_in_cleaned_cohort && s.tip_code.starts_with("A:T001"))
+    {
+        Some("A:T001".to_string())
+    } else {
+        None
+    }
+}
+
+fn reroot_raw_tree_on_outgroup(root: RawNewickNode, basal_tip: Option<&str>) -> RawNewickNode {
+    if root.children.len() == 2 && raw_tree_has_annotations(&root) {
+        return root;
+    }
+    if basal_tip.is_none() && root.children.len() == 2 && raw_is_rooted_on_sector_a(&root) {
         return root;
     }
     #[derive(Clone)]
@@ -1510,20 +1528,32 @@ fn reroot_raw_tree_on_outgroup(root: RawNewickNode) -> RawNewickNode {
         .map(|nd| sector_rank(&nd.tip_label))
         .min()
         .unwrap_or(0);
+    let active_basal: Option<&str> = basal_tip.filter(|bt| {
+        graph
+            .iter()
+            .any(|nd| nd.neighbors.len() == 1 && nd.tip_label == *bt)
+    });
 
-    fn count_sub(u: usize, p: usize, graph: &[UndirNode], target_rank: usize) -> (usize, usize) {
+    fn count_sub(
+        u: usize,
+        p: usize,
+        graph: &[UndirNode],
+        target_rank: usize,
+        active_basal: Option<&str>,
+    ) -> (usize, usize) {
         if graph[u].neighbors.len() == 1 && !graph[u].tip_label.is_empty() {
-            return if sector_rank(&graph[u].tip_label) == target_rank {
-                (1, 0)
+            let is_out = if let Some(bt) = active_basal {
+                graph[u].tip_label == bt
             } else {
-                (0, 1)
+                sector_rank(&graph[u].tip_label) == target_rank
             };
+            return if is_out { (1, 0) } else { (0, 1) };
         }
         let mut a = 0usize;
         let mut na = 0usize;
         for &(v, _, _) in &graph[u].neighbors {
             if v != p {
-                let (ca, cna) = count_sub(v, u, graph, target_rank);
+                let (ca, cna) = count_sub(v, u, graph, target_rank, active_basal);
                 a += ca;
                 na += cna;
             }
@@ -1535,8 +1565,8 @@ fn reroot_raw_tree_on_outgroup(root: RawNewickNode) -> RawNewickNode {
     for u in 0..graph.len() {
         for &(v, len, ufb) in &graph[u].neighbors {
             if u < v {
-                let (au, nau) = count_sub(u, v, &graph, min_sec_rank);
-                let (av, nav) = count_sub(v, u, &graph, min_sec_rank);
+                let (au, nau) = count_sub(u, v, &graph, min_sec_rank, active_basal);
+                let (av, nav) = count_sub(v, u, &graph, min_sec_rank, active_basal);
                 let sc_u = (au as i64) * 100 - (nau as i64) * 100
                     + if nau == 0 && au > 0 { 10_000 } else { 0 };
                 let sc_v = (av as i64) * 100 - (nav as i64) * 100
@@ -1854,7 +1884,8 @@ fn build_empirical_chronogram_tree(
         .or_else(|| parse_annotated_newick(&manifest.solved_newick_topology));
     if let Some(raw) = raw_opt {
         let has_ages = raw_tree_has_annotations(&raw);
-        let rooted = reroot_raw_tree_on_outgroup(raw);
+        let basal_tip = basal_outgroup_tip_filter(manifest);
+        let rooted = reroot_raw_tree_on_outgroup(raw, basal_tip.as_deref());
         let fallback_root_age = manifest
             .calibrated_nodes
             .first()
@@ -1879,7 +1910,8 @@ fn build_empirical_ml_phylogram_tree(manifest: &SupervisorRunManifest) -> Empiri
     if let Some(raw) = parse_annotated_newick(&manifest.solved_newick_topology)
         .filter(|r| count_raw_leaves(r) >= 4)
     {
-        let rooted = reroot_raw_tree_on_outgroup(raw);
+        let basal_tip = basal_outgroup_tip_filter(manifest);
+        let rooted = reroot_raw_tree_on_outgroup(raw, basal_tip.as_deref());
         let mut ann = raw_to_annotated_bif(&rooted);
         ann.node.branch_len = 0.0;
         return finalize_annotated_bif_coords(ann, false, 0.0).0;
@@ -3039,6 +3071,27 @@ pub(crate) fn find_best_outgroup_path(
     }
 }
 
+fn find_best_basal_tip_path(
+    n: &QuartetMscPlotNode,
+    cur_path: &mut Vec<usize>,
+    best_path: &mut Vec<usize>,
+    target_tip: &str,
+) -> bool {
+    if n.children.is_empty() && n.tip_code == target_tip {
+        *best_path = cur_path.clone();
+        return true;
+    }
+    for (ci, ch) in n.children.iter().enumerate() {
+        cur_path.push(ci);
+        let found = find_best_basal_tip_path(ch, cur_path, best_path, target_tip);
+        cur_path.pop();
+        if found {
+            return true;
+        }
+    }
+    false
+}
+
 pub(crate) fn reroot_msc_tree_at_path(root: QuartetMscPlotNode, path: &[usize]) -> QuartetMscPlotNode {
     if path.is_empty() {
         return root;
@@ -3255,7 +3308,16 @@ fn render_bemisia_fig3_quartet_msc(
     let mut cur_path = Vec::new();
     let mut best_sc = i32::MIN;
     let mut best_path = Vec::new();
-    find_best_outgroup_path(&unrooted_msc, &mut cur_path, &mut best_sc, &mut best_path);
+    let use_basal_t001 = manifest
+        .calibrated_nodes
+        .get(1)
+        .is_some_and(|c| c.sector_code == "[A]-[G]")
+        && find_best_basal_tip_path(&unrooted_msc, &mut cur_path, &mut best_path, "A:T001");
+    if !use_basal_t001 {
+        cur_path.clear();
+        best_path.clear();
+        find_best_outgroup_path(&unrooted_msc, &mut cur_path, &mut best_sc, &mut best_path);
+    }
     let mut msc_root = reroot_msc_tree_at_path(unrooted_msc, &best_path);
 
     let mut leaf_counter = 0usize;
@@ -4475,6 +4537,7 @@ fn render_bemisia_fig5_selection_and_sweep(
         let is_pipt_4j05 = pdb.template_pdb_code.contains("4J05");
         let is_abo_1lzi = pdb.template_pdb_code.contains("1LZI");
         let is_rh1_1u19 = pdb.template_pdb_code.contains("1U19");
+        let is_prestin_7lgu = pdb.template_pdb_code.contains("7LGU");
         let is_non_heme = !pdb.het_atoms.is_empty() && !pdb.het_atoms.iter().any(|h| h.atom_name == "FE");
         // Domain legend callouts in Upper Viewport corners
         if is_col4_1li1 {
@@ -4497,6 +4560,11 @@ fn render_bemisia_fig5_selection_and_sweep(
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Extracellular Plug (E2 Loop)</text>"##);
             svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● DRY / NPxxY Transducin Switch</text>"##);
             svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● TM7 Lys296 Retinal Pocket</text>"##);
+        } else if is_prestin_7lgu {
+            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● TM1–TM4 Core &amp; Phe137 Wall</text>"##);
+            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● TM8–TM10 Anion Dipole</text>"##);
+            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Gln97 / Arg399 Gate Counterions</text>"##);
+            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● TM10 Ser398–Cl⁻ Pocket</text>"##);
         } else if is_universal_ae || is_non_heme {
             svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● P-Loop / Switch I (Thr24 Mg²⁺)</text>"##);
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● C-Term / Switch Core</text>"##);
@@ -4525,6 +4593,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site UDP (A 475) + Mn²⁺ (A 406) &amp; Asp213–Oδ2 DXD Coordination</text>"##);
             } else if is_rh1_1u19 {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: 11-cis-Retinal Chromophore (RET A 1296, 20 Atoms) &amp; Lys296–Nζ Schiff Base</text>"##);
+            } else if is_prestin_7lgu {
+                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Chloride Ion (CL A 801) &amp; Ser398–Oγ Anion Coordination (3.54 Å)</text>"##);
             } else {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site GDP (28 Atoms) + Mg²⁺ A 221 &amp; Thr24–Oγ1 Bond</text>"##);
             }
@@ -4597,6 +4667,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     "DXD Motif (Asp211–Asp213) &amp; Leu266 / Gly268 A/B Specificity Pocket"
                 } else if is_rh1_1u19 {
                     "Protonated Schiff Base (Lys296=C15) &amp; Glu113 Counterion Pocket"
+                } else if is_prestin_7lgu {
+                    "TM3–TM10 Helical Dipole (Ser396–Leu397–Ser398) &amp; Chloride Cavity"
                 } else {
                     "P-Loop Walker A (GDGGTGKT) &amp; Switch II (DTAGQE)"
                 }
@@ -4673,10 +4745,10 @@ fn render_bemisia_fig5_selection_and_sweep(
                 }
             }
 
-            // 3. Atom spheres (`MG`/`MN`, `P`, `N`, `O`, `C`)
+            // 3. Atom spheres (`MG`/`MN`/`CL`, `P`, `N`, `O`, `C`)
             for (idx, h) in pdb.het_atoms.iter().enumerate() {
                 let (ax, ay) = het_xy[idx];
-                if matches!(h.atom_name.as_str(), "MG" | "MN") {
+                if matches!(h.atom_name.as_str(), "MG" | "MN" | "CL") || h.element == "CL" {
                     continue;
                 } else if h.element == "P" || h.atom_name.starts_with('P') {
                     svg.push_str(&format!(
@@ -4704,16 +4776,23 @@ fn render_bemisia_fig5_selection_and_sweep(
                 .het_atoms
                 .iter()
                 .enumerate()
-                .find(|(_, h)| matches!(h.atom_name.as_str(), "MG" | "MN"))
+                .find(|(_, h)| matches!(h.atom_name.as_str(), "MG" | "MN" | "CL") || h.element == "CL")
             {
                 let (mx, my) = het_xy[mg_idx];
-                let metal_lbl = if mg_atom.atom_name == "MN" { "Mn" } else { "Mg" };
+                let metal_lbl = if mg_atom.atom_name == "CL" || mg_atom.element == "CL" {
+                    "Cl⁻"
+                } else if mg_atom.atom_name == "MN" {
+                    "Mn"
+                } else {
+                    "Mg"
+                };
+                let rad = if metal_lbl == "Cl⁻" { 8.4 } else { 7.2 };
                 svg.push_str(&format!(
-                    r##"<circle cx="{:.1}" cy="{:.1}" r="7.2" fill="#10b981" stroke="#064e3b" stroke-width="1.3"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.6" font-weight="900" fill="#ffffff">{}</text>"##,
-                    mx, my, mx, my + 2.2, metal_lbl
+                    r##"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#10b981" stroke="#064e3b" stroke-width="1.3"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.6" font-weight="900" fill="#ffffff">{}</text>"##,
+                    mx, my, rad, mx, my + 2.3, metal_lbl
                 ));
             }
-            if (is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19) && thr24_pill_info.is_none() {
+            if (is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19 || is_prestin_7lgu) && thr24_pill_info.is_none() {
                 if let Some((sgx, sgy, sgz, cys_num, nz_dist)) = pdb.proximal_cys_sg {
                     let og_raw = proj_lig(sgx, sgy, sgz);
                     let ox = og_raw.0.clamp(1136.0, 1290.0);
@@ -4722,10 +4801,21 @@ fn render_bemisia_fig5_selection_and_sweep(
                         r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="2.6" stroke-dasharray="3,2"/>"##,
                         h_cx, h_cy, ox, oy
                     ));
-                    let atom_lbl = if is_pipt_4j05 { "Nδ" } else { "Nζ" };
+                    let atom_lbl = if is_prestin_7lgu {
+                        "Oγ"
+                    } else if is_pipt_4j05 {
+                        "Nδ"
+                    } else {
+                        "Nζ"
+                    };
+                    let (a_fill, a_stroke) = if is_prestin_7lgu {
+                        ("#dc2626", "#7f1d1d")
+                    } else {
+                        ("#2563eb", "#1e3a8a")
+                    };
                     svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="6.0" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.2"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.2" font-weight="900" fill="#ffffff">{}</text>"##,
-                        ox, oy, ox, oy + 2.2, atom_lbl
+                        r##"<circle cx="{:.1}" cy="{:.1}" r="6.2" fill="{}" stroke="{}" stroke-width="1.2"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.2" font-weight="900" fill="#ffffff">{}</text>"##,
+                        ox, oy, a_fill, a_stroke, ox, oy + 2.2, atom_lbl
                     ));
                     thr24_pill_info = Some((ox, oy, cys_num, nz_dist));
                 }
@@ -4749,6 +4839,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     format!("Asp213 (ORF {}) Oδ2–Mn²⁺ = {:.2} Å", cys_num, mg_dist)
                 } else if is_rh1_1u19 {
                     format!("Lys296 (ORF {}) Nζ=C15 = {:.2} Å", cys_num, mg_dist)
+                } else if is_prestin_7lgu {
+                    format!("Ser398 (ORF {}) Oγ–Cl⁻ = {:.2} Å", cys_num, mg_dist)
                 } else {
                     format!("Thr24 (ORF {}) Oγ1–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
                 };
@@ -4767,6 +4859,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mn²⁺ Cofactor  ● α/β-PO₄ P  ● Uracil N  ● Pyrophosphate/Ribose O⁻  ● Asp213 Oδ2</text>"##);
             } else if is_rh1_1u19 {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Lys296 Nζ Schiff Base  ● β-Ionone Ring &amp; Polyene C  ● TM3–TM7 Retinal Cavity</text>"##);
+            } else if is_prestin_7lgu {
+                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Chloride Ion (Cl⁻ A 801)  ● Ser398 Oγ Donor  ● TM3–TM10 Helical Dipole Cavity</text>"##);
             } else {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺  ● α/β-PO₄ P  ● Guanine N  ● Phosphate/Ribose O⁻  ● Thr24 Oγ1</text>"##);
             }
@@ -5004,6 +5098,15 @@ fn render_bemisia_fig5_selection_and_sweep(
                 pdb.kabsch_rmsd_angstrom,
                 pdb.tm_score
             )
+        } else if is_prestin_7lgu {
+            format!(
+                "Template {} | {} Cα + {} Cl⁻ | Kabsch RMSD = {:.3} Å | TM = {:.4}",
+                pdb.template_pdb_code.split(" (").next().unwrap_or("7LGU Chain A"),
+                pdb.atoms.len(),
+                pdb.het_atoms.len(),
+                pdb.kabsch_rmsd_angstrom,
+                pdb.tm_score
+            )
         } else if is_non_heme {
             format!(
                 "Template {} | {} Cα + {} GDP/MG | Kabsch RMSD = {:.3} Å | TM = {:.4}",
@@ -5040,6 +5143,7 @@ fn render_bemisia_fig5_selection_and_sweep(
             Some(p) if is_pipt_4j05 => format!(" | Asn431 Nδ2–PO₄ = {:.2} Å", p.4),
             Some(p) if is_abo_1lzi => format!(" | Asp213 Oδ2–Mn²⁺ = {:.2} Å", p.4),
             Some(p) if is_rh1_1u19 => format!(" | Lys296 Nζ=C15 = {:.2} Å", p.4),
+            Some(p) if is_prestin_7lgu => format!(" | Ser398 Oγ–Cl⁻ = {:.2} Å", p.4),
             Some(p) if is_non_heme => format!(" | Mg²⁺–Oγ1 = {:.2} Å", p.4),
             Some(p) => format!(" | Fe–Sγ = {:.2} Å", p.4),
             None => String::new(),
@@ -6113,6 +6217,7 @@ fn generate_bemisia_supplemental_alignview_snapshots(
     let is_nuclear_code1_s3 = theme.supp_s3_source.contains("Nuclear Code 1");
     let is_col4_s1 = theme.supp_s1_source.contains("COL4");
     let is_rh1_s1 = theme.supp_s1_source.contains("RH1") || theme.supp_s1_title.contains("RH1");
+    let is_prestin_s1 = theme.supp_s1_source.contains("SLC26A5") || theme.supp_s1_title.contains("Prestin");
     let is_18s_s2 = theme.supp_s2_title.contains("18S") || theme.supp_s2_source.contains("18S");
     let is_vert_mito2_s3 = theme.supp_s3_title.contains("Code 2")
         || theme.supp_s3_source.contains("Code 2")
@@ -6147,6 +6252,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             &["HSQTT", "GYLLV", "SFLFV", "GPPGP", "GFPGP"]
         } else if is_rh1_s1 {
             &["NPIIY", "NPVIY", "NKPFR", "CWLPY", "DRYVV", "ERYVV", "AKTS", "FLLLI"]
+        } else if is_prestin_s1 {
+            &["GISTG", "VLGDL", "FAMLAA", "PVFGL", "SLSV", "GYQVDG"]
         } else {
             &["PFGDGPRNCIG", "FGDGPRNCIG", "GPRLC", "GPRNC", "GPRMC", "FGDGP", "GKRNC", "GPRSC", "GPRIC", "GPRAC", "FGAGP", "FGEGP", "FSAGP", "FGGGP"]
         };
@@ -6156,10 +6263,11 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             s1_motifs,
             22,
         );
-        // Remove duplicate generic G-x-G-x-x-G or spurious heme auto-annotation on GTPase / Collagen / Opsin alignments
+        // Remove duplicate generic G-x-G-x-x-G or spurious heme/histidine auto-annotation on GTPase / Collagen / Opsin / Prestin alignments
         ws.features.retain(|f| {
-            !((is_universal_ae || is_col4_s1 || is_rh1_s1) && f.feature_id.starts_with("MOTIF-HEME-"))
-                && !((is_col4_s1 || is_rh1_s1) && f.feature_id.starts_with("MOTIF-GXGXXG-"))
+            !((is_universal_ae || is_col4_s1 || is_rh1_s1 || is_prestin_s1) && f.feature_id.starts_with("MOTIF-HEME-"))
+                && !((is_col4_s1 || is_rh1_s1 || is_prestin_s1) && f.feature_id.starts_with("MOTIF-GXGXXG-"))
+                && !(is_prestin_s1 && f.feature_id.starts_with("MOTIF-HIS-"))
                 && !(f.feature_id.starts_with("MOTIF-GXGXXG-")
                     && f.start_col_1based <= m_e1
                     && f.end_col_1based >= m_s1)
@@ -6173,6 +6281,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "COL4-NC1-CORE".to_string()
                 } else if is_rh1_s1 {
                     "RH1-TM7-RET".to_string()
+                } else if is_prestin_s1 {
+                    "SLC26A5-TM10-CL".to_string()
                 } else {
                     "CYP450-HEME".to_string()
                 },
@@ -6185,6 +6295,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Collagen IV Triple-Helix / NC1 Domain (COL4A1)".to_string()
                 } else if is_rh1_s1 {
                     "7-TM Opsin Chromophore Pocket & NPxxY Motif (PDB 1U19)".to_string()
+                } else if is_prestin_s1 {
+                    "Prestin TM3–TM10 Anion Pocket & Ser398 Motif (PDB 7LGU)".to_string()
                 } else {
                     "Heme-Thiolate Cys-Loop (PFGDGPRNCIG)".to_string()
                 },
@@ -6201,6 +6313,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Conserved Type IV Collagen Gly-X-Y / NC1 sulfilimine scaffold (1LI1 1.90 A)".to_string()
                 } else if is_rh1_s1 {
                     "Conserved TM7 Lys296 protonated Schiff-base & NPxxY switch across squamate RH1 (1U19 2.20 A)".to_string()
+                } else if is_prestin_s1 {
+                    "Conserved TM3–TM10 helical dipole & Ser398 chloride-coordinating electromotive core (7LGU 2.30 A)".to_string()
                 } else {
                     "Proximal Cys axial thiolate coordinating catalytic Fe3+ (2.35 A)".to_string()
                 },
@@ -6229,6 +6343,11 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         } else if is_rh1_s1 {
             format!(
                 "runie-align-view | {} 7-TM Opsin Chromophore Window ({}..{} bp, Standard Code 1)",
+                theme.supp_s1_title, s1, e1
+            )
+        } else if is_prestin_s1 {
+            format!(
+                "runie-align-view | {} Prestin TM3–TM10 Anion Window ({}..{} bp, Standard Code 1)",
                 theme.supp_s1_title, s1, e1
             )
         } else {

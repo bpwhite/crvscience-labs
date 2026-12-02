@@ -3961,7 +3961,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                             locus_name: lm.locus_name.clone(),
                                             locus_class: lm.locus_class.clone(),
                                             protein_coding: lm.alphabet_mode.contains("RY3"),
-                                            is_nuclear: lm.locus_class.to_ascii_lowercase().contains("nuc"),
+                                            is_nuclear: crate::partitioned_modeltest::is_nuclear_partition_summary(lm),
                                             start_col_1based: lm.start_col_1based,
                                             end_col_1based: lm.end_col_1based,
                                         })

@@ -47,6 +47,7 @@ pub mod msa_calibration;
 pub mod na_structure_1d2d3d;
 pub mod ncldv_tier_synthesis;
 pub mod nonb_dna;
+pub mod nuclear_panel_util;
 pub mod orthology;
 pub mod pangenome;
 pub mod partitioned_modeltest;

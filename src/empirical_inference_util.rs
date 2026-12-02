@@ -774,7 +774,8 @@ pub fn solve_empirical_lsd2_from_ml_tree(
         return Err("Insufficient nodes in ML Newick for empirical LSD2 dating".to_string());
     }
 
-    // Choose the best outgroup edge separating the lowest present outgroup sector (`[A]`..`[G]`) cleanly from ingroups
+    // Choose the best outgroup edge separating the lowest present outgroup sector (`[A]`..`[G]`) cleanly from ingroups,
+    // or specifically separating basal Sector-[A] tips (`cal_priors[0] \ cal_priors[1]`, e.g. `A_T001` Euarchonta) when Node II spans `[A]-[G]`.
     let n_g = graph.len();
     let outgroup_sec: char = ('A'..='G')
         .find(|&ch| {
@@ -783,21 +784,63 @@ pub fn solve_empirical_lsd2_from_ml_tree(
                 .any(|gn| gn.neighbors.len() <= 1 && gn.label.starts_with(ch))
         })
         .unwrap_or('A');
+    let basal_a_prefixes: Vec<String> = if cal_priors.len() >= 2 {
+        let node2_has_a = cal_priors[1]
+            .tip_prefixes
+            .iter()
+            .any(|p| p.starts_with(outgroup_sec));
+        let node2_has_in = cal_priors[1]
+            .tip_prefixes
+            .iter()
+            .any(|p| !p.starts_with(outgroup_sec));
+        if node2_has_a && node2_has_in {
+            let extra_a: Vec<String> = cal_priors[0]
+                .tip_prefixes
+                .iter()
+                .map(|p| p.replace(':', "_"))
+                .filter(|p| {
+                    p.starts_with(outgroup_sec)
+                        && !cal_priors[1]
+                            .tip_prefixes
+                            .iter()
+                            .any(|q| q.replace(':', "_") == *p)
+                })
+                .collect();
+            let has_match = !extra_a.is_empty()
+                && graph.iter().any(|gn| {
+                    gn.neighbors.len() <= 1 && extra_a.iter().any(|p| gn.label.starts_with(p))
+                });
+            if has_match {
+                extra_a
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
+    };
     fn collect_sub_counts(
         u: usize,
         p: usize,
         graph: &[GraphNode],
         out_ch: char,
+        basal_a: &[String],
     ) -> (usize, usize) {
         if graph[u].neighbors.len() == 1 && u != p {
-            let is_a = graph[u].label.starts_with(out_ch);
+            let is_a = if !basal_a.is_empty() {
+                basal_a.iter().any(|px| graph[u].label.starts_with(px))
+            } else {
+                graph[u].label.starts_with(out_ch)
+            };
             return if is_a { (1, 0) } else { (0, 1) };
         }
         let mut a = 0usize;
         let mut non_a = 0usize;
         for &(v, _) in &graph[u].neighbors {
             if v != p {
-                let (ca, cn) = collect_sub_counts(v, u, graph, out_ch);
+                let (ca, cn) = collect_sub_counts(v, u, graph, out_ch, basal_a);
                 a += ca;
                 non_a += cn;
             }
@@ -809,8 +852,8 @@ pub fn solve_empirical_lsd2_from_ml_tree(
     for u in 0..n_g {
         for &(v, w) in &graph[u].neighbors {
             if u < v {
-                let (au, nau) = collect_sub_counts(u, v, &graph, outgroup_sec);
-                let (av, nav) = collect_sub_counts(v, u, &graph, outgroup_sec);
+                let (au, nau) = collect_sub_counts(u, v, &graph, outgroup_sec, &basal_a_prefixes);
+                let (av, nav) = collect_sub_counts(v, u, &graph, outgroup_sec, &basal_a_prefixes);
                 let s1 = (au as i64) * 100 - (nau as i64) * 100;
                 let s2 = (av as i64) * 100 - (nav as i64) * 100;
                 let pure_bonus_u = if nau == 0 && au > 0 { 10_000 } else { 0 };
@@ -1223,14 +1266,32 @@ pub fn solve_empirical_lsd2_from_ml_tree(
             } else {
                 &sec_target
             };
-            let ml_target: BTreeSet<String> = match mapped_ml_mrca[ni] {
-                Some(mid) if mid > 0 => node_desc_tips[mid].clone(),
-                _ => all_ml_tips
-                    .iter()
-                    .filter(|tip| tip.chars().next().is_some_and(|ch| msc_allowed.contains(&ch)))
-                    .cloned()
-                    .collect(),
-            };
+            let mut ml_targets: Vec<BTreeSet<String>> = Vec::new();
+            match mapped_ml_mrca[ni] {
+                Some(mid) if mid > 0 => {
+                    let desc = &node_desc_tips[mid];
+                    if desc.len() >= 2 && desc.len() <= all_ml_tips.len().saturating_sub(2) {
+                        ml_targets.push(desc.clone());
+                    } else {
+                        for sub in tree_nodes.iter().filter(|n| n.parent_id == Some(mid)) {
+                            let sdesc = &node_desc_tips[sub.node_id];
+                            if sdesc.len() >= 2 && sdesc.len() <= all_ml_tips.len().saturating_sub(2) {
+                                ml_targets.push(sdesc.clone());
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    let s: BTreeSet<String> = all_ml_tips
+                        .iter()
+                        .filter(|tip| tip.chars().next().is_some_and(|ch| msc_allowed.contains(&ch)))
+                        .cloned()
+                        .collect();
+                    if s.len() >= 2 && s.len() <= all_ml_tips.len().saturating_sub(2) {
+                        ml_targets.push(s);
+                    }
+                }
+            }
 
             let mut best_cand: Option<(usize, f64, f64, f64)> = None;
             for nid in 0..t.children.len() {
@@ -1253,13 +1314,18 @@ pub fn solve_empirical_lsd2_from_ml_tree(
                     } else {
                         0.0
                     };
-                    let jm = if ml_target.len() >= 2 && ml_target.len() <= all_ml_tips.len().saturating_sub(2) {
-                        let side_ml: BTreeSet<String> = side.intersection(&all_ml_tips).cloned().collect();
-                        jaccard_sets(&side_ml, &ml_target)
-                    } else {
-                        0.0
-                    };
-                    let exact_bonus = if !full_target.is_empty() && side == full_target {
+                    let side_ml: BTreeSet<String> = side.intersection(&all_ml_tips).cloned().collect();
+                    let jm = ml_targets
+                        .iter()
+                        .map(|mt| {
+                            let base = jaccard_sets(&side_ml, mt);
+                            if side == mt { base + 0.05 } else { base }
+                        })
+                        .fold(0.0_f64, f64::max);
+                    let exact_bonus = if !full_target.is_empty()
+                        && full_target.len() <= n_all.saturating_sub(2)
+                        && side == full_target
+                    {
                         0.35
                     } else {
                         0.0

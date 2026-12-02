@@ -1458,17 +1458,23 @@ pub fn parse_any_sequence_format(raw: &str, default_title: &str) -> Result<Vec<F
         return Err("Empty sequence file".to_string());
     }
 
-    // 1. Check JSON array of FastaRecord
-    if trimmed.starts_with('[') || trimmed.starts_with('{') {
+    // 1. Check JSON array of FastaRecord or single FastaRecord object
+    if trimmed.starts_with('[') {
         if let Ok(records) = serde_json::from_str::<Vec<FastaRecord>>(trimmed) {
             if !records.is_empty() {
                 return Ok(records);
             }
         }
+    } else if trimmed.starts_with('{') {
+        if let Ok(record) = serde_json::from_str::<FastaRecord>(trimmed) {
+            if !record.sequence.trim().is_empty() {
+                return Ok(vec![record]);
+            }
+        }
     }
 
-    // 2. Standard FASTA (`>header`)
-    if trimmed.contains('>') {
+    // 2. Standard FASTA (`>header` at start of line)
+    if trimmed.lines().any(|l| l.trim_start().starts_with('>')) {
         let mut records = Vec::new();
         let mut cur_header = String::new();
         let mut cur_seq = String::new();
@@ -1498,7 +1504,7 @@ pub fn parse_any_sequence_format(raw: &str, default_title: &str) -> Result<Vec<F
         return Ok(records);
     }
 
-    // 3. CLUSTAL / PHYLIP interleaved fallback
+    // 3. CLUSTAL / PHYLIP interleaved fallback (supports multi-block lines and trailing coordinate counts)
     let mut seq_map: Vec<(String, String)> = Vec::new();
     for line in trimmed.lines() {
         let l = line.trim();
@@ -1517,11 +1523,17 @@ pub fn parse_any_sequence_format(raw: &str, default_title: &str) -> Result<Vec<F
                 continue;
             }
             let id = parts[0].to_string();
-            let seq_part: String = parts[1]
-                .chars()
-                .filter(|c| !c.is_whitespace() && !c.is_ascii_digit())
-                .map(|c| c.to_ascii_uppercase())
-                .collect();
+            let mut seq_part = String::new();
+            for tok in &parts[1..] {
+                if tok.chars().all(|c| c.is_ascii_digit()) {
+                    continue;
+                }
+                for c in tok.chars() {
+                    if !c.is_whitespace() && !c.is_ascii_digit() {
+                        seq_part.push(c.to_ascii_uppercase());
+                    }
+                }
+            }
             if !seq_part.is_empty() {
                 if let Some(existing) = seq_map.iter_mut().find(|(k, _)| k == &id) {
                     existing.1.push_str(&seq_part);
@@ -1583,20 +1595,29 @@ fn build_fasta_record_from_header(header: &str, seq: &str) -> FastaRecord {
     }
 }
 
-/// Parse external GFF3, BED, or JSON (`Vec<GenomicAnnotation>`) feature annotations.
+/// Parse external GFF3, GTF, BED (BED3..BED12), or JSON (`Vec<GenomicAnnotation>`) feature annotations.
 pub fn parse_external_annotations(
     path: &Path,
     max_len: usize,
 ) -> Result<Vec<AlignmentFeatureAnnotation>, String> {
     let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    parse_external_annotations_str(&raw, max_len)
+}
+
+/// Parse external GFF3, GTF, BED (BED3..BED12), or JSON feature annotations from an in-memory string.
+pub fn parse_external_annotations_str(
+    raw: &str,
+    max_len: usize,
+) -> Result<Vec<AlignmentFeatureAnnotation>, String> {
     let trimmed = raw.trim();
     let mut out = Vec::new();
+    let max_coord = max_len.max(1);
 
     if trimmed.starts_with('[') {
         if let Ok(anns) = serde_json::from_str::<Vec<GenomicAnnotation>>(trimmed) {
             for a in anns {
-                let s = a.start.max(1).min(max_len.max(1));
-                let e = a.end.max(s).min(max_len.max(1));
+                let s = a.start.max(1).min(max_coord);
+                let e = a.end.max(s).min(max_coord);
                 out.push(AlignmentFeatureAnnotation {
                     feature_id: a.feature_id,
                     feature_type: a.feature_type.clone(),
@@ -1613,30 +1634,51 @@ pub fn parse_external_annotations(
         }
     }
 
-    // Parse GFF3 / GTF / BED lines
+    // Parse GFF3 / GTF / BED lines (distinguishing BED9/BED12 from GFF3 by numeric coordinate columns)
     for (idx, line) in trimmed.lines().enumerate() {
         let l = line.trim();
-        if l.is_empty() || l.starts_with('#') {
+        if l.is_empty() || l.starts_with('#') || l.starts_with("track ") || l.starts_with("browser ") {
             continue;
         }
         let cols: Vec<&str> = l.split('\t').collect();
-        if cols.len() >= 8 {
+        let is_gff_like = cols.len() >= 8
+            && cols[3].parse::<usize>().is_ok()
+            && cols[4].parse::<usize>().is_ok()
+            && !(cols[1].parse::<usize>().is_ok() && cols[2].parse::<usize>().is_ok());
+
+        if is_gff_like {
             let ftype = cols[2].to_string();
-            let start = cols[3].parse::<usize>().unwrap_or(1).max(1).min(max_len.max(1));
-            let end = cols[4].parse::<usize>().unwrap_or(start).max(start).min(max_len.max(1));
-            let strand = cols[6].chars().next().unwrap_or('+');
-            let attrs = cols[8];
-            let label = attrs
-                .split(';')
-                .find_map(|kv| {
-                    let kv = kv.trim();
-                    kv.strip_prefix("Name=")
-                        .or_else(|| kv.strip_prefix("gene="))
-                        .or_else(|| kv.strip_prefix("ID="))
-                        .or_else(|| kv.strip_prefix("product="))
-                })
-                .unwrap_or(&ftype)
-                .to_string();
+            let start = cols[3].parse::<usize>().unwrap_or(1).max(1).min(max_coord);
+            let end = cols[4].parse::<usize>().unwrap_or(start).max(start).min(max_coord);
+            let score = cols
+                .get(5)
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| v.is_finite())
+                .unwrap_or(100.0);
+            let strand = cols
+                .get(6)
+                .and_then(|s| s.chars().next())
+                .filter(|&c| c == '+' || c == '-')
+                .unwrap_or('+');
+            let attrs = cols.get(8).copied().unwrap_or("");
+            let extract_attr = |keys: &[&str]| -> Option<String> {
+                for key in keys {
+                    for kv in attrs.split(';') {
+                        let kv = kv.trim();
+                        if let Some(rest) = kv.strip_prefix(key) {
+                            let cleaned = rest.trim().trim_matches('"');
+                            if !cleaned.is_empty() {
+                                return Some(cleaned.to_string());
+                            }
+                        }
+                    }
+                }
+                None
+            };
+            let label = extract_attr(&["Name=", "gene=", "gene_name "])
+                .or_else(|| extract_attr(&["product="]))
+                .or_else(|| extract_attr(&["ID=", "gene_id ", "transcript_id "]))
+                .unwrap_or_else(|| ftype.clone());
             out.push(AlignmentFeatureAnnotation {
                 feature_id: format!("GFF-{:03}", idx + 1),
                 feature_type: ftype.clone(),
@@ -1644,24 +1686,38 @@ pub fn parse_external_annotations(
                 start_col_1based: start,
                 end_col_1based: end,
                 strand,
-                score: 100.0,
+                score,
                 color_rgb: (52, 211, 153),
                 description: attrs.to_string(),
             });
         } else if cols.len() >= 3 {
-            // BED: chrom start end [name]
+            // BED3..BED12: chrom start end [name [score [strand ...]]]
             if let (Ok(s0), Ok(e0)) = (cols[1].parse::<usize>(), cols[2].parse::<usize>()) {
-                let s = (s0 + 1).min(max_len.max(1));
-                let e = e0.max(s).min(max_len.max(1));
-                let name = cols.get(3).copied().unwrap_or("BED_Feature");
+                let s = (s0 + 1).min(max_coord);
+                let e = e0.max(s).min(max_coord);
+                let name = cols
+                    .get(3)
+                    .copied()
+                    .filter(|n| !n.trim().is_empty())
+                    .unwrap_or("BED_Feature");
+                let score = cols
+                    .get(4)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(100.0);
+                let strand = cols
+                    .get(5)
+                    .and_then(|v| v.chars().next())
+                    .filter(|&c| c == '+' || c == '-')
+                    .unwrap_or('+');
                 out.push(AlignmentFeatureAnnotation {
                     feature_id: format!("BED-{:03}", idx + 1),
                     feature_type: "Region".to_string(),
                     label: format!("{} [{}..{}]", name, s, e),
                     start_col_1based: s,
                     end_col_1based: e,
-                    strand: '+',
-                    score: 100.0,
+                    strand,
+                    score,
                     color_rgb: (251, 191, 36),
                     description: name.to_string(),
                 });
@@ -1874,16 +1930,24 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
         "  <rect x=\"10\" y=\"8\" width=\"{:.0}\" height=\"40\" rx=\"7\" fill=\"url(#hdrGrad)\"/>\n",
         svg_w - 20.0
     ));
-    let win_pi = ws.column_stats[s0..e0]
+    let stats_slice = ws
+        .column_stats
+        .get(s0..e0.min(ws.column_stats.len()))
+        .unwrap_or(&[]);
+    let win_pi = stats_slice
         .iter()
         .filter(|c| c.is_parsimony_informative)
         .count();
-    let win_cons = ws.column_stats[s0..e0]
-        .iter()
-        .map(|c| c.conservation_fraction)
-        .sum::<f64>()
-        / num_cols as f64
-        * 100.0;
+    let win_cons = if stats_slice.is_empty() {
+        0.0
+    } else {
+        stats_slice
+            .iter()
+            .map(|c| c.conservation_fraction)
+            .sum::<f64>()
+            / stats_slice.len() as f64
+            * 100.0
+    };
     svg.push_str(&format!(
         "  <text x=\"22\" y=\"25\" fill=\"#38bdf8\" font-size=\"11.5\" font-weight=\"700\">Panel A | {} — Focal Alignment Window ({}..{} bp of {} aligned bp)</text>\n",
         xml_escape(&ws.title),
@@ -1941,12 +2005,15 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
             cfg.reading_frame
         ));
     } else {
+        let track_right = left_label_w + matrix_w;
         for f in overlapping_feats.iter().take(4) {
             let fs = f.start_col_1based.max(s1);
             let fe = f.end_col_1based.min(e1);
-            let fx = left_label_w
-                + ((fs - s1) as f64 / num_cols as f64) * matrix_w;
-            let fw = (((fe - fs + 1) as f64 / num_cols as f64) * matrix_w).max(24.0);
+            let fx = (left_label_w + ((fs - s1) as f64 / num_cols as f64) * matrix_w)
+                .min((track_right - 4.0).max(left_label_w));
+            let avail_w = (track_right - fx).max(4.0);
+            let raw_w = ((fe - fs + 1) as f64 / num_cols as f64) * matrix_w;
+            let fw = raw_w.max(24.0).min(avail_w);
             let (r, g, b) = f.color_rgb;
             svg.push_str(&format!(
                 "  <rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"18\" rx=\"3\" fill=\"rgb({},{},{})\" fill-opacity=\"0.22\" stroke=\"rgb({},{},{})\" stroke-width=\"1.2\"/>\n",
@@ -1956,12 +2023,23 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
                 r, g, b,
                 r, g, b
             ));
-            svg.push_str(&format!(
-                "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#0f172a\" font-size=\"9\" font-weight=\"700\">{}</text>\n",
-                fx + 5.0,
-                feat_y + 18.0,
-                xml_escape(&f.label)
-            ));
+            let max_chars = (((fw - 8.0).max(0.0)) / 5.5).floor() as usize;
+            if max_chars >= 2 {
+                let label_chars: Vec<char> = f.label.chars().collect();
+                let clipped = if label_chars.len() > max_chars {
+                    let keep = max_chars.saturating_sub(1);
+                    let prefix: String = label_chars.into_iter().take(keep).collect();
+                    format!("{}…", prefix.trim_end())
+                } else {
+                    f.label.clone()
+                };
+                svg.push_str(&format!(
+                    "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#0f172a\" font-size=\"9\" font-weight=\"700\">{}</text>\n",
+                    fx + 5.0,
+                    feat_y + 18.0,
+                    xml_escape(&clipped)
+                ));
+            }
         }
     }
 
@@ -5127,5 +5205,129 @@ mod win32_gui {
             GLOBAL_VIEWER_CTX = null_mut();
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_any_sequence_format_json_single_and_multiblock_phylip() {
+        let single_json = r#"{
+            "id": "SEQ1",
+            "accession": "NC_000001",
+            "taxon": "Homo sapiens",
+            "common_name": "Human",
+            "family": "Hominidae",
+            "gene": "COX1",
+            "description": "single json record",
+            "sequence": "ATGAAACCCGGGTTT",
+            "cached_from_disk": true
+        }"#;
+        let recs = parse_any_sequence_format(single_json, "fallback").expect("single JSON object");
+        assert_eq!(recs.len(), 1);
+        assert_eq!(recs[0].id, "SEQ1");
+        assert_eq!(recs[0].sequence, "ATGAAACCCGGGTTT");
+
+        let phylip = " 2 20\nTaxonA  ATGAAACCCG GGTTTACCTA 20\nTaxonB  ATGAAACCCA GGTTTACCTG 20\n";
+        let phy_recs = parse_any_sequence_format(phylip, "fallback").expect("multi-block PHYLIP");
+        assert_eq!(phy_recs.len(), 2);
+        assert_eq!(phy_recs[0].id, "TaxonA");
+        assert_eq!(phy_recs[0].sequence, "ATGAAACCCGGGTTTACCTA");
+        assert_eq!(phy_recs[1].sequence, "ATGAAACCCAGGTTTACCTG");
+    }
+
+    #[test]
+    fn test_parse_external_annotations_gff8_gtf_and_bed12_no_panic() {
+        let mixed = concat!(
+            "# comment line\n",
+            "track name=test\n",
+            "chr1\tsrc\tCDS\t10\t45\t95.5\t-\t0\n",
+            "chr1\tsrc\texon\t50\t80\t.\t+\t0\tgene_id \"G1\"; gene_name \"COX1\";\n",
+            "chr1\t4\t24\tEnhancerA\t500\t-\t4\t24\t0,0,0\t1\t20,\t0,\n"
+        );
+        let anns = parse_external_annotations_str(mixed, 120).expect("mixed GFF8/GTF/BED12");
+        assert_eq!(anns.len(), 3);
+
+        // 8-column GFF without column 9 must not panic and must preserve score + strand
+        assert_eq!(anns[0].feature_type, "CDS");
+        assert_eq!(anns[0].start_col_1based, 10);
+        assert_eq!(anns[0].end_col_1based, 45);
+        assert_eq!(anns[0].strand, '-');
+        assert!((anns[0].score - 95.5).abs() < 1e-6);
+
+        // 9-column GTF must extract gene_name attribute
+        assert!(anns[1].label.starts_with("COX1 [50..80]"));
+        assert_eq!(anns[1].strand, '+');
+
+        // 12-column BED must be parsed as BED (0-based start -> 1-based), not misclassified as GFF
+        assert_eq!(anns[2].feature_type, "Region");
+        assert_eq!(anns[2].start_col_1based, 5);
+        assert_eq!(anns[2].end_col_1based, 24);
+        assert_eq!(anns[2].strand, '-');
+        assert!((anns[2].score - 500.0).abs() < 1e-6);
+        assert!(anns[2].label.starts_with("EnhancerA [5..24]"));
+    }
+
+    #[test]
+    fn test_render_alignment_snapshot_svg_empty_workspace_no_panic() {
+        let ws = AlignmentWorkspace::from_fasta_records(
+            "EmptyTest",
+            "memory",
+            &[],
+            GeneticCodeTable::Standard1,
+            1,
+            false,
+        );
+        let cfg = SnapshotConfig::default();
+        let svg = render_alignment_snapshot_svg(&ws, &cfg);
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("</svg>"));
+        assert!(svg.contains("Window Conservation: 0.0%"));
+    }
+
+    #[test]
+    fn test_render_alignment_snapshot_svg_clamps_right_edge_feature_bar_and_label() {
+        let records = vec![
+            build_fasta_record_from_header("S1|Taxon_A|Fam", "ATGAAACCCGGGTTTAAACCCGGGTTTAAA"),
+            build_fasta_record_from_header("S2|Taxon_B|Fam", "ATGAAACCCGGGTTCAAACCCGGGTTTAAA"),
+        ];
+        let mut ws = AlignmentWorkspace::from_fasta_records(
+            "EdgeFeatureTest",
+            "memory",
+            &records,
+            GeneticCodeTable::Standard1,
+            1,
+            false,
+        );
+        ws.features.push(AlignmentFeatureAnnotation {
+            feature_id: "F-EDGE".to_string(),
+            feature_type: "Domain".to_string(),
+            label: "ExtremelyLongCatalyticDomainNameThatMustNotOverflow [30..30]".to_string(),
+            start_col_1based: 30,
+            end_col_1based: 30,
+            strand: '+',
+            score: 100.0,
+            color_rgb: (52, 211, 153),
+            description: "right-edge single-bp feature".to_string(),
+        });
+        let cfg = SnapshotConfig {
+            start_col_1based: 1,
+            end_col_1based: 30,
+            mode: ViewAlphabetMode::Nucleotide,
+            ..SnapshotConfig::default()
+        };
+        let svg = render_alignment_snapshot_svg(&ws, &cfg);
+        // left_label_w = 270.0, num_cols = 30, col_w = 17.0 => matrix_w = 510.0, track_right = 780.0
+        // Single-column feature at col 30 starts at x = 270 + (29/30)*510 = 763.0, so width must be clamped to 17.0 (not 24.0)
+        assert!(
+            svg.contains(r#"<rect x="763.0" y="60.0" width="17.0" height="18""#),
+            "Expected right-edge feature bar width clamped to 17.0 within track_right=780.0"
+        );
+        assert!(
+            !svg.contains("ExtremelyLongCatalyticDomainNameThatMustNotOverflow"),
+            "Expected long feature label on narrow right-edge bar to be clipped"
+        );
     }
 }

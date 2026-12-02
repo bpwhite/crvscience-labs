@@ -39,6 +39,20 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
 
+### [`v2.0.6`] — 2026-12-02 — Panic-Safe Annotation/Sequence Parsing & Right-Edge SVG Feature Clamping in `align_viewer.rs` (`RN-2026-041`)
+
+- **Entry ID**: `RN-2026-041`
+- **Affected Module**: `src/align_viewer.rs` (`parse_any_sequence_format`, `parse_external_annotations`, `parse_external_annotations_str`, `render_alignment_snapshot_svg`)
+- **Gap Identified**:
+  1. `parse_external_annotations` indexed `cols[8]` unconditionally whenever `cols.len() >= 8`, causing an out-of-bounds panic on 8-column GFF lines and misclassifying 9–12 column BED (`BED9`/`BED12`) tracks as GFF3 while ignoring GTF `gene_name "..."` attributes and BED strand/score columns.
+  2. `parse_any_sequence_format` checked `trimmed.starts_with('{')` without deserializing a single `FastaRecord` JSON object, detected FASTA via `trimmed.contains('>')` rather than line-leading `>`, and dropped sequence chunks past `parts[1]` on multi-block PHYLIP/CLUSTAL lines.
+  3. `render_alignment_snapshot_svg` sliced `ws.column_stats[s0..e0]` directly (panicking on empty workspaces) and clamped narrow feature bars to `.max(24.0)` without bounding against `left_label_w + matrix_w`, allowing right-edge feature bars and long labels to overflow the alignment track.
+- **Implementation**:
+  - Hardened `parse_external_annotations` (and extracted `parse_external_annotations_str`) to distinguish GFF3/GTF from BED3–BED12 by numeric coordinate columns, safely access `cols.get(8)`, parse GTF `gene_name`/`gene_id`/`transcript_id` attributes, and preserve BED strand and score fields.
+  - Upgraded `parse_any_sequence_format` to support single-object `FastaRecord` JSON, line-leading `>` FASTA detection, and multi-block PHYLIP/CLUSTAL concatenation while skipping pure-digit coordinate counters.
+  - Replaced direct `ws.column_stats[s0..e0]` indexing in `render_alignment_snapshot_svg` with bounds-checked slicing and clamped feature track bar widths and label text to stay strictly within `left_label_w + matrix_w`.
+  - Added 4 targeted unit tests in `src/align_viewer.rs` (`tests::test_parse_any_sequence_format_json_single_and_multiblock_phylip`, `tests::test_parse_external_annotations_gff8_gtf_and_bed12_no_panic`, `tests::test_render_alignment_snapshot_svg_empty_workspace_no_panic`, `tests::test_render_alignment_snapshot_svg_clamps_right_edge_feature_bar_and_label`).
+
 ### [`v2.0.5`] — 2026-12-02 — Pre-Export Table 2A/3A/3C & Conspecific Skyline Audit Gate + Word-Boundary Cell Truncation in `supervisor_manuscript.rs` (`RN-2026-040`)
 
 - **Entry ID**: `RN-2026-040`

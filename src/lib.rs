@@ -65,6 +65,7 @@ pub mod repeat_motif_calibration;
 pub mod rna_fold;
 pub mod rp16_supermatrix_calibration;
 pub mod runie;
+pub mod runie_blastx;
 pub mod runie_tools;
 pub mod splicing_crispr_calibration;
 pub mod super_blast;

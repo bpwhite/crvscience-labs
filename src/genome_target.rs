@@ -54,12 +54,12 @@ pub const BIO_SUITE_TOOL_REGISTRY: &[ToolAdapterEntry] = &[
     ToolAdapterEntry {
         engine: "phylo",
         category: "Orthology & Homology Inference",
-        tool_name: "DIAMOND v2.2.8 (blastp --swipe) / OrthoFinder / BUSCO",
+        tool_name: "DIAMOND v2.2.8 (blastp --swipe / blastx) / OrthoFinder / BUSCO",
         binary_cmd: "diamond",
         spdx_license: "GPL-3.0-or-later / MIT",
         gpl3_compatible: true,
-        native_rust_fallback: "bio-suite 4-Stage Smith-Waterman BLOSUM62, Emms-Kelly Length-Normalized RBH & Paralog Graph Engine",
-        description: "Identifies single-copy orthologs, co-ortholog in-paralogs, and out-paralogs across proteomes and coding sequences.",
+        native_rust_fallback: "bio-suite 4-Stage SW BLOSUM62 / RBH + runie_blastx Native 6-Frame Spaced-Seed Engine & Spliced-Exon Chainer",
+        description: "Identifies single-copy orthologs and seeds spliced-exon nuclear CDS extraction across proteomes and genome assemblies (default CdsSeederMode::Native).",
     },
     ToolAdapterEntry {
         engine: "phylo",

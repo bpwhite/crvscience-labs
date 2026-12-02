@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Language: Rust](https://img.shields.io/badge/Language-Rust%202021-orange.svg)](https://www.rust-lang.org/)
-[![Engine: RuNIE v2.0.11 (candle-core + rayon)](https://img.shields.io/badge/Inference-RuNIE%20v2.0.11%20GA--MCMC%20%2B%20ModelTest-8a2be2.svg)](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)
+[![Engine: RuNIE v2.0.12 (candle-core + rayon)](https://img.shields.io/badge/Inference-RuNIE%20v2.0.12%20GA--MCMC%20%2B%20ModelTest-8a2be2.svg)](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)
 [![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23969275.svg)](https://doi.org/10.5281/zenodo.23969275)
 [![Figshare DOI](https://img.shields.io/badge/Figshare%20DOI-10.6084%2Fm9.figshare.34919469-f472b6.svg)](https://doi.org/10.6084/m9.figshare.34919469)
 [![Portal: crvscience.com/labs](https://img.shields.io/badge/Portal-crvscience.com%2Flabs-00bcd4.svg)](https://crvscience.com/labs)
@@ -16,9 +16,9 @@ Every module runs in native multi-threaded Rust out of the box while offering he
 <!-- AUTO-FRONTPAGE-STATUS:START -->
 | Subsystem | Live Count & Version | Summary & Documentation |
 | :--- | :--- | :--- |
-| **Native Rust Engines (`bio-suite`)** | **`37` Validated Tools (`23.19×` Speedup)** | ✅ **Validated**: Head-to-head calibrated against `MAFFT`, `jModelTest`, `IQ-TREE 2`, `PAML`, `ASTRAL`, `BEAST`, `HMMER3`, `ViennaRNA`, `AMRFinderPlus`, `GECCO`, `MACSE`, `SciPy`, and `Biopython` $\rightarrow$ [**Tool Benchmark Matrix**](docs/tool_benchmark_matrix.md) |
-| **`RuNIE` Bayesian Pipeline Synthesizer** | **`v2.0.2` (Stage 4 `ModelTest` + 3-Way Engine)** | ✅ **Validated**: 4-Chain Parallel-Tempering GA-MCMC DAG synthesizer (`candle-core` + `rayon`), Stage 4 `ModelTest` (`BIC`/`AICc`/`RCFV <= 0.050`) gate, 3-Way Native/External/Hybrid execution & `RuNIE Pipeline Flowchart` $\rightarrow$ [**RuNIE Architecture**](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md) & [**Changelog**](runie_changelog.md) |
-| **Empirically Verified Preprints** | **`36` Preprints (`PREPRINT-01`–`PREPRINT-36`, `v2.0.2`)** | ✅ **Validated**: Cached NCBI RefSeq/GenBank sequence syntheses with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors $\rightarrow$ [**Verified Preprints Portal**](https://crvscience.com/labs#preprints) |
+| **Native Rust Engines (`bio-suite`)** | **`38` Validated Tools (`23.19×` Speedup)** | ✅ **Validated**: Head-to-head calibrated against `MAFFT`, `jModelTest`, `IQ-TREE 2`, `PAML`, `ASTRAL`, `BEAST`, `HMMER3`, `ViennaRNA`, `AMRFinderPlus`, `GECCO`, `MACSE`, `SciPy`, and `Biopython` $\rightarrow$ [**Tool Benchmark Matrix**](docs/tool_benchmark_matrix.md) |
+| **`RuNIE` Bayesian Pipeline Synthesizer** | **`v2.0.12` (Stage 4 `ModelTest` + 3-Way Engine)** | ✅ **Validated**: 4-Chain Parallel-Tempering GA-MCMC DAG synthesizer (`candle-core` + `rayon`), Stage 4 `ModelTest` (`BIC`/`AICc`/`RCFV <= 0.050`) gate, 3-Way Native/External/Hybrid execution & `RuNIE Pipeline Flowchart` $\rightarrow$ [**RuNIE Architecture**](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md) & [**Changelog**](runie_changelog.md) |
+| **Empirically Verified Preprints** | **`36` Preprints (`PREPRINT-01`–`PREPRINT-36`, `v2.0.12`)** | ✅ **Validated**: Cached NCBI RefSeq/GenBank sequence syntheses with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors $\rightarrow$ [**Verified Preprints Portal**](https://crvscience.com/labs#preprints) |
 | **Lab Discoveries Directory** | **`97` Total** (`36` Preprints · `35` Tool Cal. · `0` Pipeline Benchmarks) | Full index of empirical preprints, head-to-head tool calibrations, and multi-stage `RuNIE` pipeline benchmarks $\rightarrow$ [**Discoveries & Validation Scope**](docs/DISCOVERIES_AND_CRITICAL_REPORTS.md) |
 | **Curated Validation Datasets** | **`74` Datasets (`VAL-SET-001`–`VAL-SET-074`)** | Replicated Development + Untouched Reserve cohorts + `55` logged `0🧪` negative controls $\rightarrow$ [**Validation & Calibration Process**](docs/validation_and_calibration_process.md) |
 <!-- AUTO-FRONTPAGE-STATUS:END -->
@@ -31,10 +31,10 @@ To keep this front page concise, detailed mathematical formulations, validation 
 
 1. **[`docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)** — `candle-core` Tensor Markov Policy, Parallel-Tempering `GA-MCMC`, the 4-Generation Step-Up Investigation Loop, Representative Pipeline Log-Likelihood Comparisons (`Best`, `Nearest-Best`, `Medium`, `Rejected`), the **36 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)**, and the **15 Core Documented Multi-Stage Studies (`17` Total Solved by `bio-suite runie`)**.
 2. **[`docs/VALIDATION_AND_CALIBRATION_PROCESS.md`](docs/VALIDATION_AND_CALIBRATION_PROCESS.md)** — The 3-Tier Research Scope System (`Tier 1: Exploratory`, `Tier 2: Validation`, `Tier 3: Scientific`), the `1🧪`–`5🧪` Beaker Signal Gate (B<sub>prior</sub> → B<sub>posterior</sub>), Dual-Pass Blinded `SHA-256` Validation (D<sub>ctx</sub>), Genomic Marker Diagnostic Horizons (`16S`, `23S`, `18S`, `ITS`, `COX1`, `RP16` Dayhoff-6), and the **Curated Validation Datasets (`VAL-SET-001`–`VAL-SET-075`)**.
-3. **[`docs/TOOL_BENCHMARK_MATRIX.md`](docs/TOOL_BENCHMARK_MATRIX.md)** — Complete **37-Tool Head-to-Head Comparison Table** (Native Rust vs. `MAFFT`, `IQ-TREE 2`, `PAML`, `BEAST`, `HMMER3`, `ViennaRNA`, `US-align`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`, plus `bio-suite-supervisor`) and the active validation queue.
+3. **[`docs/TOOL_BENCHMARK_MATRIX.md`](docs/TOOL_BENCHMARK_MATRIX.md)** — Complete **38-Tool Head-to-Head Comparison Table** (Native Rust vs. `MAFFT`, `IQ-TREE 2`, `PAML`, `BEAST`, `DIAMOND`, `HMMER3`, `ViennaRNA`, `US-align`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`, plus `bio-suite-supervisor` and `runie-blastx-cds`) and the active validation queue.
 4. **[`docs/DISCOVERIES_AND_CRITICAL_REPORTS.md`](docs/DISCOVERIES_AND_CRITICAL_REPORTS.md)** — Auto-synced index of all **36 Empirically Verified Preprints**, Lab Discoveries (`#1`–`#151`; `97` public discoveries cataloged), and dataset provenance mappings.
 5. **[`docs/SUPERVISOR_AND_GUI_GUIDE.md`](docs/SUPERVISOR_AND_GUI_GUIDE.md)** — Guide to the autonomous **`bio-suite-supervisor`** study orchestrator, `Super-BLAST` self-healing loop-back engine, and 5-tab native Win32 desktop GUI (`bio-suite-supervisor gui` & `runie-align-view`).
-6. **[`RUNIE_CHANGELOG.md`](RUNIE_CHANGELOG.md)** — Chronological engineering log of every calibration gap identified, native Rust fix implemented, and multi-stage `DAG` integrated (`RN-2026-001` through `RN-2026-046`).
+6. **[`RUNIE_CHANGELOG.md`](RUNIE_CHANGELOG.md)** — Chronological engineering log of every calibration gap identified, native Rust fix implemented, and multi-stage `DAG` integrated (`RN-2026-001` through `RN-2026-047`).
 
 ---
 
@@ -84,6 +84,10 @@ cargo build --release
 # Tool #37: Autonomous End-to-End Phylogenomic Supervisor & 5-Tab Win32 Desktop GUI
 ./target/release/bio-suite-supervisor run --preset isoptera-termites-26 --design biosuite-only --generations 25000
 ./target/release/bio-suite-supervisor gui --run-id runie-native-isoptera-global-26
+
+# Tool #38: Native 6-Frame Translated BLASTX & Spliced-Exon Nuclear CDS Extractor vs. DIAMOND v2.2.8
+./target/release/bio-suite blastx-compare --out runs/runie-blastx-native-vs-diamond-calibration.json
+./target/release/bio-suite extract-cds --assembly GCA_062004758.1 --seeder native --out runs/extracted-nuclear-cds.json
 
 # Tool #19: 16-RP Supermatrix & Dayhoff-6 / SR4 Compositional Recoding vs. IQ-TREE v2.4.0
 ./target/release/bio-suite rp16-compare --out runs/rp16-supermatrix-iqtree-calibration.json
@@ -142,18 +146,20 @@ cargo build --release
 crvscience-labs/
 ├── Cargo.toml                            # Rust crate manifest (candle-core, candle-nn, rayon, serde)
 ├── README.md                             # High-level overview, quick-start examples & repo layout
-├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..043)
+├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..047)
 ├── docs/                                 # Detailed technical & validation documentation
 │   ├── RUNIE_ARCHITECTURE_AND_STUDIES.md # Candle tensor GA-MCMC math, Step-Up loop & 36 Verified Preprints
 │   ├── VALIDATION_AND_CALIBRATION_PROCESS.md # 3-Tier system, 0🧪–5🧪 gate, Blinded SHA-256 audit & VAL-SET-001..075
-│   ├── TOOL_BENCHMARK_MATRIX.md          # Full 37-tool Native Rust vs. External Counterpart benchmark table
+│   ├── TOOL_BENCHMARK_MATRIX.md          # Full 38-tool Native Rust vs. External Counterpart benchmark table
 │   ├── DISCOVERIES_AND_CRITICAL_REPORTS.md # Auto-synced Verified Preprints & Lab Discoveries index
 │   └── SUPERVISOR_AND_GUI_GUIDE.md       # Autonomous bio-suite-supervisor & 5-tab Win32 desktop GUI manual
 ├── src/
 │   ├── main.rs                           # CLI entry point & subcommand dispatcher
 │   ├── lib.rs                            # Library module exports
-│   ├── runie.rs                          # RuNIE v2.0.2: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
+│   ├── runie.rs                          # RuNIE v2.0.12: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
 │   ├── runie_tools.rs                    # Synthesized & calibrated native Rust domain operators
+│   ├── runie_blastx.rs                   # Tool #38 (`runie-blastx-cds`): Native 6-frame Murphy-10 spaced-seed blastx vs. DIAMOND
+│   ├── genome_cds_extract_util.rs        # Spliced-exon DP chainer, canonical splice refiner & unannotated genome CDS rescue
 │   ├── mcmc_skyline.rs                   # Tool #36: De novo Bayesian coalescent skyline MCMC & relaxed clock vs. BEAST
 │   ├── timetree_calibration.rs           # Tool #35: Constrained least-squares molecular clock (LSD2) vs. IQ-TREE & SciPy
 │   ├── align_viewer.rs                   # Native multi-track sequence alignment & structural motif viewer

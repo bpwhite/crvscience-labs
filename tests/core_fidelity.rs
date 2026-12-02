@@ -1413,15 +1413,16 @@ fn test_runie_pipeline_inference_engine_all_3_tiers_and_9_studies() {
     let cache = PoliteCacheManager::default_workspace_cache();
     let ws_root = Path::new(env!("CARGO_MANIFEST_DIR"));
 
-    // 1. Verify open-ended tool vocabulary (38 calibrated states including mafft-native & bio-suite-supervisor)
-    assert_eq!(RUNIE_TOOL_VOCABULARY.len(), 38);
+    // 1. Verify open-ended tool vocabulary (39 calibrated states including runie-blastx-cds)
+    assert_eq!(RUNIE_TOOL_VOCABULARY.len(), 39);
+    assert!(RUNIE_TOOL_VOCABULARY.iter().any(|(id, _)| *id == "runie-blastx-cds"));
 
     // 2. Execute full RuNIE GA-MCMC Step-Up Pipeline Synthesis & Multi-Study Validation
     let report = run_runie_master_pipeline_inference(&cache, ws_root)
         .expect("RuNIE master pipeline inference must succeed");
 
     assert_eq!(report.engine_acronym, "RuNIE");
-    assert_eq!(report.total_tool_vocabulary_size, 38);
+    assert_eq!(report.total_tool_vocabulary_size, 39);
     assert!(report.autonomous_tools_synthesized_and_calibrated >= 6);
     assert!(report.total_scientific_studies_solved >= 9);
     assert_eq!(report.tier_validation_summaries.len(), 3);
@@ -2972,6 +2973,102 @@ fn test_sanger_amplicon_intron_stripping_via_ref_protein() {
         .expect("Amplicon intron stripping must succeed");
     assert_eq!(stripped, true_cds, "Stripped amplicon must match spliced CDS");
     assert_eq!(translate_dna(&stripped, 1), ref_aa);
+}
+
+#[test]
+fn test_runie_native_blastx_spaced_seed_and_stop_aware_exons() {
+    use bio_suite::genome_cds_extract_util::{
+        chain_exons_and_extract_cds, reverse_complement, translate_dna, CdsExtractionConfig,
+        RefProteinEntry,
+    };
+    use bio_suite::runie_blastx::{
+        build_codon_table, search_slice_native_blastx, RunieBlastxIndex,
+    };
+
+    // 150-codon non-repetitive CDS (450 bp) across varied codons
+    let pool = [
+        "ATG", "GGT", "AAG", "GAA", "ACT", "CAT", "ATT", "AAT", "GTT", "GAT", "TCT", "TGG", "TAT",
+        "CGT", "TTC", "GCT", "CAG", "TTG", "CCA", "GTG", "GAC", "TTT", "ATG", "CAC", "ATC", "CTG",
+        "AAC", "CCG", "AGA", "TGC", "AAA", "GAG",
+    ];
+    let mut true_cds = String::new();
+    for i in 0..150usize {
+        let idx = (i * 7 + (i / 3) * 5) % pool.len();
+        true_cds.push_str(if i == 0 { "ATG" } else { pool[idx] });
+    }
+    assert_eq!(true_cds.len(), 450);
+    let ref_aa = translate_dna(&true_cds, 1);
+    assert!(!ref_aa.contains('*'));
+
+    // 4 exons including a 31-bp (10-aa + phase-1) micro-exon and phase-0/1/2 introns
+    let e1 = &true_cds[0..135];
+    let e2 = &true_cds[135..166]; // 31 bp micro-exon!
+    let e3 = &true_cds[166..317]; // 151 bp, phase-2
+    let e4 = &true_cds[317..450]; // 133 bp
+
+    let intron1 = "GTTCTTCTTCTTCTTCTTCTTAACTCCTCCTCCTCCTCCTCCTCTCAG";
+    let intron2 = "GTACTCTCTCTCTCTCTCTCTCTTAACTCTCTCTCTCTCTCTCTCTAG";
+    let intron3 = "GCCTCTCTCTCTCTCTCTCTCTCTTAACTCTCTCTCTCTCTCTCTTAG";
+    let pad = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+
+    let contig_fwd = format!(
+        "{}{}{}{}{}{}{}{}TAA{}",
+        pad, e1, intron1, e2, intron2, e3, intron3, e4, pad
+    );
+    let contig_rev = reverse_complement(&contig_fwd);
+
+    let ref_entry = RefProteinEntry {
+        locus: "SYN_MICRO".to_string(),
+        accession: "REF_MICRO".to_string(),
+        species: "TestRef".to_string(),
+        aa_seq: ref_aa.clone(),
+    };
+    let index = RunieBlastxIndex::build(&[("SYN_MICRO|REF_MICRO|R0".to_string(), ref_entry)]);
+    let lut = build_codon_table(1);
+    let cfg = CdsExtractionConfig::default();
+
+    let hsps_fwd = search_slice_native_blastx(
+        0,
+        "CONTIG_FWD",
+        0,
+        contig_fwd.as_bytes(),
+        &index,
+        &lut,
+        false,
+    );
+    assert!(hsps_fwd.len() >= 4, "Expected >= 4 exon HSPs on + strand, got {}", hsps_fwd.len());
+    for h in &hsps_fwd {
+        let sub = &contig_fwd[h.g_start..h.g_end];
+        let aa = if h.strand_plus {
+            translate_dna(sub, 1)
+        } else {
+            translate_dna(&reverse_complement(sub), 1)
+        };
+        assert!(!aa.contains('*'), "Native blastx must never bridge stop codons");
+    }
+    let hit_fwd = chain_exons_and_extract_cds(&contig_fwd, &hsps_fwd, &ref_aa, &cfg)
+        .expect("Forward native blastx + splice refiner must assemble 4-exon CDS with 10-aa micro-exon");
+    assert_eq!(hit_fwd.strand, "+");
+    assert_eq!(hit_fwd.exon_count, 4);
+    assert_eq!(hit_fwd.splice_motifs, vec!["GT..AG", "GT..AG", "GC..AG"]);
+    assert_eq!(hit_fwd.cds_seq, true_cds);
+
+    let hsps_rev = search_slice_native_blastx(
+        1,
+        "CONTIG_REV",
+        0,
+        contig_rev.as_bytes(),
+        &index,
+        &lut,
+        false,
+    );
+    assert!(hsps_rev.len() >= 4, "Expected >= 4 exon HSPs on - strand, got {}", hsps_rev.len());
+    let hit_rev = chain_exons_and_extract_cds(&contig_rev, &hsps_rev, &ref_aa, &cfg)
+        .expect("Reverse native blastx + splice refiner must assemble 4-exon CDS");
+    assert_eq!(hit_rev.strand, "-");
+    assert_eq!(hit_rev.exon_count, 4);
+    assert_eq!(hit_rev.splice_motifs, vec!["GT..AG", "GT..AG", "GC..AG"]);
+    assert_eq!(hit_rev.cds_seq, true_cds);
 }
 
 #[test]

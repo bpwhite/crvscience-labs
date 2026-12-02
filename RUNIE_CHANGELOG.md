@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.11` — December 2026)
+## Summary Telemetry (`v2.0.12` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
-| **Total Tool Vocabulary in `RuNIE` Markov State Space** | **38 Native Rust Operators** (`37` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **46 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-046`) |
+| **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **47 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-047`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,20 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.12`] — 2026-12-02 — Native Rust 6-Frame Translated BLASTX Engine (`runie-blastx-cds`) & Spliced-Exon Nuclear CDS Extractor vs. `DIAMOND v2.2.8` (`RN-2026-047`)
+
+- **Entry ID**: `RN-2026-047`
+- **Affected Modules & Docs**: `src/runie_blastx.rs` (`CdsSeederMode::Native`, `RunieBlastxIndex`, `prune_redundant_hsps`, `search_fna_gz_native_blastx`, `run_blastx_native_vs_diamond_calibration`), `src/genome_cds_extract_util.rs` (`refine_splice_junction`, `splice_dinuc_bonus`, `chain_exons_and_extract_cds`), `src/runie.rs` (`RUNIE_TOOL_VOCABULARY` #39 `runie-blastx-cds`), `src/genome_target.rs`, `src/main.rs` (`blastx-compare`), `tests/core_fidelity.rs`, `docs/TOOL_BENCHMARK_MATRIX.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, `README.md`
+- **Gap Identified**:
+  1. Extracting unannotated nuclear coding loci from raw `GCA_*` genome assemblies previously depended on external `DIAMOND v2.2.8` (`blastx --sensitive --max-hsps 0`).
+  2. Iterative Round 1–2 calibration sweeps (`bio-suite blastx-compare`) against `DIAMOND v2.2.8` uncovered redundant overlapping-diagonal HSP bloat on `RPB1` (`4,418` raw HSPs), linear `bridge_dev * 0.55` junction penalties and unchecked intronic extensions injecting `*` stops on `HSP90` (`727` raw HSPs, `0` extracted), tight intra-exon X-drop gap merges splitting divergent `LWO` loops into `NONCAN` introns (`4` exons vs. `3`), and destructive whole-chain peeling discarding intact flanking exons whenever a single exon introduced `*`.
+- **Implementation**:
+  - Built `src/runie_blastx.rs` (`CdsSeederMode::Native` default, with `--seeder diamond` parity toggle): compiles Murphy-10 4-shape spaced-seed bitsets (`125 KB` per shape), streams `.fna`/`.fna.gz` in `500 kb` (`25 kb` overlap) Rayon batches with stop-aware `BLOSUM62` X-drop (`x_drop = 22`), applies non-maximum suppression (`prune_redundant_hsps`, trimming `RPB1` HSPs `4,418 -> 2,609`), and provides the deterministic + real-genome `blastx-compare` harness.
+  - Upgraded `src/genome_cds_extract_util.rs` across Rounds 2–3: added pre-loop stop-free extension clamps (`±60 bp`), explicit `NONCAN` penalty (`-4.0` vs. `+14.0` `GT..AG`), concave indel penalties in `refine_splice_junction`, expanded intra-exon indel bridging (`[-30, 150] bp`, `<= 36 nt` deviation), frame-safe fallback junctions, `bitscore >= 40.0` fallback DP passes, and surgical stop-exon peeling (`exon_chain_range`) that drops only the offending HSP(s) in the `*`-bearing exon.
+  - Verified across Round 3 `blastx-compare`: `COHORT-01` `6/6` multi-exon (`100.0%` canonical splice, `77.60×` speedup, `5 ms` vs. `388 ms`), `COHORT-02` (~60% AA ID) `6/6` multi-exon including `10-aa` micro-exon `SYN_G5` (`100.0%` canonical splice, `47.75×` speedup vs. DIAMOND `4/6`), and `COHORT-03` (`365.04 Mb` *Hormaphis betulae* `GCA_062004758.1` vs. `10` *Acyrthosiphon pisum* loci) **`10/10` multi-exon** (rescuing 8-exon `HSP90`, fixing `LWO` to `3` exons with `0 NONCAN` across `79` introns, `98.73%` canonical splice) in **`12,738 ms`** vs. `DIAMOND v2.2.8` **`144,189 ms`** (**`11.32×` speedup**).
+
+---
 
 ### [`v2.0.11`] — 2026-12-02 — Table 3D / Clock / Stage-4 Pre-Export Audit Gates, Offline `bio-suite-supervisor audit` CLI & Sweep-32 Reconciliation Fidelity (`RN-2026-046`)
 

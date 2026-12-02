@@ -1,19 +1,19 @@
 # Published Lab Discoveries, Flagged Critical Reports (`🚩`) & Validation Datasets
 
-[← Back to `crvscience-labs` Front Page (`README.md`)](../README.md) • [🎯 Validation Process (`VALIDATION_AND_CALIBRATION_PROCESS.md`)](VALIDATION_AND_CALIBRATION_PROCESS.md) • [📊 37-Tool Benchmark Matrix (`TOOL_BENCHMARK_MATRIX.md`)](TOOL_BENCHMARK_MATRIX.md) • [🌐 Live Reader (`crvscience.com/labs#discoveries`)](https://crvscience.com/labs#discoveries)
+[← Back to `crvscience-labs` Front Page (`README.md`)](../README.md) • [🎯 Validation Process (`VALIDATION_AND_CALIBRATION_PROCESS.md`)](VALIDATION_AND_CALIBRATION_PROCESS.md) • [📊 38-Tool Benchmark Matrix (`TOOL_BENCHMARK_MATRIX.md`)](TOOL_BENCHMARK_MATRIX.md) • [🌐 Live Reader (`crvscience.com/labs#discoveries`)](https://crvscience.com/labs#discoveries)
 
 ---
 
 <!-- AUTO-LABS-SUMMARY:START -->
-## Validated Preprints (`36`), Validated Tool Calibrations (`37`) & Pipeline Benchmarks (`97` Total Reports)
+## Validated Preprints (`36`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`97` Total Reports)
 
 - **Total Lab Discovery Entries**: **97** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
-  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`, `v2.0.2`)**: **36** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
-  - **✅ Validated Head-to-Head Tool Calibrations**: **37** native-vs-external tool calibration benchmarks (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`)
+  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`, `v2.0.12`)**: **36** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
+  - **✅ Validated Head-to-Head Tool Calibrations**: **38** native-vs-external tool calibration benchmarks (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`)
   - **🔬 Pipeline & Model-Calibration Benchmarks**: **0** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
   - **Curated Validation Dataset Registry**: **74** datasets (`VAL-SET-001` through `VAL-SET-074`)
 
-#### ✅ 36 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`, `v2.0.2`)
+#### ✅ 36 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`, `v2.0.12`)
 
 | ID & Status | Preprint Monograph Title & Live Link | Master Concept Zenodo DOI | Signal Rating | Validation Set Provenance |
 | :--- | :--- | :--- | :--- | :--- |

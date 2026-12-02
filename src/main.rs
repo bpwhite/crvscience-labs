@@ -166,6 +166,7 @@ const CANONICAL_COMMANDS: &[&str] = &[
     "splicing-crispr-compare",
     "complexity-compare",
     "super-blast",
+    "blastx-compare",
     "timetree-compare",
     "mcmc-skyline",
     "hgt-scan",
@@ -243,6 +244,7 @@ fn print_usage() {
     println!("  bio-suite mcmc-skyline              [--generations 25000] [--burnin-pct 20] [--out <json>]");
     println!("  bio-suite timetree-compare          [--out runs/timetree-lsd2-scipy-calibration.json]");
     println!("  bio-suite super-blast               [--out runs/super-blast-biopython-scipy-calibration.json]");
+    println!("  bio-suite blastx-compare            [--out runs/runie-blastx-native-vs-diamond-calibration.json]");
     println!("  bio-suite agent <workflow>          (coi-barcode-cluster | chr1-unbiased-scan | ...)");
     println!("  bio-suite sweep                     [--burn-in] [--out runs/multi-pipeline-sweep-report.json]");
     println!("  bio-suite registry                  Print JSON tool registry ({} tools)", BIO_SUITE_TOOL_REGISTRY.len());
@@ -257,7 +259,7 @@ fn print_commands_list() {
     );
     println!("  Orchestration & GUI:   supervisor, gui, seqnet-runie, align-view, align-snapshot, extract-cds, fetch");
     println!("  RuNIE & Core Agents:   runie, agent, pipeline, sweep, burn-in, disease-atlas, dag-chain, hgt-scan, bgc-mine, pseudo-loss, pan-cryptic, co-evo, chrom-condensate, clonal-synth, haplo-cluster");
-    println!("  Phylogenomics Cal.:    mafft-native, align-compare, modeltest, modeltest-compare, tree-compare, coalescent-compare, selection-compare, timetree-compare, mcmc-skyline, rp16-compare, mk-compare, super-blast");
+    println!("  Phylogenomics Cal.:    mafft-native, align-compare, modeltest, modeltest-compare, tree-compare, coalescent-compare, selection-compare, timetree-compare, mcmc-skyline, rp16-compare, mk-compare, super-blast, blastx-compare");
     println!("  Structure & Omics Cal.: orthology-compare, synteny-compare, gene-compare, hmm-compare, nonb-dna-compare, rna-fold-compare, na-1d2d3d-compare, pocket-dock-compare, pangenome-compare, amr-compare, bgc-compare, relax-compare, anm-compare, codon-opt-compare, repeat-motif-compare, kabsch-tm-compare, dca-compare, popgen-compare, chrom-compare, clonal-compare, finemap-compare, mr-compare, splicing-crispr-compare, complexity-compare");
     println!("  Introspection:         registry, commands, version, help");
 }
@@ -1991,15 +1993,22 @@ fn main() {
                 .and_then(|s| s.parse::<f64>().ok())
                 .unwrap_or(0.45);
             let keep_raw_genomes = args.iter().any(|a| a == "--keep-raw");
+            let seeder_mode = env::args()
+                .position(|a| a == "--seeder" || a == "--orthology")
+                .and_then(|idx| env::args().nth(idx + 1))
+                .map(|s| bio_suite::runie_blastx::CdsSeederMode::from_cli_arg(&s))
+                .unwrap_or_default();
             let cfg = bio_suite::genome_cds_extract_util::CdsExtractionConfig {
                 genetic_code,
                 min_aa_identity,
                 min_ref_coverage,
                 keep_raw_genomes,
+                seeder_mode,
                 ..Default::default()
             };
             eprintln!(
-                "[bio-suite] Launching DIAMOND v2.2.8 + Splice-Refiner CDS Extraction on '{}' (gc={}, min_id={:.2}, min_cov={:.2})...",
+                "[bio-suite] Launching {:?} + Splice-Refiner CDS Extraction on '{}' (gc={}, min_id={:.2}, min_cov={:.2})...",
+                seeder_mode,
                 bio_suite::privacy::redact_local_paths(&assembly_arg),
                 genetic_code,
                 min_aa_identity,
@@ -2017,6 +2026,26 @@ fn main() {
                 Err(e) => {
                     eprintln!(
                         "[bio-suite] extract-cds failed: {}",
+                        bio_suite::privacy::redact_telemetry_line(&e)
+                    );
+                    std::process::exit(1);
+                }
+            }
+        }
+        "blastx-compare" | "cds-extract-calibration" | "runie-blastx-compare" => {
+            let default_out = "runs/runie-blastx-native-vs-diamond-calibration.json".to_string();
+            let target_out = out_file.as_ref().unwrap_or(&default_out);
+            eprintln!(
+                "[bio-suite] Launching Native Rust RuNIE 6-Frame Spaced-Seed Engine vs. External DIAMOND v2.2.8 Calibration Sweep..."
+            );
+            match bio_suite::runie_blastx::run_blastx_native_vs_diamond_calibration(&cache.cache_dir) {
+                Ok(report) => {
+                    eprintln!("\n{}", report.ascii_master_summary_table);
+                    emit_json_output(&report, report.total_duration_ms, Some(target_out));
+                }
+                Err(e) => {
+                    eprintln!(
+                        "[bio-suite] blastx-compare failed: {}",
                         bio_suite::privacy::redact_telemetry_line(&e)
                     );
                     std::process::exit(1);

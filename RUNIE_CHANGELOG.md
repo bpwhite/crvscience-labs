@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.8` — December 2026)
+## Summary Telemetry (`v2.0.9` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **38 Native Rust Operators** (`37` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **43 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-043`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **44 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-044`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,22 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.9`] — 2026-12-02 — Norm-Adaptive CTMC Matrix Exponential, Exact Yang (1994) Discrete Gamma4 Precision & Underflow-Safe Log-Space Felsenstein Pruning (`RN-2026-044`)
+
+- **Entry ID**: `RN-2026-044`
+- **Affected Modules**: `src/tree_builder.rs` (`transition_prob_matrix`, `yang_exact_discrete_gamma4_rates`), `src/modeltest.rs` (`discrete_gamma_4_rates`, `compute_felsenstein_log_likelihood`), `src/mcmc_skyline.rs` (`evaluate_felsenstein_ln_l_impl`)
+- **Gap Identified**:
+  1. `transition_prob_matrix` in `src/tree_builder.rs` (fixed `m = 8`, 4th-order Taylor) and duplicated `matrix_exp_4x4` in `src/modeltest.rs` (fixed `scale_pow = 6`, 5th-order Taylor) lost accuracy or diverged when $\|Q t\|_\infty$ was large (e.g., upper `+I+G4` rate categories on deep/fast-partitioned branches or skewed base frequencies), while performing unnecessary squarings on short branches.
+  2. `discrete_gamma_4_rates` in `src/modeltest.rs` used a Wilson-Hilferty quantile approximation that distorted low-$\alpha$ rates ($\alpha < 0.5$) via lower clamping, while `yang_exact_discrete_gamma4_rates` in `src/tree_builder.rs` used 42 linear bisection steps from `lo = 0.0`, losing relative precision on extreme low-$\alpha$ quantiles (`alpha = 0.05..0.10`).
+  3. CPU Felsenstein pruning in both `src/modeltest.rs` (`compute_felsenstein_log_likelihood`) and `src/mcmc_skyline.rs` (`evaluate_felsenstein_ln_l_impl`) lacked per-node underflow log-rescaling and log-sum-exp category aggregation, causing IEEE-754 underflow (`< 1e-308`, clamped to `-690.7755`) on large/deep trees (diverging from `tree_builder.rs` and the GPU shader in `gpu_phylo.rs`).
+- **Implementation**:
+  - Upgraded `tree_builder::transition_prob_matrix` (`pub(crate)`) to $\ell_\infty$-norm-adaptive scaling-and-squaring ($\|Q\,\Delta t\|_\infty \le 0.15$, `m ∈ 0..=48`) with an even/odd Horner 9th-order Taylor expansion (remainder $< 1.6 \times 10^{-15}$), deduplicating `modeltest.rs` to call it directly.
+  - Upgraded `tree_builder::yang_exact_discrete_gamma4_rates` to clamp $\alpha \in [0.05, 50.0]$ with monotonic geometric bracket tightening and 56-step bisection (`1e-13` relative stopping tolerance), and routed `modeltest::discrete_gamma_4_rates` directly to it.
+  - Added per-node underflow log-rescaling (`max_v < 1e-20`) and exact log-space mixture aggregation (`finemap_coloc_calibration::log_sum_exp`) to both `modeltest::compute_felsenstein_log_likelihood` and `mcmc_skyline::evaluate_felsenstein_ln_l_impl` (including mid-polytomy rescaling and empty-input guards).
+  - Added 5 targeted unit tests across `src/tree_builder.rs`, `src/modeltest.rs`, and `src/mcmc_skyline.rs` verifying exact closed-form JC69/TN93 transition probabilities across $t \in [10^{-6}, 5000]$, Chapman-Kolmogorov semigroup/detailed-balance invariants, analytical $\text{Exponential}(1)$ & low-$\alpha$ Gamma4 rates, and 600-taxon binary/star underflow safety.
+
+---
 
 ### [`v2.0.8`] — 2026-12-02 — CLI Ergonomics, Telemetry/Header Privacy Hygiene, BOM-Safe FASTA Parsing & Case-Exact 6-Doc Link Sync (`RN-2026-043`)
 

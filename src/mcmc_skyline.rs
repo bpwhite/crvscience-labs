@@ -809,7 +809,15 @@ fn evaluate_felsenstein_ln_l_impl(
     allow_gpu: bool,
 ) -> f64 {
     let n_nodes = flat_tree.len();
-    let n_cats = cat_rates.len();
+    let n_cats = cat_rates.len().min(cat_weights.len());
+    if n_nodes == 0 || patterns.is_empty() {
+        return 0.0;
+    }
+    let p_inv_clamped = if p_inv.is_finite() {
+        p_inv.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     // Tamura-Nei / HKY / GTR analytical transition probability matrix P(t) for each node and rate category
     let pi_r = (pi[0] + pi[2]).max(1e-6);
     let pi_y = (pi[1] + pi[3]).max(1e-6);
@@ -849,14 +857,17 @@ fn evaluate_felsenstein_ln_l_impl(
     }
 
     if allow_gpu {
-        let eff_cat_weights: Vec<f64> = cat_weights.iter().map(|&w| (1.0 - p_inv) * w).collect();
+        let eff_cat_weights: Vec<f64> = cat_weights[..n_cats]
+            .iter()
+            .map(|&w| (1.0 - p_inv_clamped) * w)
+            .collect();
         if let Some(gpu_lnl) = crate::gpu_phylo::try_eval_flat_felsenstein_lnl_gpu(
             flat_tree,
             patterns,
             &trans,
             pi,
             &eff_cat_weights,
-            p_inv,
+            p_inv_clamped,
         ) {
             return gpu_lnl;
         }
@@ -864,9 +875,33 @@ fn evaluate_felsenstein_ln_l_impl(
 
     let mut total_ln_l = 0.0f64;
     let mut cond = vec![[1.0f64; 4]; n_nodes];
+    let mut node_log_scale = vec![0.0f64; n_nodes];
+    let mut log_terms_vec: Vec<f64> = if n_cats >= 16 {
+        Vec::with_capacity(n_cats + 1)
+    } else {
+        Vec::new()
+    };
 
     for pat in patterns {
-        let mut pat_prob = 0.0f64;
+        let mut stack_terms = [0.0f64; 17];
+        let mut n_stack_terms = 0usize;
+        if n_cats >= 16 {
+            log_terms_vec.clear();
+        }
+
+        if pat.is_invariant && p_inv_clamped > 0.0 && pat.inv_base < 4 {
+            let inv_term = p_inv_clamped * pi[pat.inv_base];
+            if inv_term > 0.0 {
+                let lt = inv_term.ln();
+                if n_cats < 16 {
+                    stack_terms[n_stack_terms] = lt;
+                    n_stack_terms += 1;
+                } else {
+                    log_terms_vec.push(lt);
+                }
+            }
+        }
+
         for c in 0..n_cats {
             let t_mat = &trans[c];
             for (n_idx, node) in flat_tree.iter().enumerate() {
@@ -879,20 +914,35 @@ fn evaluate_felsenstein_ln_l_impl(
                     } else {
                         cond[n_idx] = [1.0; 4];
                     }
+                    node_log_scale[n_idx] = 0.0;
                 } else {
                     let mut arr = [1.0f64; 4];
+                    let mut sc = 0.0f64;
                     for &ch_idx in &node.children {
                         let ch_cond = &cond[ch_idx];
                         let p_ch = &t_mat[ch_idx];
+                        sc += node_log_scale[ch_idx];
+                        let mut max_v = 0.0f64;
                         for s_parent in 0..4 {
                             let sum = p_ch[s_parent][0] * ch_cond[0]
                                 + p_ch[s_parent][1] * ch_cond[1]
                                 + p_ch[s_parent][2] * ch_cond[2]
                                 + p_ch[s_parent][3] * ch_cond[3];
                             arr[s_parent] *= sum;
+                            if arr[s_parent] > max_v {
+                                max_v = arr[s_parent];
+                            }
+                        }
+                        if max_v > 0.0 && max_v < 1e-20 {
+                            let inv_m = 1.0 / max_v;
+                            for v in &mut arr {
+                                *v *= inv_m;
+                            }
+                            sc += max_v.ln();
                         }
                     }
                     cond[n_idx] = arr;
+                    node_log_scale[n_idx] = sc;
                 }
             }
             let root_cond = &cond[n_nodes - 1];
@@ -900,12 +950,29 @@ fn evaluate_felsenstein_ln_l_impl(
                 + pi[1] * root_cond[1]
                 + pi[2] * root_cond[2]
                 + pi[3] * root_cond[3];
-            pat_prob += (1.0 - p_inv) * cat_weights[c] * cat_like;
+            let eff_w = (1.0 - p_inv_clamped) * cat_weights[c];
+            if cat_like > 0.0 && eff_w > 0.0 {
+                let lt = eff_w.ln() + cat_like.ln() + node_log_scale[n_nodes - 1];
+                if n_cats < 16 {
+                    stack_terms[n_stack_terms] = lt;
+                    n_stack_terms += 1;
+                } else {
+                    log_terms_vec.push(lt);
+                }
+            }
         }
-        if pat.is_invariant && p_inv > 0.0 {
-            pat_prob += p_inv * pi[pat.inv_base];
-        }
-        total_ln_l += (pat.weight as f64) * pat_prob.max(1e-300).ln();
+
+        let site_ln_l = if n_cats < 16 {
+            crate::finemap_coloc_calibration::log_sum_exp(&stack_terms[..n_stack_terms])
+        } else {
+            crate::finemap_coloc_calibration::log_sum_exp(&log_terms_vec)
+        };
+        let safe_site_ln_l = if site_ln_l.is_finite() {
+            site_ln_l
+        } else {
+            -690.7755278982137
+        };
+        total_ln_l += (pat.weight as f64) * safe_site_ln_l;
     }
 
     total_ln_l
@@ -5191,5 +5258,164 @@ pub fn run_rhinolophidae_asia_astral_skyline_pipeline(
         astral_vs_native_unrec_coalescent,
         combinatorial_sweep_32_chains,
         popset_skylines,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_evaluate_felsenstein_ln_l_cpu_exact_small_tree_and_underflow_safety() {
+        // 1. Empty inputs return 0.0 without panicking
+        let pi_eq = [0.25; 4];
+        assert_eq!(
+            evaluate_felsenstein_ln_l_cpu(&[], &[], &pi_eq, 1.0, 1.0, &[1.0], &[1.0], 0.0, 1.0),
+            0.0
+        );
+
+        // 2. Small 2-taxon exact analytical TN93 + 2-category + p_inv verification
+        let pi = [0.35, 0.15, 0.15, 0.35];
+        let kappa_pur = 8.0;
+        let kappa_pyr = 4.0;
+        let t_br = 0.18;
+        let flat_2 = vec![
+            FlatTreeNode { tip_index: Some(0), children: vec![], branch_length: t_br },
+            FlatTreeNode { tip_index: Some(1), children: vec![], branch_length: t_br },
+            FlatTreeNode { tip_index: None, children: vec![0, 1], branch_length: 0.0 },
+        ];
+        let pats_2 = vec![
+            CompressedPattern { states: vec![0, 0], weight: 4, is_invariant: true, inv_base: 0 },
+            CompressedPattern { states: vec![0, 2], weight: 3, is_invariant: false, inv_base: 0 },
+        ];
+        let cat_rates = [0.3, 1.7];
+        let cat_weights = [0.5, 0.5];
+        let p_inv = 0.25;
+
+        let lnl_2 = evaluate_felsenstein_ln_l_cpu(
+            &flat_2,
+            &pats_2,
+            &pi,
+            kappa_pur,
+            kappa_pyr,
+            &cat_rates,
+            &cat_weights,
+            p_inv,
+            1.0,
+        );
+
+        let pi_r = pi[0] + pi[2];
+        let pi_y = pi[1] + pi[3];
+        let norm = 2.0 * (pi[0] * pi[2] * kappa_pur + pi[1] * pi[3] * kappa_pyr + pi_r * pi_y);
+        let tn93_p = |i: usize, j: usize, total_t: f64| -> f64 {
+            let tau = total_t / norm;
+            let e_tv = (-tau).exp();
+            let e_pur = (-(pi_y + pi_r * kappa_pur) * tau).exp();
+            let e_pyr = (-(pi_r + pi_y * kappa_pyr) * tau).exp();
+            let is_i_pur = i == 0 || i == 2;
+            let is_j_pur = j == 0 || j == 2;
+            let mut p = pi[j] * (1.0 - e_tv);
+            if is_i_pur && is_j_pur {
+                p += (pi[j] / pi_r) * (e_tv - e_pur);
+                if i == j {
+                    p += e_pur;
+                }
+            } else if !is_i_pur && !is_j_pur {
+                p += (pi[j] / pi_y) * (e_tv - e_pyr);
+                if i == j {
+                    p += e_pyr;
+                }
+            }
+            p.max(1e-15)
+        };
+        let mut p_aa = p_inv * pi[0];
+        let mut p_ag = 0.0;
+        for c in 0..2 {
+            let total_t = 2.0 * t_br * cat_rates[c];
+            p_aa += (1.0 - p_inv) * cat_weights[c] * pi[0] * tn93_p(0, 0, total_t);
+            p_ag += (1.0 - p_inv) * cat_weights[c] * pi[0] * tn93_p(0, 2, total_t);
+        }
+        let expected_2 = 4.0 * p_aa.ln() + 3.0 * p_ag.ln();
+        assert!(
+            (lnl_2 - expected_2).abs() < 1e-10,
+            "2-taxon TN93+I+cat lnL mismatch: got {lnl_2}, expected {expected_2}"
+        );
+
+        // 3. Large 600-taxon binary tree AND 600-taxon star polytomy where unscaled pruning
+        // underflows IEEE-754 (< 1e-308) and would clamp to -690.7755:
+        let n_taxa = 600usize;
+        let states_600: Vec<u8> = (0..n_taxa).map(|i| (i % 4) as u8).collect();
+        let pat_600 = vec![CompressedPattern {
+            states: states_600,
+            weight: 1,
+            is_invariant: false,
+            inv_base: 0,
+        }];
+
+        // 3a. 600-taxon star polytomy with saturated branches (t = 100.0 -> P_ij = 0.25)
+        let mut star_tree = Vec::with_capacity(n_taxa + 1);
+        for i in 0..n_taxa {
+            star_tree.push(FlatTreeNode {
+                tip_index: Some(i),
+                children: vec![],
+                branch_length: 100.0,
+            });
+        }
+        star_tree.push(FlatTreeNode {
+            tip_index: None,
+            children: (0..n_taxa).collect(),
+            branch_length: 0.0,
+        });
+        let star_lnl = evaluate_felsenstein_ln_l_cpu(
+            &star_tree,
+            &pat_600,
+            &pi_eq,
+            1.0,
+            1.0,
+            &[1.0],
+            &[1.0],
+            0.0,
+            1.0,
+        );
+        let exact_600 = (n_taxa as f64) * (0.25_f64).ln();
+        assert!(
+            (star_lnl - exact_600).abs() < 1e-8,
+            "600-taxon star polytomy underflow lnL mismatch: got {star_lnl}, expected {exact_600}"
+        );
+
+        // 3b. 600-taxon binary tree with saturated branches
+        let mut bin_tree = Vec::with_capacity(2 * n_taxa - 1);
+        for i in 0..n_taxa {
+            bin_tree.push(FlatTreeNode {
+                tip_index: Some(i),
+                children: vec![],
+                branch_length: 100.0,
+            });
+        }
+        let mut cur_root = 0usize;
+        for i in 1..n_taxa {
+            let new_id = bin_tree.len();
+            bin_tree.push(FlatTreeNode {
+                tip_index: None,
+                children: vec![cur_root, i],
+                branch_length: 100.0,
+            });
+            cur_root = new_id;
+        }
+        let bin_lnl = evaluate_felsenstein_ln_l_cpu(
+            &bin_tree,
+            &pat_600,
+            &pi_eq,
+            1.0,
+            1.0,
+            &[1.0],
+            &[1.0],
+            0.0,
+            1.0,
+        );
+        assert!(
+            (bin_lnl - exact_600).abs() < 1e-8,
+            "600-taxon binary tree underflow lnL mismatch: got {bin_lnl}, expected {exact_600}"
+        );
     }
 }

@@ -790,91 +790,10 @@ fn build_normalized_q_matrix(
     q
 }
 
-/// Compute 4x4 transition probability matrix $P(t) = \exp(Q t)$ via scaling-and-squaring
-/// with a 6th-order Taylor/Padé series.
-fn matrix_exp_4x4(q: &[[f64; 4]; 4], t: f64) -> [[f64; 4]; 4] {
-    let t_pos = t.max(1e-8);
-    let scale_pow = 6u32; // divide by 64
-    let scale = (1u32 << scale_pow) as f64;
-    let dt = t_pos / scale;
-
-    let mut a = [[0.0f64; 4]; 4];
-    for i in 0..4 {
-        for j in 0..4 {
-            a[i][j] = q[i][j] * dt;
-        }
-    }
-
-    // I + A + A^2/2! + A^3/3! + A^4/4! + A^5/5!
-    let mut res = [
-        [1.0, 0.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ];
-    let mut term = res;
-    for k in 1..=5 {
-        term = mat_mul_4x4(&term, &a);
-        let inv_fact = 1.0 / ((1..=k).product::<usize>() as f64);
-        for i in 0..4 {
-            for j in 0..4 {
-                res[i][j] += term[i][j] * inv_fact;
-            }
-        }
-    }
-
-    for _ in 0..scale_pow {
-        res = mat_mul_4x4(&res, &res);
-    }
-
-    // Ensure rows are non-negative and sum to 1.0
-    for i in 0..4 {
-        let mut rsum = 0.0f64;
-        for j in 0..4 {
-            res[i][j] = res[i][j].max(1e-15);
-            rsum += res[i][j];
-        }
-        for j in 0..4 {
-            res[i][j] /= rsum;
-        }
-    }
-    res
-}
-
-#[inline]
-fn mat_mul_4x4(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
-    let mut c = [[0.0f64; 4]; 4];
-    for i in 0..4 {
-        for k in 0..4 {
-            let aik = a[i][k];
-            for j in 0..4 {
-                c[i][j] += aik * b[k][j];
-            }
-        }
-    }
-    c
-}
-
-/// Yang (1994) 4-category discrete Gamma rate multipliers with mean = 1.0.
+/// Exact Yang (1994) 4-category discrete Gamma rate multipliers with mean = 1.0,
+/// delegated to the shared regularized incomplete-Gamma solver in `tree_builder`.
 fn discrete_gamma_4_rates(alpha: f64) -> [f64; 4] {
-    // Quantiles p = [0.125, 0.375, 0.625, 0.875] via Wilson-Hilferty gamma quantile approximation
-    let z_quantiles = [-1.150349, -0.318639, 0.318639, 1.150349];
-    let a = alpha.clamp(0.05, 50.0);
-    let mut raw = [0.0f64; 4];
-    let mut sum = 0.0f64;
-    for (idx, &z) in z_quantiles.iter().enumerate() {
-        let term = 1.0 - 1.0 / (9.0 * a) + z / (3.0 * a.sqrt());
-        let r = (term.max(0.05)).powi(3);
-        raw[idx] = r;
-        sum += r;
-    }
-    let scale = 4.0 / sum.max(1e-12);
-    [
-        raw[0] * scale,
-        raw[1] * scale,
-        raw[2] * scale,
-        raw[3] * scale,
-    ]
+    crate::tree_builder::yang_exact_discrete_gamma4_rates(alpha)
 }
 
 fn compute_felsenstein_log_likelihood(
@@ -892,42 +811,77 @@ fn compute_felsenstein_log_likelihood(
     let n_nodes = tree_nodes.len();
     let root_idx = n_nodes - 1;
     let n_cats = gamma_rates.len();
-    let p_var = (1.0 - pinv).clamp(1e-6, 1.0);
-    let cat_weight = p_var / ((n_cats as f64) * (1.0 - pinv).max(1e-6));
-    let effective_rate_scale = 1.0 / (1.0 - pinv).max(0.05);
+    let p_inv_clamped = if pinv.is_finite() {
+        pinv.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let effective_rate_scale = 1.0 / (1.0 - p_inv_clamped).max(0.05);
+    let cat_weight = if n_cats > 0 {
+        (1.0 - p_inv_clamped) / (n_cats as f64)
+    } else {
+        0.0
+    };
 
-    // Precompute transition matrices P_cat[cat][node_idx]
+    // Precompute transition matrices P_cat[cat][node_idx] via norm-adaptive scaling-and-squaring
     let mut trans_mats: Vec<Vec<[[f64; 4]; 4]>> = Vec::with_capacity(n_cats);
     for &gr in gamma_rates {
         let mut node_mats = Vec::with_capacity(n_nodes);
         for node in tree_nodes {
             let t = node.branch_len * branch_scale * gr * effective_rate_scale;
-            node_mats.push(matrix_exp_4x4(q_mat, t));
+            node_mats.push(crate::tree_builder::transition_prob_matrix(q_mat, t));
         }
         trans_mats.push(node_mats);
     }
 
     let mut total_ln_l = 0.0f64;
     let mut cond_l = vec![[0.0f64; 4]; n_nodes];
+    let mut node_log_scale = vec![0.0f64; n_nodes];
+    let mut log_terms_vec: Vec<f64> = if n_cats >= 16 {
+        Vec::with_capacity(n_cats + 1)
+    } else {
+        Vec::new()
+    };
 
     for pat in patterns {
-        let mut site_prob_var = 0.0f64;
+        let mut stack_terms = [0.0f64; 17];
+        let mut n_stack_terms = 0usize;
+        if n_cats >= 16 {
+            log_terms_vec.clear();
+        }
+
+        if p_inv_clamped > 0.0 && pat.is_invariant {
+            if let Some(ib) = pat.invariant_base {
+                let inv_term = p_inv_clamped * pi[ib];
+                if inv_term > 0.0 {
+                    let lt = inv_term.ln();
+                    if n_cats < 16 {
+                        stack_terms[n_stack_terms] = lt;
+                        n_stack_terms += 1;
+                    } else {
+                        log_terms_vec.push(lt);
+                    }
+                }
+            }
+        }
+
         for cat_idx in 0..n_cats {
             let mats = &trans_mats[cat_idx];
             for (u_idx, node) in tree_nodes.iter().enumerate() {
                 if let Some(tax_i) = node.taxon_idx {
-                    let st = pat.states[tax_i];
+                    let st = pat.states.get(tax_i).copied().unwrap_or(4);
                     if st < 4 {
                         cond_l[u_idx] = [0.0; 4];
                         cond_l[u_idx][st as usize] = 1.0;
                     } else {
                         cond_l[u_idx] = [1.0, 1.0, 1.0, 1.0];
                     }
-                } else {
-                    let lc = node.left.unwrap();
-                    let rc = node.right.unwrap();
+                    node_log_scale[u_idx] = 0.0;
+                } else if let (Some(lc), Some(rc)) = (node.left, node.right) {
                     let pl = &mats[lc];
                     let pr = &mats[rc];
+                    let mut u_vec = [0.0f64; 4];
+                    let mut max_v = 0.0f64;
                     for s_parent in 0..4 {
                         let mut sum_l = 0.0f64;
                         let mut sum_r = 0.0f64;
@@ -935,30 +889,53 @@ fn compute_felsenstein_log_likelihood(
                             sum_l += pl[s_parent][s_child] * cond_l[lc][s_child];
                             sum_r += pr[s_parent][s_child] * cond_l[rc][s_child];
                         }
-                        cond_l[u_idx][s_parent] = sum_l * sum_r;
+                        let val = sum_l * sum_r;
+                        u_vec[s_parent] = val;
+                        if val > max_v {
+                            max_v = val;
+                        }
                     }
+                    let mut sc = node_log_scale[lc] + node_log_scale[rc];
+                    if max_v > 0.0 && max_v < 1e-20 {
+                        let inv_m = 1.0 / max_v;
+                        for v in &mut u_vec {
+                            *v *= inv_m;
+                        }
+                        sc += max_v.ln();
+                    }
+                    cond_l[u_idx] = u_vec;
+                    node_log_scale[u_idx] = sc;
+                } else {
+                    cond_l[u_idx] = [1.0; 4];
+                    node_log_scale[u_idx] = 0.0;
                 }
             }
             let mut cat_p = 0.0f64;
             for b in 0..4 {
                 cat_p += pi[b] * cond_l[root_idx][b];
             }
-            site_prob_var += cat_p / (n_cats as f64);
+            if cat_p > 0.0 && cat_weight > 0.0 {
+                let lt = cat_weight.ln() + cat_p.ln() + node_log_scale[root_idx];
+                if n_cats < 16 {
+                    stack_terms[n_stack_terms] = lt;
+                    n_stack_terms += 1;
+                } else {
+                    log_terms_vec.push(lt);
+                }
+            }
         }
 
-        let _ = cat_weight;
-        let inv_prob = if pat.is_invariant {
-            if let Some(ib) = pat.invariant_base {
-                pi[ib]
-            } else {
-                0.0
-            }
+        let site_ln_l = if n_cats < 16 {
+            crate::finemap_coloc_calibration::log_sum_exp(&stack_terms[..n_stack_terms])
         } else {
-            0.0
+            crate::finemap_coloc_calibration::log_sum_exp(&log_terms_vec)
         };
-
-        let total_site_prob = (pinv * inv_prob + (1.0 - pinv) * site_prob_var).max(1e-300);
-        total_ln_l += (pat.weight as f64) * total_site_prob.ln();
+        let safe_site_ln_l = if site_ln_l.is_finite() {
+            site_ln_l
+        } else {
+            -690.7755278982137
+        };
+        total_ln_l += (pat.weight as f64) * safe_site_ln_l;
     }
 
     total_ln_l
@@ -2084,4 +2061,155 @@ fn render_2x2_factorial_ascii_summary(
     ));
     out.push_str("============================================================================================================\n");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_modeltest_pruning_underflow_rescaling_and_logsumexp_exactness() {
+        let pi = [0.25, 0.25, 0.25, 0.25];
+        let q_jc = build_normalized_q_matrix("JC", &pi, 1.0, &[1.0; 6]);
+
+        // 1. Small 2-taxon exact analytical verification with +I+G4
+        let t_branch = 0.20;
+        let nodes_2 = vec![
+            PruningNode { left: None, right: None, branch_len: t_branch, taxon_idx: Some(0) },
+            PruningNode { left: None, right: None, branch_len: t_branch, taxon_idx: Some(1) },
+            PruningNode { left: Some(0), right: Some(1), branch_len: 0.0, taxon_idx: None },
+        ];
+        let pat_inv = SitePattern {
+            states: vec![0, 0],
+            weight: 3,
+            is_invariant: true,
+            invariant_base: Some(0),
+        };
+        let pat_var = SitePattern {
+            states: vec![0, 2],
+            weight: 2,
+            is_invariant: false,
+            invariant_base: None,
+        };
+        let pinv = 0.35;
+        let gamma_rates = discrete_gamma_4_rates(0.50);
+        let lnl = compute_felsenstein_log_likelihood(
+            &[pat_inv.clone(), pat_var.clone()],
+            &nodes_2,
+            &q_jc,
+            &pi,
+            pinv,
+            &gamma_rates,
+            1.0,
+        );
+
+        let eff_scale = 1.0 / (1.0 - pinv);
+        let mut p_inv_var = 0.0;
+        let mut p_diff_var = 0.0;
+        for &gr in &gamma_rates {
+            let total_t = 2.0 * t_branch * gr * eff_scale;
+            let p_same = 0.25 * (0.25 + 0.75 * (-4.0 * total_t / 3.0).exp());
+            let p_diff = 0.25 * (0.25 - 0.25 * (-4.0 * total_t / 3.0).exp());
+            p_inv_var += 0.25 * p_same;
+            p_diff_var += 0.25 * p_diff;
+        }
+        let expected_lnl = 3.0 * (pinv * 0.25 + (1.0 - pinv) * p_inv_var).ln()
+            + 2.0 * ((1.0 - pinv) * p_diff_var).ln();
+        assert!(
+            (lnl - expected_lnl).abs() < 1e-10,
+            "2-taxon +I+G4 lnL mismatch: got {lnl}, expected {expected_lnl}"
+        );
+
+        // 2. 400-taxon balanced caterpillar tree where unscaled pruning underflows IEEE-754 (< 1e-308):
+        // Under JC69 with saturated branches (t = 100.0 -> P_ij = 0.25 everywhere), every tip contributes
+        // a factor of 0.25, so exact site probability is 0.25^400 -> ln L = 400 * ln(0.25) = -554.5177
+        // for 400 tips, and for 600 tips -> ln L = 600 * ln(0.25) = -831.7766 (far below ln(1e-300) = -690.78!).
+        let n_taxa = 600usize;
+        let mut nodes_big = Vec::with_capacity(2 * n_taxa - 1);
+        for i in 0..n_taxa {
+            nodes_big.push(PruningNode {
+                left: None,
+                right: None,
+                branch_len: 100.0,
+                taxon_idx: Some(i),
+            });
+        }
+        let mut cur_root = 0usize;
+        for i in 1..n_taxa {
+            let new_id = nodes_big.len();
+            nodes_big.push(PruningNode {
+                left: Some(cur_root),
+                right: Some(i),
+                branch_len: 100.0,
+                taxon_idx: None,
+            });
+            cur_root = new_id;
+        }
+        let states_big: Vec<u8> = (0..n_taxa).map(|i| (i % 4) as u8).collect();
+        let pat_big = SitePattern {
+            states: states_big,
+            weight: 1,
+            is_invariant: false,
+            invariant_base: None,
+        };
+        let big_lnl = compute_felsenstein_log_likelihood(
+            &[pat_big],
+            &nodes_big,
+            &q_jc,
+            &pi,
+            0.0,
+            &[1.0],
+            1.0,
+        );
+        let exact_big_lnl = (n_taxa as f64) * (0.25_f64).ln();
+        assert!(
+            (big_lnl - exact_big_lnl).abs() < 1e-8,
+            "600-taxon underflow-rescaled lnL mismatch: got {big_lnl}, expected {exact_big_lnl} (unscaled clamp would be -690.7755)"
+        );
+    }
+
+    #[test]
+    fn test_modeltest_gamma_and_extreme_branch_rate_stability() {
+        // Verify run_native_modeltest returns finite AIC/BIC/weights summing to 1.0
+        let aligned = vec![
+            AlignedSequence {
+                id: "T1".into(),
+                taxon: "Taxon_1".into(),
+                common_name: "T1".into(),
+                family: "Fam".into(),
+                aligned_seq: "ATGCTAGCTAGCATCGATCGATGCTAGCTAGCATCGATCGATGCTAGCTAGCATCGATCG".into(),
+            },
+            AlignedSequence {
+                id: "T2".into(),
+                taxon: "Taxon_2".into(),
+                common_name: "T2".into(),
+                family: "Fam".into(),
+                aligned_seq: "ATGCTAGCTAGCATCGATCGATGCTGGCTAGCATCGATCGATGCTAGCTAGCATCAATCG".into(),
+            },
+            AlignedSequence {
+                id: "T3".into(),
+                taxon: "Taxon_3".into(),
+                common_name: "T3".into(),
+                family: "Fam".into(),
+                aligned_seq: "ACGCTAGCTAGCATCGATCGGTGCTGGCTAGCACCGATCGATGCTAGCTAGCGTCAATCG".into(),
+            },
+            AlignedSequence {
+                id: "T4".into(),
+                taxon: "Taxon_4".into(),
+                common_name: "T4".into(),
+                family: "Fam".into(),
+                aligned_seq: "ACGCTGGCTAGCATCAATCGGTGCTGGCCAGCACCGATCGATGCTAGCCAGCGTCAATCA".into(),
+            },
+        ];
+        let res = run_native_modeltest(&aligned);
+        assert_eq!(res.models_evaluated.len(), 24);
+        let bic_w_sum: f64 = res.models_evaluated.iter().map(|m| m.bic_weight).sum();
+        assert!(
+            (bic_w_sum - 1.0).abs() < 0.01,
+            "BIC weights should sum to ~1.0, got {bic_w_sum}"
+        );
+        for m in &res.models_evaluated {
+            assert!(m.ln_l.is_finite() && m.bic.is_finite() && m.aic.is_finite());
+        }
+    }
 }

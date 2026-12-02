@@ -1094,11 +1094,40 @@ fn mat4_mul(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
     c
 }
 
-fn transition_prob_matrix(q: &[[f64; 4]; 4], t: f64) -> [[f64; 4]; 4] {
-    let t_pos = t.max(1e-7);
-    let m: u32 = 8;
-    let scale = (1u64 << m) as f64;
-    let dt = t_pos / scale;
+#[inline]
+fn mat4_add_scaled_identity(mut m: [[f64; 4]; 4], c: f64) -> [[f64; 4]; 4] {
+    for i in 0..4 {
+        m[i][i] += c;
+    }
+    m
+}
+
+/// Compute 4x4 CTMC transition probability matrix $P(t) = \exp(Q t)$ using
+/// $\ell_\infty$-norm-adaptive scaling-and-squaring ($\|Q\,\Delta t\|_\infty \le 0.15$)
+/// with an even/odd Horner 9th-order Taylor expansion (truncation remainder $< 1.6\times 10^{-15}$).
+pub(crate) fn transition_prob_matrix(q: &[[f64; 4]; 4], t: f64) -> [[f64; 4]; 4] {
+    let t_pos = if t.is_finite() { t.max(1e-12) } else { 1e-12 };
+
+    let mut q_inf_norm = 0.0f64;
+    for row in q {
+        let mut row_abs = 0.0f64;
+        for &v in row {
+            if v.is_finite() {
+                row_abs += v.abs();
+            }
+        }
+        if row_abs > q_inf_norm {
+            q_inf_norm = row_abs;
+        }
+    }
+
+    let norm = q_inf_norm * t_pos;
+    let m: u32 = if norm > 0.15 {
+        ((norm / 0.15).log2().ceil().max(0.0) as u32).min(48)
+    } else {
+        0
+    };
+    let dt = t_pos * 0.5_f64.powi(m as i32);
 
     let mut a = [[0.0f64; 4]; 4];
     for i in 0..4 {
@@ -1107,14 +1136,36 @@ fn transition_prob_matrix(q: &[[f64; 4]; 4], t: f64) -> [[f64; 4]; 4] {
         }
     }
     let a2 = mat4_mul(&a, &a);
-    let a3 = mat4_mul(&a2, &a);
-    let a4 = mat4_mul(&a2, &a2);
+
+    // Even polynomial: I + A^2/2! + A^4/4! + A^6/6! + A^8/8!
+    let mut even = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            even[i][j] = a2[i][j] * (1.0 / 40320.0);
+        }
+    }
+    even = mat4_add_scaled_identity(even, 1.0 / 720.0);
+    even = mat4_add_scaled_identity(mat4_mul(&a2, &even), 1.0 / 24.0);
+    even = mat4_add_scaled_identity(mat4_mul(&a2, &even), 0.5);
+    even = mat4_add_scaled_identity(mat4_mul(&a2, &even), 1.0);
+
+    // Odd polynomial: A * (I + A^2/3! + A^4/5! + A^6/7! + A^8/9!)
+    let mut odd = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            odd[i][j] = a2[i][j] * (1.0 / 362880.0);
+        }
+    }
+    odd = mat4_add_scaled_identity(odd, 1.0 / 5040.0);
+    odd = mat4_add_scaled_identity(mat4_mul(&a2, &odd), 1.0 / 120.0);
+    odd = mat4_add_scaled_identity(mat4_mul(&a2, &odd), 1.0 / 6.0);
+    odd = mat4_add_scaled_identity(mat4_mul(&a2, &odd), 1.0);
+    odd = mat4_mul(&a, &odd);
 
     let mut p = [[0.0f64; 4]; 4];
     for i in 0..4 {
         for j in 0..4 {
-            let ident = if i == j { 1.0 } else { 0.0 };
-            p[i][j] = ident + a[i][j] + 0.5 * a2[i][j] + (1.0 / 6.0) * a3[i][j] + (1.0 / 24.0) * a4[i][j];
+            p[i][j] = even[i][j] + odd[i][j];
         }
     }
     for _ in 0..m {
@@ -1123,11 +1174,16 @@ fn transition_prob_matrix(q: &[[f64; 4]; 4], t: f64) -> [[f64; 4]; 4] {
     for i in 0..4 {
         let mut rsum = 0.0;
         for j in 0..4 {
-            p[i][j] = p[i][j].max(1e-15);
+            p[i][j] = if p[i][j].is_finite() {
+                p[i][j].max(1e-15)
+            } else {
+                1e-15
+            };
             rsum += p[i][j];
         }
+        let inv_sum = 1.0 / rsum.max(1e-15);
         for j in 0..4 {
-            p[i][j] /= rsum;
+            p[i][j] *= inv_sum;
         }
     }
     p
@@ -2142,21 +2198,37 @@ fn reg_lower_gamma(a: f64, x: f64) -> f64 {
 /// Exact Yang (1994, *J. Mol. Evol.* 39:306–314, Eq. 5–6) 4-category discrete Gamma category means:
 /// $r_k(\alpha) = 4 \cdot [P(\alpha + 1, u_k) - P(\alpha + 1, u_{k-1})]$, where $P(\alpha, u_k) = k / 4$.
 pub(crate) fn yang_exact_discrete_gamma4_rates(alpha: f64) -> [f64; 4] {
-    let a = alpha.clamp(0.06, 50.0);
+    let a = if alpha.is_finite() {
+        alpha.clamp(0.05, 50.0)
+    } else {
+        1.0
+    };
     let mut u_bounds = [0.0f64; 5];
     u_bounds[4] = f64::INFINITY;
     for (k, &target_p) in [0.25, 0.50, 0.75].iter().enumerate() {
-        let mut lo = 0.0f64;
-        let mut hi = (a + 12.0 * a.sqrt()).max(4.0);
+        let mut lo = u_bounds[k];
+        let mut hi = (a + 12.0 * a.sqrt()).max(4.0).max(lo * 2.0 + 1e-6);
         while reg_lower_gamma(a, hi) < target_p {
+            lo = hi;
             hi *= 2.0;
         }
-        for _ in 0..42 {
+        if lo == 0.0 {
+            while hi > 1e-30 && reg_lower_gamma(a, hi * 0.5) >= target_p {
+                hi *= 0.5;
+            }
+            if hi > 1e-30 {
+                lo = hi * 0.5;
+            }
+        }
+        for _ in 0..56 {
             let mid = 0.5 * (lo + hi);
             if reg_lower_gamma(a, mid) < target_p {
                 lo = mid;
             } else {
                 hi = mid;
+            }
+            if hi - lo <= 1e-13 * hi.max(1e-30) {
+                break;
             }
         }
         u_bounds[k + 1] = 0.5 * (lo + hi);
@@ -5789,5 +5861,152 @@ mod tests {
             assert!(emp_boot_ry3.mean_split_support_pct > emp_boot_unrec.mean_split_support_pct);
             assert!(emp_boot_ry3.mean_split_support_pct > emp_boot_raw0.mean_split_support_pct);
         }
+    }
+
+    #[test]
+    fn test_transition_prob_matrix_analytical_semigroup_and_extreme_t() {
+        // 1. Exact analytical JC69 across 9 orders of magnitude in t (including extreme high-rate t = 2000)
+        let pi_eq = [0.25; 4];
+        let q_jc = build_q_from_exch_and_pi(&[1.0; 6], &pi_eq);
+        for &t in &[1e-6, 1e-3, 0.05, 0.5, 2.5, 25.0, 250.0, 2000.0] {
+            let p = transition_prob_matrix(&q_jc, t);
+            let p_same_exact = 0.25 + 0.75 * (-4.0 * t / 3.0).exp();
+            let p_diff_exact = 0.25 - 0.25 * (-4.0 * t / 3.0).exp();
+            for i in 0..4 {
+                let row_sum: f64 = p[i].iter().sum();
+                assert!((row_sum - 1.0).abs() < 1e-12, "row sum mismatch at t={t}: {row_sum}");
+                for j in 0..4 {
+                    let expected = if i == j { p_same_exact } else { p_diff_exact };
+                    assert!(
+                        (p[i][j] - expected).abs() < 1e-11,
+                        "JC69 P({t})[{i}][{j}]={} != {expected}",
+                        p[i][j]
+                    );
+                }
+            }
+        }
+
+        // 2. Exact analytical TN93 with skewed base frequencies and high transition bias
+        let pi = [0.38, 0.14, 0.12, 0.36];
+        let kappa_pur = 12.0;
+        let kappa_pyr = 6.5;
+        let q_tn = build_q_from_exch_and_pi(&[1.0, kappa_pur, 1.0, 1.0, kappa_pyr, 1.0], &pi);
+        let pi_r = pi[0] + pi[2];
+        let pi_y = pi[1] + pi[3];
+        let norm = 2.0 * (pi[0] * pi[2] * kappa_pur + pi[1] * pi[3] * kappa_pyr + pi_r * pi_y);
+        for &t in &[1e-4, 0.25, 1.8, 30.0, 500.0] {
+            let p = transition_prob_matrix(&q_tn, t);
+            let tau = t / norm;
+            let e_tv = (-tau).exp();
+            let e_pur = (-(pi_y + pi_r * kappa_pur) * tau).exp();
+            let e_pyr = (-(pi_r + pi_y * kappa_pyr) * tau).exp();
+            for i in 0..4 {
+                for j in 0..4 {
+                    let is_i_pur = i == 0 || i == 2;
+                    let is_j_pur = j == 0 || j == 2;
+                    let mut exact = pi[j] * (1.0 - e_tv);
+                    if is_i_pur && is_j_pur {
+                        exact += (pi[j] / pi_r) * (e_tv - e_pur);
+                        if i == j {
+                            exact += e_pur;
+                        }
+                    } else if !is_i_pur && !is_j_pur {
+                        exact += (pi[j] / pi_y) * (e_tv - e_pyr);
+                        if i == j {
+                            exact += e_pyr;
+                        }
+                    }
+                    assert!(
+                        (p[i][j] - exact).abs() < 1e-11,
+                        "TN93 P({t})[{i}][{j}]={} != {exact}",
+                        p[i][j]
+                    );
+                    // Detailed balance: pi_i * P_ij(t) == pi_j * P_ji(t)
+                    assert!(
+                        (pi[i] * p[i][j] - pi[j] * p[j][i]).abs() < 1e-11,
+                        "detailed balance failed at t={t} ({i},{j})"
+                    );
+                }
+            }
+        }
+
+        // 3. Chapman-Kolmogorov semigroup identity P(t1 + t2) == P(t1) * P(t2) for general GTR
+        let q_gtr = build_q_from_exch_and_pi(&[1.4, 9.5, 0.8, 0.6, 14.2, 1.0], &pi);
+        let p_sum = transition_prob_matrix(&q_gtr, 0.37 + 1.19);
+        let p_prod = mat4_mul(
+            &transition_prob_matrix(&q_gtr, 0.37),
+            &transition_prob_matrix(&q_gtr, 1.19),
+        );
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!(
+                    (p_sum[i][j] - p_prod[i][j]).abs() < 1e-11,
+                    "semigroup mismatch at [{i}][{j}]: {} vs {}",
+                    p_sum[i][j],
+                    p_prod[i][j]
+                );
+            }
+        }
+
+        // 4. Stationary convergence at extreme t = 5000 (where fixed-scale m=8 Taylor diverges)
+        let p_inf = transition_prob_matrix(&q_gtr, 5000.0);
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!(
+                    (p_inf[i][j] - pi[j]).abs() < 1e-11,
+                    "stationary convergence failed at [{i}][{j}]: {} vs {}",
+                    p_inf[i][j],
+                    pi[j]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_yang_exact_discrete_gamma4_rates_precision_across_alphas() {
+        for &alpha in &[0.05, 0.08, 0.18, 0.50, 1.0, 2.5, 10.0, 50.0] {
+            let rates = yang_exact_discrete_gamma4_rates(alpha);
+            let mean = rates.iter().sum::<f64>() / 4.0;
+            assert!(
+                (mean - 1.0).abs() < 1e-12,
+                "alpha={alpha}: mean={mean} != 1.0"
+            );
+            for k in 0..3 {
+                assert!(
+                    rates[k] < rates[k + 1],
+                    "alpha={alpha}: rates not strictly increasing: {rates:?}"
+                );
+            }
+        }
+
+        // Exact analytical benchmark for alpha = 1.0 (Exponential(1)):
+        // u_k = -ln(1 - k/4), r_k = 4 * [(1 + u_{k-1}) e^{-u_{k-1}} - (1 + u_k) e^{-u_k}]
+        let r_exp = yang_exact_discrete_gamma4_rates(1.0);
+        let u = [
+            0.0,
+            -(0.75_f64).ln(),
+            -(0.50_f64).ln(),
+            -(0.25_f64).ln(),
+        ];
+        let expected_exp = [
+            4.0 * (1.0 - (1.0 + u[1]) * (-u[1]).exp()),
+            4.0 * ((1.0 + u[1]) * (-u[1]).exp() - (1.0 + u[2]) * (-u[2]).exp()),
+            4.0 * ((1.0 + u[2]) * (-u[2]).exp() - (1.0 + u[3]) * (-u[3]).exp()),
+            4.0 * ((1.0 + u[3]) * (-u[3]).exp()),
+        ];
+        for k in 0..4 {
+            assert!(
+                (r_exp[k] - expected_exp[k]).abs() < 1e-10,
+                "alpha=1.0 cat {k}: got {} != exact {}",
+                r_exp[k],
+                expected_exp[k]
+            );
+        }
+
+        // Extreme low-alpha (alpha = 0.05): verify lowest category rate is tiny (< 1e-6)
+        // rather than inflated by Wilson-Hilferty clamping, and highest category holds ~3.9x mass
+        let r_low = yang_exact_discrete_gamma4_rates(0.05);
+        assert!(r_low[0] < 1e-5, "alpha=0.05 cat 0 should be tiny, got {}", r_low[0]);
+        assert!(r_low[3] > 3.5, "alpha=0.05 cat 3 should dominate, got {}", r_low[3]);
     }
 }

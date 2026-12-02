@@ -831,7 +831,18 @@ fn eval_poly_tripartitions_cpu(
 
 /// Computes Bayesian Local Posterior Probability (`LPP = pp1`) following Sayyari & Mirarab (2016 *MBE*)
 /// given main quartet count `f1`, alternative counts `f2, f3`, and effective gene count `n = f1 + f2 + f3`.
+///
+/// Evaluates the Yule-prior (`lambda = 0.5`) marginal likelihood integral over `theta in [1/3, 1]`
+/// via the singularity-removing substitution `u = (1 - theta)^(3/4)` (`(1 - theta)^(-1/4) dtheta = -(4/3) du`)
+/// and 3-region adaptive log-space quadrature around the `+-14 sigma` posterior mode bracket so
+/// both `f_other == 0` boundary peaks and sharp high-`n` interior peaks remain numerically exact.
 pub fn compute_local_posterior_probability(f1: f64, f2: f64, f3: f64) -> f64 {
+    if !f1.is_finite() || !f2.is_finite() || !f3.is_finite() {
+        return 0.3333;
+    }
+    let f1 = f1.max(0.0);
+    let f2 = f2.max(0.0);
+    let f3 = f3.max(0.0);
     let n = f1 + f2 + f3;
     if n <= 0.5 {
         return 0.3333;
@@ -839,24 +850,72 @@ pub fn compute_local_posterior_probability(f1: f64, f2: f64, f3: f64) -> f64 {
     let q1 = f1 / n;
     let q2 = f2 / n;
     let q3 = f3 / n;
-    // Under the MSC model with Yule prior (lambda = 0.5), the log-likelihood of topology i having true probability > 1/3
-    // vs. the two alternatives being symmetric (`(1 - theta)/2`) is evaluated via numerical quadrature on `theta in [1/3, 1]`.
+
+    // Under u = (1 - theta)^(3/4), x = 1 - theta = u^(4/3), theta = 1 - u^(4/3), and
+    // the Yule prior (1 - theta)^(-1/4) cancels cleanly into a constant factor -(4/3) du.
     fn log_marginal_integral(f_main: f64, f_other: f64, n_eff: f64) -> f64 {
-        let steps = 64usize;
-        let a = 1.0 / 3.0;
-        let b = 0.999999;
-        let h = (b - a) / (steps as f64);
-        let max_q = (f_main / n_eff).clamp(a + 1e-5, 0.9999);
-        let peak_ll = f_main * max_q.ln() + f_other * ((1.0 - max_q) * 0.5).ln();
-        let mut sum = 0.0f64;
-        for s in 0..steps {
-            let theta = a + ((s as f64) + 0.5) * h;
-            // Prior under lambda = 0.5: proportional to (1 - theta)^(-0.25)
-            let prior = ((1.0 - theta) * 1.5).powf(-0.25);
-            let ll = f_main * theta.ln() + f_other * ((1.0 - theta) * 0.5).ln();
-            sum += prior * (ll - peak_ll).exp() * h;
+        let u_max = (2.0f64 / 3.0).powf(0.75);
+        let q_hat = (f_main / n_eff).clamp(1.0 / 3.0, 1.0);
+        let sigma = ((q_hat * (1.0 - q_hat)) / n_eff).sqrt() + (2.0 / n_eff);
+        let theta_lo = (q_hat - 14.0 * sigma).max(1.0 / 3.0);
+        let theta_hi = (q_hat + 14.0 * sigma).min(1.0);
+
+        let u_lo = (1.0 - theta_hi).max(0.0).powf(0.75);
+        let u_hi = (1.0 - theta_lo).max(0.0).powf(0.75).min(u_max);
+
+        let mut breaks = [0.0f64; 4];
+        let mut nb = 0usize;
+        for &cand in &[0.0, u_lo, u_hi, u_max] {
+            if nb == 0 || (cand - breaks[nb - 1]) > 1e-12 {
+                breaks[nb] = cand;
+                nb += 1;
+            }
         }
-        peak_ll + sum.max(1e-300).ln()
+        if nb < 2 {
+            breaks[0] = 0.0;
+            breaks[1] = u_max;
+            nb = 2;
+        }
+
+        let steps_per_seg = 32usize;
+        let mut samples: Vec<(f64, f64)> = Vec::with_capacity((nb - 1) * steps_per_seg);
+        let mut max_ll = f64::NEG_INFINITY;
+
+        for seg in 0..(nb - 1) {
+            let a = breaks[seg];
+            let b = breaks[seg + 1];
+            let du = (b - a) / (steps_per_seg as f64);
+            if du <= 0.0 {
+                continue;
+            }
+            for s in 0..steps_per_seg {
+                let u = a + ((s as f64) + 0.5) * du;
+                let x = u.powf(4.0 / 3.0).clamp(1e-15, 2.0 / 3.0);
+                let theta = (1.0 - x).clamp(1.0 / 3.0, 1.0 - 1e-15);
+                let ll = (if f_main > 0.0 {
+                    f_main * theta.ln()
+                } else {
+                    0.0
+                }) + (if f_other > 0.0 {
+                    f_other * (x * 0.5).ln()
+                } else {
+                    0.0
+                });
+                if ll > max_ll {
+                    max_ll = ll;
+                }
+                samples.push((du, ll));
+            }
+        }
+
+        if !max_ll.is_finite() || samples.is_empty() {
+            return f64::NEG_INFINITY;
+        }
+        let mut sum = 0.0f64;
+        for (du, ll) in samples {
+            sum += du * (ll - max_ll).exp();
+        }
+        max_ll + sum.max(1e-300).ln()
     }
 
     let l1 = log_marginal_integral(f1, f2 + f3, n);
@@ -866,7 +925,12 @@ pub fn compute_local_posterior_probability(f1: f64, f2: f64, f3: f64) -> f64 {
     let w1 = (l1 - m).exp();
     let w2 = (l2 - m).exp();
     let w3 = (l3 - m).exp();
-    let pp1 = w1 / (w1 + w2 + w3);
+    let denom = w1 + w2 + w3;
+    let pp1 = if denom > 0.0 && denom.is_finite() {
+        w1 / denom
+    } else {
+        1.0 / 3.0
+    };
     if q1 > q2 && q1 > q3 {
         pp1.clamp(0.0, 1.0)
     } else {
@@ -2397,4 +2461,52 @@ Amniota Root (Gallus gallus Outgroup | 424 Nuclear Loci | 28,003,080 Quartets | 
         ascii_master_summary_table: summary_lines.join("\n"),
         ascii_mammalian_species_cladogram: cladogram,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compute_local_posterior_probability;
+
+    #[test]
+    fn test_lpp_symmetry_and_edge_cases() {
+        let sym = compute_local_posterior_probability(10.0, 10.0, 10.0);
+        assert!(
+            (sym - (1.0 / 3.0)).abs() < 1e-6,
+            "Symmetric counts must yield 1/3 LPP, got {}",
+            sym
+        );
+
+        let zero_case = compute_local_posterior_probability(0.0, 0.0, 0.0);
+        assert!((zero_case - 0.3333).abs() < 1e-4);
+
+        let nan_case = compute_local_posterior_probability(f64::NAN, 10.0, 10.0);
+        assert!((nan_case - 0.3333).abs() < 1e-4);
+    }
+
+    #[test]
+    fn test_lpp_boundary_and_high_n_interior_peaks() {
+        // Pure concordance with f_other = 0 at high effective locus count must not underflow
+        let unanimous_large = compute_local_posterior_probability(50_000.0, 0.0, 0.0);
+        assert!(
+            unanimous_large.is_finite() && unanimous_large > 0.9999,
+            "Expected finite LPP > 0.9999 for unanimous 50k count, got {}",
+            unanimous_large
+        );
+
+        // Sharp interior mode (sigma ~ 0.0035 < old uniform step 0.0104) at N = 20,000
+        let sharp_interior = compute_local_posterior_probability(10_200.0, 4_900.0, 4_900.0);
+        assert!(
+            sharp_interior.is_finite() && sharp_interior > 0.99,
+            "Expected LPP > 0.99 for sharp high-N mode q1=0.51, got {}",
+            sharp_interior
+        );
+
+        // Minority topology must stay strictly below 0.5
+        let minority = compute_local_posterior_probability(20.0, 60.0, 20.0);
+        assert!(
+            minority.is_finite() && minority < 0.05,
+            "Expected low LPP for minority split, got {}",
+            minority
+        );
+    }
 }

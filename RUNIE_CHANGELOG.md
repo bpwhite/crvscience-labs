@@ -39,6 +39,16 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
 
+### [`v2.0.3`] — 2026-12-01 — Numerical Accuracy Upgrade in `coalescent.rs` (`compute_local_posterior_probability`): Singularity-Removing Adaptive Log-Space Quadrature
+
+- **Entry ID**: `RN-2026-038`
+- **Affected Module**: `src/coalescent.rs` (`compute_local_posterior_probability`)
+- **Engineering & Calibration Summary**:
+  - Replaced the fixed 64-step uniform midpoint grid over `[1/3, 0.999999]` with the singularity-removing substitution $u = (1 - \theta)^{3/4}$ (canceling the Yule prior $(1 - \theta)^{-1/4}$ singularity at $\theta \to 1$) paired with a 3-region adaptive log-space quadrature bracketed around the $\pm 14\sigma$ posterior mode and shifted by the exact sampled log-maximum.
+  - Eliminates boundary peak misses when $f_{\text{other}} = 0$ and step-over bias on sharp interior modes when $n \gg 1{,}000$, verified by new unit tests (`test_lpp_symmetry_and_edge_cases`, `test_lpp_boundary_and_high_n_interior_peaks`) and `core_fidelity`.
+
+---
+
 ### [`v2.0.2`] — 2026-11-10 — Tool 1 Upgrade, Autonomous `bio-suite-supervisor` & `RN-2026-037`: 6-Stage Native Rust MAFFT-Mimetic Progressive/Iterative Aligner (`runie-mafft-linsi` / `bio-suite mafft-native` in `src/mafft_native.rs`) & End-to-End Supervisor Orchestration (`VAL-SET-001`, `VAL-SET-002` & `VAL-SET-060`–`VAL-SET-065` / `PREPRINT-21`–`PREPRINT-26`)
 
 - **Entry ID**: `RN-2026-037`

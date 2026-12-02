@@ -321,11 +321,7 @@ impl PoliteCacheManager {
                     }
                 }
                 Err(e) => {
-                    last_err = format!(
-                        "HTTP error fetching {}: {}",
-                        accession_spec,
-                        crate::privacy::redact_telemetry_line(&e.to_string())
-                    );
+                    last_err = format_sanitized_fetch_error(accession_spec, &e.to_string());
                 }
             }
         }
@@ -581,8 +577,11 @@ pub fn load_fasta_records_raw(path: impl AsRef<Path>, family: &str, gene: &str) 
 
 /// Format an NCBI/HTTP fetch error with URL query credentials and local filesystem paths redacted.
 pub fn format_sanitized_fetch_error(accession_spec: &str, err_msg: &str) -> String {
-    let raw = format!("HTTP error fetching {}: {}", accession_spec, err_msg);
-    crate::privacy::redact_local_paths(&crate::privacy::redact_url_credentials(&raw))
+    format!(
+        "HTTP error fetching {}: {}",
+        accession_spec,
+        crate::privacy::redact_telemetry_line(err_msg)
+    )
 }
 
 #[cfg(test)]

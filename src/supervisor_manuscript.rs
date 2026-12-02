@@ -1767,8 +1767,9 @@ pub struct ManuscriptTableAuditIssue {
     pub message: String,
 }
 
-/// Structured pre-export audit report covering Table 2A, Table 3A, Table 3C,
-/// `ANCH_*` placeholder hygiene, and Stage 5 conspecific skyline gates.
+/// Structured pre-export audit report covering Table 2A, Table 3A, Table 3C, Table 3D,
+/// Stage 4 functional codon selection, `ANCH_*` placeholder hygiene, Stage 5 conspecific
+/// skyline gates, and pre-flight `DeclarativeStudyConfig` validation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ManuscriptTableAuditReport {
     pub passed: bool,
@@ -1776,6 +1777,8 @@ pub struct ManuscriptTableAuditReport {
     pub warning_count: usize,
     pub calibrated_nodes_checked: usize,
     pub anch_placeholders_found: usize,
+    #[serde(default)]
+    pub partitioned_loci_checked: usize,
     pub issues: Vec<ManuscriptTableAuditIssue>,
 }
 
@@ -1796,10 +1799,22 @@ fn has_mid_word_ellipsis(s: &str) -> bool {
 }
 
 /// Audits `MultiCompartmentStudyReport` and `SupervisorRunManifest` against mandatory
-/// pre-export Table 2A, Table 3A, Table 3C, `ANCH_*` placeholder, and conspecific skyline gates.
+/// pre-export Table 2A, Table 3A, Table 3C, Stage 4 codon selection, `ANCH_*` placeholder,
+/// and conspecific skyline gates.
 pub fn audit_manuscript_tables_and_gates(
     report: &MultiCompartmentStudyReport,
     manifest: &SupervisorRunManifest,
+) -> ManuscriptTableAuditReport {
+    audit_manuscript_tables_and_gates_with_partitioned(report, manifest, None)
+}
+
+/// Extended pre-export audit that also verifies Table 3D (`PartitionedSupermatrixMlResult`),
+/// including edge-linked proportional rate normalization (`weighted mean r_p == 1.0`),
+/// per-locus BIC/likelihood finiteness, and `UFBoot2` estimator self-consistency.
+pub fn audit_manuscript_tables_and_gates_with_partitioned(
+    report: &MultiCompartmentStudyReport,
+    manifest: &SupervisorRunManifest,
+    partitioned_opt: Option<&crate::partitioned_modeltest::PartitionedSupermatrixMlResult>,
 ) -> ManuscriptTableAuditReport {
     let mut issues: Vec<ManuscriptTableAuditIssue> = Vec::new();
     let mut seen_node_ids = std::collections::HashSet::new();
@@ -1807,6 +1822,16 @@ pub fn audit_manuscript_tables_and_gates(
 
     // 1. Table 2A calibrated node invariants (UFBoot, Quartet MSC, two-sided 95% HPD, distinct IDs)
     for cn in &report.calibrated_nodes {
+        if !cn.age_ma.is_finite() {
+            calibrated_nodes_checked += 1;
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_NON_FINITE_AGE".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A / Figure 1".to_string(),
+                message: format!("{} ({}) has non-finite calibrated age.", cn.node_id, cn.clade_name),
+            });
+            continue;
+        }
         if cn.age_ma <= 0.0 {
             continue;
         }
@@ -1884,6 +1909,17 @@ pub fn audit_manuscript_tables_and_gates(
             });
         }
     }
+    if calibrated_nodes_checked > 0 && report.supermatrix_aligned_cols < 1_000 {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "T2A_CLOCK_BELOW_1000_BP".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "Table 2A / Relaxed Clock".to_string(),
+            message: format!(
+                "Molecular clock evaluated on only {} aligned columns (< 1,000 bp minimum floor).",
+                report.supermatrix_aligned_cols
+            ),
+        });
+    }
 
     // 2. Zero ANCH_* synthetic placeholder accessions across manifest and study records
     let mut anch_placeholders_found = 0usize;
@@ -1947,13 +1983,32 @@ pub fn audit_manuscript_tables_and_gates(
             });
         }
         for (idx, row) in manifest.runie_9col_comparison_table.iter().enumerate() {
-            if !row.marginal_ln_l.is_finite() || !row.rcfv.is_finite() || row.rcfv < 0.0 {
+            if !row.marginal_ln_l.is_finite()
+                || !row.delta_ln_l_vs_best.is_finite()
+                || !row.rcfv.is_finite()
+                || row.rcfv < 0.0
+            {
                 issues.push(ManuscriptTableAuditIssue {
                     code: "T3A_NON_FINITE_METRIC".to_string(),
                     severity: AuditSeverity::Error,
                     table_or_gate: "Table 3A".to_string(),
-                    message: format!("Table 3A row {} has non-finite ln L or negative RCFV.", idx + 1),
+                    message: format!("Table 3A row {} has non-finite ln L/delta or negative RCFV.", idx + 1),
                 });
+            } else if idx > 0 && best.marginal_ln_l.is_finite() {
+                let expected_delta = row.marginal_ln_l - best.marginal_ln_l;
+                if (expected_delta - row.delta_ln_l_vs_best).abs() > 0.05 {
+                    issues.push(ManuscriptTableAuditIssue {
+                        code: "T3A_DELTA_LNL_MISMATCH".to_string(),
+                        severity: AuditSeverity::Warning,
+                        table_or_gate: "Table 3A".to_string(),
+                        message: format!(
+                            "Table 3A row {} delta_ln_l_vs_best ({:.2}) diverges from row - best ({:.2}).",
+                            idx + 1,
+                            row.delta_ln_l_vs_best,
+                            expected_delta
+                        ),
+                    });
+                }
             }
         }
     }
@@ -2005,10 +2060,132 @@ pub fn audit_manuscript_tables_and_gates(
         }
     }
 
-    // 5. Stage 5 Conspecific PopSet Skyline Hygiene (no multi-species genus/order `spp.` pooling)
+    // 5. Table 3D: Per-locus partitioned ModelTest, rate normalization & UFBoot2 self-consistency
+    let mut partitioned_loci_checked = 0usize;
+    if let Some(pr) = partitioned_opt {
+        partitioned_loci_checked = pr.per_locus_models.len();
+        if pr.n_partitions < 2 || pr.per_locus_models.len() != pr.n_partitions {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3D_PARTITION_COUNT_MISMATCH".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3D".to_string(),
+                message: format!(
+                    "Partitioned ModelTest reports n_partitions={} with {} per-locus summaries (expected >= 2 and exact match).",
+                    pr.n_partitions,
+                    pr.per_locus_models.len()
+                ),
+            });
+        }
+        if !pr.partitioned_ln_l.is_finite()
+            || !pr.unpartitioned_ln_l.is_finite()
+            || !pr.partitioned_bic.is_finite()
+            || !pr.unpartitioned_bic.is_finite()
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3D_NON_FINITE_SUMMARY".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3D".to_string(),
+                message: "Partitioned or unpartitioned summary ln L / BIC is non-finite.".to_string(),
+            });
+        }
+        let mut weighted_rate_num = 0.0_f64;
+        let mut weighted_rate_den = 0usize;
+        let mut invalid_loci = 0usize;
+        for lm in &pr.per_locus_models {
+            if lm.length_bp == 0
+                || lm.winning_model_code.trim().is_empty()
+                || !lm.locus_ln_l.is_finite()
+                || !lm.locus_bic.is_finite()
+                || !lm.rcfv_locus.is_finite()
+                || lm.rcfv_locus < 0.0
+                || !lm.proportional_rate_r.is_finite()
+                || lm.proportional_rate_r <= 0.0
+            {
+                invalid_loci += 1;
+            } else {
+                weighted_rate_num += (lm.length_bp as f64) * lm.proportional_rate_r;
+                weighted_rate_den += lm.length_bp;
+            }
+        }
+        if invalid_loci > 0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3D_INVALID_LOCUS_MODEL".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3D".to_string(),
+                message: format!(
+                    "{} locus partition(s) have empty model code, zero length, non-positive rate, or non-finite ln L/BIC/RCFV.",
+                    invalid_loci
+                ),
+            });
+        }
+        if weighted_rate_den > 0 {
+            let mean_rate = weighted_rate_num / (weighted_rate_den as f64);
+            if (mean_rate - 1.0).abs() > 0.02 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "T3D_RATE_MULTIPLIER_DRIFT".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "Table 3D".to_string(),
+                    message: format!(
+                        "Edge-linked proportional rate mean (sum L_p * r_p / L) is {:.4} (expected 1.0000 +/- 0.02).",
+                        mean_rate
+                    ),
+                });
+            }
+        }
+        if !pr.partitioned_bootstrap.estimator_self_consistent {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3D_ESTIMATOR_INCONSISTENT".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3D / UFBoot2".to_string(),
+                message: "Partitioned UFBoot2 reports estimator_self_consistent == false.".to_string(),
+            });
+        }
+        if pr.partitioned_bootstrap.b_replicates < 500 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3D_LOW_BOOTSTRAP_REPLICATES".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Table 3D / UFBoot2".to_string(),
+                message: format!(
+                    "Partitioned UFBoot2 used B = {} replicates (< 500 recommended floor).",
+                    pr.partitioned_bootstrap.b_replicates
+                ),
+            });
+        }
+    }
+
+    // 6. Stage 4 Functional Gene Family Codon Selection Numerical Hygiene
+    for fam in &report.functional_families {
+        let sel = &fam.selection_result;
+        let bad_sel = fam.aligned_codons == 0
+            || !sel.m0_omega.is_finite()
+            || sel.m0_omega < 0.0
+            || !sel.m2a_omega0.is_finite()
+            || sel.m2a_omega0 < 0.0
+            || !sel.m2a_omega2.is_finite()
+            || sel.m2a_omega2 < 0.0
+            || !sel.lrt_m2a_vs_m1a_stat.is_finite()
+            || sel.lrt_m2a_vs_m1a_stat < 0.0
+            || !sel.lrt_m2a_vs_m1a_pvalue.is_finite()
+            || !(0.0..=1.0).contains(&sel.lrt_m2a_vs_m1a_pvalue);
+        if bad_sel {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "S4_INVALID_CODON_SELECTION".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Stage 4 / Table 5".to_string(),
+                message: format!(
+                    "Functional family {} ({}) has zero codons or non-finite/out-of-range Goldman-Yang M0/M2a parameters.",
+                    fam.family_code, fam.family_title
+                ),
+            });
+        }
+    }
+
+    // 7. Stage 5 Conspecific PopSet Skyline Hygiene (no multi-species genus/order `spp.` pooling;
+    //    preserve valid fungal infraspecific `f. sp.` / forma specialis designations)
     for sky in &report.popset_skylines {
         let sp_lc = sky.species.to_ascii_lowercase();
-        if sp_lc.contains(" spp.") || sp_lc.ends_with(" spp") || sp_lc.contains(" sp.") {
+        let sp_no_fsp = sp_lc.replace(" f. sp.", "");
+        if sp_no_fsp.contains(" spp.") || sp_no_fsp.ends_with(" spp") || sp_no_fsp.contains(" sp.") {
             issues.push(ManuscriptTableAuditIssue {
                 code: "S5_NON_CONSPECIFIC_SKYLINE".to_string(),
                 severity: AuditSeverity::Error,
@@ -2047,6 +2224,219 @@ pub fn audit_manuscript_tables_and_gates(
         warning_count,
         calibrated_nodes_checked,
         anch_placeholders_found,
+        partitioned_loci_checked,
+        issues,
+    }
+}
+
+/// Pre-flight structural & biological hygiene validator for declarative study configs
+/// (`crvscience-labs/benchmarks/studies/*.json`) used by `bio-suite-supervisor audit`.
+pub fn audit_declarative_study_config(
+    cfg: &crate::supermatrix_audit_util::DeclarativeStudyConfig,
+) -> ManuscriptTableAuditReport {
+    let mut issues: Vec<ManuscriptTableAuditIssue> = Vec::new();
+
+    for (field, val) in [
+        ("study_slug", cfg.study_slug.as_str()),
+        ("run_id", cfg.run_id.as_str()),
+        ("preprint_slug", cfg.preprint_slug.as_str()),
+        ("discovery_slug", cfg.discovery_slug.as_str()),
+    ] {
+        if val.trim().is_empty() {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_EMPTY_IDENTIFIER".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig".to_string(),
+                message: format!("Required identifier '{}' is empty.", field),
+            });
+        }
+    }
+
+    if !matches!(cfg.genetic_code_table, 1 | 2 | 5 | 11) {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "CFG_INVALID_GENETIC_CODE".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "StudyConfig".to_string(),
+            message: format!(
+                "Unsupported genetic_code_table {} (expected one of 1, 2, 5, 11).",
+                cfg.genetic_code_table
+            ),
+        });
+    }
+
+    if let Some(floor) = cfg.coverage_gate_floor_ratio {
+        if !floor.is_finite() || floor <= 0.0 || floor > 1.0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_INVALID_COVERAGE_GATE".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig".to_string(),
+                message: format!(
+                    "coverage_gate_floor_ratio = {} must be finite in (0.0, 1.0].",
+                    floor
+                ),
+            });
+        }
+    }
+
+    let mut slot_tips = std::collections::HashSet::with_capacity(cfg.species_slots.len() * 2);
+    if cfg.species_slots.is_empty() {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "CFG_EMPTY_OR_DUPLICATE_SLOTS".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "StudyConfig".to_string(),
+            message: "species_slots is empty.".to_string(),
+        });
+    } else {
+        if cfg.species_slots.len() < 14 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_LOW_TAXON_COUNT".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "StudyConfig".to_string(),
+                message: format!(
+                    "species_slots has only {} taxa (< 14 recommended phylogenomic minimum).",
+                    cfg.species_slots.len()
+                ),
+            });
+        }
+        let mut seen_norm_tips = std::collections::HashSet::with_capacity(cfg.species_slots.len());
+        for sl in &cfg.species_slots {
+            let norm = sl.tip_code.trim().replace(':', "_");
+            if norm.is_empty() || !seen_norm_tips.insert(norm.clone()) {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "CFG_EMPTY_OR_DUPLICATE_SLOTS".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "StudyConfig".to_string(),
+                    message: format!("species_slots has empty or duplicate tip_code '{}'.", sl.tip_code),
+                });
+            } else {
+                slot_tips.insert(sl.tip_code.trim().to_string());
+                slot_tips.insert(norm);
+            }
+        }
+    }
+
+    let mut seen_loci = std::collections::HashSet::with_capacity(cfg.locus_defs.len());
+    if cfg.locus_defs.len() < 2 {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "CFG_INSUFFICIENT_LOCI".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "StudyConfig".to_string(),
+            message: format!(
+                "locus_defs declares {} locus/loci (minimum 2 required for partitioned supermatrix).",
+                cfg.locus_defs.len()
+            ),
+        });
+    }
+    for ld in &cfg.locus_defs {
+        let key = ld.canonical.trim().to_ascii_lowercase();
+        if key.is_empty() || !seen_loci.insert(key) {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_DUPLICATE_OR_EMPTY_LOCUS".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig".to_string(),
+                message: format!(
+                    "locus_defs has empty or duplicate canonical locus '{}'.",
+                    ld.canonical
+                ),
+            });
+        }
+    }
+
+    let mut seen_cal_ids = std::collections::HashSet::with_capacity(cfg.calibrated_nodes.len());
+    for cn in &cfg.calibrated_nodes {
+        let nid = cn.node_id.trim();
+        if nid.is_empty() || !seen_cal_ids.insert(nid.to_string()) {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_DUPLICATE_OR_EMPTY_NODE_ID".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Calibrations".to_string(),
+                message: format!("calibrated_nodes has empty or duplicate node_id '{}'.", cn.node_id),
+            });
+        }
+        if !cn.ci_min_ma.is_finite()
+            || !cn.ci_max_ma.is_finite()
+            || cn.ci_min_ma < 0.0
+            || !(cn.ci_min_ma < cn.ci_max_ma)
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_INVALID_CALIBRATION_BOUNDS".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Calibrations".to_string(),
+                message: format!(
+                    "{} has invalid calibration bounds [{}, {}] Ma (expected 0 <= ci_min < ci_max).",
+                    cn.node_id, cn.ci_min_ma, cn.ci_max_ma
+                ),
+            });
+        } else if !cn.target_age_ma.is_finite()
+            || !(cn.ci_min_ma < cn.target_age_ma && cn.target_age_ma < cn.ci_max_ma)
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_TARGET_OUTSIDE_BOUNDS".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "StudyConfig / Calibrations".to_string(),
+                message: format!(
+                    "{} target_age_ma ({:.2} Ma) falls outside strict interior of [{:.2}, {:.2}] Ma.",
+                    cn.node_id, cn.target_age_ma, cn.ci_min_ma, cn.ci_max_ma
+                ),
+            });
+        }
+    }
+
+    if !slot_tips.is_empty() {
+        for ab in &cfg.abba_baba_contrasts {
+            for (role, tip) in [
+                ("p1_tip", ab.p1_tip.as_str()),
+                ("p2_tip", ab.p2_tip.as_str()),
+                ("p3_tip", ab.p3_tip.as_str()),
+                ("outgroup_tip", ab.outgroup_tip.as_str()),
+            ] {
+                let norm = tip.trim().replace(':', "_");
+                if !slot_tips.contains(tip.trim()) && !slot_tips.contains(&norm) {
+                    issues.push(ManuscriptTableAuditIssue {
+                        code: "CFG_UNKNOWN_ABBA_TIP".to_string(),
+                        severity: AuditSeverity::Error,
+                        table_or_gate: "StudyConfig / ABBA-BABA".to_string(),
+                        message: format!(
+                            "{} {} '{}' does not match any declared species_slots tip_code.",
+                            ab.quartet_id, role, tip
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
+    for sc in &cfg.skyline_cohorts {
+        let q_lc = sc.query.to_ascii_lowercase();
+        if q_lc.contains(" spp.") || q_lc.contains(" spp[") {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_NON_CONSPECIFIC_QUERY".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "StudyConfig / Skylines".to_string(),
+                message: format!(
+                    "Skyline cohort {} query may pool non-conspecific taxa ('spp.').",
+                    sc.cohort_code
+                ),
+            });
+        }
+    }
+
+    let error_count = issues
+        .iter()
+        .filter(|i| i.severity == AuditSeverity::Error)
+        .count();
+    let warning_count = issues
+        .iter()
+        .filter(|i| i.severity == AuditSeverity::Warning)
+        .count();
+
+    ManuscriptTableAuditReport {
+        passed: error_count == 0,
+        error_count,
+        warning_count,
+        calibrated_nodes_checked: cfg.calibrated_nodes.len(),
+        anch_placeholders_found: 0,
+        partitioned_loci_checked: cfg.locus_defs.len(),
         issues,
     }
 }
@@ -2503,7 +2893,12 @@ pub fn export_declarative_manuscript_and_staged_bundle(
     use crate::supervisor_acanthochitonidae::load_inline_svg;
 
     let mut written = Vec::new();
-    let table_audit = audit_manuscript_tables_and_gates(report, manifest);
+    let part_opt = load_partitioned_summary(Some(run_dir));
+    let table_audit = audit_manuscript_tables_and_gates_with_partitioned(
+        report,
+        manifest,
+        part_opt.as_ref(),
+    );
     let audit_json_path = run_dir.join("manuscript_table_audit.json");
     if let Ok(audit_text) = serde_json::to_string_pretty(&table_audit) {
         if fs::write(&audit_json_path, audit_text).is_ok() {
@@ -2511,11 +2906,12 @@ pub fn export_declarative_manuscript_and_staged_bundle(
         }
     }
     eprintln!(
-        "[bio-suite-supervisor][audit] Table/Gate Audit: passed={} | errors={} | warnings={} | nodes={} | ANCH_={}",
+        "[bio-suite-supervisor][audit] Table/Gate Audit: passed={} | errors={} | warnings={} | nodes={} | loci_3d={} | ANCH_={}",
         table_audit.passed,
         table_audit.error_count,
         table_audit.warning_count,
         table_audit.calibrated_nodes_checked,
+        table_audit.partitioned_loci_checked,
         table_audit.anch_placeholders_found
     );
     for issue in &table_audit.issues {
@@ -2557,7 +2953,6 @@ pub fn export_declarative_manuscript_and_staged_bundle(
     }
 
     let cov_sum = load_run_json(Some(run_dir), "trees/supermatrix_coverage_summary.json");
-    let part_opt = load_partitioned_summary(Some(run_dir));
     let n_total_slots = manifest.sequences.len().max(1);
     let n_phy = cov_sum["phylogram_gated_otus_n"]
         .as_u64()
@@ -4421,7 +4816,9 @@ mod tests {
 
     #[test]
     fn audit_manuscript_tables_and_gates_passes_clean_fixture() {
-        let (report, manifest) = make_clean_fixtures();
+        let (mut report, manifest) = make_clean_fixtures();
+        // Fungal infraspecific forma specialis (`f. sp.`) is conspecific and must not trigger S5_NON_CONSPECIFIC_SKYLINE
+        report.popset_skylines[0].species = "Fusarium oxysporum f. sp. conglutinans".to_string();
         let audit = audit_manuscript_tables_and_gates(&report, &manifest);
         assert!(audit.passed, "expected clean fixture to pass: {:?}", audit.issues);
         assert_eq!(audit.error_count, 0);
@@ -4471,6 +4868,274 @@ mod tests {
                 expected,
                 codes
             );
+        }
+    }
+
+    fn make_clean_partitioned_result() -> crate::partitioned_modeltest::PartitionedSupermatrixMlResult {
+        use crate::partitioned_modeltest::{PartitionedSupermatrixMlResult, PerLocusModelTestSummary};
+        use crate::tree_builder::{MlBootstrapReport, SingleTreeRunMetrics};
+
+        let metrics = SingleTreeRunMetrics {
+            engine_name: "Native".to_string(),
+            run_model_code: "GTR+F+I+G4".to_string(),
+            duration_ms: 12.0,
+            leaf_nodes: 16,
+            internal_nodes: 14,
+            total_nodes: 30,
+            nontrivial_splits: 13,
+            ln_l: -10_000.0,
+            neg_ln_l: 10_000.0,
+            free_parameters_k: 40,
+            aic: 20_080.0,
+            bic: 20_390.0,
+            total_tree_length: 2.4,
+            mean_internal_branch_length: 0.12,
+            nni_moves_evaluated: 30,
+            nni_moves_accepted: 5,
+            mean_branch_support_pct: 98.5,
+            newick_tree: "((A:0.1,B:0.1):0.2,(C:0.1,D:0.1):0.2);".to_string(),
+        };
+        let boot = MlBootstrapReport {
+            b_replicates: 500,
+            estimator_model_code: "Partitioned-GENESITE".to_string(),
+            binary_ry_columns_detected: 1200,
+            four_state_columns_detected: 800,
+            nontrivial_reference_splits: 13,
+            mean_split_support_pct: 98.5,
+            min_split_support_pct: 82.0,
+            max_split_support_pct: 100.0,
+            identity_replicate_concordance_pct: 100.0,
+            identity_replicate_rf_distance: 0,
+            estimator_self_consistent: true,
+            duration_ms: 40.0,
+            split_support_pct_by_mask: Vec::new(),
+        };
+        PartitionedSupermatrixMlResult {
+            per_locus_models: vec![
+                PerLocusModelTestSummary {
+                    locus_name: "COX1".to_string(),
+                    locus_class: "Mito PCG".to_string(),
+                    alphabet_mode: "RY3".to_string(),
+                    start_col_1based: 1,
+                    end_col_1based: 1000,
+                    length_bp: 1000,
+                    taxa_with_data: 16,
+                    distinct_patterns: 250,
+                    invariant_fraction: 0.45,
+                    gc_or_purine_pct: 48.0,
+                    rcfv_locus: 0.014,
+                    winning_model_code: "TN+F+I+G4".to_string(),
+                    runner_up_model_code: "GTR+F+I+G4".to_string(),
+                    delta_bic_vs_runner_up: 14.2,
+                    proportional_rate_r: 1.25,
+                    kappa_ti_tv: 4.1,
+                    pinv: 0.35,
+                    gamma_or_freerate_summary: "+G4(a=0.52)".to_string(),
+                    locus_ln_l: -5200.0,
+                    locus_aic: 10460.0,
+                    locus_bic: 10610.0,
+                    duration_ms: 4.0,
+                    all_models: Vec::new(),
+                },
+                PerLocusModelTestSummary {
+                    locus_name: "RPB1".to_string(),
+                    locus_class: "Nuclear CDS".to_string(),
+                    alphabet_mode: "RY3".to_string(),
+                    start_col_1based: 1001,
+                    end_col_1based: 2000,
+                    length_bp: 1000,
+                    taxa_with_data: 16,
+                    distinct_patterns: 210,
+                    invariant_fraction: 0.55,
+                    gc_or_purine_pct: 51.0,
+                    rcfv_locus: 0.011,
+                    winning_model_code: "HKY+F+I+G4".to_string(),
+                    runner_up_model_code: "TN+F+I+G4".to_string(),
+                    delta_bic_vs_runner_up: 9.8,
+                    proportional_rate_r: 0.75,
+                    kappa_ti_tv: 3.4,
+                    pinv: 0.42,
+                    gamma_or_freerate_summary: "+G4(a=0.61)".to_string(),
+                    locus_ln_l: -4800.0,
+                    locus_aic: 9650.0,
+                    locus_bic: 9790.0,
+                    duration_ms: 4.0,
+                    all_models: Vec::new(),
+                },
+            ],
+            n_taxa: 16,
+            n_partitions: 2,
+            total_sites: 2000,
+            partitioned_free_params_k: 48,
+            partitioned_ln_l: -10_000.0,
+            partitioned_aic: 20_096.0,
+            partitioned_bic: 20_460.0,
+            unpartitioned_best_model: "GTR+F+I+G4".to_string(),
+            unpartitioned_free_params_k: 40,
+            unpartitioned_ln_l: -10_180.0,
+            unpartitioned_aic: 20_440.0,
+            unpartitioned_bic: 20_744.0,
+            delta_ln_l_partitioned_minus_unpartitioned: 180.0,
+            delta_bic_partitioned_minus_unpartitioned: -284.0,
+            partitioned_metrics: metrics.clone(),
+            partitioned_bootstrap: boot.clone(),
+            unpartitioned_metrics: metrics,
+            unpartitioned_bootstrap: boot,
+            total_duration_ms: 52.0,
+        }
+    }
+
+    #[test]
+    fn audit_manuscript_tables_with_partitioned_catches_t3d_clock_t3a_and_stage4_defects() {
+        let (mut report, mut manifest) = make_clean_fixtures();
+        let mut part = make_clean_partitioned_result();
+
+        let ok_audit =
+            audit_manuscript_tables_and_gates_with_partitioned(&report, &manifest, Some(&part));
+        assert!(ok_audit.passed, "expected clean Table 3D audit to pass: {:?}", ok_audit.issues);
+        assert_eq!(ok_audit.partitioned_loci_checked, 2);
+        assert_eq!(ok_audit.warning_count, 0);
+
+        // Inject Table 3D defects: rate normalization drift, inconsistent estimator, low B, bad locus
+        part.per_locus_models[0].proportional_rate_r = 2.40;
+        part.per_locus_models[1].winning_model_code = String::new();
+        part.partitioned_bootstrap.estimator_self_consistent = false;
+        part.partitioned_bootstrap.b_replicates = 120;
+        // Inject < 1,000 bp clock violation
+        report.supermatrix_aligned_cols = 750;
+        // Inject Table 3A delta mismatch on row 2
+        manifest.runie_9col_comparison_table.push(RunieComparisonRow {
+            rank_label: "2nd".to_string(),
+            tool_chain: "unpartitioned".to_string(),
+            model_summary: "GTR+G4".to_string(),
+            marginal_ln_l: -10_180.0,
+            delta_ln_l_vs_best: -50.0, // stale: should be -180.0
+            rcfv: 0.02,
+            runie_bootstrap: "95.0%".to_string(),
+            posterior_z: 4.0,
+            cpu_time_summary: "1.0 s".to_string(),
+        });
+        // Inject invalid Stage 4 functional family codon selection
+        report.functional_families.push(crate::supervisor_study::DetailedFunctionalFamily {
+            family_code: "FAM-1".to_string(),
+            family_title: "Test Ortholog".to_string(),
+            physiological_role: "Catalysis".to_string(),
+            num_records: 8,
+            aligned_bp: 300,
+            aligned_codons: 0,
+            msa_cpu_ms: 5,
+            tree_cpu_ms: 5,
+            selection_result: crate::codon_selection::CodonSelectionEngineResult {
+                engine_name: "Native".to_string(),
+                engine_mode: "Exact".to_string(),
+                genetic_code_icode: 0,
+                sense_codon_states: 61,
+                taxa_count: 8,
+                codon_sites: 0,
+                expected_nonsyn_sites_n: 0.0,
+                expected_syn_sites_s: 0.0,
+                mean_ng86_dn: 0.0,
+                mean_ng86_ds: 0.0,
+                mean_ng86_omega: 0.0,
+                m0_lnl: -100.0,
+                m0_kappa: 2.0,
+                m0_omega: f64::NAN,
+                m0_tree_length_codon: 1.0,
+                m0_tree_length_dn: 0.2,
+                m0_tree_length_ds: 0.8,
+                m1a_lnl: -95.0,
+                m1a_kappa: 2.0,
+                m1a_p0: 0.8,
+                m1a_omega0: 0.1,
+                m1a_p1: 0.2,
+                m2a_lnl: -90.0,
+                m2a_kappa: 2.0,
+                m2a_p0: 0.7,
+                m2a_omega0: 0.1,
+                m2a_p1: 0.2,
+                m2a_p2: 0.1,
+                m2a_omega2: 2.5,
+                lrt_m2a_vs_m1a_stat: 10.0,
+                lrt_m2a_vs_m1a_pvalue: 1.5,
+                branch_2ratio_lnl: -92.0,
+                branch_bg_omega0: 0.1,
+                branch_fg_omega1: 1.2,
+                branch_lrt_vs_m0_stat: 4.0,
+                relax_intensity_k: 1.0,
+                neb_sites_p95_count: 1,
+                beb_sites_p95_count: 1,
+                beb_sites_p99_count: 0,
+                wall_clock_ms: 2.0,
+                candidate_sites: Vec::new(),
+            },
+            motif_rows: Vec::new(),
+            records_meta: Vec::new(),
+        });
+
+        let bad =
+            audit_manuscript_tables_and_gates_with_partitioned(&report, &manifest, Some(&part));
+        assert!(!bad.passed);
+        let codes: std::collections::HashSet<&str> =
+            bad.issues.iter().map(|i| i.code.as_str()).collect();
+        for expected in [
+            "T2A_CLOCK_BELOW_1000_BP",
+            "T3A_DELTA_LNL_MISMATCH",
+            "T3D_INVALID_LOCUS_MODEL",
+            "T3D_RATE_MULTIPLIER_DRIFT",
+            "T3D_ESTIMATOR_INCONSISTENT",
+            "T3D_LOW_BOOTSTRAP_REPLICATES",
+            "S4_INVALID_CODON_SELECTION",
+        ] {
+            assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
+        }
+    }
+
+    #[test]
+    fn audit_declarative_study_config_validates_all_repo_studies_and_flags_errors() {
+        let studies_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks/studies");
+        let mut checked = 0usize;
+        for entry in fs::read_dir(&studies_dir).expect("read benchmarks/studies").flatten() {
+            let p = entry.path();
+            if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(&p)
+                .unwrap_or_else(|e| panic!("failed loading {}: {}", p.display(), e));
+            let rep = audit_declarative_study_config(&cfg);
+            assert!(
+                rep.passed,
+                "study config {} failed pre-flight audit with {} error(s): {:?}",
+                p.display(),
+                rep.error_count,
+                rep.issues
+            );
+            checked += 1;
+        }
+        assert!(checked >= 12, "expected >= 12 declarative study JSON configs, checked {}", checked);
+
+        // Mutate a loaded config to inject structural & biological errors
+        let mut cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
+            &studies_dir.join("eukaryotic_nucleus_preprint32.json"),
+        )
+        .expect("load preprint32 config");
+        cfg.genetic_code_table = 99;
+        cfg.coverage_gate_floor_ratio = Some(1.5);
+        cfg.species_slots[1].tip_code = cfg.species_slots[0].tip_code.clone();
+        cfg.calibrated_nodes[0].ci_min_ma = cfg.calibrated_nodes[0].ci_max_ma + 10.0;
+        cfg.abba_baba_contrasts[0].p1_tip = "NONEXISTENT_TIP_999".to_string();
+
+        let bad = audit_declarative_study_config(&cfg);
+        assert!(!bad.passed);
+        let codes: std::collections::HashSet<&str> =
+            bad.issues.iter().map(|i| i.code.as_str()).collect();
+        for expected in [
+            "CFG_INVALID_GENETIC_CODE",
+            "CFG_INVALID_COVERAGE_GATE",
+            "CFG_EMPTY_OR_DUPLICATE_SLOTS",
+            "CFG_INVALID_CALIBRATION_BOUNDS",
+            "CFG_UNKNOWN_ABBA_TIP",
+        ] {
+            assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
         }
     }
 }

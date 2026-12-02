@@ -92,7 +92,11 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 
 | Flag / Option | Description | Default |
 | :--- | :--- | :--- |
-| `run` / `list` / `inspect` / `figures` / `gui` | Primary supervisor mode (plus `supermatrix-viz` for Preprint 28/29 diagnostics) | `run` |
+| `run` / `audit` / `list` / `inspect` / `figures` / `gui` | Primary supervisor mode (`audit` validates `--study-config` JSON and/or existing run tables offline; plus `supermatrix-viz` for Preprint 28–31 diagnostics) | `run` |
+| `--study-config <path>` (`--study`, `--config`) | Path to a declarative study JSON config (`benchmarks/studies/*.json`) | `None` |
+| `--strict-audit` | Fail `figures` with exit code 1 if `manuscript_table_audit.json` reports any errors | `false` |
+| `--json` | Emit machine-readable JSON output for the `audit` subcommand | `false` |
+| `-h`, `--help` / `-V`, `--version` | Print CLI usage help or version string and exit cleanly | `false` |
 | `--run-id <id>` (`--id`) | Unique identifier for the managed run directory (`runs/<run-id>/`) | Derived from preset or `runie-3way-multifactorial-anopheles-mosquitos` |
 | `--preset <name>` | Built-in dataset preset: `anopheles-3way`, `coleoptera-function-18`, `rhinolophus-asia-21`, `bemisia-global-23`, `invasive-snails-24`, `nudibranchs-global-25`, `isoptera-termites-26`, `nematoda-pests-27`, `acanthochitonidae-28`, `china-australia-pests-29`, `us-ag-pests-30`, `gram-positive-31`, `basal-metazoa-05` | `anopheles-3way` |
 | `--design <mode>` (`--mode`, `--model-design`) | Model design: `3way-multifactorial`, `biosuite-only`, `external-only`, `tool-calibration` | `3way-multifactorial` |

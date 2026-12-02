@@ -2100,16 +2100,6 @@ pub(crate) fn load_stage3c_haplotype_pair_from_dir(
     )
 }
 
-fn truncate_cell(s: &str, max_chars: usize) -> String {
-    let chars: Vec<char> = s.chars().collect();
-    if chars.len() <= max_chars {
-        s.to_string()
-    } else {
-        let head: String = chars.into_iter().take(max_chars.saturating_sub(3)).collect();
-        format!("{}...", head)
-    }
-}
-
 pub(crate) fn render_canonical_table_3a_html(
     study_title_suffix: &str,
     rows: &[RunieComparisonRow],
@@ -2635,7 +2625,7 @@ pub(crate) fn render_stage3c_haplotype_section_html_with_locus(
                     format!(
                         "{} ({}, n={}, deg={}, Cb={:.1})",
                         h.haplotype_id,
-                        truncate_cell(&h.primary_taxon, 20),
+                        crate::supervisor_manuscript::truncate_ms_cell(&h.primary_taxon, 20),
                         h.sample_count,
                         h.degree,
                         h.brandes_betweenness_cb
@@ -8687,19 +8677,45 @@ pub fn reconcile_sweep_32_partitioned_winner(
             .partitioned_free_params_k
             .saturating_sub(part_res.unpartitioned_free_params_k);
         let n_ln_eff = (report.supermatrix_aligned_cols.max(2) as f64).ln();
+        let mut r1_k_by_model: HashMap<String, usize> = HashMap::with_capacity(8);
+        let mut new_r1_best = f64::NEG_INFINITY;
         for ch in &mut report.combinatorial_sweep_32_chains {
             if ch.regime_id.contains("Partitioned") && !ch.regime_id.contains("Unpartitioned") {
                 ch.marginal_ln_l = round4(ch.marginal_ln_l + shift);
                 ch.k_free_params += extra_k;
                 ch.aic = round4(-2.0 * ch.marginal_ln_l + 2.0 * (ch.k_free_params as f64));
                 ch.bic = round4(-2.0 * ch.marginal_ln_l + (ch.k_free_params as f64) * n_ln_eff);
+                r1_k_by_model.insert(ch.model_name.clone(), ch.k_free_params);
+                if ch.marginal_ln_l > new_r1_best {
+                    new_r1_best = ch.marginal_ln_l;
+                }
             }
         }
+        if new_r1_best.is_finite() {
+            for ch in &mut report.combinatorial_sweep_32_chains {
+                if ch.regime_id.contains("Partitioned") && !ch.regime_id.contains("Unpartitioned") {
+                    ch.delta_ln_l_vs_best = round4(ch.marginal_ln_l - new_r1_best);
+                }
+            }
+            report.regime1_ry3_marginal_ln_l = new_r1_best;
+            if let Some(r0) = manifest.runie_9col_comparison_table.get_mut(0) {
+                r0.marginal_ln_l = new_r1_best;
+                r0.delta_ln_l_vs_best = 0.0;
+            }
+            for row in manifest.runie_9col_comparison_table.iter_mut().skip(1) {
+                row.delta_ln_l_vs_best = round4(row.marginal_ln_l - new_r1_best);
+            }
+        }
+        let fallback_k = part_res.partitioned_free_params_k.max(extra_k + 1);
         for sw in &mut manifest.combinatorial_32chain_sweep {
             if sw.chain_id.starts_with("R1-") {
+                let k_eff = r1_k_by_model
+                    .get(&sw.substitution_model)
+                    .copied()
+                    .unwrap_or(fallback_k) as f64;
                 sw.ln_l = round4(sw.ln_l + shift);
-                sw.aic = round4(-2.0 * sw.ln_l + 2.0 * ((extra_k + 120) as f64));
-                sw.bic = round4(-2.0 * sw.ln_l + ((extra_k + 120) as f64) * n_ln_eff);
+                sw.aic = round4(-2.0 * sw.ln_l + 2.0 * k_eff);
+                sw.bic = round4(-2.0 * sw.ln_l + k_eff * n_ln_eff);
             }
         }
         let all_bics: Vec<f64> = report
@@ -8711,15 +8727,18 @@ pub fn reconcile_sweep_32_partitioned_winner(
         for (idx, ch) in report.combinatorial_sweep_32_chains.iter_mut().enumerate() {
             ch.posterior_prob = w32[idx];
         }
-        let mut order_idx: Vec<usize> = (0..report.combinatorial_sweep_32_chains.len()).collect();
-        order_idx.sort_by(|&a, &b| {
-            report.combinatorial_sweep_32_chains[b]
-                .marginal_ln_l
-                .partial_cmp(&report.combinatorial_sweep_32_chains[a].marginal_ln_l)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        for (grk, idx) in order_idx.into_iter().enumerate() {
-            report.combinatorial_sweep_32_chains[idx].global_rank = grk + 1;
+        report
+            .combinatorial_sweep_32_chains
+            .sort_by(|a, b| b.marginal_ln_l.total_cmp(&a.marginal_ln_l));
+        for (grk, ch) in report.combinatorial_sweep_32_chains.iter_mut().enumerate() {
+            ch.global_rank = grk + 1;
+        }
+        let mut r1_rank = 0usize;
+        for ch in &mut report.combinatorial_sweep_32_chains {
+            if ch.regime_id.contains("Partitioned") && !ch.regime_id.contains("Unpartitioned") {
+                r1_rank += 1;
+                ch.chain_rank_in_regime = r1_rank;
+            }
         }
     }
 }

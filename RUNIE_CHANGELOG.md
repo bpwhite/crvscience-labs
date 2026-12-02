@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.10` — December 2026)
+## Summary Telemetry (`v2.0.11` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **38 Native Rust Operators** (`37` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **45 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-045`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **46 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-046`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,22 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.11`] — 2026-12-02 — Table 3D / Clock / Stage-4 Pre-Export Audit Gates, Offline `bio-suite-supervisor audit` CLI & Sweep-32 Reconciliation Fidelity (`RN-2026-046`)
+
+- **Entry ID**: `RN-2026-046`
+- **Affected Modules & Docs**: `src/supervisor_manuscript.rs` (`audit_manuscript_tables_and_gates_with_partitioned`, `audit_declarative_study_config`, `export_declarative_manuscript_and_staged_bundle`), `src/supermatrix_audit_util.rs` (`reconcile_sweep_32_partitioned_winner`, `render_stage3c_haplotype_section_html_with_locus`), `src/supervisor.rs` (`run_supervisor_cli`, `print_supervisor_help`), `src/bin/bio_suite_supervisor.rs`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`, `README.md`
+- **Gap Identified**:
+  1. Pre-export `audit_manuscript_tables_and_gates` did not inspect Table 3D (`trees/partitioned_modeltest_summary.json` proportional rate normalization $\frac{1}{L}\sum_p L_p r_p \approx 1.0$, per-locus BIC/likelihood finiteness, and `UFBoot2` `estimator_self_consistent`), the `< 1,000 bp` molecular-clock floor, Stage 4 codon-selection parameter validity, or stale Table 3A `delta_ln_l_vs_best` mismatches.
+  2. `reconcile_sweep_32_partitioned_winner` in `src/supermatrix_audit_util.rs` used a hardcoded `extra_k + 120` parameter count when updating `manifest.combinatorial_32chain_sweep`, left `delta_ln_l_vs_best` and `manifest.runie_9col_comparison_table` unsynchronized, and assigned `global_rank` without sorting `combinatorial_sweep_32_chains` (affecting Table 3C's top-12 slice); `render_stage3c_haplotype_section_html_with_locus` also retained a duplicate mid-word `truncate_cell` helper.
+  3. `bio-suite-supervisor` lacked an offline `audit` subcommand, `--strict-audit`, `--help`/`-h`, and `--version`/`-V`, silently ignored unknown flags or missing option values (falling through to the default `run` mode), and printed unredacted errors in `src/bin/bio_suite_supervisor.rs`.
+- **Implementation**:
+  - Added `audit_manuscript_tables_and_gates_with_partitioned` (persisted automatically to `manuscript_table_audit.json` during declarative export) and `audit_declarative_study_config` in `src/supervisor_manuscript.rs`, enforcing Table 3D rate normalization, `UFBoot2` self-consistency, `< 1,000 bp` clock floors, Stage 4 `M0`/`M2a` finiteness, Table 3A delta consistency, and pre-flight JSON config hygiene across all 16 repository studies.
+  - Deduplicated `truncate_cell` onto `supervisor_manuscript::truncate_ms_cell` and fixed `reconcile_sweep_32_partitioned_winner` in `src/supermatrix_audit_util.rs` to use each chain's exact `k_free_params`, recompute `delta_ln_l_vs_best`, NaN-safely sort `combinatorial_sweep_32_chains` by `global_rank`, and synchronize `regime1_ry3_marginal_ln_l` and Table 3A deltas.
+  - Upgraded `run_supervisor_cli` and `src/bin/bio_suite_supervisor.rs` with `audit` (`--study-config`, `--run-id`, `--runs-dir`, `--json`), `--strict-audit`, `--help`/`-h`, `--version`/`-V`, `--flag=value` parsing, strict unknown-flag/missing-value/positive-integer validation, and `privacy::redact_telemetry_line` error redaction.
+  - Added 4 targeted unit tests across `src/supervisor_manuscript.rs` and `src/supervisor.rs` verifying Table 3D/clock/Stage-4/Table-3A audits, all 16 `benchmarks/studies/*.json` configs, `reconcile_sweep_32_partitioned_winner` fidelity, and `bio-suite-supervisor` CLI error/audit paths.
+
+---
 
 ### [`v2.0.10`] — 2026-12-02 — Zero-Allocation Cached Edge Likelihoods, Parallel Quartet NNI & Pre-Encoded Rayon Pairwise ML Distances in `tree_builder.rs` (`RN-2026-045`)
 

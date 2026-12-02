@@ -19,6 +19,9 @@ fn main() {
         .stack_size(64 * 1024 * 1024)
         .spawn(|| {
             let args: Vec<String> = env::args().collect();
+            let quiet_banner = args
+                .iter()
+                .any(|a| matches!(a.as_str(), "-h" | "--help" | "-V" | "--version" | "--json"));
             let cache_dir = env::current_dir()
                 .ok()
                 .map(|p| {
@@ -30,10 +33,15 @@ fn main() {
                 })
                 .unwrap_or_else(|| PathBuf::from("cache"));
             let cache = PoliteCacheManager::new(cache_dir);
-            eprintln!("[bio-suite-supervisor] Mode: Dry-Lab In-Silico Comparative Genomics & Molecular Systematics (Public NCBI/PDB Records Only)");
+            if !quiet_banner {
+                eprintln!("[bio-suite-supervisor] Mode: Dry-Lab In-Silico Comparative Genomics & Molecular Systematics (Public NCBI/PDB Records Only)");
+            }
 
             if let Err(e) = run_supervisor_cli(&args, &cache) {
-                eprintln!("[bio-suite-supervisor] Error: {}", e);
+                eprintln!(
+                    "[bio-suite-supervisor] Error: {}",
+                    bio_suite::privacy::redact_telemetry_line(&e)
+                );
                 std::process::exit(1);
             }
         })

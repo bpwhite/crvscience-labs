@@ -3442,6 +3442,50 @@ pub fn list_existing_supervisor_runs(runs_root_dir: &Path) -> Vec<SupervisorRunM
 
 /// Parses command-line arguments for `bio-suite supervisor` / `bio-suite-supervisor` and executes
 /// either the console autonomous pipeline or the interactive multi-tab desktop GUI (`--gui`).
+fn print_supervisor_help() {
+    println!(
+        "bio-suite-supervisor {} (CRV Science Labs — GPL-3.0)
+Autonomous multi-compartment phylogenomic study orchestrator, table/gate auditor & desktop GUI.
+
+USAGE:
+  bio-suite-supervisor <SUBCOMMAND> [OPTIONS]
+
+SUBCOMMANDS:
+  run              Execute a full autonomous study run (default)
+  audit            Offline pre-flight audit of --study-config JSON and/or existing --run-id outputs
+  figures          Re-render locked figures and staged manuscript bundle from an existing run
+  inspect          Inspect an existing managed run manifest and anomaly ledger
+  list             List all managed run directories under --runs-dir
+  gui              Launch the interactive 5-tab desktop GUI for a run
+  supermatrix-viz  Refresh supermatrix positional coverage diagnostic SVG
+
+OPTIONS:
+  --study-config, --study, --config <PATH>  Declarative study JSON config (benchmarks/studies/*.json)
+  --run-id, --id <ID>                       Managed run identifier under --runs-dir
+  --runs-dir, --out-dir <DIR>               Root directory for managed runs (default: runs)
+  --preset <NAME>                           Built-in preset or study JSON stem
+  --design, --mode, --model-design <MODE>   3way-multifactorial | biosuite-only | external-only | tool-calibration
+  --accessions <A,B,...>                    Comma-separated NCBI Entrez accessions
+  --fasta, --input <PATH,...>               Comma-separated local FASTA path(s)
+  --generations, -g <N>                     MCMC generations for Bayesian coalescent skylines (> 0)
+  --redate                                  Re-run relaxed-clock dating during `figures`
+  --rebootstrap                             Re-run GENESITE partitioned UFBoot2 during `figures --redate`
+  --nuclear-clock                           Re-optimize branch lengths on nuclear loci for `--redate`
+  --reskyline                               Refresh Stage 5 Bayesian GMRF skylines & haplotype panels
+  --refam                                   Refresh Stage 4 functional gene families & PDB threading
+  --strict-audit                            Fail `figures` with exit code 1 if manuscript_table_audit has errors
+  --json                                    Emit machine-readable JSON output for `audit`
+  --no-loopback                             Disable autonomous Super-BLAST replacement pull
+  --no-haplotype-clusters                   Disable Stage 3C haplotype cluster network computation
+  --no-figures                              Skip figure and manuscript bundle generation
+  --gui                                     Open desktop GUI upon completion
+  --gui-snapshot-png <PATH>                 Render headless PNG snapshots of all 5 GUI tabs
+  -h, --help                                Print this help message and exit
+  -V, --version                             Print version information and exit",
+        env!("CARGO_PKG_VERSION")
+    );
+}
+
 pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result<(), String> {
     let mut spec = SupervisorRunSpec::default();
     let mut runs_root = PathBuf::from("runs");
@@ -3449,17 +3493,60 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
     let mut redate_timetree = false;
     let mut reskyline_cohorts = false;
     let mut refam_orthologs = false;
+    let mut strict_audit = false;
+    let mut json_output = false;
+    let mut has_explicit_run_id = false;
+    let mut has_explicit_runs_dir = false;
     let mut gui_snapshot_png: Option<PathBuf> = None;
     let mut subcmd = "run".to_string();
 
     let mut i = 1;
     while i < args.len() {
-        let a = args[i].as_str();
-        match a {
+        let raw_arg = args[i].as_str();
+        let (flag, inline_val) = if raw_arg.starts_with("--") {
+            if let Some(eq) = raw_arg.find('=') {
+                (&raw_arg[..eq], Some(&raw_arg[eq + 1..]))
+            } else {
+                (raw_arg, None)
+            }
+        } else {
+            (raw_arg, None)
+        };
+        let next_val = |flag_name: &str, inline: Option<&str>, idx: &mut usize| -> Result<String, String> {
+            if let Some(v) = inline {
+                if v.is_empty() {
+                    return Err(format!("Flag '{}' requires a non-empty value.", flag_name));
+                }
+                return Ok(v.to_string());
+            }
+            if let Some(v) = args.get(*idx + 1) {
+                if v.starts_with("--") {
+                    return Err(format!("Flag '{}' requires a value (got '{}').", flag_name, v));
+                }
+                *idx += 1;
+                Ok(v.clone())
+            } else {
+                Err(format!("Flag '{}' requires a value.", flag_name))
+            }
+        };
+        match flag {
+            "-h" | "--help" => {
+                print_supervisor_help();
+                return Ok(());
+            }
+            "-V" | "--version" => {
+                println!("bio-suite-supervisor {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
             "supervisor" | "bio-suite-supervisor" => {}
-            "run" | "list" | "inspect" | "figures" | "gui" | "supermatrix-viz" => {
-                subcmd = a.to_string();
-                if a == "gui" {
+            "run" | "list" | "inspect" | "figures" | "gui" | "suite-gui" | "supermatrix-viz"
+            | "audit" => {
+                subcmd = if flag == "suite-gui" {
+                    "gui".to_string()
+                } else {
+                    flag.to_string()
+                };
+                if subcmd == "gui" {
                     launch_gui = true;
                 }
             }
@@ -3469,205 +3556,208 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             "--redate" => {
                 redate_timetree = true;
             }
+            "--rebootstrap" | "--nuclear-clock" => {}
             "--reskyline" => {
                 reskyline_cohorts = true;
             }
             "--refam" => {
                 refam_orthologs = true;
             }
+            "--strict-audit" => {
+                strict_audit = true;
+            }
+            "--json" => {
+                json_output = true;
+            }
+            "--cache-dir" => {
+                let _ = next_val(flag, inline_val, &mut i)?;
+            }
             "--gui-snapshot-png" => {
-                if let Some(v) = args.get(i + 1) {
-                    gui_snapshot_png = Some(PathBuf::from(v));
-                    i += 1;
-                }
+                let v = next_val(flag, inline_val, &mut i)?;
+                gui_snapshot_png = Some(PathBuf::from(v));
             }
             "--run-id" | "--id" => {
-                if let Some(v) = args.get(i + 1) {
-                    spec.run_id = v.clone();
-                    i += 1;
-                }
+                let v = next_val(flag, inline_val, &mut i)?;
+                spec.run_id = v;
+                has_explicit_run_id = true;
             }
             "--study-config" | "--study" | "--config" => {
-                if let Some(v) = args.get(i + 1) {
-                    let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
-                        Path::new(v),
-                    )?;
-                    spec.study_config_path = Some(v.clone());
-                    spec.preset_name = Some(cfg.study_slug.clone());
-                    if spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
-                        spec.run_id = cfg.run_id.clone();
-                    }
-                    spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                    spec.bootstrap_replicates = 500;
-                    spec.enable_haplotype_clusters = true;
-                    if spec.mcmc_generations == 10_000 {
-                        spec.mcmc_generations = 25_000;
-                    }
-                    i += 1;
+                let v = next_val(flag, inline_val, &mut i)?;
+                let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
+                    Path::new(&v),
+                )?;
+                spec.study_config_path = Some(v);
+                spec.preset_name = Some(cfg.study_slug.clone());
+                if !has_explicit_run_id && spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
+                    spec.run_id = cfg.run_id.clone();
+                }
+                spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                spec.bootstrap_replicates = 500;
+                spec.enable_haplotype_clusters = true;
+                if spec.mcmc_generations == 10_000 {
+                    spec.mcmc_generations = 25_000;
                 }
             }
             "--preset" => {
-                if let Some(v) = args.get(i + 1) {
-                    spec.preset_name = Some(v.clone());
-                    let v_low = v.to_ascii_lowercase();
-                    let mut matched_legacy = false;
-                    if spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
-                        if v_low.contains("coleoptera") || v_low.contains("18") {
-                            spec.run_id = "runie-3way-coleoptera-function-18".to_string();
-                            matched_legacy = true;
-                        } else if v_low.contains("rhinoloph") || v_low.contains("21") {
-                            spec.run_id = "runie-3way-rhinolophus-asia-21".to_string();
-                            matched_legacy = true;
-                        } else if is_basal_metazoa_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-3way-basal-metazoa-timetree-05".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if crate::supervisor_acanthochitonidae::is_acanthochitonidae_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-acanthochitonidae-28".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            spec.bootstrap_replicates = 500;
-                            spec.enable_haplotype_clusters = true;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if crate::supervisor_gram_positive::is_gram_positive_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-gram-positive-31".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            spec.bootstrap_replicates = 500;
-                            spec.enable_haplotype_clusters = true;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if crate::supervisor_us_ag_pests::is_us_ag_pests_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-us-ag-pests-30".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            spec.bootstrap_replicates = 500;
-                            spec.enable_haplotype_clusters = true;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if crate::supervisor_china_aus_pests::is_china_aus_pests_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-china-australia-pests-29".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            spec.bootstrap_replicates = 500;
-                            spec.enable_haplotype_clusters = true;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if is_nematoda_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-nematoda-pests-27".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            spec.bootstrap_replicates = 500;
-                            spec.enable_haplotype_clusters = true;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if is_isoptera_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-isoptera-global-26".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            spec.bootstrap_replicates = 500;
-                            spec.enable_haplotype_clusters = true;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if is_nudibranchs_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-nudibranch-global-25".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            spec.bootstrap_replicates = 500;
-                            spec.enable_haplotype_clusters = true;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if is_snails_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-invasive-snails-au-nz-24".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
-                        } else if is_bemisia_study_target(Some(v.as_str()), "") {
-                            spec.run_id = "runie-native-bemisia-whiteflies-23".to_string();
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                            matched_legacy = true;
+                let v = next_val(flag, inline_val, &mut i)?;
+                spec.preset_name = Some(v.clone());
+                let v_low = v.to_ascii_lowercase();
+                let mut matched_legacy = false;
+                if !has_explicit_run_id && spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
+                    if v_low.contains("coleoptera") || v_low.contains("18") {
+                        spec.run_id = "runie-3way-coleoptera-function-18".to_string();
+                        matched_legacy = true;
+                    } else if v_low.contains("rhinoloph") || v_low.contains("21") {
+                        spec.run_id = "runie-3way-rhinolophus-asia-21".to_string();
+                        matched_legacy = true;
+                    } else if is_basal_metazoa_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-3way-basal-metazoa-timetree-05".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if crate::supervisor_acanthochitonidae::is_acanthochitonidae_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-acanthochitonidae-28".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        spec.bootstrap_replicates = 500;
+                        spec.enable_haplotype_clusters = true;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if crate::supervisor_gram_positive::is_gram_positive_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-gram-positive-31".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        spec.bootstrap_replicates = 500;
+                        spec.enable_haplotype_clusters = true;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if crate::supervisor_us_ag_pests::is_us_ag_pests_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-us-ag-pests-30".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        spec.bootstrap_replicates = 500;
+                        spec.enable_haplotype_clusters = true;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if crate::supervisor_china_aus_pests::is_china_aus_pests_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-china-australia-pests-29".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        spec.bootstrap_replicates = 500;
+                        spec.enable_haplotype_clusters = true;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if is_nematoda_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-nematoda-pests-27".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        spec.bootstrap_replicates = 500;
+                        spec.enable_haplotype_clusters = true;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if is_isoptera_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-isoptera-global-26".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        spec.bootstrap_replicates = 500;
+                        spec.enable_haplotype_clusters = true;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if is_nudibranchs_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-nudibranch-global-25".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        spec.bootstrap_replicates = 500;
+                        spec.enable_haplotype_clusters = true;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if is_snails_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-invasive-snails-au-nz-24".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    } else if is_bemisia_study_target(Some(v.as_str()), "") {
+                        spec.run_id = "runie-native-bemisia-whiteflies-23".to_string();
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
+                        }
+                        matched_legacy = true;
+                    }
+                }
+                if !matched_legacy && spec.study_config_path.is_none() {
+                    let v_us = v.replace('-', "_");
+                    let candidates = [
+                        format!("benchmarks/studies/{}.json", v),
+                        format!("benchmarks/studies/{}.json", v_us),
+                        format!("crvscience-labs/benchmarks/studies/{}.json", v),
+                        format!("crvscience-labs/benchmarks/studies/{}.json", v_us),
+                    ];
+                    if let Some(found) = candidates.iter().find(|p| Path::new(p).is_file()) {
+                        let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
+                            Path::new(found),
+                        )?;
+                        spec.study_config_path = Some(found.clone());
+                        if !has_explicit_run_id && spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
+                            spec.run_id = cfg.run_id;
+                        }
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        spec.bootstrap_replicates = 500;
+                        spec.enable_haplotype_clusters = true;
+                        if spec.mcmc_generations == 10_000 {
+                            spec.mcmc_generations = 25_000;
                         }
                     }
-                    if !matched_legacy && spec.study_config_path.is_none() {
-                        let v_us = v.replace('-', "_");
-                        let candidates = [
-                            format!("benchmarks/studies/{}.json", v),
-                            format!("benchmarks/studies/{}.json", v_us),
-                            format!("crvscience-labs/benchmarks/studies/{}.json", v),
-                            format!("crvscience-labs/benchmarks/studies/{}.json", v_us),
-                        ];
-                        if let Some(found) = candidates.iter().find(|p| Path::new(p).is_file()) {
-                            let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
-                                Path::new(found),
-                            )?;
-                            spec.study_config_path = Some(found.clone());
-                            if spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
-                                spec.run_id = cfg.run_id;
-                            }
-                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                            spec.bootstrap_replicates = 500;
-                            spec.enable_haplotype_clusters = true;
-                            if spec.mcmc_generations == 10_000 {
-                                spec.mcmc_generations = 25_000;
-                            }
-                        }
-                    }
-                    i += 1;
                 }
             }
             "--design" | "--mode" | "--model-design" => {
-                if let Some(v) = args.get(i + 1) {
-                    spec.model_design = ModelDesignMode::from_cli_str(v);
-                    i += 1;
-                }
+                let v = next_val(flag, inline_val, &mut i)?;
+                spec.model_design = ModelDesignMode::from_cli_str(&v);
             }
             "--accessions" => {
-                if let Some(v) = args.get(i + 1) {
-                    spec.ncbi_accessions = v
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    i += 1;
-                }
+                let v = next_val(flag, inline_val, &mut i)?;
+                spec.ncbi_accessions = v
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
             }
             "--fasta" | "--input" => {
-                if let Some(v) = args.get(i + 1) {
-                    spec.fasta_paths = v
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    i += 1;
-                }
+                let v = next_val(flag, inline_val, &mut i)?;
+                spec.fasta_paths = v
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
             }
             "--runs-dir" | "--out-dir" => {
-                if let Some(v) = args.get(i + 1) {
-                    runs_root = PathBuf::from(v);
-                    i += 1;
-                }
+                let v = next_val(flag, inline_val, &mut i)?;
+                runs_root = PathBuf::from(v);
+                has_explicit_runs_dir = true;
             }
             "--generations" | "-g" => {
-                if let Some(v) = args.get(i + 1) {
-                    spec.mcmc_generations = v.parse::<usize>().unwrap_or(10_000);
-                    i += 1;
+                let v = next_val(flag, inline_val, &mut i)?;
+                let parsed = v.parse::<usize>().map_err(|_| {
+                    format!(
+                        "Invalid integer value '{}' for '{}'. Expected a positive generation count.",
+                        v, flag
+                    )
+                })?;
+                if parsed == 0 {
+                    return Err(format!("Flag '{}' requires a positive integer (> 0).", flag));
                 }
+                spec.mcmc_generations = parsed;
             }
             "--no-loopback" => {
                 spec.enable_autonomous_loopback = false;
@@ -3678,9 +3768,132 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             "--no-figures" => {
                 spec.generate_figures_and_preprint = false;
             }
-            _ => {}
+            other => {
+                return Err(format!(
+                    "Unknown bio-suite-supervisor argument '{}'. Run with --help for valid subcommands and options.",
+                    other
+                ));
+            }
         }
         i += 1;
+    }
+
+    if subcmd == "audit" {
+        let mut combined_errors = 0usize;
+        let mut config_report_opt = None;
+        let mut run_report_opt = None;
+
+        if let Some(ref cfg_path) = spec.study_config_path {
+            let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
+                Path::new(cfg_path),
+            )?;
+            let cfg_rep = crate::supervisor_manuscript::audit_declarative_study_config(&cfg);
+            combined_errors += cfg_rep.error_count;
+            config_report_opt = Some(cfg_rep);
+        }
+
+        let should_audit_run =
+            has_explicit_run_id || has_explicit_runs_dir || config_report_opt.is_none();
+        let primary_manifest = runs_root.join(&spec.run_id).join("run-manifest.json");
+        let alt_runs_root = PathBuf::from("crvscience-labs").join("runs");
+        let alt_manifest = alt_runs_root.join(&spec.run_id).join("run-manifest.json");
+        let run_manifest_path = if !should_audit_run {
+            None
+        } else if primary_manifest.is_file() {
+            Some((runs_root.join(&spec.run_id), primary_manifest))
+        } else if alt_manifest.is_file() {
+            Some((alt_runs_root.join(&spec.run_id), alt_manifest))
+        } else {
+            None
+        };
+
+        if let Some((run_dir, manifest_path)) = run_manifest_path {
+            let rep_path = run_dir.join("multi-compartment-report.json");
+            if rep_path.is_file() {
+                let m_txt = fs::read_to_string(&manifest_path).map_err(|e| e.to_string())?;
+                let m: SupervisorRunManifest =
+                    serde_json::from_str(&m_txt).map_err(|e| e.to_string())?;
+                let r_txt = fs::read_to_string(&rep_path).map_err(|e| e.to_string())?;
+                let rep: crate::supervisor_study::MultiCompartmentStudyReport =
+                    serde_json::from_str(&r_txt).map_err(|e| e.to_string())?;
+                let part_opt =
+                    crate::supermatrix_audit_util::load_partitioned_summary(Some(&run_dir));
+                let run_rep =
+                    crate::supervisor_manuscript::audit_manuscript_tables_and_gates_with_partitioned(
+                        &rep,
+                        &m,
+                        part_opt.as_ref(),
+                    );
+                combined_errors += run_rep.error_count;
+                run_report_opt = Some(run_rep);
+            } else if should_audit_run {
+                return Err(format!(
+                    "Run '{}' is missing multi-compartment-report.json at '{}'.",
+                    spec.run_id,
+                    rep_path.display()
+                ));
+            }
+        } else if should_audit_run {
+            return Err(format!(
+                "No --study-config JSON provided and no managed run found for '{}' (checked '{}' and 'crvscience-labs/runs').",
+                spec.run_id,
+                runs_root.display()
+            ));
+        }
+
+        if json_output {
+            let payload = serde_json::json!({
+                "passed": combined_errors == 0,
+                "total_errors": combined_errors,
+                "study_config_audit": config_report_opt,
+                "run_tables_audit": run_report_opt,
+            });
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?
+            );
+        } else {
+            if let Some(ref cr) = config_report_opt {
+                println!(
+                    "[audit][study-config] passed={} | errors={} | warnings={} | nodes={} | loci={}",
+                    cr.passed,
+                    cr.error_count,
+                    cr.warning_count,
+                    cr.calibrated_nodes_checked,
+                    cr.partitioned_loci_checked
+                );
+                for iss in &cr.issues {
+                    println!(
+                        "  [{:?}][{}][{}] {}",
+                        iss.severity, iss.table_or_gate, iss.code, iss.message
+                    );
+                }
+            }
+            if let Some(ref rr) = run_report_opt {
+                println!(
+                    "[audit][run-tables] passed={} | errors={} | warnings={} | nodes={} | loci_3d={} | ANCH_={}",
+                    rr.passed,
+                    rr.error_count,
+                    rr.warning_count,
+                    rr.calibrated_nodes_checked,
+                    rr.partitioned_loci_checked,
+                    rr.anch_placeholders_found
+                );
+                for iss in &rr.issues {
+                    println!(
+                        "  [{:?}][{}][{}] {}",
+                        iss.severity, iss.table_or_gate, iss.code, iss.message
+                    );
+                }
+            }
+        }
+        if combined_errors > 0 {
+            return Err(format!(
+                "bio-suite-supervisor audit failed with {} error(s).",
+                combined_errors
+            ));
+        }
+        return Ok(());
     }
 
     if subcmd == "list" {
@@ -4173,6 +4386,20 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         &ws_root,
                         &run_dir,
                     )?;
+                    if strict_audit {
+                        let part_opt = crate::supermatrix_audit_util::load_partitioned_summary(Some(&run_dir));
+                        let audit = crate::supervisor_manuscript::audit_manuscript_tables_and_gates_with_partitioned(
+                            &rep,
+                            &m,
+                            part_opt.as_ref(),
+                        );
+                        if !audit.passed {
+                            return Err(format!(
+                                "--strict-audit rejected staged export for '{}' with {} error(s).",
+                                m.run_id, audit.error_count
+                            ));
+                        }
+                    }
                     if let Ok(rep_json) = serde_json::to_string_pretty(&rep) {
                         let _ = fs::write(&rep_path, rep_json);
                     }
@@ -4325,6 +4552,20 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         &ws_root,
                         &run_dir,
                     )?;
+                    if strict_audit {
+                        let part_opt = crate::supermatrix_audit_util::load_partitioned_summary(Some(&run_dir));
+                        let audit = crate::supervisor_manuscript::audit_manuscript_tables_and_gates_with_partitioned(
+                            &rep,
+                            &m,
+                            part_opt.as_ref(),
+                        );
+                        if !audit.passed {
+                            return Err(format!(
+                                "--strict-audit rejected staged export for '{}' with {} error(s).",
+                                m.run_id, audit.error_count
+                            ));
+                        }
+                    }
                 } else {
                     crate::supervisor_figures::generate_bemisia_locked_figures(
                         &mut m,
@@ -4400,4 +4641,374 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    fn mk_args(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn supervisor_cli_handles_help_version_and_rejects_bad_flags() {
+        let cache = PoliteCacheManager::new(std::env::temp_dir().join("crv_sup_cli_test_cache"));
+        assert!(run_supervisor_cli(&mk_args(&["bio-suite-supervisor", "--help"]), &cache).is_ok());
+        assert!(run_supervisor_cli(&mk_args(&["bio-suite-supervisor", "-V"]), &cache).is_ok());
+
+        let unk = run_supervisor_cli(&mk_args(&["bio-suite-supervisor", "--not-a-real-flag"]), &cache);
+        assert!(unk.is_err());
+        assert!(unk.unwrap_err().contains("Unknown bio-suite-supervisor argument"));
+
+        let missing = run_supervisor_cli(&mk_args(&["bio-suite-supervisor", "audit", "--study-config"]), &cache);
+        assert!(missing.is_err());
+        assert!(missing.unwrap_err().contains("requires a value"));
+
+        let bad_gen = run_supervisor_cli(&mk_args(&["bio-suite-supervisor", "list", "--generations=0"]), &cache);
+        assert!(bad_gen.is_err());
+        assert!(bad_gen.unwrap_err().contains("positive integer"));
+    }
+
+    #[test]
+    fn supervisor_cli_audit_subcommand_validates_study_config_and_reconciles_sweep_32() {
+        let cache = PoliteCacheManager::new(std::env::temp_dir().join("crv_sup_cli_audit_cache"));
+        let cfg_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("benchmarks/studies/eukaryotic_nucleus_preprint32.json");
+        let cfg_str = cfg_path.to_string_lossy().to_string();
+        assert!(
+            run_supervisor_cli(
+                &mk_args(&["bio-suite-supervisor", "audit", "--study-config", &cfg_str, "--json"]),
+                &cache
+            )
+            .is_ok()
+        );
+
+        // Verify reconcile_sweep_32_partitioned_winner uses actual k_free_params, sorts by global_rank,
+        // updates delta_ln_l_vs_best, and synchronizes Table 3A + manifest.combinatorial_32chain_sweep.
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_reconcile_sweep_test_{}",
+            std::process::id()
+        ));
+        let trees_dir = tmp_dir.join("trees");
+        fs::create_dir_all(&trees_dir).expect("create temp trees dir");
+
+        let part_json = serde_json::json!({
+            "per_locus_models": [],
+            "n_taxa": 16,
+            "n_partitions": 2,
+            "total_sites": 2000,
+            "partitioned_free_params_k": 54,
+            "partitioned_ln_l": -9500.0,
+            "partitioned_aic": 19108.0,
+            "partitioned_bic": 19410.0,
+            "unpartitioned_best_model": "GTR+F+I+G4",
+            "unpartitioned_free_params_k": 40,
+            "unpartitioned_ln_l": -10000.0,
+            "unpartitioned_aic": 20080.0,
+            "unpartitioned_bic": 20304.0,
+            "delta_ln_l_partitioned_minus_unpartitioned": 500.0,
+            "delta_bic_partitioned_minus_unpartitioned": -894.0,
+            "partitioned_metrics": {
+                "engine_name": "Native", "run_model_code": "GTR", "duration_ms": 1.0,
+                "leaf_nodes": 4, "internal_nodes": 2, "total_nodes": 6, "nontrivial_splits": 1,
+                "ln_l": -9500.0, "neg_ln_l": 9500.0, "free_parameters_k": 54,
+                "aic": 19108.0, "bic": 19410.0, "total_tree_length": 1.0,
+                "mean_internal_branch_length": 0.2, "nni_moves_evaluated": 1, "nni_moves_accepted": 0,
+                "mean_branch_support_pct": 99.0, "newick_tree": "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);"
+            },
+            "partitioned_bootstrap": {
+                "b_replicates": 500, "estimator_model_code": "GENESITE",
+                "binary_ry_columns_detected": 1000, "four_state_columns_detected": 1000,
+                "nontrivial_reference_splits": 1, "mean_split_support_pct": 99.0,
+                "min_split_support_pct": 99.0, "max_split_support_pct": 99.0,
+                "identity_replicate_concordance_pct": 100.0, "identity_replicate_rf_distance": 0,
+                "estimator_self_consistent": true, "duration_ms": 1.0, "split_support_pct_by_mask": []
+            },
+            "unpartitioned_metrics": {
+                "engine_name": "Native", "run_model_code": "GTR", "duration_ms": 1.0,
+                "leaf_nodes": 4, "internal_nodes": 2, "total_nodes": 6, "nontrivial_splits": 1,
+                "ln_l": -10000.0, "neg_ln_l": 10000.0, "free_parameters_k": 40,
+                "aic": 20080.0, "bic": 20304.0, "total_tree_length": 1.0,
+                "mean_internal_branch_length": 0.2, "nni_moves_evaluated": 1, "nni_moves_accepted": 0,
+                "mean_branch_support_pct": 95.0, "newick_tree": "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);"
+            },
+            "unpartitioned_bootstrap": {
+                "b_replicates": 500, "estimator_model_code": "UNPART",
+                "binary_ry_columns_detected": 1000, "four_state_columns_detected": 1000,
+                "nontrivial_reference_splits": 1, "mean_split_support_pct": 95.0,
+                "min_split_support_pct": 95.0, "max_split_support_pct": 95.0,
+                "identity_replicate_concordance_pct": 100.0, "identity_replicate_rf_distance": 0,
+                "estimator_self_consistent": true, "duration_ms": 1.0, "split_support_pct_by_mask": []
+            },
+            "total_duration_ms": 5.0
+        });
+        fs::write(
+            trees_dir.join("partitioned_modeltest_summary.json"),
+            serde_json::to_string_pretty(&part_json).unwrap(),
+        )
+        .expect("write partitioned summary");
+
+        let mut chains = Vec::new();
+        let mut sweep_entries = Vec::new();
+        // Put Unpartitioned ahead of Partitioned initially so reconcile must shift + re-rank + re-sort
+        for mi in 0..8usize {
+            let mname = format!("M{}", mi + 1);
+            let k_u = 32 + mi;
+            let lnl_u = -10_000.0 - (mi as f64) * 5.0;
+            chains.push(crate::mcmc_skyline::CombinatorialSweepChain {
+                regime_id: "Unpartitioned-RY3".to_string(),
+                chain_rank_in_regime: mi + 1,
+                global_rank: mi + 1,
+                tool_chain_summary: "Unpart".to_string(),
+                model_name: mname.clone(),
+                k_free_params: k_u,
+                marginal_ln_l: lnl_u,
+                delta_ln_l_vs_best: -(mi as f64) * 5.0,
+                aic: -2.0 * lnl_u + 2.0 * (k_u as f64),
+                bic: -2.0 * lnl_u + (k_u as f64) * (2000.0_f64).ln(),
+                rcfv: 0.02,
+                bootstrap_support_pct: 95.0,
+                posterior_prob: 0.05,
+                msa_time_ms: 1,
+                modeltest_time_ms: 1,
+                tree_mcmc_time_ms: 1,
+                total_cpu_time_ms: 3,
+            });
+            let k_p = 32 + mi;
+            let lnl_p = -10_010.0 - (mi as f64) * 4.0;
+            chains.push(crate::mcmc_skyline::CombinatorialSweepChain {
+                regime_id: "Partitioned-RY3".to_string(),
+                chain_rank_in_regime: mi + 1,
+                global_rank: 9 + mi,
+                tool_chain_summary: "Part".to_string(),
+                model_name: mname.clone(),
+                k_free_params: k_p,
+                marginal_ln_l: lnl_p,
+                delta_ln_l_vs_best: -999.0, // deliberately stale
+                aic: -2.0 * lnl_p + 2.0 * (k_p as f64),
+                bic: -2.0 * lnl_p + (k_p as f64) * (2000.0_f64).ln(),
+                rcfv: 0.015,
+                bootstrap_support_pct: 99.0,
+                posterior_prob: 0.05,
+                msa_time_ms: 1,
+                modeltest_time_ms: 1,
+                tree_mcmc_time_ms: 1,
+                total_cpu_time_ms: 3,
+            });
+            sweep_entries.push(RunieCombinatorialSweepEntry {
+                chain_id: format!("R1-M{}", mi + 1),
+                regime_name: "Regime 1".to_string(),
+                substitution_model: mname,
+                recoding_mode: "Partitioned-RY3".to_string(),
+                aligned_cols_l: 2000,
+                distinct_patterns: 400,
+                parsimony_informative: 200,
+                ln_l: lnl_p,
+                aic: -2.0 * lnl_p + 2.0 * (k_p as f64),
+                bic: -2.0 * lnl_p + (k_p as f64) * (2000.0_f64).ln(),
+                rcfv: 0.015,
+                msa_cpu_ms: 1,
+                tree_cpu_ms: 1,
+                total_cpu_ms: 2,
+            });
+        }
+
+        let msc = crate::coalescent::CoalescentEngineRunResult {
+            engine_name: "Native".to_string(),
+            engine_mode: "Exact".to_string(),
+            taxa_count: 4,
+            gene_tree_count: 2,
+            total_quartets_evaluated: 2,
+            satisfied_quartet_score: 2,
+            normalized_quartet_score: 1.0,
+            mean_local_posterior_pp1: 0.99,
+            mean_branch_length_cu: 1.0,
+            wall_clock_ms: 1.0,
+            species_tree_newick: "((A:1,B:1):1,(C:1,D:1):1);".to_string(),
+            focal_branches: Vec::new(),
+        };
+        let mut rep = crate::supervisor_study::MultiCompartmentStudyReport {
+            study_id: "T".to_string(),
+            validation_set_id: "V".to_string(),
+            run_id: "reconcile-test".to_string(),
+            total_records_on_disk: 16,
+            quarantined_records_on_disk: 0,
+            total_raw_bp_on_disk: 32000,
+            mito_aligned_cols: 1000,
+            nuclear_aligned_cols: 1000,
+            supermatrix_aligned_cols: 2000,
+            distinct_patterns_ry3: 400,
+            parsimony_informative_ry3: 200,
+            rcfv_ry3: 0.015,
+            rcfv_codon12: 0.02,
+            rcfv_unrec4: 0.03,
+            rcfv_raw0: 0.05,
+            stage_fetch_audit_ms: 1,
+            stage_msa_ms: 1,
+            stage_modeltest_ms: 1,
+            stage_ml_ufboot_ms: 1,
+            stage_quartet_msc_ms: 1,
+            stage_codon_dnds_ms: 1,
+            stage_supermatrix_mcmc_ms: 1,
+            stage_popsets_mcmc_ms: 1,
+            total_wall_clock_ms: 8,
+            regime1_ry3_marginal_ln_l: -10_010.0,
+            regime1_ry3_post_mean_ln_l: -10_005.0,
+            regime2_codon12_marginal_ln_l: -10_000.0,
+            regime3_unrec4_marginal_ln_l: -10_200.0,
+            regime4_raw0_marginal_ln_l: -10_500.0,
+            supermatrix_ess: 500.0,
+            supermatrix_rhat: 1.0,
+            solved_ry3_ml_newick: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            solved_timetree_newick: "((A:10,B:10):10,(C:10,D:10):10);".to_string(),
+            msc_regime1_ry3: msc.clone(),
+            msc_regime2_codon12: msc.clone(),
+            msc_regime3_unrec4: msc.clone(),
+            msc_regime4_raw0: msc,
+            abba_baba_tests: Vec::new(),
+            calibrated_nodes: Vec::new(),
+            combinatorial_sweep_32_chains: chains,
+            functional_families: Vec::new(),
+            popset_skylines: Vec::new(),
+        };
+        let mut man = SupervisorRunManifest {
+            run_id: "reconcile-test".to_string(),
+            study_title: "T".to_string(),
+            study_subtitle: "S".to_string(),
+            taxonomic_scope: "M".to_string(),
+            created_timestamp_utc: "2026-12-02T00:00:00Z".to_string(),
+            model_design: ModelDesignMode::BioSuiteNativeOnly,
+            model_design_label: "Native".to_string(),
+            input_source_summary: "Cache".to_string(),
+            rayon_worker_threads: 4,
+            escalation_status: SupervisorEscalationStatus::AutonomousResolved,
+            autonomous_resolution_rate_pct: 100.0,
+            total_wall_clock_ms: 8,
+            stage_fetch_audit_ms: 1,
+            stage_msa_ms: 1,
+            stage_runie_phylo_ms: 2,
+            stage_skyline_pdb_ms: 2,
+            stage_haplotype_clusters_ms: 1,
+            stage_figures_tex_ms: 1,
+            initial_requested_count: 16,
+            final_cleaned_cohort_count: 16,
+            zero_beaker_control_count: 1,
+            total_raw_bp_cleaned: 32000,
+            sequences: Vec::new(),
+            ncbi_flagged_anomalies: Vec::new(),
+            loop_back_iterations: Vec::new(),
+            native_mafft_aligned_cols_l: 2000,
+            native_gotoh_aligned_cols_l: 2000,
+            external_mafft_aligned_cols_l: 2000,
+            distinct_site_patterns: 400,
+            parsimony_informative_sites: 200,
+            rcfv_4state_unrecoded: 0.03,
+            rcfv_ry3_cleaned: 0.015,
+            rcfv_dayhoff6_codon12: 0.02,
+            rcfv_zero_beaker_raw: 0.05,
+            k2p_native_vs_external_r: 0.999,
+            aligned_fasta_rel_path: "a.fasta".to_string(),
+            runie_9col_comparison_table: vec![
+                RunieComparisonRow {
+                    rank_label: "1st".to_string(),
+                    tool_chain: "Part".to_string(),
+                    model_summary: "Part".to_string(),
+                    marginal_ln_l: -10_010.0,
+                    delta_ln_l_vs_best: 0.0,
+                    rcfv: 0.015,
+                    runie_bootstrap: "99.0%".to_string(),
+                    posterior_z: 8.0,
+                    cpu_time_summary: "1s".to_string(),
+                },
+                RunieComparisonRow {
+                    rank_label: "2nd".to_string(),
+                    tool_chain: "Unpart".to_string(),
+                    model_summary: "Unpart".to_string(),
+                    marginal_ln_l: -10_000.0,
+                    delta_ln_l_vs_best: 10.0,
+                    rcfv: 0.02,
+                    runie_bootstrap: "95.0%".to_string(),
+                    posterior_z: 4.0,
+                    cpu_time_summary: "1s".to_string(),
+                },
+            ],
+            combinatorial_32chain_sweep: sweep_entries,
+            solved_newick_topology: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            calibrated_nodes: Vec::new(),
+            gene_family_selection: Vec::new(),
+            skyline_cohorts: Vec::new(),
+            haplotype_cohorts: Vec::new(),
+            pdb_structures: Vec::new(),
+            abba_baba_summary: "None".to_string(),
+            figures: Vec::new(),
+            latex_main_tex_rel_path: "main.tex".to_string(),
+            html_manuscript_rel_path: "single-column-manuscript.html".to_string(),
+            pdf_preprint_rel_path: "preprint.pdf".to_string(),
+        };
+
+        crate::supermatrix_audit_util::reconcile_sweep_32_partitioned_winner(
+            &mut rep,
+            &mut man,
+            &tmp_dir,
+        );
+
+        // Top entry in Vec must now be Partitioned-RY3 Rank 1 with delta 0.0
+        assert_eq!(rep.combinatorial_sweep_32_chains[0].regime_id, "Partitioned-RY3");
+        assert_eq!(rep.combinatorial_sweep_32_chains[0].global_rank, 1);
+        assert_eq!(rep.combinatorial_sweep_32_chains[0].chain_rank_in_regime, 1);
+        assert!((rep.combinatorial_sweep_32_chains[0].marginal_ln_l - (-9500.0)).abs() < 1e-3);
+        assert!(rep.combinatorial_sweep_32_chains[0].delta_ln_l_vs_best.abs() < 1e-6);
+        assert!((rep.regime1_ry3_marginal_ln_l - (-9500.0)).abs() < 1e-3);
+
+        // Table 3A must be synchronized so delta_ln_l_vs_best on row 2 is -500.0
+        assert!((man.runie_9col_comparison_table[0].marginal_ln_l - (-9500.0)).abs() < 1e-3);
+        assert!((man.runie_9col_comparison_table[1].delta_ln_l_vs_best - (-500.0)).abs() < 1e-3);
+
+        // manifest.combinatorial_32chain_sweep must match report k_free_params (32 + 14 = 46), not hardcoded 120+14
+        let r1_m1_report = rep
+            .combinatorial_sweep_32_chains
+            .iter()
+            .find(|c| c.regime_id == "Partitioned-RY3" && c.model_name == "M1")
+            .unwrap();
+        let r1_m1_man = man
+            .combinatorial_32chain_sweep
+            .iter()
+            .find(|s| s.chain_id == "R1-M1")
+            .unwrap();
+        assert_eq!(r1_m1_report.k_free_params, 46);
+        assert!((r1_m1_man.aic - r1_m1_report.aic).abs() < 1e-3);
+        assert!((r1_m1_man.bic - r1_m1_report.bic).abs() < 1e-3);
+
+        // Also test `bio-suite-supervisor audit --run-id` against this serialized run dir
+        let run_root_dir = tmp_dir.parent().unwrap();
+        let run_folder_name = tmp_dir.file_name().unwrap().to_string_lossy().to_string();
+        fs::write(
+            tmp_dir.join("run-manifest.json"),
+            serde_json::to_string_pretty(&man).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            tmp_dir.join("multi-compartment-report.json"),
+            serde_json::to_string_pretty(&rep).unwrap(),
+        )
+        .unwrap();
+        // Here partitioned_modeltest_summary.json has empty per_locus_models (mismatch with n_partitions=2),
+        // so `audit` must return Err catching T3D_PARTITION_COUNT_MISMATCH!
+        let audit_res = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "audit",
+                "--runs-dir",
+                &run_root_dir.to_string_lossy(),
+                "--run-id",
+                &run_folder_name,
+                "--json",
+            ]),
+            &cache,
+        );
+        assert!(audit_res.is_err());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
 }

@@ -3453,18 +3453,23 @@ fn optimize_substitution_model_on_tree_inner(
     } else {
         model
     };
+    let max_p = if no_inv {
+        0.0
+    } else {
+        (aln.invariant_fraction * 0.96).clamp(0.0, 0.75)
+    };
     let mut alpha = if matches!(model, PhyloRunModel::K80Gamma4) {
         0.26
     } else {
         0.58
     };
-    let mut pinv = if no_inv {
+    let mut pinv = if no_inv || max_p < 1e-4 {
         0.0
     } else {
-        (aln.invariant_fraction * 0.78).clamp(0.25, 0.46)
+        (aln.invariant_fraction * 0.78).clamp(0.0, max_p)
     };
-    let fr_w1 = 0.68f64;
-    let fr_r1 = 0.08f64;
+    let mut fr_w1 = 0.68f64;
+    let mut fr_r1 = 0.08f64;
 
     let mut best_q = build_q_from_exch_and_pi(&ex, &pi);
     let (mut best_pinv, mut best_cats) =
@@ -3482,12 +3487,34 @@ fn optimize_substitution_model_on_tree_inner(
 
     // 1. Optimize rate heterogeneity parameters (alpha & pinv, or FreeRate w1 & r1) on the tree
     if matches!(model, PhyloRunModel::GtrFreeRate2) {
-        for &cand_w1 in &[0.52, 0.60, 0.66, 0.72, 0.78] {
-            for &cand_r1 in &[0.02, 0.05, 0.09, 0.14, 0.22] {
+        for &cand_w1 in &[0.44, 0.54, 0.62, 0.70, 0.78, 0.85] {
+            for &cand_r1 in &[0.02, 0.05, 0.09, 0.15, 0.25] {
                 let (p_i, cats) =
                     build_rate_cats_from_params(effective_rate_model, alpha, pinv, cand_w1, cand_r1);
                 let lnl = evaluate_tree_log_likelihood_inner(nodes, aln, &best_q, &pi, p_i, &cats, 1.0, parallel);
-                if lnl > best_lnl {
+                if lnl.is_finite() && lnl > best_lnl {
+                    best_lnl = lnl;
+                    fr_w1 = cand_w1;
+                    fr_r1 = cand_r1;
+                    best_pinv = p_i;
+                    best_cats = cats;
+                }
+            }
+        }
+        // Local refinement around winning FreeRate-2 (w1, r1)
+        let base_w1 = fr_w1;
+        let base_r1 = fr_r1;
+        for &dw in &[-0.04, 0.0, 0.04] {
+            for &rmult in &[0.65, 1.0, 1.45] {
+                if dw == 0.0 && (rmult - 1.0_f64).abs() < 1e-12 {
+                    continue;
+                }
+                let cand_w1 = (base_w1 + dw).clamp(0.10, 0.90);
+                let cand_r1 = (base_r1 * rmult).clamp(0.005, 0.85);
+                let (p_i, cats) =
+                    build_rate_cats_from_params(effective_rate_model, alpha, pinv, cand_w1, cand_r1);
+                let lnl = evaluate_tree_log_likelihood_inner(nodes, aln, &best_q, &pi, p_i, &cats, 1.0, parallel);
+                if lnl.is_finite() && lnl > best_lnl {
                     best_lnl = lnl;
                     best_pinv = p_i;
                     best_cats = cats;
@@ -3495,49 +3522,49 @@ fn optimize_substitution_model_on_tree_inner(
             }
         }
     } else {
-        // Optimize pinv (if +I model) and Gamma shape alpha
-        if !no_inv {
-            let max_p = (aln.invariant_fraction * 0.96).min(0.475);
-            for &cand_p in &[0.18, 0.26, 0.34, 0.40, max_p] {
+        // Optimize pinv (if +I model, bounded by empirical invariant fraction up to 0.75) and Gamma shape alpha
+        if !no_inv && max_p >= 1e-4 {
+            for &cand_p in &[0.0, 0.25 * max_p, 0.50 * max_p, 0.75 * max_p, max_p] {
                 let (p_i, cats) =
                     build_rate_cats_from_params(effective_rate_model, alpha, cand_p, fr_w1, fr_r1);
                 let lnl = evaluate_tree_log_likelihood_inner(nodes, aln, &best_q, &pi, p_i, &cats, 1.0, parallel);
-                if lnl > best_lnl {
+                if lnl.is_finite() && lnl > best_lnl {
                     best_lnl = lnl;
-                    pinv = cand_p;
+                    pinv = p_i;
                     best_pinv = p_i;
                     best_cats = cats;
                 }
             }
         }
-        for &cand_a in &[0.18, 0.24, 0.32, 0.42, 0.55, 0.72, 0.95, 1.25] {
+        for &cand_a in &[0.10, 0.16, 0.24, 0.35, 0.50, 0.72, 1.05, 1.60, 2.60, 4.50] {
             let (p_i, cats) = build_rate_cats_from_params(effective_rate_model, cand_a, pinv, fr_w1, fr_r1);
             let lnl = evaluate_tree_log_likelihood_inner(nodes, aln, &best_q, &pi, p_i, &cats, 1.0, parallel);
-            if lnl > best_lnl {
+            if lnl.is_finite() && lnl > best_lnl {
                 best_lnl = lnl;
                 alpha = cand_a;
                 best_pinv = p_i;
                 best_cats = cats;
             }
         }
-        // Joint fine-tuning of (pinv, alpha)
-        let pinv_grid = if no_inv {
+        // Joint fine-tuning around frozen (base_pinv, base_alpha) so loop order never drifts
+        let base_alpha = alpha;
+        let base_pinv = pinv;
+        let pinv_grid = if no_inv || max_p < 1e-4 {
             vec![0.0]
         } else {
             vec![
-                (pinv * 0.85).clamp(0.05, 0.47),
-                pinv,
-                (pinv * 1.12).clamp(0.05, 0.475),
+                (base_pinv * 0.85).clamp(0.0, max_p),
+                base_pinv,
+                (base_pinv * 1.15).clamp(0.0, max_p),
             ]
         };
         for &cand_p in &pinv_grid {
             for &mult in &[0.86, 0.94, 1.0, 1.06, 1.15] {
-                let cand_a = (alpha * mult).clamp(0.10, 3.0);
+                let cand_a = (base_alpha * mult).clamp(0.08, 9.99);
                 let (p_i, cats) = build_rate_cats_from_params(effective_rate_model, cand_a, cand_p, fr_w1, fr_r1);
                 let lnl = evaluate_tree_log_likelihood_inner(nodes, aln, &best_q, &pi, p_i, &cats, 1.0, parallel);
-                if lnl > best_lnl {
+                if lnl.is_finite() && lnl > best_lnl {
                     best_lnl = lnl;
-                    alpha = cand_a;
                     best_pinv = p_i;
                     best_cats = cats;
                 }
@@ -6552,5 +6579,86 @@ mod tests {
             solve_native_ml_tree_with_fit(&seqs, &labels, &aln, PhyloRunModel::GtrInvGamma4Fast);
         assert!(fit_fast.metrics.ln_l.is_finite() && fit_fast.metrics.ln_l < 0.0);
         assert_eq!(fit_fast.best_pool_idx, 2);
+    }
+
+    #[test]
+    fn test_optimize_substitution_model_pinv_domain_and_nesting() {
+        let mut rng = DeterministicLcg64::new(splitmix64(2026120214));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let labels: Vec<String> = (0..6).map(|i| format!("T{i}")).collect();
+
+        // Case A: Conserved alignment (~82% invariant sites, 18% fast-evolving sites)
+        let root_cons: Vec<u8> = (0..300)
+            .map(|_| bases[rng.gen_range_usize(4)])
+            .collect();
+        let mut seqs_cons = Vec::with_capacity(6);
+        for t in 0..6 {
+            let mut s = root_cons.clone();
+            for col in 0..54 {
+                if rng.gen_range_usize(100) < 60 {
+                    s[col] = bases[((s[col] as usize) + t + 1) % 4];
+                }
+            }
+            seqs_cons.push(String::from_utf8(s).unwrap());
+        }
+        let aln_cons = compress_alignment_and_estimate_rates(&seqs_cons);
+        assert!(aln_cons.invariant_fraction > 0.75);
+        let fit_cons =
+            solve_native_ml_tree_with_fit(&seqs_cons, &labels, &aln_cons, PhyloRunModel::GtrInvGamma4Fast);
+        let (_, _, pinv_cons, _, lnl_inv_cons) = optimize_substitution_model_on_tree_seq(
+            &fit_cons.nodes,
+            &aln_cons,
+            PhyloRunModel::GtrInvGamma4Full,
+            false,
+        );
+        let (_, _, pinv_no_inv_cons, _, lnl_g4_cons) = optimize_substitution_model_on_tree_seq(
+            &fit_cons.nodes,
+            &aln_cons,
+            PhyloRunModel::GtrInvGamma4Full,
+            true,
+        );
+        assert_eq!(pinv_no_inv_cons, 0.0);
+        assert!(
+            pinv_cons > 0.48 && pinv_cons <= 0.75,
+            "High-invariant locus should explore pinv in (0.48, 0.75], got {pinv_cons}"
+        );
+        assert!(
+            lnl_inv_cons >= lnl_g4_cons - 1e-6,
+            "GTR+F+I+G4 ({lnl_inv_cons}) must not trail nested GTR+F+G4 ({lnl_g4_cons})"
+        );
+
+        // Case B: Hypervariable alignment (< 12% invariant sites) — pinv must never exceed observed invariant_fraction
+        let mut seqs_var = Vec::with_capacity(6);
+        for _ in 0..6 {
+            let s: Vec<u8> = (0..200)
+                .map(|_| bases[rng.gen_range_usize(4)])
+                .collect();
+            seqs_var.push(String::from_utf8(s).unwrap());
+        }
+        let aln_var = compress_alignment_and_estimate_rates(&seqs_var);
+        assert!(aln_var.invariant_fraction < 0.15);
+        let fit_var =
+            solve_native_ml_tree_with_fit(&seqs_var, &labels, &aln_var, PhyloRunModel::GtrInvGamma4Fast);
+        let (_, _, pinv_var, _, lnl_inv_var) = optimize_substitution_model_on_tree_seq(
+            &fit_var.nodes,
+            &aln_var,
+            PhyloRunModel::GtrInvGamma4Full,
+            false,
+        );
+        let (_, _, _, _, lnl_g4_var) = optimize_substitution_model_on_tree_seq(
+            &fit_var.nodes,
+            &aln_var,
+            PhyloRunModel::GtrInvGamma4Full,
+            true,
+        );
+        assert!(
+            pinv_var <= aln_var.invariant_fraction + 1e-9,
+            "pinv ({pinv_var}) must stay <= observed invariant_fraction ({})",
+            aln_var.invariant_fraction
+        );
+        assert!(
+            lnl_inv_var >= lnl_g4_var - 1e-6,
+            "GTR+F+I+G4 ({lnl_inv_var}) must nest above GTR+F+G4 ({lnl_g4_var})"
+        );
     }
 }

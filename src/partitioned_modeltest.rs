@@ -16,9 +16,10 @@ use crate::tree_builder::{
     evaluate_tree_log_likelihood_seq, extract_canonical_splits_from_ml_nodes,
     finalize_tree_metrics, format_ml_newick, infer_native_ml_tree_with_bootstrap,
     map_columns_to_patterns, optimize_substitution_model_on_tree_parallel,
-    parse_newick_to_ml_nodes, run_inside_outside_pulley_pass, solve_native_ml_tree_with_fit,
-    CompressedAlignment, MlBootstrapReport, MlTreeNode, PhyloRunModel, SingleTreeRunMetrics,
-    SITE_PATTERN_CHUNK_SIZE,
+    optimize_substitution_model_on_tree_seq, parse_newick_to_ml_nodes,
+    run_inside_outside_pulley_pass, solve_native_ml_tree_with_fit,
+    yang_exact_discrete_gamma4_rates, CompressedAlignment, MlBootstrapReport, MlTreeNode,
+    PhyloRunModel, SingleTreeRunMetrics, SITE_PATTERN_CHUNK_SIZE,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -131,21 +132,36 @@ fn golden_optimize_1d<F>(mut lo: f64, mut hi: f64, grid: &[f64], iters: usize, m
 where
     F: FnMut(f64) -> f64,
 {
-    let mut best_x = grid.first().copied().unwrap_or(1.0).clamp(lo, hi);
+    let is_better = |cand: f64, best: f64| -> bool {
+        cand.is_finite() && (!best.is_finite() || cand > best)
+    };
+    let mut best_x = grid.first().copied().unwrap_or(0.5 * (lo + hi)).clamp(lo, hi);
     let mut best_y = eval(best_x);
-    let mut best_idx = 0usize;
-    for (gi, &x) in grid.iter().enumerate() {
+    for &x in grid.iter().skip(1) {
         let xc = x.clamp(lo, hi);
+        if (xc - best_x).abs() <= 1e-12 {
+            continue;
+        }
         let y = eval(xc);
-        if y > best_y {
+        if is_better(y, best_y) {
             best_y = y;
             best_x = xc;
-            best_idx = gi;
         }
     }
     if grid.len() >= 2 {
-        lo = if best_idx > 0 { grid[best_idx - 1].clamp(lo, hi) } else { lo };
-        hi = if best_idx + 1 < grid.len() { grid[best_idx + 1].clamp(lo, hi) } else { hi };
+        let mut left_bound = lo;
+        let mut right_bound = hi;
+        for &x in grid {
+            let xc = x.clamp(lo, hi);
+            if xc < best_x - 1e-9 && xc > left_bound {
+                left_bound = xc;
+            }
+            if xc > best_x + 1e-9 && xc < right_bound {
+                right_bound = xc;
+            }
+        }
+        lo = left_bound;
+        hi = right_bound;
     }
     if hi <= lo + 1e-6 {
         return (best_x, best_y);
@@ -155,14 +171,22 @@ where
     let mut x2 = lo + phi * (hi - lo);
     let mut f1 = eval(x1);
     let mut f2 = eval(x2);
+    if is_better(f1, best_y) {
+        best_y = f1;
+        best_x = x1;
+    }
+    if is_better(f2, best_y) {
+        best_y = f2;
+        best_x = x2;
+    }
     for _ in 0..iters {
-        if f1 < f2 {
+        if !f1.is_finite() || (f2.is_finite() && f1 < f2) {
             lo = x1;
             x1 = x2;
             f1 = f2;
             x2 = lo + phi * (hi - lo);
             f2 = eval(x2);
-            if f2 > best_y {
+            if is_better(f2, best_y) {
                 best_y = f2;
                 best_x = x2;
             }
@@ -172,7 +196,7 @@ where
             f2 = f1;
             x1 = hi - phi * (hi - lo);
             f1 = eval(x1);
-            if f1 > best_y {
+            if is_better(f1, best_y) {
                 best_y = f1;
                 best_x = x1;
             }
@@ -180,7 +204,7 @@ where
     }
     let mid = 0.5 * (lo + hi);
     let f_mid = eval(mid);
-    if f_mid > best_y {
+    if is_better(f_mid, best_y) {
         best_y = f_mid;
         best_x = mid;
     }
@@ -261,6 +285,62 @@ fn eval_partitioned_lnl_coarse_reference(nodes: &[MlTreeNode], parts: &[FittedPa
     per_part.into_iter().sum()
 }
 
+/// Invert the strictly monotone discrete 4-category Yang (1994) Gamma variance back to the
+/// exact shape parameter $\alpha$ (avoiding the >2x upward bias of continuous `1 / Var` on 4 bins).
+fn invert_yang_discrete_gamma4_alpha(cats: &[(f64, f64)], pinv: f64) -> f64 {
+    let scale = (1.0 - pinv).max(0.05);
+    let v_obs: f64 = cats
+        .iter()
+        .map(|&(r, _)| {
+            let s = r * scale;
+            (s - 1.0).powi(2)
+        })
+        .sum::<f64>()
+        / (cats.len().max(1) as f64);
+    if !v_obs.is_finite() || v_obs <= 1e-9 {
+        return 9.99;
+    }
+    let discrete_var = |alpha: f64| -> f64 {
+        let g = yang_exact_discrete_gamma4_rates(alpha);
+        0.25 * g.iter().map(|&r| (r - 1.0).powi(2)).sum::<f64>()
+    };
+    let mut lo = 0.05_f64;
+    let mut hi = 50.0_f64;
+    let v_lo = discrete_var(lo);
+    let v_hi = discrete_var(hi);
+    if v_obs >= v_lo {
+        return lo;
+    }
+    if v_obs <= v_hi {
+        return 9.99;
+    }
+    for _ in 0..48 {
+        let mid = (lo * hi).sqrt();
+        if discrete_var(mid) > v_obs {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo * hi).sqrt().clamp(0.05, 9.99)
+}
+
+/// Parse `(w1, r1)` from a serialized `GTR+F+R2` summary string (`"R2 (r1=..., w1=...; r2=...)"`).
+fn parse_freerate_r2_summary(s: &str) -> Option<(f64, f64)> {
+    let parse_key = |key: &str| -> Option<f64> {
+        let pos = s.find(key)?;
+        let val = s[pos + key.len()..]
+            .split([',', ')', ';', ' '])
+            .next()?
+            .parse::<f64>()
+            .ok()?;
+        if val.is_finite() { Some(val) } else { None }
+    };
+    let r1 = parse_key("r1=")?;
+    let w1 = parse_key("w1=")?;
+    Some((w1.clamp(0.10, 0.90), r1.clamp(0.005, 0.85)))
+}
+
 fn summarize_rate_cats_and_kappa(
     model_code: &str,
     q: &[[f64; 4]; 4],
@@ -284,20 +364,11 @@ fn summarize_rate_cats_and_kappa(
         "Uniform".to_string()
     } else if model_code == "GTR+F+R2" && cats.len() == 2 {
         format!(
-            "R2 (r1={:.2}, w1={:.2}; r2={:.2})",
+            "R2 (r1={:.3}, w1={:.3}; r2={:.3})",
             cats[0].0, cats[0].1, cats[1].0
         )
     } else {
-        let scale = (1.0 - pinv).max(0.05);
-        let var: f64 = cats
-            .iter()
-            .map(|&(r, _)| {
-                let s = r * scale;
-                (s - 1.0).powi(2)
-            })
-            .sum::<f64>()
-            / (cats.len().max(1) as f64);
-        let alpha_est = (1.0 / var.max(0.025)).clamp(0.08, 9.99);
+        let alpha_est = invert_yang_discrete_gamma4_alpha(cats, pinv);
         if pinv > 0.001 {
             format!("I+G4 (pinv={:.2}, a={:.2})", pinv, alpha_est)
         } else {
@@ -359,31 +430,149 @@ fn compute_locus_composition_stats(seqs_p: &[String]) -> (usize, f64, f64) {
     (taxa_present, gc_pct, rcfv)
 }
 
-/// Normalize proportional partition rates so length-weighted mean equals 1.0,
-/// scaling non-root tree branch lengths inversely to preserve `r_p * b_e` exactly.
+/// Exact water-filling projection of positive raw partition rates onto `[r_min, r_max]`
+/// satisfying $\frac{1}{L}\sum_p L_p \tilde{r}_p = 1.0$. Returns `(projected_rates, scale_lambda)`
+/// where every interior (unclamped) partition satisfies $\tilde{r}_p = r_p / \lambda$, so multiplying
+/// tree branch lengths by $\lambda$ preserves $r_p b_e$ identically on all unclamped loci.
+fn project_bounded_proportional_rates(
+    raw_rates: &[f64],
+    lengths: &[usize],
+    r_min: f64,
+    r_max: f64,
+) -> (Vec<f64>, f64) {
+    let n = raw_rates.len().min(lengths.len());
+    if n == 0 {
+        return (Vec::new(), 1.0);
+    }
+    let total_len: usize = lengths[..n].iter().sum();
+    if total_len == 0 || r_min >= 1.0 || r_max <= 1.0 {
+        return (vec![1.0; n], 1.0);
+    }
+    let clean_rates: Vec<f64> = raw_rates[..n]
+        .iter()
+        .map(|&r| if r.is_finite() && r > 1e-12 { r } else { 1.0 })
+        .collect();
+    let total_len_f = total_len as f64;
+    let r_bar: f64 = clean_rates
+        .iter()
+        .zip(lengths[..n].iter())
+        .map(|(&r, &l)| (l as f64) * r)
+        .sum::<f64>()
+        / total_len_f;
+    if !r_bar.is_finite() || r_bar <= 1e-12 {
+        return (vec![1.0; n], 1.0);
+    }
+
+    // Exact unconstrained fast path when no partition hits [r_min, r_max]
+    let mut all_interior = true;
+    let mut fast_out = Vec::with_capacity(n);
+    for &r in &clean_rates {
+        let scaled = r / r_bar;
+        if scaled < r_min || scaled > r_max {
+            all_interior = false;
+            break;
+        }
+        fast_out.push(scaled);
+    }
+    if all_interior {
+        return (fast_out, r_bar);
+    }
+
+    // Strictly decreasing f(lambda) = (1/L) * sum_p L_p * clamp(r_p / lambda, r_min, r_max)
+    let mut min_r = f64::INFINITY;
+    let mut max_r = 0.0_f64;
+    for &r in &clean_rates {
+        if r < min_r {
+            min_r = r;
+        }
+        if r > max_r {
+            max_r = r;
+        }
+    }
+    let mut lam_lo = (min_r / r_max).max(1e-15);
+    let mut lam_hi = (max_r / r_min).max(lam_lo * 1.0001);
+    let eval_mean = |lam: f64| -> f64 {
+        clean_rates
+            .iter()
+            .zip(lengths[..n].iter())
+            .map(|(&r, &l)| (l as f64) * (r / lam).clamp(r_min, r_max))
+            .sum::<f64>()
+            / total_len_f
+    };
+    for _ in 0..64 {
+        let mid = (lam_lo * lam_hi).sqrt();
+        if eval_mean(mid) > 1.0 {
+            lam_lo = mid;
+        } else {
+            lam_hi = mid;
+        }
+    }
+    let lam = (lam_lo * lam_hi).sqrt();
+    let projected: Vec<f64> = clean_rates
+        .iter()
+        .map(|&r| (r / lam).clamp(r_min, r_max))
+        .collect();
+    (projected, lam)
+}
+
+/// Normalize proportional partition rates so length-weighted mean equals 1.0 even when
+/// individual loci hit `[0.05, 8.0]`, scaling non-root tree branch lengths by the exact
+/// projection scale $\lambda$ to preserve `r_p * b_e` on all interior loci.
 fn normalize_partition_rates_and_branches(nodes: &mut [MlTreeNode], parts: &mut [FittedPartition]) {
     let root_id = nodes.len().saturating_sub(1);
-    let total_len: usize = parts.iter().map(|p| p.aln.n_sites).sum();
+    if parts.is_empty() {
+        return;
+    }
+    let raw_rates: Vec<f64> = parts.iter().map(|p| p.rate_r).collect();
+    let lengths: Vec<usize> = parts.iter().map(|p| p.aln.n_sites).collect();
+    let total_len: usize = lengths.iter().sum();
     if total_len == 0 {
         return;
     }
-    let weighted_sum: f64 = parts
-        .iter()
-        .map(|p| (p.aln.n_sites as f64) * p.rate_r)
-        .sum();
-    let r_bar = weighted_sum / (total_len as f64);
-    if r_bar <= 1e-8 {
-        return;
-    }
-    for p in parts.iter_mut() {
-        p.rate_r = (p.rate_r / r_bar).clamp(0.05, 8.0);
+    let (projected, lam) = project_bounded_proportional_rates(&raw_rates, &lengths, 0.05, 8.0);
+    for (p, r_new) in parts.iter_mut().zip(projected.into_iter()) {
+        p.rate_r = r_new;
         p.summary.proportional_rate_r = round4(p.rate_r);
     }
     for (ni, nd) in nodes.iter_mut().enumerate() {
         if ni != root_id {
-            nd.branch_len = (nd.branch_len * r_bar).clamp(1e-5, 5.0);
+            nd.branch_len = (nd.branch_len * lam).clamp(1e-5, 5.0);
         }
     }
+}
+
+/// Recompute exact per-locus log-likelihoods, AIC, BIC, and proportional rate summaries on the
+/// final solved tree so $\sum_p \text{locus\_ln\_l}_p = \text{partitioned\_ln\_l}$ exactly.
+fn sync_fitted_partition_summaries(nodes: &[MlTreeNode], parts: &mut [FittedPartition]) -> f64 {
+    if nodes.is_empty() || parts.is_empty() {
+        return 0.0;
+    }
+    let locus_lnls: Vec<f64> = parts
+        .par_iter()
+        .map(|p| {
+            evaluate_tree_log_likelihood_seq(
+                nodes,
+                &p.aln,
+                &p.q,
+                &p.pi,
+                p.pinv,
+                &p.rate_cats,
+                p.rate_r,
+            )
+        })
+        .collect();
+    let mut total_lnl = 0.0_f64;
+    for (p, lnl) in parts.iter_mut().zip(locus_lnls.into_iter()) {
+        total_lnl += lnl;
+        p.locus_ln_l = round4(lnl);
+        p.summary.proportional_rate_r = round4(p.rate_r);
+        p.summary.locus_ln_l = round4(lnl);
+        let len_bp = p.aln.n_sites.max(1);
+        let k_eff = (p.winning_k_subst + 1) as f64;
+        p.summary.locus_aic = round4(-2.0 * lnl + 2.0 * k_eff);
+        p.summary.locus_bic = round4(-2.0 * lnl + k_eff * (len_bp as f64).ln());
+    }
+    total_lnl
 }
 
 fn is_valid_binary_tree(root: usize, nodes: &[MlTreeNode], n_taxa: usize) -> bool {
@@ -480,17 +669,17 @@ fn try_partitioned_nni_edge(
         let lnl_0 = eval_partitioned_lnl(&cand, parts);
         let mut local_best_lnl = lnl_0;
         let mut local_best_bl = orig_bl;
-        if lnl_0 > best_lnl - 3.5 {
-            for &mult in &[0.65_f64, 1.35_f64] {
-                cand[child_id].branch_len = (orig_bl * mult).clamp(1e-5, 3.0);
+        if lnl_0.is_finite() && lnl_0 > best_lnl - 6.0 {
+            for &mult in &[0.25_f64, 0.65_f64, 1.45_f64, 2.40_f64] {
+                cand[child_id].branch_len = (orig_bl * mult).clamp(1e-5, 3.5);
                 let lnl_m = eval_partitioned_lnl(&cand, parts);
-                if lnl_m > local_best_lnl {
+                if lnl_m.is_finite() && lnl_m > local_best_lnl {
                     local_best_lnl = lnl_m;
                     local_best_bl = cand[child_id].branch_len;
                 }
             }
         }
-        if local_best_lnl > best_lnl + 1e-4 {
+        if local_best_lnl.is_finite() && local_best_lnl > best_lnl + 1e-4 {
             best_lnl = local_best_lnl;
             best_choice = Some((swap_mode, local_best_bl));
         }
@@ -578,19 +767,34 @@ fn optimize_partitioned_topology_and_branches(
     }
 
     // Coordinate edge-length optimization across all non-root branches under exact partitioned likelihood
-    for ei in 0..root_id {
-        let b0 = nodes[ei].branch_len.clamp(1e-5, 2.5);
-        let lo = (b0 * 0.45).max(1e-5);
-        let hi = (b0 * 2.15).min(3.5);
-        let grid = [lo, b0 * 0.72, b0 * 0.89, b0, b0 * 1.14, b0 * 1.42, hi];
-        let mut cand = nodes.to_vec();
-        let (best_b, best_l) = golden_optimize_1d(lo, hi, &grid, 7, |b| {
-            cand[ei].branch_len = b;
-            eval_partitioned_lnl(&cand, parts)
-        });
-        if best_l > cur_lnl {
-            nodes[ei].branch_len = best_b;
-            cur_lnl = best_l;
+    for pass in 0..2 {
+        let pass_start_lnl = cur_lnl;
+        for ei in 0..root_id {
+            let b0 = nodes[ei].branch_len.clamp(1e-5, 3.5);
+            let lo = (b0 * 0.12).max(1e-5);
+            let hi = (b0 * 4.0).clamp(0.25, 4.0);
+            let grid = [
+                lo,
+                (b0 * 0.28).clamp(lo, hi),
+                (b0 * 0.58).clamp(lo, hi),
+                (b0 * 0.84).clamp(lo, hi),
+                b0.clamp(lo, hi),
+                (b0 * 1.30).clamp(lo, hi),
+                (b0 * 2.10).clamp(lo, hi),
+                hi,
+            ];
+            let mut cand = nodes.to_vec();
+            let (best_b, best_l) = golden_optimize_1d(lo, hi, &grid, 7, |b| {
+                cand[ei].branch_len = b;
+                eval_partitioned_lnl(&cand, parts)
+            });
+            if best_l.is_finite() && best_l > cur_lnl {
+                nodes[ei].branch_len = best_b;
+                cur_lnl = best_l;
+            }
+        }
+        if pass == 0 && (cur_lnl - pass_start_lnl) < 0.05 {
+            break;
         }
     }
 
@@ -604,16 +808,11 @@ fn optimize_partitioned_topology_and_branches(
             })
         })
         .collect();
-    for (p, (r_new, lnl_new)) in parts.iter_mut().zip(new_rates.into_iter()) {
+    for (p, (r_new, _)) in parts.iter_mut().zip(new_rates.into_iter()) {
         p.rate_r = r_new;
-        p.locus_ln_l = round4(lnl_new);
-        p.summary.locus_ln_l = round4(lnl_new);
-        let len_bp = p.aln.n_sites.max(1);
-        p.summary.locus_aic = round4(-2.0 * lnl_new + 2.0 * ((p.winning_k_subst + 1) as f64));
-        p.summary.locus_bic = round4(-2.0 * lnl_new + ((p.winning_k_subst + 1) as f64) * (len_bp as f64).ln());
     }
     normalize_partition_rates_and_branches(nodes, parts);
-    cur_lnl = eval_partitioned_lnl(nodes, parts);
+    cur_lnl = sync_fitted_partition_summaries(nodes, parts);
     (cur_lnl, eval_cnt, acc_cnt)
 }
 
@@ -901,7 +1100,8 @@ pub fn infer_partitioned_supermatrix_ml_with_bootstrap(
         t0,
     )?;
 
-    // Final exact parameter counts and information criteria
+    // Final exact parameter counts and information criteria (syncing per-locus summaries to the final tree)
+    part_exact_lnl = sync_fitted_partition_summaries(&part_nodes, &mut fitted_parts);
     let n_partitions = fitted_parts.len();
     let sum_k_subst: usize = fitted_parts.iter().map(|p| p.winning_k_subst).sum();
     let unrooted_branches = 2 * n_taxa.saturating_sub(3);
@@ -1026,6 +1226,33 @@ fn run_partitioned_genesite_ufboot_stage(
     let explored_trees: Vec<(Vec<MlTreeNode>, bool)> = (0..m_explore)
         .into_par_iter()
         .map(|m| {
+            if m < 2 * ref_int_edges.len() {
+                let (u, side, child_id, sib_id) = ref_int_edges[m / 2];
+                let swap_mode = (m % 2) as u8;
+                let mut cand = part_nodes.clone();
+                if let (Some(a_id), Some(b_id)) = (cand[child_id].left, cand[child_id].right) {
+                    if swap_mode == 0 {
+                        cand[child_id].right = Some(sib_id);
+                        if side == 0 {
+                            cand[u].right = Some(b_id);
+                        } else {
+                            cand[u].left = Some(b_id);
+                        }
+                    } else {
+                        cand[child_id].left = Some(sib_id);
+                        if side == 0 {
+                            cand[u].right = Some(a_id);
+                        } else {
+                            cand[u].left = Some(a_id);
+                        }
+                    }
+                    if is_valid_binary_tree(cand.len().saturating_sub(1), &cand, n_taxa) {
+                        return (cand, false);
+                    }
+                }
+                return (part_nodes.clone(), false);
+            }
+
             let mut rng = DeterministicLcg64::new(splitmix64(seed ^ 0x5041_5254_u64 ^ (m as u64 + 1)));
             let n_p = fitted_parts.len();
             let mut locus_mult = vec![1usize; n_p];
@@ -1054,41 +1281,69 @@ fn run_partitioned_genesite_ufboot_stage(
                 }
             }
 
-            if m < 2 * ref_int_edges.len() {
-                let (u, side, child_id, sib_id) = ref_int_edges[m / 2];
-                let swap_mode = (m % 2) as u8;
-                let mut cand = part_nodes.clone();
-                if let (Some(a_id), Some(b_id)) = (cand[child_id].left, cand[child_id].right) {
-                    if swap_mode == 0 {
-                        cand[child_id].right = Some(sib_id);
-                        if side == 0 {
-                            cand[u].right = Some(b_id);
-                        } else {
-                            cand[u].left = Some(b_id);
-                        }
-                    } else {
-                        cand[child_id].left = Some(sib_id);
-                        if side == 0 {
-                            cand[u].right = Some(a_id);
-                        } else {
-                            cand[u].left = Some(a_id);
-                        }
-                    }
-                    if is_valid_binary_tree(cand.len().saturating_sub(1), &cand, n_taxa) {
-                        return (cand, false);
+            let g = m - 2 * ref_int_edges.len();
+            if g < 8 {
+                let aln_rep = compact_weighted_alignment(full_aln, &pat_w);
+                let mut cand = if g == 0 {
+                    part_nodes.clone()
+                } else {
+                    apply_stochastic_nni_perturbation(part_nodes, n_taxa, g % 4 + 1, &mut rng)
+                };
+                let mut ev = 0usize;
+                let mut acc = 0usize;
+                run_inside_outside_pulley_pass(
+                    &mut cand,
+                    n_taxa,
+                    &aln_rep,
+                    guide_q,
+                    guide_pi,
+                    guide_pinv,
+                    guide_cats,
+                    true,
+                    &mut ev,
+                    &mut acc,
+                );
+                (cand, g > 0)
+            } else if g < 16 {
+                let aln_rep = compact_weighted_alignment(full_aln, &pat_w);
+                let cands = build_weighted_bionj_pool(
+                    raw_aligned_strings,
+                    labels,
+                    best_unpart_rm,
+                    None,
+                    Some(&col_w),
+                    is_binary_col,
+                    &[0, 1, 2],
+                );
+                let mut best_n = part_nodes.clone();
+                let mut best_l = f64::NEG_INFINITY;
+                for (_, mut cn) in cands {
+                    let mut ev = 0usize;
+                    let mut acc = 0usize;
+                    let lnl = run_inside_outside_pulley_pass(
+                        &mut cn,
+                        n_taxa,
+                        &aln_rep,
+                        &init_q_full,
+                        &init_pi_full,
+                        init_pinv_full,
+                        &init_cats_full,
+                        true,
+                        &mut ev,
+                        &mut acc,
+                    );
+                    if lnl > best_l || best_l.is_infinite() {
+                        best_l = lnl;
+                        best_n = cn;
                     }
                 }
-                (part_nodes.clone(), false)
+                (best_n, true)
             } else {
-                let g = m - 2 * ref_int_edges.len();
-                if g < 8 {
-                    let aln_rep = compact_weighted_alignment(full_aln, &pat_w);
-                    let mut cand = if g == 0 {
-                        part_nodes.clone()
-                    } else {
-                        apply_stochastic_nni_perturbation(part_nodes, n_taxa, g % 4 + 1, &mut rng)
-                    };
-                    let mut ev = 0usize;
+                let aln_rep = compact_weighted_alignment(full_aln, &pat_w);
+                let n_swaps = 2 + (g % 5) * 2;
+                let mut cand = apply_stochastic_nni_perturbation(part_nodes, n_taxa, n_swaps, &mut rng);
+                let mut ev = 0usize;
+                for _ in 0..2 {
                     let mut acc = 0usize;
                     run_inside_outside_pulley_pass(
                         &mut cand,
@@ -1102,66 +1357,11 @@ fn run_partitioned_genesite_ufboot_stage(
                         &mut ev,
                         &mut acc,
                     );
-                    (cand, g > 0)
-                } else if g < 16 {
-                    let aln_rep = compact_weighted_alignment(full_aln, &pat_w);
-                    let cands = build_weighted_bionj_pool(
-                        raw_aligned_strings,
-                        labels,
-                        best_unpart_rm,
-                        None,
-                        Some(&col_w),
-                        is_binary_col,
-                        &[0, 1, 2],
-                    );
-                    let mut best_n = part_nodes.clone();
-                    let mut best_l = f64::NEG_INFINITY;
-                    for (_, mut cn) in cands {
-                        let mut ev = 0usize;
-                        let mut acc = 0usize;
-                        let lnl = run_inside_outside_pulley_pass(
-                            &mut cn,
-                            n_taxa,
-                            &aln_rep,
-                            &init_q_full,
-                            &init_pi_full,
-                            init_pinv_full,
-                            &init_cats_full,
-                            true,
-                            &mut ev,
-                            &mut acc,
-                        );
-                        if lnl > best_l || best_l.is_infinite() {
-                            best_l = lnl;
-                            best_n = cn;
-                        }
+                    if acc == 0 {
+                        break;
                     }
-                    (best_n, true)
-                } else {
-                    let aln_rep = compact_weighted_alignment(full_aln, &pat_w);
-                    let n_swaps = 2 + (g % 5) * 2;
-                    let mut cand = apply_stochastic_nni_perturbation(part_nodes, n_taxa, n_swaps, &mut rng);
-                    let mut ev = 0usize;
-                    for _ in 0..2 {
-                        let mut acc = 0usize;
-                        run_inside_outside_pulley_pass(
-                            &mut cand,
-                            n_taxa,
-                            &aln_rep,
-                            guide_q,
-                            guide_pi,
-                            guide_pinv,
-                            guide_cats,
-                            true,
-                            &mut ev,
-                            &mut acc,
-                        );
-                        if acc == 0 {
-                            break;
-                        }
-                    }
-                    (cand, true)
                 }
+                (cand, true)
             }
         })
         .collect();
@@ -1183,7 +1383,7 @@ fn run_partitioned_genesite_ufboot_stage(
     }
 
     let inner_par = unique_trees.len() < rayon::current_num_threads();
-    let bank: Vec<PartBootCand> = unique_trees
+    let mut bank: Vec<PartBootCand> = unique_trees
         .into_par_iter()
         .map(|(mut nodes, splits, from_guide)| {
             if from_guide {
@@ -1333,10 +1533,43 @@ fn run_partitioned_genesite_ufboot_stage(
     let max_allowed_deficit = ((total_sites as f64) * 0.03).max(8.0);
     let estimator_self_consistent = lnl_deficit_nats <= max_allowed_deficit
         && (identity_replicate_concordance_pct >= 85.0 || st_gain <= 2.0);
-    if allow_topology_promotion && id_lnl > *part_exact_lnl + 1e-4 {
+    if allow_topology_promotion && id_lnl.is_finite() && id_lnl > *part_exact_lnl + 1e-4 {
         *part_nodes = id_nodes;
         *part_exact_lnl = id_lnl;
-        ref_split_entries = extract_canonical_splits_from_ml_nodes(part_nodes, n_taxa).0;
+        let (promoted_entries, promoted_splits) =
+            extract_canonical_splits_from_ml_nodes(part_nodes, n_taxa);
+        ref_split_entries = promoted_entries;
+        // Ensure the strictly higher-likelihood promoted topology is scored in the RELL bank
+        // (updating an inferior-lnL duplicate or appending if discovered via multi-step NNI).
+        let promoted_ell: Vec<Vec<f64>> = fitted_parts
+            .par_iter()
+            .map(|p| {
+                evaluate_site_pattern_lnls(
+                    part_nodes,
+                    &p.aln,
+                    &p.q,
+                    &p.pi,
+                    p.pinv,
+                    &p.rate_cats,
+                    p.rate_r,
+                    false,
+                )
+            })
+            .collect();
+        if let Some(existing) = bank.iter_mut().find(|c| c.splits == promoted_splits) {
+            if id_lnl > existing.exact_lnl {
+                existing.nodes = part_nodes.clone();
+                existing.ell_by_part = promoted_ell;
+                existing.exact_lnl = id_lnl;
+            }
+        } else {
+            bank.push(PartBootCand {
+                nodes: part_nodes.clone(),
+                splits: promoted_splits,
+                ell_by_part: promoted_ell,
+                exact_lnl: id_lnl,
+            });
+        }
     }
     if ref_split_entries.len() >= 3 && !estimator_self_consistent {
         return Err(format!(
@@ -1526,26 +1759,54 @@ fn build_fitted_partitions_from_summary(
                 .copied()
                 .find(|(c, _, _, _)| *c == lm.winning_model_code)
                 .unwrap_or(("GTR+F+I+G4", 10, PhyloRunModel::GtrInvGamma4Full, false));
-            let r_p = lm.proportional_rate_r.clamp(0.05, 6.0);
-            let (q_opt, pi_opt) = build_rate_matrix_q_for_run_model(rm, &aln_p);
+            let r_p = lm.proportional_rate_r.clamp(0.05, 8.0);
+            let (q_sum, pi_sum) = build_rate_matrix_q_for_run_model(rm, &aln_p);
             let rate_rm = if force_no_inv && matches!(rm, PhyloRunModel::GtrInvGamma4Full) {
                 PhyloRunModel::K80Gamma4
             } else {
                 rm
             };
             let alpha_p = parse_alpha(&lm.gamma_or_freerate_summary);
-            let pinv_in = if force_no_inv { 0.0 } else { lm.pinv.clamp(0.0, 0.85) };
-            let (pinv_opt, cats_opt) =
-                build_rate_cats_from_params(rate_rm, alpha_p, pinv_in, 0.68, 0.08);
-            let lnl_p = evaluate_tree_log_likelihood_seq(
+            let (fr_w1_p, fr_r1_p) =
+                parse_freerate_r2_summary(&lm.gamma_or_freerate_summary).unwrap_or((0.68, 0.08));
+            let pinv_in = if force_no_inv { 0.0 } else { lm.pinv.clamp(0.0, 0.75) };
+            let (pinv_sum, cats_sum) =
+                build_rate_cats_from_params(rate_rm, alpha_p, pinv_in, fr_w1_p, fr_r1_p);
+            let lnl_sum = evaluate_tree_log_likelihood_seq(
                 nodes,
                 &aln_p,
-                &q_opt,
-                &pi_opt,
-                pinv_opt,
-                &cats_opt,
+                &q_sum,
+                &pi_sum,
+                pinv_sum,
+                &cats_sum,
                 r_p,
             );
+            // Refit the 1 winning substitution model on scaled tree branches and retain whichever
+            // parameterization yields strictly higher exact locus log-likelihood.
+            let mut scaled_nodes = nodes.to_vec();
+            let s_root = scaled_nodes.len().saturating_sub(1);
+            for (ni, nd) in scaled_nodes.iter_mut().enumerate() {
+                if ni != s_root {
+                    nd.branch_len = (nd.branch_len * r_p).clamp(1e-5, 5.0);
+                }
+            }
+            let (q_refit, pi_refit, pinv_refit, cats_refit, _) =
+                optimize_substitution_model_on_tree_seq(&scaled_nodes, &aln_p, rm, force_no_inv);
+            let lnl_refit = evaluate_tree_log_likelihood_seq(
+                nodes,
+                &aln_p,
+                &q_refit,
+                &pi_refit,
+                pinv_refit,
+                &cats_refit,
+                r_p,
+            );
+            let (q_opt, pi_opt, pinv_opt, cats_opt, lnl_p) =
+                if lnl_refit.is_finite() && (!lnl_sum.is_finite() || lnl_refit > lnl_sum) {
+                    (q_refit, pi_refit, pinv_refit, cats_refit, lnl_refit)
+                } else {
+                    (q_sum, pi_sum, pinv_sum, cats_sum, lnl_sum)
+                };
             FittedPartition {
                 input: PartitionLocusInput {
                     locus_name: lm.locus_name.clone(),
@@ -1574,16 +1835,12 @@ fn build_fitted_partitions_from_summary(
         .collect();
 
     if nuclear_only && !fitted.is_empty() {
-        let tot_l: f64 = fitted.iter().map(|p| p.aln.n_sites.max(1) as f64).sum::<f64>().max(1.0);
-        let mean_r: f64 = fitted
-            .iter()
-            .map(|p| (p.aln.n_sites.max(1) as f64) * p.rate_r)
-            .sum::<f64>()
-            / tot_l;
-        if mean_r > 1e-6 {
-            for p in &mut fitted {
-                p.rate_r = (p.rate_r / mean_r).clamp(0.05, 6.0);
-            }
+        let raw_rates: Vec<f64> = fitted.iter().map(|p| p.rate_r).collect();
+        let lengths: Vec<usize> = fitted.iter().map(|p| p.aln.n_sites.max(1)).collect();
+        let (projected, _) = project_bounded_proportional_rates(&raw_rates, &lengths, 0.05, 8.0);
+        for (p, r_new) in fitted.iter_mut().zip(projected.into_iter()) {
+            p.rate_r = r_new;
+            p.summary.proportional_rate_r = round4(r_new);
         }
     }
     fitted
@@ -2222,5 +2479,161 @@ mod tests {
             seq_ms / flat_ms.max(1e-6),
             coarse_ms / flat_ms.max(1e-6),
         );
+    }
+
+    #[test]
+    fn test_project_bounded_proportional_rates_preserves_weighted_mean_and_products() {
+        // Case 1: Interior unconstrained fast path
+        let (p1, lam1) = project_bounded_proportional_rates(&[0.5, 1.5, 2.5], &[400, 300, 300], 0.05, 8.0);
+        let mean1 = (400.0 * p1[0] + 300.0 * p1[1] + 300.0 * p1[2]) / 1000.0;
+        assert!((mean1 - 1.0).abs() < 1e-12, "mean1={mean1}");
+        assert!((p1[0] * lam1 - 0.5).abs() < 1e-12);
+        assert!((p1[2] * lam1 - 2.5).abs() < 1e-12);
+
+        // Case 2: Extreme upper clamp (previously drifted weighted mean below 1.0)
+        let raw2 = [0.10, 0.15, 4.50];
+        let len2 = [1000usize, 500, 100];
+        let (p2, lam2) = project_bounded_proportional_rates(&raw2, &len2, 0.05, 8.0);
+        let tot2 = len2.iter().sum::<usize>() as f64;
+        let mean2: f64 = p2.iter().zip(len2.iter()).map(|(&r, &l)| r * (l as f64)).sum::<f64>() / tot2;
+        assert!((mean2 - 1.0).abs() < 1e-10, "Upper-clamped mean2={mean2}, p2={p2:?}");
+        assert!(p2.iter().all(|&r| (0.05..=8.0).contains(&r)));
+        assert!((p2[2] - 8.0).abs() < 1e-9, "Fastest locus should saturate at 8.0, got {}", p2[2]);
+        assert!((p2[0] * lam2 - raw2[0]).abs() < 1e-10, "Unclamped product must stay exact");
+        assert!((p2[1] * lam2 - raw2[1]).abs() < 1e-10, "Unclamped product must stay exact");
+
+        // Case 3: Simultaneous lower + upper clamping + non-finite sanitization
+        let raw3 = [0.001, 0.80, 30.0, f64::NAN];
+        let len3 = [600usize, 800, 100, 100];
+        let (p3, lam3) = project_bounded_proportional_rates(&raw3, &len3, 0.05, 8.0);
+        let tot3 = len3.iter().sum::<usize>() as f64;
+        let mean3: f64 = p3.iter().zip(len3.iter()).map(|(&r, &l)| r * (l as f64)).sum::<f64>() / tot3;
+        assert!((mean3 - 1.0).abs() < 1e-10, "Two-sided clamped mean3={mean3}, p3={p3:?}");
+        assert!(p3.iter().all(|&r| r.is_finite() && (0.05..=8.0).contains(&r)));
+        assert!((p3[0] - 0.05).abs() < 1e-9);
+        assert!((p3[2] - 8.0).abs() < 1e-9);
+        assert!((p3[1] * lam3 - raw3[1]).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_invert_yang_discrete_gamma4_alpha_and_freerate_r2_roundtrip() {
+        for &true_alpha in &[0.10_f64, 0.20, 0.50, 1.00, 2.50, 5.00] {
+            for &pinv in &[0.0_f64, 0.45] {
+                let model = if pinv > 0.0 {
+                    PhyloRunModel::GtrInvGamma4Full
+                } else {
+                    PhyloRunModel::K80Gamma4
+                };
+                let (p_i, cats) = build_rate_cats_from_params(model, true_alpha, pinv, 0.68, 0.08);
+                let recovered = invert_yang_discrete_gamma4_alpha(&cats, p_i);
+                assert!(
+                    (recovered - true_alpha).abs() < 1e-3,
+                    "Exact discrete Gamma4 inversion failed for alpha={true_alpha}, pinv={pinv}: got {recovered}"
+                );
+            }
+        }
+
+        // Lossless FreeRate R2 summary -> parse -> build_rate_cats_from_params round-trip
+        let (_, r2_cats) = build_rate_cats_from_params(PhyloRunModel::GtrFreeRate2, 1.0, 0.0, 0.58, 0.045);
+        let q_id = [[0.0; 4]; 4];
+        let pi_eq = [0.25; 4];
+        let (_, summary) = summarize_rate_cats_and_kappa("GTR+F+R2", &q_id, &pi_eq, 0.0, &r2_cats, 2.0);
+        let (parsed_w1, parsed_r1) =
+            parse_freerate_r2_summary(&summary).expect("R2 summary must parse cleanly");
+        assert!((parsed_w1 - 0.58).abs() < 2e-3, "w1 mismatch: {summary}");
+        assert!((parsed_r1 - 0.045).abs() < 2e-3, "r1 mismatch: {summary}");
+        let (_, rebuilt) = build_rate_cats_from_params(PhyloRunModel::GtrFreeRate2, 1.0, 0.0, parsed_w1, parsed_r1);
+        assert!((rebuilt[1].0 - r2_cats[1].0).abs() < 2e-2, "r2 mismatch: {rebuilt:?} vs {r2_cats:?}");
+    }
+
+    #[test]
+    fn test_partitioned_modeltest_additive_locus_lnl_and_rebootstrap_consistency() {
+        let mut rng = DeterministicLcg64::new(0x2026_1202);
+        let bases = [b'A', b'C', b'G', b'T'];
+        let l1: Vec<u8> = (0..300).map(|_| bases[rng.gen_range_usize(4)]).collect();
+        let l2: Vec<u8> = (0..300).map(|_| bases[rng.gen_range_usize(4)]).collect();
+        let l3: Vec<u8> = (0..300).map(|_| bases[rng.gen_range_usize(4)]).collect();
+
+        let mutate = |src: &[u8], n_muts: usize, r: &mut DeterministicLcg64| -> Vec<u8> {
+            let mut out = src.to_vec();
+            for _ in 0..n_muts {
+                let pos = r.gen_range_usize(out.len());
+                out[pos] = bases[r.gen_range_usize(4)];
+            }
+            out
+        };
+
+        let mut labels = Vec::with_capacity(6);
+        let mut full_seqs = Vec::with_capacity(6);
+        for clade in 0..3 {
+            let c1 = mutate(&l1, 6, &mut rng);
+            let c2 = mutate(&l2, 14, &mut rng);
+            let c3 = mutate(&l3, 70, &mut rng);
+            for tip in 0..2 {
+                labels.push(format!("S{}_{}", clade + 1, tip + 1));
+                let mut row = String::with_capacity(900);
+                row.push_str(&String::from_utf8(mutate(&c1, 2, &mut rng)).unwrap());
+                row.push_str(&String::from_utf8(mutate(&c2, 6, &mut rng)).unwrap());
+                row.push_str(&String::from_utf8(mutate(&c3, 35, &mut rng)).unwrap());
+                full_seqs.push(row);
+            }
+        }
+
+        let parts = vec![
+            PartitionLocusInput {
+                locus_name: "EF1A".to_string(),
+                locus_class: "Nuclear CDS".to_string(),
+                protein_coding: false,
+                is_nuclear: true,
+                start_col_1based: 1,
+                end_col_1based: 300,
+            },
+            PartitionLocusInput {
+                locus_name: "18S".to_string(),
+                locus_class: "Nuclear rRNA".to_string(),
+                protein_coding: false,
+                is_nuclear: true,
+                start_col_1based: 301,
+                end_col_1based: 600,
+            },
+            PartitionLocusInput {
+                locus_name: "COX1".to_string(),
+                locus_class: "Mito PCG".to_string(),
+                protein_coding: false,
+                is_nuclear: false,
+                start_col_1based: 601,
+                end_col_1based: 900,
+            },
+        ];
+
+        let mut res = infer_partitioned_supermatrix_ml_with_bootstrap(&full_seqs, &labels, &parts, 25, 42)
+            .expect("3-locus partitioned ML must succeed");
+        let sum_locus_lnl: f64 = res.per_locus_models.iter().map(|m| m.locus_ln_l).sum();
+        assert!(
+            (sum_locus_lnl - res.partitioned_ln_l).abs() < 0.01,
+            "Sum of per-locus lnL ({sum_locus_lnl}) must match partitioned_ln_l ({})",
+            res.partitioned_ln_l
+        );
+        let mean_r: f64 = res
+            .per_locus_models
+            .iter()
+            .map(|m| (m.length_bp as f64) * m.proportional_rate_r)
+            .sum::<f64>()
+            / (res.total_sites as f64);
+        assert!((mean_r - 1.0).abs() < 1e-3, "Weighted mean rate must equal 1.0, got {mean_r}");
+
+        refresh_partitioned_genesite_bootstrap_in_place(&mut res, &full_seqs, &labels, 25, 99)
+            .expect("In-place GENESITE refresh must succeed");
+        assert!(res.partitioned_bootstrap.estimator_self_consistent);
+
+        let nuc_nwk = reoptimize_branch_lengths_on_subset_partitions(
+            &res.partitioned_metrics.newick_tree,
+            &full_seqs,
+            &labels,
+            &res,
+            true,
+        )
+        .expect("Nuclear-only subset branch re-optimization must succeed");
+        assert!(nuc_nwk.ends_with(';'));
     }
 }

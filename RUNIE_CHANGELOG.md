@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.15` — December 2026)
+## Summary Telemetry (`v2.0.16` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **50 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-050`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **51 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-051`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,23 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.16`] — 2026-12-02 — Bounded Partitioned Rate Projection, Exact Discrete-Gamma4 $\alpha$ Inversion, Lossless `R2` Refit, Promoted-Topology RELL Consistency & Data-Scaled `pinv` Optimization (`RN-2026-051`)
+
+- **Entry ID**: `RN-2026-051`
+- **Affected Modules**: `src/partitioned_modeltest.rs` (`project_bounded_proportional_rates`, `normalize_partition_rates_and_branches`, `sync_fitted_partition_summaries`, `invert_yang_discrete_gamma4_alpha`, `parse_freerate_r2_summary`, `summarize_rate_cats_and_kappa`, `golden_optimize_1d`, `try_partitioned_nni_edge`, `optimize_partitioned_topology_and_branches`, `run_partitioned_genesite_ufboot_stage`, `build_fitted_partitions_from_summary`), `src/tree_builder.rs` (`optimize_substitution_model_on_tree_inner`)
+- **Gap Identified**:
+  1. `normalize_partition_rates_and_branches` and `build_fitted_partitions_from_summary` (`nuclear_only`) divided partition rates by `r_bar` and then clamped independently to `[0.05, 8.0]`, breaking the exact Chernomor et al. (2016) constraint $\frac{1}{L}\sum_p L_p r_p = 1.0$ whenever ultra-conserved nuclear or fast mitochondrial loci hit a bound.
+  2. `summarize_rate_cats_and_kappa` estimated discrete-Gamma4 shape $\alpha$ as `1 / Var(cats)` (the continuous Gamma identity), overestimating $\alpha$ by `> 2x` at small $\alpha$ (`0.20 -> 0.42`) because 4 discrete quantile means have strictly smaller variance than a continuous Gamma distribution; meanwhile `build_fitted_partitions_from_summary` ignored serialized `GTR+F+R2` `(w1, r1)` values (hardcoding `0.68, 0.08`) and bypassed ML substitution refitting on `--rebootstrap` / `--nuclear-clock`.
+  3. In `run_partitioned_genesite_ufboot_stage`, promoting a higher-likelihood identity-replicate NNI tree (`id_nodes`) updated `part_nodes` without inserting it into the RELL `bank` (risking `0.0%` bootstrap support on newly promoted splits) and left `per_locus_models[*].locus_ln_l` unsynchronized with `partitioned_ln_l`; `optimize_partitioned_topology_and_branches` also used a narrow `[0.45x, 2.15x]` single-pass branch bracket.
+  4. `tree_builder::optimize_substitution_model_on_tree_inner` capped `pinv` at `0.475` on conserved loci (`invariant_fraction > 0.75`), clamped initial `pinv` up to `0.25` on hypervariable loci (`invariant_fraction < 0.15`), and mutated `alpha` mid-loop during joint `(pinv, alpha)` fine-tuning.
+- **Implementation**:
+  - Added exact water-filling geometric-bisection projection `project_bounded_proportional_rates` enforcing $\frac{1}{L}\sum_p L_p \tilde{r}_p = 1.0$ to `< 1e-12` within `[0.05, 8.0]` while preserving exact $r_p b_e$ on all interior loci across both full and `--nuclear-clock` subsets.
+  - Replaced biased continuous variance inversion with exact 48-step bisection inversion `invert_yang_discrete_gamma4_alpha` over `yang_exact_discrete_gamma4_rates`, added `parse_freerate_r2_summary` with 3-decimal `R2` serialization, and monotonically refit the winning substitution model per locus in `build_fitted_partitions_from_summary`.
+  - Added `sync_fitted_partition_summaries` for exact additive $\sum_p \text{locus\_ln\_l}_p = \text{partitioned\_ln\_l}$ accounting, widened partitioned NNI/coordinate branch optimization with 2-pass convergence, eliminated redundant `golden_optimize_1d` boundary evals/collapses and deterministic-NNI resampling, and registered promoted `id_nodes` in the RELL `bank`.
+  - Upgraded `tree_builder::optimize_substitution_model_on_tree_inner` to scale `pinv` over `[0.0, min(0.96 * inv_frac, 0.75)]` (including `0.0` for strict `+G4` nesting), freeze `(base_pinv, base_alpha)` before joint fine-tuning, widen the `alpha` grid to `[0.10..4.50]`, and add local `(w1, r1)` FreeRate-2 refinement; added 4 targeted unit tests across `partitioned_modeltest.rs` and `tree_builder.rs`.
+
+---
 
 ### [`v2.0.15`] — 2026-12-02 — Per-Subcommand `--help`, Typed CLI Flag Validation, Extended Windows Path / FTP / API-Key Privacy Redaction, Accession Slice Guard & 6-Doc Sync (`RN-2026-050`)
 

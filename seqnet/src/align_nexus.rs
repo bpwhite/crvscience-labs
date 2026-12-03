@@ -28,7 +28,8 @@ pub struct LocusPartitionMeta {
 }
 
 /// Pairwise affine-gap Needleman-Wunsch / Gotoh alignment between `reference` and `query`.
-/// Uses banded/profile-consistent nucleotide scoring (`match = +2, mismatch = -1, gap_open = -4, gap_ext = -1`).
+/// Uses banded/profile-consistent nucleotide scoring (`match = +2, mismatch = -1, gap_open = -4, gap_ext = -1`)
+/// with L1-cache-resident `O(m)` 1D DP rows plus a compact 1-byte/cell traceback matrix (13x memory reduction).
 pub fn gotoh_pairwise_align(reference: &[u8], query: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let n = reference.len();
     let m = query.len();
@@ -38,7 +39,10 @@ pub fn gotoh_pairwise_align(reference: &[u8], query: &[u8]) -> (Vec<u8>, Vec<u8>
     if m == 0 {
         return (reference.to_vec(), vec![b'-'; n]);
     }
-    // Fast path when sequences are already equal length and >= 75% positionally identical (e.g. ungapped CDS)
+    // Fast path when sequences are identical or equal-length with >= 75% positional identity
+    if reference == query {
+        return (reference.to_vec(), query.to_vec());
+    }
     if n == m {
         let matches = reference
             .iter()
@@ -55,48 +59,49 @@ pub fn gotoh_pairwise_align(reference: &[u8], query: &[u8]) -> (Vec<u8>, Vec<u8>
     let gap_ext: i32 = -1;
     let cols = m + 1;
 
-    let mut dp_m = vec![neg_inf; (n + 1) * cols];
-    let mut dp_x = vec![neg_inf; (n + 1) * cols]; // gap in query
-    let mut dp_y = vec![neg_inf; (n + 1) * cols]; // gap in reference
-    let mut trace = vec![0u8; (n + 1) * cols]; // 0 = diag, 1 = up (gap in q), 2 = left (gap in r)
+    // 1D rolling DP buffers (`O(m)` active memory) + 1-byte/cell traceback (`0=diag, 1=up, 2=left`).
+    let mut prev_m = vec![neg_inf; cols];
+    let mut curr_m = vec![neg_inf; cols];
+    let mut prev_x = vec![neg_inf; cols]; // gap in query
+    let mut curr_x = vec![neg_inf; cols];
+    let mut trace = vec![0u8; (n + 1) * cols];
 
-    dp_m[0] = 0;
-    for i in 1..=n {
-        dp_x[i * cols] = gap_open + (i as i32 - 1) * gap_ext;
-        dp_m[i * cols] = dp_x[i * cols];
-        trace[i * cols] = 1;
-    }
+    prev_m[0] = 0;
     for j in 1..=m {
-        dp_y[j] = gap_open + (j as i32 - 1) * gap_ext;
-        dp_m[j] = dp_y[j];
+        prev_m[j] = gap_open + (j as i32 - 1) * gap_ext;
         trace[j] = 2;
     }
 
     for i in 1..=n {
         let rb = reference[i - 1];
+        let row_trace = &mut trace[i * cols..(i + 1) * cols];
+
+        let col0 = gap_open + (i as i32 - 1) * gap_ext;
+        curr_x[0] = col0;
+        curr_m[0] = col0;
+        row_trace[0] = 1;
+        let mut curr_y = neg_inf; // gap in reference
+
         for j in 1..=m {
-            let qb = query[j - 1];
-            let sub = if rb == qb { 2 } else { -1 };
-            let idx = i * cols + j;
-            let up_idx = (i - 1) * cols + j;
-            let left_idx = i * cols + (j - 1);
-            let diag_idx = (i - 1) * cols + (j - 1);
+            let sub = if rb == query[j - 1] { 2 } else { -1 };
+            let cx = (prev_m[j] + gap_open).max(prev_x[j] + gap_ext);
+            curr_x[j] = cx;
+            curr_y = (curr_m[j - 1] + gap_open).max(curr_y + gap_ext);
+            let diag_score = prev_m[j - 1] + sub;
 
-            dp_x[idx] = (dp_m[up_idx] + gap_open).max(dp_x[up_idx] + gap_ext);
-            dp_y[idx] = (dp_m[left_idx] + gap_open).max(dp_y[left_idx] + gap_ext);
-            let diag_score = dp_m[diag_idx] + sub;
-
-            if diag_score >= dp_x[idx] && diag_score >= dp_y[idx] {
-                dp_m[idx] = diag_score;
-                trace[idx] = 0;
-            } else if dp_x[idx] >= dp_y[idx] {
-                dp_m[idx] = dp_x[idx];
-                trace[idx] = 1;
+            if diag_score >= cx && diag_score >= curr_y {
+                curr_m[j] = diag_score;
+                row_trace[j] = 0;
+            } else if cx >= curr_y {
+                curr_m[j] = cx;
+                row_trace[j] = 1;
             } else {
-                dp_m[idx] = dp_y[idx];
-                trace[idx] = 2;
+                curr_m[j] = curr_y;
+                row_trace[j] = 2;
             }
         }
+        std::mem::swap(&mut prev_m, &mut curr_m);
+        std::mem::swap(&mut prev_x, &mut curr_x);
     }
 
     let mut aln_r = Vec::with_capacity(n + m);
@@ -129,7 +134,8 @@ pub fn gotoh_pairwise_align(reference: &[u8], query: &[u8]) -> (Vec<u8>, Vec<u8>
 }
 
 /// Center-star / profile multiple sequence alignment across all retained OTUs for every locus,
-/// executed concurrently across CPU cores via `rayon`. Populates `aligned_sequence` on each slot
+/// executed concurrently across CPU cores via nested `rayon` work-stealing (both across loci
+/// and across per-locus OTU alignments/projections). Populates `aligned_sequence` on each slot
 /// and returns ordered `LocusPartitionMeta` definitions.
 pub fn align_all_loci_parallel(
     panel: &[LocusSpec],
@@ -156,17 +162,22 @@ pub fn align_all_loci_parallel(
                 .max_by_key(|seq| seq.len())
                 .unwrap_or(&[]);
 
-            // Track maximum insertion count before each reference index `0..=center_seq.len()`
+            // Run per-OTU pairwise Gotoh alignments in parallel via Rayon work-stealing
             let ref_len = center_seq.len();
-            let mut pairwise_results: Vec<(usize, Vec<u8>, Vec<u8>)> =
-                Vec::with_capacity(present.len());
-            let mut max_ins = vec![0usize; ref_len + 1];
+            let pairwise_results: Vec<(usize, Vec<u8>, Vec<u8>)> = present
+                .par_iter()
+                .map(|&(o_idx, q_seq)| {
+                    let (aln_r, aln_q) = gotoh_pairwise_align(center_seq, q_seq);
+                    (o_idx, aln_r, aln_q)
+                })
+                .collect();
 
-            for &(o_idx, q_seq) in &present {
-                let (aln_r, aln_q) = gotoh_pairwise_align(center_seq, q_seq);
+            // Track maximum insertion count before each reference index `0..=center_seq.len()`
+            let mut max_ins = vec![0usize; ref_len + 1];
+            for (_, aln_r, _) in &pairwise_results {
                 let mut ref_cursor = 0usize;
                 let mut run_ins = 0usize;
-                for &rb in &aln_r {
+                for &rb in aln_r {
                     if rb == b'-' {
                         run_ins += 1;
                     } else {
@@ -180,38 +191,37 @@ pub fn align_all_loci_parallel(
                 if run_ins > max_ins[ref_len] {
                     max_ins[ref_len] = run_ins;
                 }
-                pairwise_results.push((o_idx, aln_r, aln_q));
             }
 
             let total_cols = ref_len + max_ins.iter().sum::<usize>();
-            let mut projected: Vec<(usize, String)> = Vec::with_capacity(pairwise_results.len());
+            let projected: Vec<(usize, String)> = pairwise_results
+                .into_par_iter()
+                .map(|(o_idx, aln_r, aln_q)| {
+                    let mut row = Vec::with_capacity(total_cols);
+                    let mut ref_cursor = 0usize;
+                    let mut k = 0usize;
+                    while k < aln_r.len() {
+                        let mut ins_count = 0usize;
+                        while k < aln_r.len() && aln_r[k] == b'-' {
+                            row.push(aln_q[k]);
+                            ins_count += 1;
+                            k += 1;
+                        }
+                        let pad = max_ins[ref_cursor].saturating_sub(ins_count);
+                        row.resize(row.len() + pad, b'-');
 
-            for (o_idx, aln_r, aln_q) in pairwise_results {
-                let mut row = Vec::with_capacity(total_cols);
-                let mut ref_cursor = 0usize;
-                let mut k = 0usize;
-                while k < aln_r.len() {
-                    let mut ins_bases = Vec::new();
-                    while k < aln_r.len() && aln_r[k] == b'-' {
-                        ins_bases.push(aln_q[k]);
-                        k += 1;
+                        if k < aln_r.len() {
+                            row.push(aln_q[k]);
+                            ref_cursor += 1;
+                            k += 1;
+                        }
                     }
-                    let pad = max_ins[ref_cursor].saturating_sub(ins_bases.len());
-                    row.extend_from_slice(&ins_bases);
-                    row.resize(row.len() + pad, b'-');
-
-                    if k < aln_r.len() {
-                        row.push(aln_q[k]);
-                        ref_cursor += 1;
-                        k += 1;
+                    if row.len() < total_cols {
+                        row.resize(total_cols, b'-');
                     }
-                }
-                let tail_pad = max_ins[ref_len];
-                if row.len() < total_cols {
-                    row.resize(total_cols.max(row.len() + tail_pad).min(total_cols), b'-');
-                }
-                projected.push((o_idx, String::from_utf8(row).unwrap_or_default()));
-            }
+                    (o_idx, String::from_utf8(row).unwrap_or_default())
+                })
+                .collect();
 
             (locus.canonical_name.clone(), total_cols, projected)
         })
@@ -517,4 +527,157 @@ pub fn write_partitioned_nexus(
 
     w.flush()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::otu::OtuLocusSlot;
+
+    fn gotoh_reference_2d(reference: &[u8], query: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let n = reference.len();
+        let m = query.len();
+        let neg_inf: i32 = -1_000_000_000;
+        let gap_open: i32 = -4;
+        let gap_ext: i32 = -1;
+        let cols = m + 1;
+        let mut dp_m = vec![neg_inf; (n + 1) * cols];
+        let mut dp_x = vec![neg_inf; (n + 1) * cols];
+        let mut dp_y = vec![neg_inf; (n + 1) * cols];
+        let mut trace = vec![0u8; (n + 1) * cols];
+        dp_m[0] = 0;
+        for i in 1..=n {
+            dp_x[i * cols] = gap_open + (i as i32 - 1) * gap_ext;
+            dp_m[i * cols] = dp_x[i * cols];
+            trace[i * cols] = 1;
+        }
+        for j in 1..=m {
+            dp_y[j] = gap_open + (j as i32 - 1) * gap_ext;
+            dp_m[j] = dp_y[j];
+            trace[j] = 2;
+        }
+        for i in 1..=n {
+            for j in 1..=m {
+                let sub = if reference[i - 1] == query[j - 1] { 2 } else { -1 };
+                let idx = i * cols + j;
+                dp_x[idx] = (dp_m[(i - 1) * cols + j] + gap_open).max(dp_x[(i - 1) * cols + j] + gap_ext);
+                dp_y[idx] = (dp_m[i * cols + (j - 1)] + gap_open).max(dp_y[i * cols + (j - 1)] + gap_ext);
+                let diag = dp_m[(i - 1) * cols + (j - 1)] + sub;
+                if diag >= dp_x[idx] && diag >= dp_y[idx] {
+                    dp_m[idx] = diag;
+                    trace[idx] = 0;
+                } else if dp_x[idx] >= dp_y[idx] {
+                    dp_m[idx] = dp_x[idx];
+                    trace[idx] = 1;
+                } else {
+                    dp_m[idx] = dp_y[idx];
+                    trace[idx] = 2;
+                }
+            }
+        }
+        let (mut aln_r, mut aln_q) = (Vec::new(), Vec::new());
+        let (mut i, mut j) = (n, m);
+        while i > 0 || j > 0 {
+            match trace[i * cols + j] {
+                0 if i > 0 && j > 0 => {
+                    aln_r.push(reference[i - 1]);
+                    aln_q.push(query[j - 1]);
+                    i -= 1;
+                    j -= 1;
+                }
+                1 if i > 0 => {
+                    aln_r.push(reference[i - 1]);
+                    aln_q.push(b'-');
+                    i -= 1;
+                }
+                _ => {
+                    aln_r.push(b'-');
+                    aln_q.push(query[j - 1]);
+                    j -= 1;
+                }
+            }
+        }
+        aln_r.reverse();
+        aln_q.reverse();
+        (aln_r, aln_q)
+    }
+
+    #[test]
+    fn gotoh_1d_matches_2d_reference_bit_for_bit() {
+        let cases: &[(&[u8], &[u8])] = &[
+            (b"ACGTACGTAAAACCCCGGGGTTTT", b"ACGTACGTAAAAGGGGTTTT"),
+            (b"ACGTACGTGGGGTTTT", b"TTACGTACGTAAAAGGGGTTTTCC"),
+            (b"ATGCGATCGTTAGCTA", b"TGCAATCGGATC"),
+            (b"GGGGGGGG", b"CCCCCCCC"),
+        ];
+        for &(r, q) in cases {
+            assert_eq!(gotoh_pairwise_align(r, q), gotoh_reference_2d(r, q));
+        }
+        assert_eq!(gotoh_pairwise_align(b"", b"ACGT"), (b"----".to_vec(), b"ACGT".to_vec()));
+        assert_eq!(gotoh_pairwise_align(b"ACGT", b""), (b"ACGT".to_vec(), b"----".to_vec()));
+    }
+
+    #[test]
+    fn align_all_loci_parallel_preserves_ungapped_bases_and_uniform_columns() {
+        let panel = vec![LocusSpec {
+            canonical_name: "COI".into(),
+            locus_class: LocusClass::Mitochondrial,
+            protein_coding: true,
+            genetic_code_table: 5,
+            min_expected_bp: 10,
+            max_expected_bp: 100,
+            entrez_synonyms: Vec::new(),
+        }];
+        let raw_seqs = [
+            "ACGTACGTAAAACCCCGGGGTTTT",
+            "ACGTACGTAAAAGGGGTTTT",
+            "TTACGTACGTAAAACCCCGGGGTTTTAA",
+        ];
+        let mut otus: Vec<AssembledSpeciesOtu> = raw_seqs
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let mut locus_slots = BTreeMap::new();
+                locus_slots.insert(
+                    "COI".to_string(),
+                    OtuLocusSlot {
+                        locus_canonical: "COI".into(),
+                        locus_class: LocusClass::Mitochondrial,
+                        accession_version: format!("ACC{i}"),
+                        voucher_id: String::new(),
+                        organism_name: format!("Genus sp{i}"),
+                        sequence_raw: (*s).to_string(),
+                        aligned_sequence: None,
+                        neural_confidence: 0.95,
+                        within_locus_k2p_dist: 0.02,
+                    },
+                );
+                AssembledSpeciesOtu {
+                    terminal_label: format!("Genus_sp{i}"),
+                    genus: "Genus".into(),
+                    species_binomial: format!("Genus sp{i}"),
+                    family: "Fam".into(),
+                    is_chimeric: false,
+                    distinct_specimen_count: 1,
+                    distinct_accession_count: 1,
+                    loci_filled: 1,
+                    loci_target: 1,
+                    locus_coverage_ratio: 1.0,
+                    mean_neural_confidence: 0.95,
+                    locus_slots,
+                }
+            })
+            .collect();
+
+        let parts = align_all_loci_parallel(&panel, &mut otus);
+        assert_eq!(parts.len(), 1);
+        let col_len = parts[0].aligned_len;
+        assert!(col_len >= raw_seqs[2].len());
+        for (i, otu) in otus.iter().enumerate() {
+            let aln = otu.locus_slots["COI"].aligned_sequence.as_deref().unwrap();
+            assert_eq!(aln.len(), col_len);
+            let ungapped: String = aln.chars().filter(|&c| c != '-').collect();
+            assert_eq!(ungapped, raw_seqs[i]);
+        }
+    }
 }

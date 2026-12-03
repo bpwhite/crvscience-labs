@@ -93,33 +93,44 @@ pub struct SeqNetRunResult {
     pub quarantine_entries: Vec<QuarantineEntry>,
 }
 
-/// Computes a 256-bin normalized 4-mer frequency vector for fast alignment-free homology checks.
+/// O(1) lookup table encoding DNA/RNA ASCII bytes into 2-bit codes (`A=0, C=1, G=2, T/U=3`, else `0xFF`).
+const DNA_2BIT_LUT: [u8; 256] = {
+    let mut lut = [0xFFu8; 256];
+    lut[b'A' as usize] = 0;
+    lut[b'a' as usize] = 0;
+    lut[b'C' as usize] = 1;
+    lut[b'c' as usize] = 1;
+    lut[b'G' as usize] = 2;
+    lut[b'g' as usize] = 2;
+    lut[b'T' as usize] = 3;
+    lut[b't' as usize] = 3;
+    lut[b'U' as usize] = 3;
+    lut[b'u' as usize] = 3;
+    lut
+};
+
+/// Computes a 256-bin normalized 4-mer frequency vector for fast alignment-free homology checks
+/// using single-pass O(1) LUT rolling 2-bit shifts.
 pub fn compute_4mer_profile(seq: &str) -> [f32; 256] {
     let mut vec = [0.0f32; 256];
     let bytes = seq.as_bytes();
     if bytes.len() < 4 {
         return vec;
     }
+    let mut code = 0usize;
+    let mut run = 0usize;
     let mut valid = 0usize;
-    for win in bytes.windows(4) {
-        let mut code = 0usize;
-        let mut ok = true;
-        for &b in win {
-            let bits = match b.to_ascii_uppercase() {
-                b'A' => 0,
-                b'C' => 1,
-                b'G' => 2,
-                b'T' | b'U' => 3,
-                _ => {
-                    ok = false;
-                    break;
-                }
-            };
-            code = (code << 2) | bits;
-        }
-        if ok {
-            vec[code] += 1.0;
-            valid += 1;
+    for &b in bytes {
+        let bits = DNA_2BIT_LUT[b as usize];
+        if bits < 4 {
+            code = ((code << 2) | bits as usize) & 0xFF;
+            run += 1;
+            if run >= 4 {
+                vec[code] += 1.0;
+                valid += 1;
+            }
+        } else {
+            run = 0;
         }
     }
     if valid > 0 {
@@ -133,14 +144,6 @@ pub fn compute_4mer_profile(seq: &str) -> [f32; 256] {
         }
     }
     vec
-}
-
-#[inline]
-fn norm_nuc(b: u8) -> u8 {
-    match b.to_ascii_uppercase() {
-        b'U' => b'T',
-        other => other,
-    }
 }
 
 #[inline]
@@ -164,14 +167,15 @@ fn unaligned_k2p(ba: &[u8], bb: &[u8]) -> f64 {
     let mut transversions = 0usize;
     let mut compared = 0usize;
     for i in 0..overlap {
-        let a = norm_nuc(ba[i]);
-        let b = norm_nuc(bb[i]);
-        if !matches!(a, b'A' | b'C' | b'G' | b'T') || !matches!(b, b'A' | b'C' | b'G' | b'T') {
+        let a = DNA_2BIT_LUT[ba[i] as usize];
+        let b = DNA_2BIT_LUT[bb[i] as usize];
+        if a >= 4 || b >= 4 {
             continue;
         }
         compared += 1;
         if a != b {
-            if matches!((a, b), (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C')) {
+            // With A=0, C=1, G=2, T=3: (A^G)==2 and (C^T)==2 identify transitions branchlessly.
+            if (a ^ b) == 2 {
                 transitions += 1;
             } else {
                 transversions += 1;
@@ -194,6 +198,10 @@ pub fn compute_k2p_with_index(
     let bb = seq_b.as_bytes();
     if ba.len().min(bb.len()) < 30 {
         return 0.50;
+    }
+    if ba == bb {
+        let valid = ba.iter().filter(|&&b| DNA_2BIT_LUT[b as usize] < 4).count();
+        return if valid >= 20 { 0.0 } else { 0.50 };
     }
 
     let owned_idx;
@@ -235,6 +243,10 @@ pub fn compute_k2p_with_index(
             let m = sbs.len();
 
             if m >= 20 {
+                // Pre-encode both windows into 2-bit codes once in O(n + m) before the O(n * BAND) DP.
+                let sa_code: Vec<u8> = sa.iter().map(|&b| DNA_2BIT_LUT[b as usize]).collect();
+                let sb_code: Vec<u8> = sbs.iter().map(|&b| DNA_2BIT_LUT[b as usize]).collect();
+
                 let d0 = b0_raw - b0 as i64;
                 let width = (2 * BAND + 1) as usize;
                 let mut bt = vec![0u8; (n + 1) * width];
@@ -257,31 +269,31 @@ pub fn compute_k2p_with_index(
                     row_lo[i] = lo;
                     row_hi[i] = hi;
                     dp_curr[lo..=hi].fill(neg);
-                    let ua = norm_nuc(sa[i - 1]);
-                    let valid_a = matches!(ua, b'A' | b'C' | b'G' | b'T');
+                    let prev_lo = row_lo[i - 1];
+                    let prev_hi = row_hi[i - 1];
+                    let ca = sa_code[i - 1];
+                    let valid_a = ca < 4;
+                    let bt_row = &mut bt[i * width..(i + 1) * width];
+
                     for j in lo..=hi {
                         if j == 0 {
                             dp_curr[0] = 0;
-                            bt[i * width] = 1;
+                            bt_row[0] = 1;
                             continue;
                         }
-                        let ub = norm_nuc(sbs[j - 1]);
-                        let valid_b = matches!(ub, b'A' | b'C' | b'G' | b'T');
-                        let sub = if valid_a && valid_b {
-                            if ua == ub { 2 } else { -4 }
+                        let cb = sb_code[j - 1];
+                        let sub = if valid_a && cb < 4 {
+                            if ca == cb { 2 } else { -4 }
                         } else {
                             0
                         };
                         let mut best_v = neg;
                         let mut dir = 0u8;
-                        if (j - 1) >= row_lo[i - 1]
-                            && (j - 1) <= row_hi[i - 1]
-                            && dp_prev[j - 1] > neg / 2
-                        {
+                        if (j - 1) >= prev_lo && (j - 1) <= prev_hi && dp_prev[j - 1] > neg / 2 {
                             best_v = dp_prev[j - 1] + sub;
                             dir = 0;
                         }
-                        if j >= row_lo[i - 1] && j <= row_hi[i - 1] && dp_prev[j] > neg / 2 {
+                        if j >= prev_lo && j <= prev_hi && dp_prev[j] > neg / 2 {
                             let v = dp_prev[j] - 6;
                             if v > best_v {
                                 best_v = v;
@@ -296,7 +308,7 @@ pub fn compute_k2p_with_index(
                             }
                         }
                         dp_curr[j] = best_v;
-                        bt[i * width + (j - lo)] = dir;
+                        bt_row[j - lo] = dir;
                         if (i == n || j == m) && best_v > best_end_score {
                             best_end_score = best_v;
                             best_end_i = i;
@@ -317,17 +329,12 @@ pub fn compute_k2p_with_index(
                         let dir = bt[ci * width + (cj - lo)];
                         match dir {
                             0 => {
-                                let a = norm_nuc(sa[ci - 1]);
-                                let b = norm_nuc(sbs[cj - 1]);
-                                if matches!(a, b'A' | b'C' | b'G' | b'T')
-                                    && matches!(b, b'A' | b'C' | b'G' | b'T')
-                                {
+                                let a = sa_code[ci - 1];
+                                let b = sb_code[cj - 1];
+                                if a < 4 && b < 4 {
                                     compared += 1;
                                     if a != b {
-                                        if matches!(
-                                            (a, b),
-                                            (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C')
-                                        ) {
+                                        if (a ^ b) == 2 {
                                             transitions += 1;
                                         } else {
                                             transversions += 1;
@@ -790,9 +797,9 @@ pub fn run_neural_network_schedule(
                     return (locus.canonical_name.clone(), Vec::new());
                 }
 
-                // Compute 4-mer profiles & locus centroid
+                // Compute 4-mer profiles & locus centroid (nested Rayon work-stealing across records)
                 let profiles: Vec<[f32; 256]> = recs
-                    .iter()
+                    .par_iter()
                     .map(|r| compute_4mer_profile(&r.sequence_raw))
                     .collect();
                 let mut centroid = [0.0f32; 256];
@@ -844,7 +851,7 @@ pub fn run_neural_network_schedule(
                 let k2p_index = crate::region::AnchorIndex::new(anchor_seq.as_bytes());
 
                 let k2p_dists: Vec<f64> = recs
-                    .iter()
+                    .par_iter()
                     .map(|r| compute_k2p_with_index(Some(&k2p_index), anchor_seq, &r.sequence_raw))
                     .collect();
 
@@ -899,9 +906,17 @@ pub fn run_neural_network_schedule(
                         .or_else(|| recs.iter().enumerate().max_by_key(|(_, r)| r.seq_length))
                         .map(|(_, r)| r.sequence_raw.as_bytes())
                         .unwrap_or(&[]);
-                    let index = crate::region::AnchorIndex::new(region_anchor);
-                    let spans: Vec<Option<crate::region::AnchorSpan>> =
-                        recs.iter().map(|r| index.map(r.sequence_raw.as_bytes())).collect();
+                    let owned_region_idx;
+                    let index: &crate::region::AnchorIndex = if region_anchor == anchor_seq.as_bytes() {
+                        &k2p_index
+                    } else {
+                        owned_region_idx = crate::region::AnchorIndex::new(region_anchor);
+                        &owned_region_idx
+                    };
+                    let spans: Vec<Option<crate::region::AnchorSpan>> = recs
+                        .par_iter()
+                        .map(|r| index.map(r.sequence_raw.as_bytes()))
+                        .collect();
                     let mapped: Vec<crate::region::AnchorSpan> = spans.iter().flatten().copied().collect();
                     match crate::region::core_window(&mapped, index.len, cfg.region_core_support) {
                         // On a real (non-repetitive) anchor, a record with no k-mer diagonal at all
@@ -1361,5 +1376,54 @@ mod tests {
             k2p_unrel >= 0.80,
             "unrelated decoy must yield high K2P (got {k2p_unrel})"
         );
+    }
+
+    #[test]
+    fn rolling_4mer_profile_and_identical_k2p_fast_path_match_exact_semantics() {
+        let seq = "acgtACGTNNuugcaACGTTACG";
+        let prof = compute_4mer_profile(seq);
+        // Reference window-based calculation
+        let mut ref_vec = [0.0f32; 256];
+        let mut valid = 0usize;
+        for w in seq.as_bytes().windows(4) {
+            let mut code = 0usize;
+            let mut ok = true;
+            for &b in w {
+                let bits = match b.to_ascii_uppercase() {
+                    b'A' => 0,
+                    b'C' => 1,
+                    b'G' => 2,
+                    b'T' | b'U' => 3,
+                    _ => {
+                        ok = false;
+                        break;
+                    }
+                };
+                code = (code << 2) | bits;
+            }
+            if ok {
+                ref_vec[code] += 1.0;
+                valid += 1;
+            }
+        }
+        assert!(valid > 0);
+        let norm = ref_vec.iter().map(|v| v * v).sum::<f32>().sqrt();
+        for v in &mut ref_vec {
+            *v /= norm;
+        }
+        for i in 0..256 {
+            assert!(
+                (prof[i] - ref_vec[i]).abs() < 1e-6,
+                "4-mer bin {i} mismatch: got {} vs {}",
+                prof[i],
+                ref_vec[i]
+            );
+        }
+
+        // Identical sequence fast-path: valid >= 20 -> 0.0; all-N -> 0.50 fallback
+        let dna = pseudo_dna(120, 77);
+        assert_eq!(compute_approx_k2p(&dna, &dna), 0.0);
+        let all_n = "N".repeat(60);
+        assert_eq!(compute_approx_k2p(&all_n, &all_n), 0.50);
     }
 }

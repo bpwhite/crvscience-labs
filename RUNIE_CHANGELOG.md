@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.22` — December 2026)
+## Summary Telemetry (`v2.0.23` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **57 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-057`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **58 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-058`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,24 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.23`] — 2026-12-03 — `bio-suite-seqnet` & `seqnet_runie` Rayon Work-Stealing & Algorithmic Speedups (13x Gotoh DP Footprint Reduction, Direct-Addressed CSR `AnchorIndex`, Stack Banded SW, Rolling LUT 4-mer/Dayhoff-6 Profiles & Bitset Clade Validation) (`RN-2026-058`)
+
+- **Entry ID**: `RN-2026-058`
+- **Affected Modules & Docs**: `seqnet/src/align_nexus.rs` (`gotoh_pairwise_align`, `align_all_loci_parallel`, `align_nexus::tests`), `seqnet/src/region.rs` (`DNA_2BIT_LUT`, `DNA_RC_LUT`, `banded_sw_homology`, `AnchorIndex`, `region::tests`), `seqnet/src/neurons.rs` (`DNA_2BIT_LUT`, `compute_4mer_profile`, `unaligned_k2p`, `compute_k2p_with_index`, `run_neural_network_schedule`, `neurons::tests`), `seqnet/src/coding_ortholog.rs` (`DAYHOFF6_LUT`, `dayhoff6_3mer_profile`, `audit_coding_ortholog_cohort`, `audit_aligned_codon_rows`, `coding_ortholog::tests`), `src/seqnet_runie.rs` (`run_seqnet_runie_pipeline`, `write_fasta`, `validate_tree`, `seqnet_runie::tests`), `runie_changelog.md`, `README.md`
+- **Gap Identified**:
+  1. `seqnet/src/align_nexus.rs::gotoh_pairwise_align` allocated four full `(n+1)*(m+1)` 2D DP matrices (`dp_m`, `dp_x`, `dp_y` in `i32` + `trace` in `u8` = 13 bytes/cell, ~81 MB per 2.5 kb pair), while `align_all_loci_parallel` ran all per-locus pairwise Gotoh alignments serially (creating severe straggler tails on large rRNA/COI loci or small panels) and heap-allocated `ins_bases = Vec::new()` at every column during center-star projection.
+  2. `seqnet/src/region.rs::AnchorIndex` stored `k=7`/`k=8` anchor positions in a `HashMap<u64, Vec<usize>>`, allocated `Vec<(usize, u64)>` plus `revcomp(seq)` and a `HashMap<i64, DiagBin>` on every query lookup, and `banded_sw_homology` heap-allocated two `m+1` vectors while zero-filling the entire slice on every row instead of the active `2*SW_BAND+1` band.
+  3. `seqnet/src/neurons.rs` ran inner 4-byte window loops in `compute_4mer_profile`, decoded ASCII bytes repeatedly inside `compute_k2p_with_index`'s banded DP, rebuilt a second identical `AnchorIndex` when `region_anchor == anchor_seq`, and executed Stage 2 per-record 4-mer, K2P, and region-mapping sweeps serially inside each locus; `seqnet/src/coding_ortholog.rs` allocated a temporary `Vec<u8>` in `dayhoff6_3mer_profile` and ran candidate/row audits serially.
+  4. `src/seqnet_runie.rs::validate_tree` cloned `BTreeSet<String>` and materialized `all.difference(set)` inside the `O(clades * splits)` loop, and supermatrix concatenation allocated gap strings per missing cell without pre-sizing output buffers.
+- **Implementation**:
+  - Replaced `gotoh_pairwise_align`'s 2D score matrices with L1-resident `O(m)` 1D row buffers (`prev_m`/`curr_m`, `prev_x`/`curr_x`, scalar `curr_y`) + 1-byte/cell traceback (**13x memory reduction**, bit-for-bit identical tie-breaking), added nested Rayon `par_iter()` across per-locus alignments and zero-temp-allocation projection in `align_all_loci_parallel`.
+  - Upgraded `AnchorIndex` to a direct-addressed CSR table (`offsets: Vec<u32>` + flat `pos_pool: Vec<u32>`, O(1) cached `complexity()`), zero-allocation forward & reverse-complement rolling k-mer scanning into a flat `Vec<DiagBin>` table (skipping `revcomp(seq)` allocation altogether when reverse strand has no candidate bins), and zero-allocation stack-buffered `banded_sw_homology` clearing only `[j0-1..=j1+1]`.
+  - Upgraded `neurons.rs` to O(1) `DNA_2BIT_LUT` rolling 4-mer profiling, XOR `(a ^ b) == 2` branchless transition detection, pre-encoded banded K2P windows with an identical-sequence fast path, nested Rayon `par_iter()` across Stage 2 per-record loops, and `AnchorIndex` reuse when `region_anchor == anchor_seq`.
+  - Upgraded `coding_ortholog.rs` to `DAYHOFF6_LUT` zero-allocation rolling 3-mer profiling and order-preserving Rayon `par_iter()` in `audit_coding_ortholog_cohort` and `audit_aligned_codon_rows` (with precomputed `consensus_d6`).
+  - Upgraded `src/seqnet_runie.rs::validate_tree` to multi-word `Vec<u64>` split bitsets with `count_ones()` Jaccard evaluation (zero `BTreeSet` cloning in the inner loop) and parallel pre-allocated supermatrix assembly; added targeted unit tests across all 5 modules.
+
+---
 
 ### [`v2.0.22`] — 2026-12-03 — Quartet MSC Per-Gene-Tree Normalization for Incomplete Taxa & Polytomies, Decisive-Locus `gCF`, Incomplete-Tree Bipartition Completion, Quoted Newick & `>64`-Taxon Guard (`RN-2026-057`)
 

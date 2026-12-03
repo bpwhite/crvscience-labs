@@ -2,6 +2,7 @@
 //! and post-MSA alignment row integrity gates shared across `bio-suite-seqnet`
 //! and `bio-suite-supervisor`.
 
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -303,28 +304,52 @@ pub fn extract_best_sense_orf_with_table(
     clean[s..s + trimmed_len].to_string()
 }
 
+/// O(1) Dayhoff-6 physicochemical class lookup table (`0..=5`, `6` for stop/gap/ambiguous).
+const DAYHOFF6_LUT: [u8; 256] = {
+    let mut lut = [6u8; 256];
+    lut[b'A' as usize] = 0; lut[b'a' as usize] = 0;
+    lut[b'G' as usize] = 0; lut[b'g' as usize] = 0;
+    lut[b'P' as usize] = 0; lut[b'p' as usize] = 0;
+    lut[b'S' as usize] = 0; lut[b's' as usize] = 0;
+    lut[b'T' as usize] = 0; lut[b't' as usize] = 0;
+    lut[b'D' as usize] = 1; lut[b'd' as usize] = 1;
+    lut[b'E' as usize] = 1; lut[b'e' as usize] = 1;
+    lut[b'N' as usize] = 1; lut[b'n' as usize] = 1;
+    lut[b'Q' as usize] = 1; lut[b'q' as usize] = 1;
+    lut[b'H' as usize] = 2; lut[b'h' as usize] = 2;
+    lut[b'K' as usize] = 2; lut[b'k' as usize] = 2;
+    lut[b'R' as usize] = 2; lut[b'r' as usize] = 2;
+    lut[b'I' as usize] = 3; lut[b'i' as usize] = 3;
+    lut[b'L' as usize] = 3; lut[b'l' as usize] = 3;
+    lut[b'M' as usize] = 3; lut[b'm' as usize] = 3;
+    lut[b'V' as usize] = 3; lut[b'v' as usize] = 3;
+    lut[b'F' as usize] = 4; lut[b'f' as usize] = 4;
+    lut[b'W' as usize] = 4; lut[b'w' as usize] = 4;
+    lut[b'Y' as usize] = 4; lut[b'y' as usize] = 4;
+    lut[b'C' as usize] = 5; lut[b'c' as usize] = 5;
+    lut
+};
+
+#[inline]
 pub fn dayhoff6_class(aa: u8) -> u8 {
-    match aa.to_ascii_uppercase() {
-        b'A' | b'G' | b'P' | b'S' | b'T' => 0,
-        b'D' | b'E' | b'N' | b'Q' => 1,
-        b'H' | b'K' | b'R' => 2,
-        b'I' | b'L' | b'M' | b'V' => 3,
-        b'F' | b'W' | b'Y' => 4,
-        b'C' => 5,
-        _ => 6,
-    }
+    DAYHOFF6_LUT[aa as usize]
 }
 
 fn dayhoff6_3mer_profile(aa: &str) -> [f32; 216] {
     let mut vec = [0.0f32; 216];
-    let classes: Vec<u8> = aa
-        .bytes()
-        .map(dayhoff6_class)
-        .filter(|&c| c < 6)
-        .collect();
-    for w in classes.windows(3) {
-        let idx = (w[0] as usize) * 36 + (w[1] as usize) * 6 + (w[2] as usize);
-        vec[idx] += 1.0;
+    let mut c0 = 0usize;
+    let mut c1 = 0usize;
+    let mut seen = 0usize;
+    for &b in aa.as_bytes() {
+        let c = DAYHOFF6_LUT[b as usize] as usize;
+        if c < 6 {
+            if seen >= 2 {
+                vec[c0 * 36 + c1 * 6 + c] += 1.0;
+            }
+            c0 = c1;
+            c1 = c;
+            seen += 1;
+        }
     }
     let norm = vec.iter().map(|v| v * v).sum::<f32>().sqrt();
     if norm > 1e-8 {
@@ -410,80 +435,87 @@ pub fn audit_coding_ortholog_cohort(
     candidates: &[CodingOrthologCandidate],
     cfg: &CodingOrthologConfig,
 ) -> CodingOrthologAuditReport {
-    let mut survivors: Vec<(CodingOrthologCandidate, String)> = Vec::new();
-    let mut quarantined: Vec<OrthologQuarantineHit> = Vec::new();
     let blocked_low: Vec<String> = cfg
         .blocked_organisms
         .iter()
         .map(|s| s.to_ascii_lowercase())
         .collect();
 
-    for cand in candidates {
-        let org_low = cand.organism.to_ascii_lowercase();
-        if blocked_low
-            .iter()
-            .any(|b| !b.is_empty() && org_low.contains(b))
-        {
-            quarantined.push(OrthologQuarantineHit {
-                id: cand.accession.clone(),
-                accession: cand.accession.clone(),
-                organism: cand.organism.clone(),
-                reason: "BLOCKED_ORGANISM".to_string(),
-                detail: "matched organism blocklist".to_string(),
-            });
-            continue;
+    // Parallelize ORF extraction, translation, and motif screening while preserving input order.
+    let screened: Vec<Result<(CodingOrthologCandidate, String), OrthologQuarantineHit>> =
+        candidates
+            .par_iter()
+            .map(|cand| {
+                let org_low = cand.organism.to_ascii_lowercase();
+                if blocked_low
+                    .iter()
+                    .any(|b| !b.is_empty() && org_low.contains(b))
+                {
+                    return Err(OrthologQuarantineHit {
+                        id: cand.accession.clone(),
+                        accession: cand.accession.clone(),
+                        organism: cand.organism.clone(),
+                        reason: "BLOCKED_ORGANISM".to_string(),
+                        detail: "matched organism blocklist".to_string(),
+                    });
+                }
+                let clean = clean_acgt(&cand.sequence_raw);
+                if clean.len() < cfg.min_bp || clean.len() > cfg.max_bp {
+                    return Err(OrthologQuarantineHit {
+                        id: cand.accession.clone(),
+                        accession: cand.accession.clone(),
+                        organism: cand.organism.clone(),
+                        reason: "SEQUENCE_LENGTH_OUT_OF_BOUNDS".to_string(),
+                        detail: format!("{} bp not in {}..{}", clean.len(), cfg.min_bp, cfg.max_bp),
+                    });
+                }
+                let orf_cap = cfg.max_domain_bp.unwrap_or(cfg.max_bp);
+                let orf_nt = extract_best_sense_orf_with_table(
+                    &clean,
+                    orf_cap,
+                    cfg.genetic_code_table,
+                    cfg.preserve_frame0,
+                );
+                let aa = translate_cds_with_table(&orf_nt, cfg.genetic_code_table, orf_nt.len() / 3);
+                if aa.len() < cfg.min_aa_len {
+                    return Err(OrthologQuarantineHit {
+                        id: cand.accession.clone(),
+                        accession: cand.accession.clone(),
+                        organism: cand.organism.clone(),
+                        reason: "TRUNCATED_OR_EARLY_STOP".to_string(),
+                        detail: format!("ORF {} aa < {} aa", aa.len(), cfg.min_aa_len),
+                    });
+                }
+                let stops = count_internal_stops(&aa);
+                if stops > cfg.max_internal_stops {
+                    return Err(OrthologQuarantineHit {
+                        id: cand.accession.clone(),
+                        accession: cand.accession.clone(),
+                        organism: cand.organism.clone(),
+                        reason: "INTERNAL_STOP_CODON_NUMT".to_string(),
+                        detail: format!("{} internal stops > {}", stops, cfg.max_internal_stops),
+                    });
+                }
+                if let Err(why) = matches_protein_motif_rules(&aa, &cfg.required_motifs) {
+                    return Err(OrthologQuarantineHit {
+                        id: cand.accession.clone(),
+                        accession: cand.accession.clone(),
+                        organism: cand.organism.clone(),
+                        reason: "MISSING_ORTHOLOG_MOTIF".to_string(),
+                        detail: why,
+                    });
+                }
+                Ok((cand.clone(), aa))
+            })
+            .collect();
+
+    let mut survivors: Vec<(CodingOrthologCandidate, String)> = Vec::with_capacity(candidates.len());
+    let mut quarantined: Vec<OrthologQuarantineHit> = Vec::new();
+    for res in screened {
+        match res {
+            Ok(pair) => survivors.push(pair),
+            Err(hit) => quarantined.push(hit),
         }
-        let clean = clean_acgt(&cand.sequence_raw);
-        if clean.len() < cfg.min_bp || clean.len() > cfg.max_bp {
-            quarantined.push(OrthologQuarantineHit {
-                id: cand.accession.clone(),
-                accession: cand.accession.clone(),
-                organism: cand.organism.clone(),
-                reason: "SEQUENCE_LENGTH_OUT_OF_BOUNDS".to_string(),
-                detail: format!("{} bp not in {}..{}", clean.len(), cfg.min_bp, cfg.max_bp),
-            });
-            continue;
-        }
-        let orf_cap = cfg.max_domain_bp.unwrap_or(cfg.max_bp);
-        let orf_nt = extract_best_sense_orf_with_table(
-            &clean,
-            orf_cap,
-            cfg.genetic_code_table,
-            cfg.preserve_frame0,
-        );
-        let aa = translate_cds_with_table(&orf_nt, cfg.genetic_code_table, orf_nt.len() / 3);
-        if aa.len() < cfg.min_aa_len {
-            quarantined.push(OrthologQuarantineHit {
-                id: cand.accession.clone(),
-                accession: cand.accession.clone(),
-                organism: cand.organism.clone(),
-                reason: "TRUNCATED_OR_EARLY_STOP".to_string(),
-                detail: format!("ORF {} aa < {} aa", aa.len(), cfg.min_aa_len),
-            });
-            continue;
-        }
-        let stops = count_internal_stops(&aa);
-        if stops > cfg.max_internal_stops {
-            quarantined.push(OrthologQuarantineHit {
-                id: cand.accession.clone(),
-                accession: cand.accession.clone(),
-                organism: cand.organism.clone(),
-                reason: "INTERNAL_STOP_CODON_NUMT".to_string(),
-                detail: format!("{} internal stops > {}", stops, cfg.max_internal_stops),
-            });
-            continue;
-        }
-        if let Err(why) = matches_protein_motif_rules(&aa, &cfg.required_motifs) {
-            quarantined.push(OrthologQuarantineHit {
-                id: cand.accession.clone(),
-                accession: cand.accession.clone(),
-                organism: cand.organism.clone(),
-                reason: "MISSING_ORTHOLOG_MOTIF".to_string(),
-                detail: why,
-            });
-            continue;
-        }
-        survivors.push((cand.clone(), aa));
     }
 
     if survivors.len() < 3 || cfg.min_anchor_aa_kmer_sim <= 0.0 {
@@ -494,7 +526,7 @@ pub fn audit_coding_ortholog_cohort(
     }
 
     let profiles: Vec<[f32; 216]> = survivors
-        .iter()
+        .par_iter()
         .map(|(_, aa)| dayhoff6_3mer_profile(aa))
         .collect();
     let mut centroid = [0.0f32; 216];
@@ -609,121 +641,134 @@ pub fn audit_aligned_codon_rows(
         consensus[c] = best_aa;
     }
 
-    let mut kept = Vec::with_capacity(rows.len());
-    let mut quarantined = Vec::new();
-    for (ri, (id, aa, _nt)) in rows.iter().enumerate() {
-        let ab = aa.as_bytes();
-        let mut non_gap = 0usize;
-        let mut compared = 0usize;
-        let mut aa_matches = 0usize;
-        let mut d6_matches = 0usize;
-        for c in 0..cols {
-            let r_ch = ab.get(c).copied().unwrap_or(b'-').to_ascii_uppercase();
-            if r_ch != b'-' && r_ch != b'?' {
-                non_gap += 1;
-                let cons_ch = consensus[c];
-                if cons_ch != b'-' && r_ch != b'X' {
-                    compared += 1;
-                    if r_ch == cons_ch {
-                        aa_matches += 1;
-                    }
-                    let rc = dayhoff6_class(r_ch);
-                    let cc = dayhoff6_class(cons_ch);
-                    if rc < 6 && rc == cc {
-                        d6_matches += 1;
-                    }
-                }
-            }
-        }
-        let cov = non_gap as f64 / cols as f64;
-        if cov < min_row_coverage {
-            quarantined.push(OrthologQuarantineHit {
-                id: id.clone(),
-                accession: id.clone(),
-                organism: String::new(),
-                reason: "LOW_ALIGNMENT_CORE_COVERAGE".to_string(),
-                detail: format!("coverage {:.3} < {:.3}", cov, min_row_coverage),
-            });
-            continue;
-        }
-        let aa_id = if compared > 0 {
-            aa_matches as f64 / compared as f64
-        } else {
-            0.0
-        };
-        let d6_sim = if compared > 0 {
-            d6_matches as f64 / compared as f64
-        } else {
-            0.0
-        };
-        if compared >= 20
-            && (aa_id < min_consensus_aa_identity || d6_sim < min_consensus_dayhoff6_sim)
-        {
-            quarantined.push(OrthologQuarantineHit {
-                id: id.clone(),
-                accession: id.clone(),
-                organism: String::new(),
-                reason: "NON_HOMOLOGOUS_ALIGNED_ROW".to_string(),
-                detail: format!(
-                    "AA id {:.3} (min {:.3}) or Dayhoff6 sim {:.3} (min {:.3})",
-                    aa_id, min_consensus_aa_identity, d6_sim, min_consensus_dayhoff6_sim
-                ),
-            });
-            continue;
-        }
-        // Sliding 20-codon local window homology gate to catch chimeric or locally frame-shifted tracts
-        if cols >= 32 {
-            let win = 20usize;
-            let mut local_fail: Option<(usize, f64, f64)> = None;
-            let margin = (cols / 10).min(8);
-            let hi = cols.saturating_sub(win + margin).max(margin);
-            for s0 in (margin..=hi).step_by(5) {
-                if s0 + win > cols {
-                    break;
-                }
-                let mut w_cmp = 0usize;
-                let mut w_id = 0usize;
-                let mut w_d6 = 0usize;
-                for c in s0..(s0 + win) {
-                    let r_ch = ab.get(c).copied().unwrap_or(b'-').to_ascii_uppercase();
+    let consensus_d6: Vec<u8> = consensus
+        .iter()
+        .map(|&ch| DAYHOFF6_LUT[ch as usize])
+        .collect();
+
+    let row_evals: Vec<Result<usize, OrthologQuarantineHit>> = rows
+        .par_iter()
+        .enumerate()
+        .map(|(ri, (id, aa, _nt))| {
+            let ab = aa.as_bytes();
+            let mut non_gap = 0usize;
+            let mut compared = 0usize;
+            let mut aa_matches = 0usize;
+            let mut d6_matches = 0usize;
+            for c in 0..cols {
+                let r_ch = ab.get(c).copied().unwrap_or(b'-').to_ascii_uppercase();
+                if r_ch != b'-' && r_ch != b'?' {
+                    non_gap += 1;
                     let cons_ch = consensus[c];
-                    if r_ch != b'-' && r_ch != b'?' && r_ch != b'X' && cons_ch != b'-' {
-                        w_cmp += 1;
+                    if cons_ch != b'-' && r_ch != b'X' {
+                        compared += 1;
                         if r_ch == cons_ch {
-                            w_id += 1;
+                            aa_matches += 1;
                         }
-                        let rc = dayhoff6_class(r_ch);
-                        let cc = dayhoff6_class(cons_ch);
+                        let rc = DAYHOFF6_LUT[r_ch as usize];
+                        let cc = consensus_d6[c];
                         if rc < 6 && rc == cc {
-                            w_d6 += 1;
+                            d6_matches += 1;
                         }
-                    }
-                }
-                if w_cmp >= 15 {
-                    let loc_id = w_id as f64 / w_cmp as f64;
-                    let loc_d6 = w_d6 as f64 / w_cmp as f64;
-                    let req_d6 = (min_consensus_dayhoff6_sim * 0.55).clamp(0.22, 0.35);
-                    if loc_id < 0.12 && loc_d6 < req_d6 {
-                        local_fail = Some((s0 + 1, loc_id, loc_d6));
-                        break;
                     }
                 }
             }
-            if let Some((col1, lid, ld6)) = local_fail {
-                quarantined.push(OrthologQuarantineHit {
+            let cov = non_gap as f64 / cols as f64;
+            if cov < min_row_coverage {
+                return Err(OrthologQuarantineHit {
                     id: id.clone(),
                     accession: id.clone(),
                     organism: String::new(),
-                    reason: "LOCAL_WINDOW_MISALIGNMENT_OR_CHIMERA".to_string(),
+                    reason: "LOW_ALIGNMENT_CORE_COVERAGE".to_string(),
+                    detail: format!("coverage {:.3} < {:.3}", cov, min_row_coverage),
+                });
+            }
+            let aa_id = if compared > 0 {
+                aa_matches as f64 / compared as f64
+            } else {
+                0.0
+            };
+            let d6_sim = if compared > 0 {
+                d6_matches as f64 / compared as f64
+            } else {
+                0.0
+            };
+            if compared >= 20
+                && (aa_id < min_consensus_aa_identity || d6_sim < min_consensus_dayhoff6_sim)
+            {
+                return Err(OrthologQuarantineHit {
+                    id: id.clone(),
+                    accession: id.clone(),
+                    organism: String::new(),
+                    reason: "NON_HOMOLOGOUS_ALIGNED_ROW".to_string(),
                     detail: format!(
-                        "20-codon window at aa {} failed local score (AA id {:.2}, Dayhoff6 {:.2})",
-                        col1, lid, ld6
+                        "AA id {:.3} (min {:.3}) or Dayhoff6 sim {:.3} (min {:.3})",
+                        aa_id, min_consensus_aa_identity, d6_sim, min_consensus_dayhoff6_sim
                     ),
                 });
-                continue;
             }
+            // Sliding 20-codon local window homology gate to catch chimeric or locally frame-shifted tracts
+            if cols >= 32 {
+                let win = 20usize;
+                let mut local_fail: Option<(usize, f64, f64)> = None;
+                let margin = (cols / 10).min(8);
+                let hi = cols.saturating_sub(win + margin).max(margin);
+                let req_d6 = (min_consensus_dayhoff6_sim * 0.55).clamp(0.22, 0.35);
+                for s0 in (margin..=hi).step_by(5) {
+                    if s0 + win > cols {
+                        break;
+                    }
+                    let mut w_cmp = 0usize;
+                    let mut w_id = 0usize;
+                    let mut w_d6 = 0usize;
+                    for c in s0..(s0 + win) {
+                        let r_ch = ab.get(c).copied().unwrap_or(b'-').to_ascii_uppercase();
+                        let cons_ch = consensus[c];
+                        if r_ch != b'-' && r_ch != b'?' && r_ch != b'X' && cons_ch != b'-' {
+                            w_cmp += 1;
+                            if r_ch == cons_ch {
+                                w_id += 1;
+                            }
+                            let rc = DAYHOFF6_LUT[r_ch as usize];
+                            let cc = consensus_d6[c];
+                            if rc < 6 && rc == cc {
+                                w_d6 += 1;
+                            }
+                        }
+                    }
+                    if w_cmp >= 15 {
+                        let loc_id = w_id as f64 / w_cmp as f64;
+                        let loc_d6 = w_d6 as f64 / w_cmp as f64;
+                        if loc_id < 0.12 && loc_d6 < req_d6 {
+                            local_fail = Some((s0 + 1, loc_id, loc_d6));
+                            break;
+                        }
+                    }
+                }
+                if let Some((col1, lid, ld6)) = local_fail {
+                    return Err(OrthologQuarantineHit {
+                        id: id.clone(),
+                        accession: id.clone(),
+                        organism: String::new(),
+                        reason: "LOCAL_WINDOW_MISALIGNMENT_OR_CHIMERA".to_string(),
+                        detail: format!(
+                            "20-codon window at aa {} failed local score (AA id {:.2}, Dayhoff6 {:.2})",
+                            col1, lid, ld6
+                        ),
+                    });
+                }
+            }
+            Ok(ri)
+        })
+        .collect();
+
+    let mut kept = Vec::with_capacity(rows.len());
+    let mut quarantined = Vec::new();
+    for res in row_evals {
+        match res {
+            Ok(ri) => kept.push(ri),
+            Err(hit) => quarantined.push(hit),
         }
-        kept.push(ri);
     }
 
     (kept, quarantined)
@@ -1154,5 +1199,23 @@ mod tests {
         assert_eq!(q.len(), 2);
         assert_eq!(q[0].reason, "LOW_ALIGNMENT_CORE_COVERAGE");
         assert_eq!(q[1].reason, "NON_HOMOLOGOUS_ALIGNED_ROW");
+    }
+
+    #[test]
+    fn zero_alloc_dayhoff6_3mer_profile_matches_filtered_windows_with_ambiguous_chars() {
+        let aa = "mkXet*gp-IPQ?pkTFG";
+        let got = dayhoff6_3mer_profile(aa);
+        let classes: Vec<u8> = aa.bytes().map(dayhoff6_class).filter(|&c| c < 6).collect();
+        let mut expected = [0.0f32; 216];
+        for w in classes.windows(3) {
+            expected[(w[0] as usize) * 36 + (w[1] as usize) * 6 + (w[2] as usize)] += 1.0;
+        }
+        let norm = expected.iter().map(|v| v * v).sum::<f32>().sqrt();
+        for v in &mut expected {
+            *v /= norm;
+        }
+        for i in 0..216 {
+            assert!((got[i] - expected[i]).abs() < 1e-6, "bin {i} mismatch");
+        }
     }
 }

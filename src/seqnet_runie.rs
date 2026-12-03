@@ -342,33 +342,45 @@ pub fn run_seqnet_runie_pipeline(spec: &SeqnetRunieSpec) -> Result<SeqnetRunieRe
     stage_seconds.insert("2_3_loci".to_string(), t.elapsed().as_secs_f64());
 
     // Supermatrix (absent loci padded as gaps = missing data in the ML likelihood)
-    // Build both unrecoded 4-state and RuNIE RY3 (protein-coding 3rd-position purine/pyrimidine) supermatrices.
+    // Build both unrecoded 4-state and RuNIE RY3 (protein-coding 3rd-position purine/pyrimidine) supermatrices
+    // in parallel with exact capacity pre-allocation and shared per-locus gap padding.
     let t = Instant::now();
-    let mut super_rows: Vec<String> = Vec::with_capacity(labels_all.len());
-    let mut super_rows_ry3: Vec<String> = Vec::with_capacity(labels_all.len());
-    for label in &labels_all {
-        let mut row = String::new();
-        let mut row_ry3 = String::new();
-        for (locus_name, len, rows) in &aligned_by_locus {
-            match rows.get(label) {
-                Some(s) => {
-                    row.push_str(s);
-                    if *is_coding.get(locus_name.as_str()).unwrap_or(&false) {
-                        row_ry3.push_str(&recode_ry3(s));
-                    } else {
-                        row_ry3.push_str(s);
+    let total_super_len: usize = aligned_by_locus.iter().map(|(_, len, _)| *len).sum();
+    let gap_pads: Vec<String> = aligned_by_locus
+        .iter()
+        .map(|(_, len, _)| "-".repeat(*len))
+        .collect();
+    let coding_flags: Vec<bool> = aligned_by_locus
+        .iter()
+        .map(|(locus_name, _, _)| *is_coding.get(locus_name.as_str()).unwrap_or(&false))
+        .collect();
+    let (super_rows, super_rows_ry3): (Vec<String>, Vec<String>) = labels_all
+        .par_iter()
+        .map(|label| {
+            let mut row = String::with_capacity(total_super_len);
+            let mut row_ry3 = String::with_capacity(total_super_len);
+            for ((_, _, rows), (gap, &coding)) in aligned_by_locus
+                .iter()
+                .zip(gap_pads.iter().zip(coding_flags.iter()))
+            {
+                match rows.get(label) {
+                    Some(s) => {
+                        row.push_str(s);
+                        if coding {
+                            row_ry3.push_str(&recode_ry3(s));
+                        } else {
+                            row_ry3.push_str(s);
+                        }
+                    }
+                    None => {
+                        row.push_str(gap);
+                        row_ry3.push_str(gap);
                     }
                 }
-                None => {
-                    let gap = "-".repeat(*len);
-                    row.push_str(&gap);
-                    row_ry3.push_str(&gap);
-                }
             }
-        }
-        super_rows.push(row);
-        super_rows_ry3.push(row_ry3);
-    }
+            (row, row_ry3)
+        })
+        .unzip();
     let super_len = super_rows.first().map(|r| r.len()).unwrap_or(0);
     let super_aligned: Vec<AlignedSequence> = labels_all
         .iter()
@@ -519,7 +531,11 @@ fn map_model(best_bic: &str) -> PhyloRunModel {
 }
 
 fn write_fasta(path: &Path, rows: &[AlignedSequence]) -> Result<(), String> {
-    let mut out = String::new();
+    let est_cap: usize = rows
+        .iter()
+        .map(|r| r.id.len() + r.aligned_seq.len() + (r.aligned_seq.len() / 80) + 4)
+        .sum();
+    let mut out = String::with_capacity(est_cap);
     for r in rows {
         out.push('>');
         out.push_str(&r.id);
@@ -638,8 +654,39 @@ pub fn validate_tree(
             }
         }
     };
-    let all: BTreeSet<String> = splits.tips.iter().cloned().collect();
-    let mut clades = Vec::new();
+    let all_set: BTreeSet<String> = splits.tips.iter().cloned().collect();
+    let all_tips: Vec<String> = all_set.into_iter().collect();
+    let n_tips = all_tips.len();
+    let words = (n_tips + 63) / 64;
+    let tip_to_idx: HashMap<&str, usize> = all_tips
+        .iter()
+        .enumerate()
+        .map(|(idx, label)| (label.as_str(), idx))
+        .collect();
+
+    // Encode each internal tree split once into a compact `Vec<u64>` bitset so clade recovery
+    // and Jaccard evaluation run via O(ceil(N/64)) bitwise popcount with zero `BTreeSet` cloning.
+    let encoded_splits: Vec<(Vec<u64>, usize, Option<f64>)> = splits
+        .clades
+        .iter()
+        .map(|(set, sup)| {
+            let mut bits = vec![0u64; words];
+            let mut card = 0usize;
+            for label in set {
+                if let Some(&idx) = tip_to_idx.get(label.as_str()) {
+                    let w = idx >> 6;
+                    let mask = 1u64 << (idx & 63);
+                    if (bits[w] & mask) == 0 {
+                        bits[w] |= mask;
+                        card += 1;
+                    }
+                }
+            }
+            (bits, card, *sup)
+        })
+        .collect();
+
+    let mut clades = Vec::with_capacity(bench.scored_clades.len() + bench.report_only_clades.len());
     let defs = bench
         .scored_clades
         .iter()
@@ -647,30 +694,53 @@ pub fn validate_tree(
         .chain(bench.report_only_clades.iter().map(|c| (c, false)));
     for (def, scored) in defs {
         let fams: BTreeSet<&str> = def.families.iter().map(|f| f.as_str()).collect();
-        let inside: BTreeSet<String> = all
-            .iter()
-            .filter(|t| tip_family.get(*t).map(|f| fams.contains(f.as_str())).unwrap_or(false))
-            .cloned()
-            .collect();
-        let outside = all.len() - inside.len();
-        let testable = inside.len() >= 2 && outside >= 2;
-        let complement: BTreeSet<String> = all.difference(&inside).cloned().collect();
+        let mut inside_bits = vec![0u64; words];
+        let mut inside_card = 0usize;
+        for (idx, tip) in all_tips.iter().enumerate() {
+            if tip_family
+                .get(tip)
+                .map(|f| fams.contains(f.as_str()))
+                .unwrap_or(false)
+            {
+                inside_bits[idx >> 6] |= 1u64 << (idx & 63);
+                inside_card += 1;
+            }
+        }
+        let outside = n_tips - inside_card;
+        let testable = inside_card >= 2 && outside >= 2;
         let mut recovered = false;
         let mut support = None;
-        let mut best = (0.0f64, BTreeSet::new());
+        let mut best_j = 0.0f64;
+        let mut best_match: Option<(usize, bool)> = None;
         if testable {
-            for (set, sup) in &splits.clades {
-                if *set == inside || *set == complement {
+            for (s_idx, (s_bits, s_card, sup)) in encoded_splits.iter().enumerate() {
+                let mut inter_s = 0usize;
+                for w in 0..words {
+                    inter_s += (s_bits[w] & inside_bits[w]).count_ones() as usize;
+                }
+                if (*s_card == inside_card && inter_s == inside_card)
+                    || (*s_card == outside && inter_s == 0)
+                {
                     recovered = true;
                     support = *sup;
                     break;
                 }
-                for side in [set.clone(), all.difference(set).cloned().collect::<BTreeSet<_>>()] {
-                    let inter = side.intersection(&inside).count() as f64;
-                    let uni = side.union(&inside).count() as f64;
-                    let j = if uni > 0.0 { inter / uni } else { 0.0 };
-                    if j > best.0 {
-                        best = (j, side);
+                let uni_s = s_card + inside_card - inter_s;
+                if uni_s > 0 {
+                    let j_s = inter_s as f64 / uni_s as f64;
+                    if j_s > best_j {
+                        best_j = j_s;
+                        best_match = Some((s_idx, false));
+                    }
+                }
+                let inter_c = inside_card - inter_s;
+                let comp_card = n_tips - s_card;
+                let uni_c = comp_card + inside_card - inter_c;
+                if uni_c > 0 {
+                    let j_c = inter_c as f64 / uni_c as f64;
+                    if j_c > best_j {
+                        best_j = j_c;
+                        best_match = Some((s_idx, true));
                     }
                 }
             }
@@ -678,21 +748,37 @@ pub fn validate_tree(
         let (intruders, missing) = if recovered || !testable {
             (Vec::new(), Vec::new())
         } else {
-            (
-                best.1.difference(&inside).cloned().collect(),
-                inside.difference(&best.1).cloned().collect(),
-            )
+            let mut intr = Vec::new();
+            let mut miss = Vec::new();
+            for (idx, tip) in all_tips.iter().enumerate() {
+                let w = idx >> 6;
+                let mask = 1u64 << (idx & 63);
+                let in_inside = (inside_bits[w] & mask) != 0;
+                let in_best = match best_match {
+                    Some((s_idx, is_comp)) => {
+                        let in_s = (encoded_splits[s_idx].0[w] & mask) != 0;
+                        if is_comp { !in_s } else { in_s }
+                    }
+                    None => false,
+                };
+                if in_best && !in_inside {
+                    intr.push(tip.clone());
+                } else if in_inside && !in_best {
+                    miss.push(tip.clone());
+                }
+            }
+            (intr, miss)
         };
         clades.push(CladeValidation {
             id: def.id.clone(),
             name: def.name.clone(),
             scored,
             testable,
-            tips_inside: inside.len(),
+            tips_inside: inside_card,
             tips_outside: outside,
             recovered,
             support,
-            best_jaccard: if recovered { 1.0 } else { best.0 },
+            best_jaccard: if recovered { 1.0 } else { best_j },
             intruders,
             missing,
             note: def.why_not_scored.clone(),
@@ -702,7 +788,7 @@ pub fn validate_tree(
     let scored_recovered = clades.iter().filter(|c| c.scored && c.testable && c.recovered).count();
     TreeValidation {
         tree: tree_name.to_string(),
-        tips: all.len(),
+        tips: n_tips,
         scored_testable,
         scored_recovered,
         recovery_fraction: if scored_testable > 0 {
@@ -763,5 +849,54 @@ mod tests {
         assert_eq!(map_model("GTR+I+G").code(), PhyloRunModel::GtrInvGamma4Fast.code());
         assert_eq!(map_model("HKY+G").code(), PhyloRunModel::HkyInvGamma4.code());
         assert_eq!(map_model("JC").code(), PhyloRunModel::JcUniform.code());
+    }
+
+    #[test]
+    fn bitset_validate_tree_handles_multiword_clades_and_exact_jaccard_intruders() {
+        // 72-tip tree (> 64 tips -> exercises multi-word u64 bitsets):
+        // Clade AB has 36 tips (A: t00..t19, B: t20..t35) cleanly grouped except one intruder c00
+        // inside the AB subtree and one missing b00 placed in the C/D subtree.
+        let mut fam = HashMap::new();
+        let mut left_tips = Vec::new();
+        let mut right_tips = Vec::new();
+        for i in 0..20 {
+            let id = format!("a{i:02}");
+            fam.insert(id.clone(), "A".to_string());
+            left_tips.push(id);
+        }
+        for i in 0..16 {
+            let id = format!("b{i:02}");
+            fam.insert(id.clone(), "B".to_string());
+            if i == 0 {
+                right_tips.push(id); // missing from AB split
+            } else {
+                left_tips.push(id);
+            }
+        }
+        for i in 0..20 {
+            let id = format!("c{i:02}");
+            fam.insert(id.clone(), "C".to_string());
+            if i == 0 {
+                left_tips.push(id); // intruder into AB split
+            } else {
+                right_tips.push(id);
+            }
+        }
+        for i in 0..16 {
+            let id = format!("d{i:02}");
+            fam.insert(id.clone(), "D".to_string());
+            right_tips.push(id);
+        }
+        let nwk = format!("(({})92:0.1,({})88:0.1);", left_tips.join(","), right_tips.join(","));
+        let v = validate_tree("multiword", &nwk, &fam, &bench());
+        assert_eq!(v.tips, 72);
+        let ab = v.clades.iter().find(|c| c.id == "ab").unwrap();
+        assert!(ab.testable && !ab.recovered);
+        assert_eq!(ab.tips_inside, 36);
+        assert_eq!(ab.tips_outside, 36);
+        // Intersection = 35 (all 20 A + 15 B), Union = 37 (36 AB + 1 intruder c00)
+        assert!((ab.best_jaccard - 35.0 / 37.0).abs() < 1e-12);
+        assert_eq!(ab.intruders, vec!["c00".to_string()]);
+        assert_eq!(ab.missing, vec!["b00".to_string()]);
     }
 }

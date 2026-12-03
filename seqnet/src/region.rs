@@ -9,8 +9,6 @@
 //! "core" is the anchor stretch covered by at least `core_support` of mapped candidates; a
 //! candidate must cover `min_core_coverage` of that core to stay in the locus.
 
-use std::collections::HashMap;
-
 /// Mapped span of a candidate on anchor coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AnchorSpan {
@@ -23,48 +21,42 @@ pub struct AnchorSpan {
 const OFFSET_BIN: i64 = 24;
 const SW_BAND: usize = 24;
 const SW_WINDOW: usize = 400;
+const SW_MAX_COLS: usize = SW_WINDOW + 2 * SW_BAND + 2;
 
-fn encode(b: u8) -> Option<u64> {
-    match b.to_ascii_uppercase() {
-        b'A' => Some(0),
-        b'C' => Some(1),
-        b'G' => Some(2),
-        b'T' | b'U' => Some(3),
-        _ => None,
-    }
-}
+/// O(1) lookup table encoding DNA/RNA ASCII bytes into 2-bit codes (`A=0, C=1, G=2, T/U=3`, else `0xFF`).
+const DNA_2BIT_LUT: [u8; 256] = {
+    let mut lut = [0xFFu8; 256];
+    lut[b'A' as usize] = 0;
+    lut[b'a' as usize] = 0;
+    lut[b'C' as usize] = 1;
+    lut[b'c' as usize] = 1;
+    lut[b'G' as usize] = 2;
+    lut[b'g' as usize] = 2;
+    lut[b'T' as usize] = 3;
+    lut[b't' as usize] = 3;
+    lut[b'U' as usize] = 3;
+    lut[b'u' as usize] = 3;
+    lut
+};
 
-fn kmer_codes(seq: &[u8], k: usize) -> Vec<(usize, u64)> {
-    let mut out = Vec::with_capacity(seq.len());
-    let mut code = 0u64;
-    let mut valid = 0usize;
-    let mask = if k >= 32 { u64::MAX } else { (1u64 << (2 * k)) - 1 };
-    for (i, &b) in seq.iter().enumerate() {
-        match encode(b) {
-            Some(v) => {
-                code = ((code << 2) | v) & mask;
-                valid += 1;
-                if valid >= k {
-                    out.push((i + 1 - k, code));
-                }
-            }
-            None => valid = 0,
-        }
-    }
-    out
-}
+/// O(1) lookup table mapping DNA/RNA ASCII bytes to uppercase reverse-complement ASCII bytes.
+const DNA_RC_LUT: [u8; 256] = {
+    let mut lut = [b'N'; 256];
+    lut[b'A' as usize] = b'T';
+    lut[b'a' as usize] = b'T';
+    lut[b'C' as usize] = b'G';
+    lut[b'c' as usize] = b'G';
+    lut[b'G' as usize] = b'C';
+    lut[b'g' as usize] = b'C';
+    lut[b'T' as usize] = b'A';
+    lut[b't' as usize] = b'A';
+    lut[b'U' as usize] = b'A';
+    lut[b'u' as usize] = b'A';
+    lut
+};
 
 pub fn revcomp(seq: &[u8]) -> Vec<u8> {
-    seq.iter()
-        .rev()
-        .map(|b| match b.to_ascii_uppercase() {
-            b'A' => b'T',
-            b'C' => b'G',
-            b'G' => b'C',
-            b'T' | b'U' => b'A',
-            _ => b'N',
-        })
-        .collect()
+    seq.iter().rev().map(|&b| DNA_RC_LUT[b as usize]).collect()
 }
 
 #[derive(Default, Clone, Copy)]
@@ -76,6 +68,7 @@ struct DiagBin {
 
 /// Computes local Smith-Waterman homology score within a banded window centered on `hit_center`
 /// along diagonal `anc_pos ≈ seq_pos + offset`, returning `(normalized_score, raw_score)`.
+/// Uses stack-allocated row buffers (`O(1)` heap allocations) and zeroes only the active band.
 fn banded_sw_homology(anc: &[u8], seq: &[u8], offset: i64, hit_center: usize) -> (f64, i32) {
     let ov_start = offset.max(0) as usize;
     let ov_end = ((offset + seq.len() as i64).max(0) as usize).min(anc.len());
@@ -96,27 +89,32 @@ fn banded_sw_homology(anc: &[u8], seq: &[u8], offset: i64, hit_center: usize) ->
     let sa = &anc[a0..a1];
     let sb = &seq[b0..b1];
     let m = sb.len();
-    if m == 0 {
+    if m == 0 || m + 1 > SW_MAX_COLS {
         return (0.0, 0);
     }
 
+    // Pre-encode query slice once into 2-bit codes on the stack (`<= 448` bytes).
+    let mut sb_code = [0xFFu8; SW_MAX_COLS];
+    for (idx, &b) in sb.iter().enumerate() {
+        sb_code[idx] = DNA_2BIT_LUT[b as usize];
+    }
+
     let shift_in_b = b0_est.saturating_sub(b0);
-    let mut prev = vec![0i32; m + 1];
-    let mut curr = vec![0i32; m + 1];
+    let mut prev = [0i32; SW_MAX_COLS];
+    let mut curr = [0i32; SW_MAX_COLS];
     let mut best = 0i32;
     for (ii, &ba) in sa.iter().enumerate() {
-        curr.fill(0);
         let j_center = ii + shift_in_b + 1;
         let j0 = j_center.saturating_sub(SW_BAND).max(1);
         let j1 = (j_center + SW_BAND).min(m);
-        let ua = ba.to_ascii_uppercase();
+        let clear_lo = j0.saturating_sub(1);
+        let clear_hi = (j1 + 1).min(m);
+        curr[clear_lo..=clear_hi].fill(0);
+
+        let ca = DNA_2BIT_LUT[ba as usize];
         for j in j0..=j1 {
-            let ub = sb[j - 1].to_ascii_uppercase();
-            let sub = if ua == ub && matches!(ua, b'A' | b'C' | b'G' | b'T') {
-                2
-            } else {
-                -2
-            };
+            let cb = sb_code[j - 1];
+            let sub = if ca < 4 && ca == cb { 2 } else { -2 };
             let v = 0
                 .max(prev[j - 1] + sub)
                 .max(prev[j] - 3)
@@ -131,17 +129,22 @@ fn banded_sw_homology(anc: &[u8], seq: &[u8], offset: i64, hit_center: usize) ->
     (best as f64 / (2.0 * w_len as f64), best)
 }
 
-/// k-mer index of an anchor sequence (uses adaptive k=7 on short markers <= 550 bp, k=8 on longer loci).
+/// Direct-addressed CSR k-mer index of an anchor sequence (`k=7` on short markers `<= 550` bp,
+/// `k=8` on longer loci), avoiding `HashMap` hashing and per-key `Vec` allocations.
 pub struct AnchorIndex {
     pub len: usize,
     k: usize,
     anchor_upper: Vec<u8>,
-    positions: HashMap<u64, Vec<usize>>,
+    offsets: Vec<u32>,
+    pos_pool: Vec<u32>,
+    complexity_val: f64,
 }
 
 impl AnchorIndex {
     pub fn new(anchor: &[u8]) -> Self {
         let k = if anchor.len() <= 550 { 7 } else { 8 };
+        let table_size = 1usize << (2 * k);
+        let mask = table_size - 1;
         let anchor_upper: Vec<u8> = anchor
             .iter()
             .map(|&b| match b.to_ascii_uppercase() {
@@ -149,79 +152,182 @@ impl AnchorIndex {
                 other => other,
             })
             .collect();
-        let mut positions: HashMap<u64, Vec<usize>> = HashMap::new();
-        for (pos, code) in kmer_codes(&anchor_upper, k) {
-            positions.entry(code).or_default().push(pos);
+
+        // Pass 1: count occurrences per direct-addressed k-mer code.
+        let mut counts = vec![0u32; table_size];
+        let mut code = 0usize;
+        let mut valid = 0usize;
+        let mut total_kmers = 0usize;
+        for &b in &anchor_upper {
+            let bits = DNA_2BIT_LUT[b as usize];
+            if bits < 4 {
+                code = ((code << 2) | bits as usize) & mask;
+                valid += 1;
+                if valid >= k {
+                    counts[code] += 1;
+                    total_kmers += 1;
+                }
+            } else {
+                valid = 0;
+            }
         }
+
+        // Prefix sum into CSR `offsets` and compute distinct k-mer complexity in O(4^k).
+        let mut offsets = vec![0u32; table_size + 1];
+        let mut distinct = 0usize;
+        let mut acc = 0u32;
+        for i in 0..table_size {
+            offsets[i] = acc;
+            let c = counts[i];
+            if c > 0 {
+                distinct += 1;
+                acc += c;
+            }
+        }
+        offsets[table_size] = acc;
+
+        // Pass 2: scatter anchor positions into contiguous `pos_pool`.
+        let mut pos_pool = vec![0u32; acc as usize];
+        let mut cursor = offsets[..table_size].to_vec();
+        code = 0;
+        valid = 0;
+        for (i, &b) in anchor_upper.iter().enumerate() {
+            let bits = DNA_2BIT_LUT[b as usize];
+            if bits < 4 {
+                code = ((code << 2) | bits as usize) & mask;
+                valid += 1;
+                if valid >= k {
+                    let dst = cursor[code] as usize;
+                    pos_pool[dst] = (i + 1 - k) as u32;
+                    cursor[code] += 1;
+                }
+            } else {
+                valid = 0;
+            }
+        }
+
+        let complexity_val = if total_kmers == 0 {
+            0.0
+        } else {
+            distinct as f64 / total_kmers as f64
+        };
+
         Self {
             len: anchor_upper.len(),
             k,
             anchor_upper,
-            positions,
+            offsets,
+            pos_pool,
+            complexity_val,
         }
     }
 
     /// Distinct k-mers / total k-mers. Real marker sequences are close to 1; a repetitive anchor
     /// (tandem repeats, periodic synthetic data) cannot place fragments unambiguously.
     pub fn complexity(&self) -> f64 {
-        let total: usize = self.positions.values().map(|v| v.len()).sum();
-        if total == 0 {
-            0.0
-        } else {
-            self.positions.len() as f64 / total as f64
-        }
+        self.complexity_val
     }
 
-    fn candidate_bins(&self, seq: &[u8], min_hits: usize) -> Vec<(usize, i64, usize)> {
-        let mut bins: HashMap<i64, DiagBin> = HashMap::new();
-        for (qpos, code) in kmer_codes(seq, self.k) {
-            if let Some(aps) = self.positions.get(&code) {
-                if aps.len() > 12 {
-                    continue; // low-complexity / repeated k-mer: uninformative
+    /// Zero-allocation rolling k-mer diagonal bin voting over either forward or reverse-complement
+    /// strand, using a direct-indexed flat diagonal table instead of `HashMap`.
+    fn candidate_bins_impl(
+        &self,
+        seq: &[u8],
+        revcomp_scan: bool,
+        min_hits: usize,
+    ) -> Vec<(usize, i64, usize)> {
+        if self.len < self.k || seq.len() < self.k {
+            return Vec::new();
+        }
+        let mask = (1usize << (2 * self.k)) - 1;
+        let min_off = -(seq.len() as i64);
+        let max_off = self.len as i64;
+        let bin_min = min_off.div_euclid(OFFSET_BIN);
+        let bin_max = max_off.div_euclid(OFFSET_BIN);
+        let num_bins = (bin_max - bin_min + 1) as usize;
+        let mut bins = vec![DiagBin::default(); num_bins];
+        let mut touched: Vec<usize> = Vec::with_capacity(64);
+
+        let mut code = 0usize;
+        let mut valid = 0usize;
+        let seq_len = seq.len();
+
+        for step in 0..seq_len {
+            let raw_b = if revcomp_scan {
+                seq[seq_len - 1 - step]
+            } else {
+                seq[step]
+            };
+            let raw_bits = DNA_2BIT_LUT[raw_b as usize];
+            if raw_bits < 4 {
+                let bits = if revcomp_scan { raw_bits ^ 3 } else { raw_bits };
+                code = ((code << 2) | bits as usize) & mask;
+                valid += 1;
+                if valid >= self.k {
+                    let s = self.offsets[code] as usize;
+                    let e = self.offsets[code + 1] as usize;
+                    let count = e - s;
+                    if count == 0 || count > 12 {
+                        continue; // unmapped or low-complexity repeated k-mer
+                    }
+                    let qpos = (step + 1 - self.k) as i64;
+                    for &apos_u32 in &self.pos_pool[s..e] {
+                        let apos = apos_u32 as usize;
+                        let off = apos as i64 - qpos;
+                        let bi = (off.div_euclid(OFFSET_BIN) - bin_min) as usize;
+                        let cell = &mut bins[bi];
+                        if cell.hits == 0 {
+                            touched.push(bi);
+                        }
+                        cell.hits += 1;
+                        cell.offset_sum += off;
+                        cell.anchor_pos_sum += apos;
+                    }
                 }
-                for &apos in aps {
-                    let off = apos as i64 - qpos as i64;
-                    let e = bins.entry(off.div_euclid(OFFSET_BIN)).or_default();
-                    e.hits += 1;
-                    e.offset_sum += off;
-                    e.anchor_pos_sum += apos;
-                }
+            } else {
+                valid = 0;
             }
         }
-        let mut ranked: Vec<(usize, i64)> = bins
-            .keys()
-            .map(|&b| {
-                let h: usize = (b - 1..=b + 1)
-                    .filter_map(|x| bins.get(&x))
-                    .map(|v| v.hits)
-                    .sum();
-                (h, b)
-            })
-            .filter(|&(h, _)| h >= min_hits)
-            .collect();
+
+        let mut ranked: Vec<(usize, usize)> = Vec::with_capacity(touched.len());
+        for &bi in &touched {
+            let lo = bi.saturating_sub(1);
+            let hi = (bi + 1).min(num_bins - 1);
+            let mut h = 0usize;
+            for b in &bins[lo..=hi] {
+                h += b.hits;
+            }
+            if h >= min_hits {
+                ranked.push((h, bi));
+            }
+        }
         ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
         ranked
             .into_iter()
             .take(3)
-            .map(|(_, best_bin)| {
-                let (hits, off_sum, anc_sum) = (best_bin - 1..=best_bin + 1)
-                    .filter_map(|x| bins.get(&x))
-                    .fold((0usize, 0i64, 0usize), |acc, v| {
-                        (
-                            acc.0 + v.hits,
-                            acc.1 + v.offset_sum,
-                            acc.2 + v.anchor_pos_sum,
-                        )
-                    });
+            .map(|(_, bi)| {
+                let lo = bi.saturating_sub(1);
+                let hi = (bi + 1).min(num_bins - 1);
+                let mut hits = 0usize;
+                let mut off_sum = 0i64;
+                let mut anc_sum = 0usize;
+                for v in &bins[lo..=hi] {
+                    hits += v.hits;
+                    off_sum += v.offset_sum;
+                    anc_sum += v.anchor_pos_sum;
+                }
                 (hits, off_sum / hits as i64, anc_sum / hits)
             })
             .collect()
     }
 
-    fn map_strand(&self, seq: &[u8]) -> Option<(AnchorSpan, i32)> {
-        let min_hits = if self.k == 7 { 4 } else { 5 };
+    fn eval_candidate_bins(
+        &self,
+        seq: &[u8],
+        candidates: &[(usize, i64, usize)],
+    ) -> Option<(AnchorSpan, i32)> {
         let mut best: Option<(AnchorSpan, i32)> = None;
-        for (hits, offset, hit_center) in self.candidate_bins(seq, min_hits) {
+        for &(hits, offset, hit_center) in candidates {
             let (norm_sw, raw_sw) = banded_sw_homology(&self.anchor_upper, seq, offset, hit_center);
             if norm_sw < 0.20 || raw_sw < 36 {
                 continue;
@@ -241,9 +347,8 @@ impl AnchorIndex {
     /// Best raw k-mer diagonal `(is_revcomp, offset, anchor_hit_center)` without homology rejection,
     /// used to anchor fast pairwise alignment in `compute_approx_k2p`.
     pub fn best_diagonal(&self, seq: &[u8]) -> Option<(bool, i64, usize)> {
-        let rc_seq = revcomp(seq);
-        let fwd = self.candidate_bins(seq, 4).into_iter().next();
-        let rev = self.candidate_bins(&rc_seq, 4).into_iter().next();
+        let fwd = self.candidate_bins_impl(seq, false, 4).into_iter().next();
+        let rev = self.candidate_bins_impl(seq, true, 4).into_iter().next();
         match (fwd, rev) {
             (Some(a), Some(b)) => {
                 if b.0 > a.0 {
@@ -260,8 +365,20 @@ impl AnchorIndex {
 
     /// Maps a candidate (either strand) onto anchor coordinates.
     pub fn map(&self, seq: &[u8]) -> Option<AnchorSpan> {
-        let fwd = self.map_strand(seq);
-        let rev = self.map_strand(&revcomp(seq));
+        let min_hits = if self.k == 7 { 4 } else { 5 };
+        let fwd_bins = self.candidate_bins_impl(seq, false, min_hits);
+        let fwd = if fwd_bins.is_empty() {
+            None
+        } else {
+            self.eval_candidate_bins(seq, &fwd_bins)
+        };
+        let rev_bins = self.candidate_bins_impl(seq, true, min_hits);
+        let rev = if rev_bins.is_empty() {
+            None
+        } else {
+            let rc_seq = revcomp(seq);
+            self.eval_candidate_bins(&rc_seq, &rev_bins)
+        };
         match (fwd, rev) {
             (Some((sa, swa)), Some((sb, swb))) => Some(if swb > swa { sb } else { sa }),
             (a, b) => a.or(b).map(|(s, _)| s),
@@ -411,5 +528,30 @@ mod tests {
         assert!(core_coverage(&spans[0], core) > 0.9);
         assert!(core_coverage(&spans[6], core) > 0.99);
         assert!(core_coverage(&spans[8], core) < 0.05);
+    }
+
+    #[test]
+    fn csr_anchor_index_complexity_and_zero_alloc_revcomp_diagonal_parity() {
+        let anchor = pseudo(900, 314159);
+        let idx = AnchorIndex::new(&anchor);
+        assert!(idx.complexity() > 0.95, "random 900bp anchor should have near-1.0 complexity");
+
+        // Repetitive anchor must yield low complexity
+        let rep = b"ACGTACGT".repeat(120);
+        let rep_idx = AnchorIndex::new(&rep);
+        assert!(rep_idx.complexity() < 0.1, "periodic repeat complexity was {}", rep_idx.complexity());
+
+        // Forward and reverse-complement fragments must yield matching offset/center coordinates
+        let frag = &anchor[180..620];
+        let (fwd_rev, fwd_off, fwd_ctr) = idx.best_diagonal(frag).expect("forward diagonal");
+        assert!(!fwd_rev);
+        assert!((fwd_off - 180).abs() <= 2, "expected offset ~180, got {fwd_off}");
+        assert!((180..=620).contains(&fwd_ctr));
+
+        let rc_frag = revcomp(frag);
+        let (rc_is_rev, rc_off, rc_ctr) = idx.best_diagonal(&rc_frag).expect("revcomp diagonal");
+        assert!(rc_is_rev, "revcomp fragment must select reverse strand");
+        assert_eq!(rc_off, fwd_off, "zero-alloc revcomp scan must match forward offset exactly");
+        assert_eq!(rc_ctr, fwd_ctr, "zero-alloc revcomp scan must match forward center exactly");
     }
 }

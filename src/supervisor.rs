@@ -61,19 +61,29 @@ pub enum ModelDesignMode {
 }
 
 impl ModelDesignMode {
-    pub fn from_cli_str(s: &str) -> Self {
+    pub fn parse_cli_str(s: &str) -> Result<Self, String> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "3way-multifactorial" | "3way" | "multifactorial" | "threeway" => {
+                Ok(ModelDesignMode::ThreeWayMultifactorial)
+            }
             "biosuite" | "biosuite-only" | "native" | "native-only" | "rust-only" => {
-                ModelDesignMode::BioSuiteNativeOnly
+                Ok(ModelDesignMode::BioSuiteNativeOnly)
             }
             "external" | "external-only" | "reference-only" => {
-                ModelDesignMode::ExternalReferenceOnly
+                Ok(ModelDesignMode::ExternalReferenceOnly)
             }
             "calibration" | "tool-calibration" | "benchmark" | "compare" => {
-                ModelDesignMode::ToolCalibration
+                Ok(ModelDesignMode::ToolCalibration)
             }
-            _ => ModelDesignMode::ThreeWayMultifactorial,
+            other => Err(format!(
+                "Unknown --design mode '{}'. Valid modes: 3way-multifactorial, biosuite-only, external-only, tool-calibration.",
+                other
+            )),
         }
+    }
+
+    pub fn from_cli_str(s: &str) -> Self {
+        Self::parse_cli_str(s).unwrap_or(ModelDesignMode::ThreeWayMultifactorial)
     }
 
     pub fn code(&self) -> &'static str {
@@ -3412,8 +3422,20 @@ pub fn run_autonomous_supervisor(
 
 /// Atomically writes UTF-8 text to `path` via a sibling `.tmp` file + rename (with Windows
 /// replace fallback) so partial/corrupted JSON manifests are never left on disk.
-fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
-    let tmp_path = path.with_extension("json.tmp");
+pub(crate) fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let base_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("artifact");
+    let tmp_name = format!("{}.{}.{}.tmp", base_name, pid, seq);
+    let tmp_path = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.join(&tmp_name),
+        _ => PathBuf::from(&tmp_name),
+    };
     if fs::write(&tmp_path, content).is_ok() {
         if fs::rename(&tmp_path, path).is_ok() {
             return Ok(());
@@ -3425,6 +3447,22 @@ fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
         let _ = fs::remove_file(&tmp_path);
     }
     fs::write(path, content).map_err(|e| e.to_string())
+}
+
+fn format_audit_error_codes(audit: &crate::supervisor_manuscript::ManuscriptTableAuditReport) -> String {
+    let mut codes: Vec<&str> = Vec::new();
+    for iss in &audit.issues {
+        if iss.severity == crate::supervisor_manuscript::AuditSeverity::Error
+            && !codes.contains(&iss.code.as_str())
+        {
+            codes.push(iss.code.as_str());
+        }
+    }
+    if codes.is_empty() {
+        "NONE".to_string()
+    } else {
+        codes.join(", ")
+    }
 }
 
 /// Synchronizes all rows of `manifest.runie_9col_comparison_table` (Table 3A) after `--rebootstrap`
@@ -3501,6 +3539,8 @@ SUBCOMMANDS:
 
 OPTIONS:
   --study-config, --study, --config <PATH>  Declarative study JSON config (benchmarks/studies/*.json)
+  --all-studies                             Batch-audit all declarative study configs under benchmarks/studies/
+  --studies-dir <DIR>                       Directory of declarative study JSON configs for `audit --all-studies`
   --run-id, --id <ID>                       Managed run identifier under --runs-dir
   --runs-dir, --out-dir <DIR>               Root directory for managed runs (default: runs)
   --preset <NAME>                           Built-in preset or study JSON stem
@@ -3537,6 +3577,8 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
     let mut refam_orthologs = false;
     let mut strict_audit = false;
     let mut json_output = false;
+    let mut audit_all_studies = false;
+    let mut studies_dir_override: Option<PathBuf> = None;
     let mut has_explicit_run_id = false;
     let mut has_explicit_runs_dir = false;
     let mut gui_snapshot_png: Option<PathBuf> = None;
@@ -3615,6 +3657,14 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             }
             "--json" => {
                 json_output = true;
+            }
+            "--all-studies" => {
+                audit_all_studies = true;
+            }
+            "--studies-dir" => {
+                let v = next_val(flag, inline_val, &mut i)?;
+                studies_dir_override = Some(PathBuf::from(v));
+                audit_all_studies = true;
             }
             "--cache-dir" => {
                 let _ = next_val(flag, inline_val, &mut i)?;
@@ -3770,7 +3820,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             }
             "--design" | "--mode" | "--model-design" => {
                 let v = next_val(flag, inline_val, &mut i)?;
-                spec.model_design = ModelDesignMode::from_cli_str(&v);
+                spec.model_design = ModelDesignMode::parse_cli_str(&v)?;
             }
             "--accessions" => {
                 let v = next_val(flag, inline_val, &mut i)?;
@@ -3835,16 +3885,155 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
     }
 
     if subcmd == "audit" {
+        let ws_root = resolve_crv_workspace_root();
+        if audit_all_studies {
+            let dir = if let Some(ref custom) = studies_dir_override {
+                custom.clone()
+            } else {
+                let direct = PathBuf::from("benchmarks").join("studies");
+                let nested = PathBuf::from("crvscience-labs").join("benchmarks").join("studies");
+                let ws_nested = ws_root.join("crvscience-labs").join("benchmarks").join("studies");
+                let ws_direct = ws_root.join("benchmarks").join("studies");
+                if direct.is_dir() {
+                    direct
+                } else if nested.is_dir() {
+                    nested
+                } else if ws_nested.is_dir() {
+                    ws_nested
+                } else {
+                    ws_direct
+                }
+            };
+            if !dir.is_dir() {
+                return Err(format!(
+                    "Studies directory '{}' does not exist for `audit --all-studies`.",
+                    dir.display()
+                ));
+            }
+            let mut json_paths: Vec<PathBuf> = fs::read_dir(&dir)
+                .map_err(|e| format!("Failed reading studies directory '{}': {}", dir.display(), e))?
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("json"))
+                .collect();
+            json_paths.sort();
+            if json_paths.is_empty() {
+                return Err(format!(
+                    "No declarative study *.json files found under '{}'.",
+                    dir.display()
+                ));
+            }
+            let bench_ws_root = dir
+                .parent()
+                .and_then(|p| p.parent())
+                .filter(|p| p.join("benchmarks").is_dir())
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| ws_root.clone());
+            let mut total_errors = 0usize;
+            let mut total_warnings = 0usize;
+            let mut failed_studies = 0usize;
+            let mut study_entries: Vec<serde_json::Value> = Vec::with_capacity(json_paths.len());
+            for path in &json_paths {
+                let fname = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("unknown.json")
+                    .to_string();
+                let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(path)?;
+                let rep = crate::supervisor_manuscript::audit_declarative_study_config_with_workspace(
+                    &cfg,
+                    Some(&bench_ws_root),
+                );
+                let ok_one = rep.error_count == 0 && (!strict_audit || rep.warning_count == 0);
+                if !ok_one {
+                    failed_studies += 1;
+                }
+                total_errors += rep.error_count;
+                total_warnings += rep.warning_count;
+                if !json_output {
+                    println!(
+                        "[audit][study] {} ({}) | passed={} | errors={} | warnings={} | nodes={} | loci={} | bench_clades={}",
+                        fname,
+                        cfg.study_slug,
+                        ok_one,
+                        rep.error_count,
+                        rep.warning_count,
+                        rep.calibrated_nodes_checked,
+                        rep.partitioned_loci_checked,
+                        rep.monophyly_clades_checked
+                    );
+                    for iss in &rep.issues {
+                        println!(
+                            "  [{:?}][{}][{}] {}",
+                            iss.severity, iss.table_or_gate, iss.code, iss.message
+                        );
+                    }
+                }
+                study_entries.push(serde_json::json!({
+                    "file": fname,
+                    "study_slug": cfg.study_slug,
+                    "run_id": cfg.run_id,
+                    "passed": ok_one,
+                    "report": rep,
+                }));
+            }
+            let all_passed = total_errors == 0 && (!strict_audit || total_warnings == 0);
+            if json_output {
+                let payload = serde_json::json!({
+                    "passed": all_passed,
+                    "strict_audit": strict_audit,
+                    "studies_dir": crate::privacy::redact_local_paths(&dir.to_string_lossy()),
+                    "studies_audited": study_entries.len(),
+                    "studies_failed": failed_studies,
+                    "total_errors": total_errors,
+                    "total_warnings": total_warnings,
+                    "studies": study_entries,
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "[audit][all-studies] audited={} | failed={} | errors={} | warnings={} | passed={}",
+                    study_entries.len(),
+                    failed_studies,
+                    total_errors,
+                    total_warnings,
+                    all_passed
+                );
+            }
+            if !all_passed {
+                return Err(format!(
+                    "bio-suite-supervisor audit --all-studies failed: {}/{} studies failed ({} error(s), {} warning(s){}).",
+                    failed_studies,
+                    study_entries.len(),
+                    total_errors,
+                    total_warnings,
+                    if strict_audit { ", --strict-audit" } else { "" }
+                ));
+            }
+            return Ok(());
+        }
+
         let mut combined_errors = 0usize;
         let mut combined_warnings = 0usize;
         let mut config_report_opt = None;
         let mut run_report_opt = None;
 
         if let Some(ref cfg_path) = spec.study_config_path {
-            let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
-                Path::new(cfg_path),
-            )?;
-            let cfg_rep = crate::supervisor_manuscript::audit_declarative_study_config(&cfg);
+            let cfg_p = Path::new(cfg_path);
+            let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(cfg_p)?;
+            let cfg_ws = cfg_p
+                .parent()
+                .and_then(|p| p.parent())
+                .and_then(|p| p.parent())
+                .filter(|p| p.join("benchmarks").is_dir())
+                .unwrap_or(ws_root.as_path());
+            let cfg_rep = crate::supervisor_manuscript::audit_declarative_study_config_with_workspace(
+                &cfg,
+                Some(cfg_ws),
+            );
             combined_errors += cfg_rep.error_count;
             combined_warnings += cfg_rep.warning_count;
             config_report_opt = Some(cfg_rep);
@@ -3871,7 +4060,11 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                 if embedded_cfg.is_file() {
                     let cfg =
                         crate::supermatrix_audit_util::DeclarativeStudyConfig::load(&embedded_cfg)?;
-                    let cfg_rep = crate::supervisor_manuscript::audit_declarative_study_config(&cfg);
+                    let cfg_rep =
+                        crate::supervisor_manuscript::audit_declarative_study_config_with_workspace(
+                            &cfg,
+                            Some(&ws_root),
+                        );
                     combined_errors += cfg_rep.error_count;
                     combined_warnings += cfg_rep.warning_count;
                     config_report_opt = Some(cfg_rep);
@@ -4080,10 +4273,11 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
     } else {
         (runs_root.clone(), primary_manifest_path)
     };
-    if subcmd == "figures" && !existing_manifest_path.is_file() {
+    if (subcmd == "figures" || subcmd == "inspect") && !existing_manifest_path.is_file() {
         return Err(format!(
-            "Manifest '{}' not found for `figures` fast-path (checked '{}' and 'crvscience-labs/runs'); run `run` first.",
+            "Manifest '{}' not found for `{}` (checked '{}' and 'crvscience-labs/runs'); run `run` first.",
             spec.run_id,
+            subcmd,
             runs_root.display()
         ));
     }
@@ -4334,10 +4528,10 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                 cfg.manuscript_prose.seed_base + 10,
                             )?;
                             if let Ok(pj) = serde_json::to_string_pretty(&part_res) {
-                                let _ = fs::write(&pm_path, pj);
+                                let _ = write_text_atomic(&pm_path, &pj);
                             }
-                            let _ = fs::write(
-                                run_dir.join(format!("trees/{}_partitioned_ry3_ml.nwk", cfg.study_slug)),
+                            let _ = write_text_atomic(
+                                &run_dir.join(format!("trees/{}_partitioned_ry3_ml.nwk", cfg.study_slug)),
                                 &part_res.partitioned_metrics.newick_tree,
                             );
                             m.solved_newick_topology = part_res.partitioned_metrics.newick_tree.clone();
@@ -4352,7 +4546,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                             serde_json::json!(part_res.partitioned_bootstrap.mean_split_support_pct),
                                         );
                                         if let Ok(new_cov) = serde_json::to_string_pretty(&cov_val) {
-                                            let _ = fs::write(&cov_sum_path, new_cov);
+                                            let _ = write_text_atomic(&cov_sum_path, &new_cov);
                                         }
                                     }
                                 }
@@ -4396,8 +4590,8 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                 &part_res,
                                 true,
                             )?;
-                            let _ = fs::write(
-                                run_dir.join(format!("trees/{}_nuclear_clock_branches.nwk", cfg.study_slug)),
+                            let _ = write_text_atomic(
+                                &run_dir.join(format!("trees/{}_nuclear_clock_branches.nwk", cfg.study_slug)),
                                 &nwk,
                             );
                             nwk
@@ -4459,7 +4653,10 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                 "quartet_msc": val_msc,
                             });
                             if let Ok(s) = serde_json::to_string_pretty(&cl_json) {
-                                let _ = fs::write(run_dir.join("trees/clade_recovery_summary.json"), s);
+                                let _ = write_text_atomic(
+                                    &run_dir.join("trees/clade_recovery_summary.json"),
+                                    &s,
+                                );
                             }
                         }
                         for cn in &m.calibrated_nodes {
@@ -4504,8 +4701,10 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         );
                         if !audit.passed {
                             return Err(format!(
-                                "--strict-audit rejected staged export for '{}' with {} error(s).",
-                                m.run_id, audit.error_count
+                                "--strict-audit rejected staged export for '{}' with {} error(s) [{}].",
+                                m.run_id,
+                                audit.error_count,
+                                format_audit_error_codes(&audit)
                             ));
                         }
                     }
@@ -4671,8 +4870,10 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                 );
                 if !audit.passed {
                     return Err(format!(
-                        "--strict-audit rejected run '{}' with {} error(s).",
-                        m.run_id, audit.error_count
+                        "--strict-audit rejected run '{}' with {} error(s) [{}].",
+                        m.run_id,
+                        audit.error_count,
+                        format_audit_error_codes(&audit)
                     ));
                 }
             }
@@ -5336,5 +5537,124 @@ mod cli_tests {
         assert!(strict_res.unwrap_err().contains("--strict-audit"));
 
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn supervisor_cli_inspect_missing_run_errors_and_design_rejects_typos() {
+        let cache = PoliteCacheManager::new(std::env::temp_dir().join("crv_sup_inspect_err_cache"));
+        let empty_runs = std::env::temp_dir().join(format!(
+            "crv_sup_empty_runs_{}",
+            std::process::id()
+        ));
+        let _ = fs::create_dir_all(&empty_runs);
+        let empty_runs_str = empty_runs.to_string_lossy().to_string();
+
+        // Missing run for `inspect` MUST error instead of launching run_autonomous_supervisor
+        let insp_err = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "inspect",
+                "--runs-dir",
+                &empty_runs_str,
+                "--run-id",
+                "nonexistent-study-run-999",
+            ]),
+            &cache,
+        );
+        assert!(insp_err.is_err(), "inspect on missing run must return Err");
+        let msg = insp_err.unwrap_err();
+        assert!(
+            msg.contains("not found") && msg.contains("inspect"),
+            "unexpected inspect error message: {}",
+            msg
+        );
+
+        // Strict --design parsing rejects typos and accepts valid modes
+        assert_eq!(
+            ModelDesignMode::parse_cli_str("biosuite-only").unwrap(),
+            ModelDesignMode::BioSuiteNativeOnly
+        );
+        assert_eq!(
+            ModelDesignMode::parse_cli_str("3way-multifactorial").unwrap(),
+            ModelDesignMode::ThreeWayMultifactorial
+        );
+        assert!(ModelDesignMode::parse_cli_str("not-a-design-mode").is_err());
+        let design_err = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "audit",
+                "--design",
+                "invalid-typo-mode",
+            ]),
+            &cache,
+        );
+        assert!(design_err.is_err());
+        assert!(design_err.unwrap_err().contains("Unknown --design mode"));
+
+        // Atomic writer preserves non-JSON extension (.nwk) and cleans up temp sibling
+        let nwk_path = empty_runs.join("test_tree.nwk");
+        write_text_atomic(&nwk_path, "((A:0.1,B:0.1):0.2,C:0.3);\n").expect("atomic nwk write");
+        assert_eq!(
+            fs::read_to_string(&nwk_path).unwrap(),
+            "((A:0.1,B:0.1):0.2,C:0.3);\n"
+        );
+        let leftover_tmp = fs::read_dir(&empty_runs)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().ends_with(".tmp"));
+        assert!(!leftover_tmp, "write_text_atomic should leave no .tmp sibling");
+
+        let _ = fs::remove_dir_all(&empty_runs);
+    }
+
+    #[test]
+    fn supervisor_cli_audit_all_studies_validates_all_repo_configs() {
+        let cache = PoliteCacheManager::new(std::env::temp_dir().join("crv_sup_all_studies_cache"));
+        let studies_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks/studies");
+        let studies_str = studies_dir.to_string_lossy().to_string();
+
+        // Batch audit across all tracked repo study configs must pass with 0 errors
+        let ok = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "audit",
+                "--all-studies",
+                "--studies-dir",
+                &studies_str,
+                "--json",
+            ]),
+            &cache,
+        );
+        assert!(ok.is_ok(), "audit --all-studies failed: {:?}", ok);
+
+        // Batch audit over a temp directory with an invalid study config must fail
+        let tmp_studies = std::env::temp_dir().join(format!(
+            "crv_bad_studies_batch_{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&tmp_studies).unwrap();
+        let mut bad_cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
+            &studies_dir.join("eukaryotic_nucleus_preprint32.json"),
+        )
+        .unwrap();
+        bad_cfg.genetic_code_table = 42;
+        fs::write(
+            tmp_studies.join("broken_study.json"),
+            serde_json::to_string_pretty(&bad_cfg).unwrap(),
+        )
+        .unwrap();
+        let bad_res = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "audit",
+                "--all-studies",
+                "--studies-dir",
+                &tmp_studies.to_string_lossy(),
+            ]),
+            &cache,
+        );
+        let _ = fs::remove_dir_all(&tmp_studies);
+        assert!(bad_res.is_err());
+        assert!(bad_res.unwrap_err().contains("audit --all-studies failed"));
     }
 }

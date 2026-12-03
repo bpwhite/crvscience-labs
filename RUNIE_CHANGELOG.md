@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.23` — December 2026)
+## Summary Telemetry (`v2.0.24` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **58 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-058`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **59 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-059`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,22 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.24`] — 2026-12-03 — `bio-suite-supervisor` Cross-Table Integrity Gates, Batch `--all-studies` & Benchmark-Design Auditing, `inspect` Missing-Run Guard, Strict `--design` Validation & Collision-Free Atomic Persistence (`RN-2026-059`)
+
+- **Entry ID**: `RN-2026-059`
+- **Affected Modules & Docs**: `src/supervisor_manuscript.rs` (`audit_manuscript_tables_and_gates_with_run_artifacts`, `audit_declarative_study_config`, `audit_declarative_study_config_with_workspace`, `export_declarative_manuscript_and_staged_bundle`, `supervisor_manuscript::tests`), `src/supervisor.rs` (`ModelDesignMode::parse_cli_str`, `write_text_atomic`, `format_audit_error_codes`, `print_supervisor_help`, `run_supervisor_cli`, `supervisor::cli_tests`), `runie_changelog.md`, `README.md`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`
+- **Gap Identified**:
+  1. `bio-suite-supervisor inspect --run-id <missing>` silently fell through into `run_autonomous_supervisor` instead of returning an error, and `--design <typo>` silently coerced invalid mode names to `ThreeWayMultifactorial` via `ModelDesignMode::from_cli_str`.
+  2. `audit_manuscript_tables_and_gates_with_run_artifacts` did not verify Figure 1 vs. Table 2A calibrated-node synchronization (`manifest.calibrated_nodes` vs. `report.calibrated_nodes`), Table 3C `global_rank` uniqueness or rank-1 best-lnL consistency, Table 3D 1-based partition span validity/non-overlap or per-locus `sum(locus_ln_l) == partitioned_ln_l` additivity, or Table 3A vs. Table 3D rank-1 likelihood agreement.
+  3. `audit_declarative_study_config` did not check `locus_defs` length bounds (`min_bp > max_bp`), ABBA-BABA quartet ID uniqueness or repeated-tip degenerate quartets, duplicate/empty `skyline_cohorts`/`functional_families`, or on-disk `benchmark_design_path` `CladeBenchmark` JSON & `scored_clades` family wiring; `bio-suite-supervisor audit` also lacked a batch `--all-studies` / `--studies-dir` mode.
+  4. `write_text_atomic` used `path.with_extension("json.tmp")` (mangling `.nwk` extensions and colliding across concurrent writers), several `--rebootstrap`/`--redate` tree & audit writes bypassed atomic persistence, and `--strict-audit` failures in `figures`/`run` omitted failing issue codes.
+- **Implementation**:
+  - Added 6 cross-table and numerical consistency gates to `audit_manuscript_tables_and_gates_with_run_artifacts` (`T2A_MANIFEST_REPORT_DRIFT`, `T3C_DUPLICATE_GLOBAL_RANK`, `T3C_RANK1_NOT_BEST_LNL`, `T3D_PARTITION_SPAN_INVALID`, `T3D_LOCUS_LNL_SUM_DRIFT`, `T3A_T3D_LNL_MISMATCH`) and upgraded `audit_declarative_study_config_with_workspace` with `CFG_INVALID_LOCUS_BOUNDS`, `CFG_INVALID_ABBA_QUARTET`, `CFG_DUPLICATE_ABBA_TIPS`, `CFG_DUPLICATE_OR_EMPTY_SKYLINE_COHORT`, `CFG_DUPLICATE_OR_EMPTY_FAMILY`, `CFG_MISSING_BENCHMARK_FILE`, `CFG_INVALID_BENCHMARK_JSON`, and `CFG_UNMATCHED_BENCHMARK_FAMILIES`.
+  - Fixed `inspect` missing-manifest fallthrough in `src/supervisor.rs`, added strict `ModelDesignMode::parse_cli_str`, added `bio-suite-supervisor audit --all-studies` / `--studies-dir <DIR>` batch auditing (console + `--json` + `--strict-audit`), upgraded `write_text_atomic` to PID+sequence-qualified sibling temp files across all `--rebootstrap`/`--redate`/`--nuclear-clock` and `manuscript_table_audit.json` exports, and surfaced failing audit error codes in `--strict-audit` rejection messages.
+  - Added 4 targeted unit tests across `supervisor_manuscript::tests` and `supervisor::cli_tests` (validating all 16 tracked `benchmarks/studies/*.json` configs plus injected failure fixtures).
+
+---
 
 ### [`v2.0.23`] — 2026-12-03 — `bio-suite-seqnet` & `seqnet_runie` Rayon Work-Stealing & Algorithmic Speedups (13x Gotoh DP Footprint Reduction, Direct-Addressed CSR `AnchorIndex`, Stack Banded SW, Rolling LUT 4-mer/Dayhoff-6 Profiles & Bitset Clade Validation) (`RN-2026-058`)
 

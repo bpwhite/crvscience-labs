@@ -2011,6 +2011,58 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
             ),
         });
     }
+    if !manifest.calibrated_nodes.is_empty() {
+        let mut man_active: std::collections::HashMap<&str, &crate::supervisor::SupervisedCalibratedNode> =
+            std::collections::HashMap::new();
+        for mn in &manifest.calibrated_nodes {
+            if mn.age_ma.is_finite() && mn.age_ma > 0.0 {
+                man_active.insert(mn.node_id.trim(), mn);
+            }
+        }
+        let rep_active_count = report
+            .calibrated_nodes
+            .iter()
+            .filter(|cn| cn.age_ma.is_finite() && cn.age_ma > 0.0)
+            .count();
+        let mut drift_nodes: Vec<String> = Vec::new();
+        for cn in &report.calibrated_nodes {
+            if !(cn.age_ma.is_finite() && cn.age_ma > 0.0) {
+                continue;
+            }
+            let nid = cn.node_id.trim();
+            match man_active.get(nid) {
+                None => drift_nodes.push(format!("{}(missing in manifest)", nid)),
+                Some(mn) => {
+                    let age_diff = (cn.age_ma - mn.age_ma).abs();
+                    let min_diff = (cn.ci_min_ma - mn.ci_min_ma).abs();
+                    let max_diff = (cn.ci_max_ma - mn.ci_max_ma).abs();
+                    if age_diff > 0.05 || min_diff > 0.05 || max_diff > 0.05 {
+                        drift_nodes.push(format!(
+                            "{}(report={:.2} Ma vs manifest={:.2} Ma)",
+                            nid, cn.age_ma, mn.age_ma
+                        ));
+                    }
+                }
+            }
+        }
+        if man_active.len() != rep_active_count || !drift_nodes.is_empty() {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_MANIFEST_REPORT_DRIFT".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A / Figure 1 Sync".to_string(),
+                message: format!(
+                    "manifest.calibrated_nodes ({} active) diverges from report.calibrated_nodes ({} active): {}.",
+                    man_active.len(),
+                    rep_active_count,
+                    if drift_nodes.is_empty() {
+                        "extra active node(s) in manifest".to_string()
+                    } else {
+                        drift_nodes.join(", ")
+                    }
+                ),
+            });
+        }
+    }
 
     // 2. Zero ANCH_* synthetic placeholder accessions across manifest and study records
     let mut anch_placeholders_found = 0usize;
@@ -2104,19 +2156,35 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
         }
     }
 
-    // 4. Table 3C: 32-chain combinatorial sweep posterior normalization & rank coverage
+    // 4. Table 3C: 32-chain combinatorial sweep posterior normalization, rank uniqueness & winner check
     if !report.combinatorial_sweep_32_chains.is_empty() {
         let mut prob_sum = 0.0_f64;
         let mut has_rank_1 = false;
         let mut non_finite_chains = 0usize;
+        let mut seen_ranks = std::collections::HashSet::with_capacity(report.combinatorial_sweep_32_chains.len());
+        let mut duplicate_or_zero_ranks = 0usize;
+        let mut max_finite_lnl = f64::NEG_INFINITY;
+        let mut rank1_lnl: Option<f64> = None;
         for ch in &report.combinatorial_sweep_32_chains {
             if !ch.marginal_ln_l.is_finite() || !ch.bic.is_finite() || !ch.posterior_prob.is_finite() {
                 non_finite_chains += 1;
             } else {
                 prob_sum += ch.posterior_prob;
+                if ch.marginal_ln_l > max_finite_lnl {
+                    max_finite_lnl = ch.marginal_ln_l;
+                }
+            }
+            if ch.global_rank == 0 || !seen_ranks.insert(ch.global_rank) {
+                duplicate_or_zero_ranks += 1;
             }
             if ch.global_rank == 1 {
                 has_rank_1 = true;
+                if ch.marginal_ln_l.is_finite() {
+                    rank1_lnl = Some(match rank1_lnl {
+                        Some(prev) => prev.min(ch.marginal_ln_l),
+                        None => ch.marginal_ln_l,
+                    });
+                }
             }
         }
         if non_finite_chains > 0 {
@@ -2138,6 +2206,30 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 message: "combinatorial_sweep_32_chains has no global_rank == 1 winner.".to_string(),
             });
         }
+        if duplicate_or_zero_ranks > 0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3C_DUPLICATE_GLOBAL_RANK".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3C".to_string(),
+                message: format!(
+                    "{} chain(s) in combinatorial_sweep_32_chains have zero or duplicate global_rank.",
+                    duplicate_or_zero_ranks
+                ),
+            });
+        }
+        if let Some(r1_lnl) = rank1_lnl {
+            if max_finite_lnl.is_finite() && (max_finite_lnl - r1_lnl) > 0.05 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "T3C_RANK1_NOT_BEST_LNL".to_string(),
+                    severity: AuditSeverity::Warning,
+                    table_or_gate: "Table 3C".to_string(),
+                    message: format!(
+                        "Table 3C global_rank == 1 chain has ln L = {:.2}, below max sweep ln L = {:.2}.",
+                        r1_lnl, max_finite_lnl
+                    ),
+                });
+            }
+        }
         if (prob_sum - 1.0).abs() > 0.02 {
             issues.push(ManuscriptTableAuditIssue {
                 code: "T3C_POSTERIOR_SUM_DRIFT".to_string(),
@@ -2151,7 +2243,7 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
         }
     }
 
-    // 5. Table 3D: Per-locus partitioned ModelTest, rate normalization & UFBoot2 self-consistency
+    // 5. Table 3D: Per-locus partitioned ModelTest, span geometry, additivity, rate normalization & UFBoot2 self-consistency
     let mut partitioned_loci_checked = 0usize;
     if let Some(pr) = partitioned_opt {
         partitioned_loci_checked = pr.per_locus_models.len();
@@ -2182,6 +2274,10 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
         let mut weighted_rate_num = 0.0_f64;
         let mut weighted_rate_den = 0usize;
         let mut invalid_loci = 0usize;
+        let mut invalid_spans = 0usize;
+        let mut locus_lnl_sum = 0.0_f64;
+        let mut all_loci_finite = true;
+        let mut spans: Vec<(usize, usize)> = Vec::with_capacity(pr.per_locus_models.len());
         for lm in &pr.per_locus_models {
             if lm.length_bp == 0
                 || lm.winning_model_code.trim().is_empty()
@@ -2193,9 +2289,27 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 || lm.proportional_rate_r <= 0.0
             {
                 invalid_loci += 1;
+                all_loci_finite = false;
             } else {
                 weighted_rate_num += (lm.length_bp as f64) * lm.proportional_rate_r;
                 weighted_rate_den += lm.length_bp;
+                locus_lnl_sum += lm.locus_ln_l;
+            }
+            let span_ok = lm.start_col_1based >= 1
+                && lm.end_col_1based >= lm.start_col_1based
+                && (lm.end_col_1based - lm.start_col_1based + 1) == lm.length_bp
+                && (report.supermatrix_aligned_cols == 0
+                    || lm.end_col_1based <= report.supermatrix_aligned_cols);
+            if !span_ok {
+                invalid_spans += 1;
+            } else {
+                spans.push((lm.start_col_1based, lm.end_col_1based));
+            }
+        }
+        spans.sort_unstable();
+        for w in spans.windows(2) {
+            if w[1].0 <= w[0].1 {
+                invalid_spans += 1;
             }
         }
         if invalid_loci > 0 {
@@ -2208,6 +2322,47 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                     invalid_loci
                 ),
             });
+        }
+        if invalid_spans > 0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3D_PARTITION_SPAN_INVALID".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 3D".to_string(),
+                message: format!(
+                    "{} locus partition span violation(s) detected (out-of-bounds, length mismatch, or overlapping 1-based columns).",
+                    invalid_spans
+                ),
+            });
+        }
+        if all_loci_finite && !pr.per_locus_models.is_empty() && pr.partitioned_ln_l.is_finite() {
+            let tol = (1e-4 * pr.partitioned_ln_l.abs()).max(0.5);
+            if (locus_lnl_sum - pr.partitioned_ln_l).abs() > tol {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "T3D_LOCUS_LNL_SUM_DRIFT".to_string(),
+                    severity: AuditSeverity::Warning,
+                    table_or_gate: "Table 3D".to_string(),
+                    message: format!(
+                        "Sum of per-locus ln L ({:.2}) diverges from partitioned_ln_l ({:.2}; tol +/-{:.2}).",
+                        locus_lnl_sum, pr.partitioned_ln_l, tol
+                    ),
+                });
+            }
+        }
+        if let Some(best_t3a) = manifest.runie_9col_comparison_table.first() {
+            if best_t3a.marginal_ln_l.is_finite()
+                && pr.partitioned_ln_l.is_finite()
+                && (best_t3a.marginal_ln_l - pr.partitioned_ln_l).abs() > 0.5
+            {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "T3A_T3D_LNL_MISMATCH".to_string(),
+                    severity: AuditSeverity::Warning,
+                    table_or_gate: "Table 3A / Table 3D Sync".to_string(),
+                    message: format!(
+                        "Table 3A rank-1 ln L ({:.2}) diverges from Table 3D partitioned_ln_l ({:.2}).",
+                        best_t3a.marginal_ln_l, pr.partitioned_ln_l
+                    ),
+                });
+            }
         }
         if weighted_rate_den > 0 {
             let mean_rate = weighted_rate_num / (weighted_rate_den as f64);
@@ -2459,6 +2614,16 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
 pub fn audit_declarative_study_config(
     cfg: &crate::supermatrix_audit_util::DeclarativeStudyConfig,
 ) -> ManuscriptTableAuditReport {
+    audit_declarative_study_config_with_workspace(cfg, None)
+}
+
+/// Extended declarative study-config validator that optionally resolves `benchmark_design_path`
+/// against `workspace_root_opt`, verifies `CladeBenchmark` JSON parsing, and confirms that
+/// `scored_clades` families match declared `species_slots` families.
+pub fn audit_declarative_study_config_with_workspace(
+    cfg: &crate::supermatrix_audit_util::DeclarativeStudyConfig,
+    workspace_root_opt: Option<&Path>,
+) -> ManuscriptTableAuditReport {
     let mut issues: Vec<ManuscriptTableAuditIssue> = Vec::new();
 
     for (field, val) in [
@@ -2504,6 +2669,7 @@ pub fn audit_declarative_study_config(
     }
 
     let mut slot_tips = std::collections::HashSet::with_capacity(cfg.species_slots.len() * 2);
+    let mut slot_families = std::collections::HashSet::with_capacity(cfg.species_slots.len());
     if cfg.species_slots.is_empty() {
         issues.push(ManuscriptTableAuditIssue {
             code: "CFG_EMPTY_OR_DUPLICATE_SLOTS".to_string(),
@@ -2537,6 +2703,10 @@ pub fn audit_declarative_study_config(
                 slot_tips.insert(sl.tip_code.trim().to_string());
                 slot_tips.insert(norm);
             }
+            let fam = sl.family.trim();
+            if !fam.is_empty() {
+                slot_families.insert(fam.to_string());
+            }
         }
     }
 
@@ -2562,6 +2732,17 @@ pub fn audit_declarative_study_config(
                 message: format!(
                     "locus_defs has empty or duplicate canonical locus '{}'.",
                     ld.canonical
+                ),
+            });
+        }
+        if ld.min_bp == 0 || ld.min_bp > ld.max_bp {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_INVALID_LOCUS_BOUNDS".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Loci".to_string(),
+                message: format!(
+                    "Locus '{}' has invalid length bounds [min_bp={}, max_bp={}] (expected 0 < min_bp <= max_bp).",
+                    ld.canonical, ld.min_bp, ld.max_bp
                 ),
             });
         }
@@ -2607,8 +2788,40 @@ pub fn audit_declarative_study_config(
         }
     }
 
-    if !slot_tips.is_empty() {
-        for ab in &cfg.abba_baba_contrasts {
+    let mut seen_abba_ids = std::collections::HashSet::with_capacity(cfg.abba_baba_contrasts.len());
+    for ab in &cfg.abba_baba_contrasts {
+        let qid = ab.quartet_id.trim();
+        if qid.is_empty() || !seen_abba_ids.insert(qid.to_string()) {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_INVALID_ABBA_QUARTET".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / ABBA-BABA".to_string(),
+                message: format!(
+                    "abba_baba_contrasts has empty or duplicate quartet_id '{}'.",
+                    ab.quartet_id
+                ),
+            });
+        }
+        let norm_tips = [
+            ab.p1_tip.trim().replace(':', "_"),
+            ab.p2_tip.trim().replace(':', "_"),
+            ab.p3_tip.trim().replace(':', "_"),
+            ab.outgroup_tip.trim().replace(':', "_"),
+        ];
+        let distinct_tips: std::collections::HashSet<&str> =
+            norm_tips.iter().map(|s| s.as_str()).collect();
+        if distinct_tips.len() < 4 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_DUPLICATE_ABBA_TIPS".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "StudyConfig / ABBA-BABA".to_string(),
+                message: format!(
+                    "{} reuses a tip across (P1={}, P2={}, P3={}, O={}); degenerate quartet yields D=0.",
+                    ab.quartet_id, ab.p1_tip, ab.p2_tip, ab.p3_tip, ab.outgroup_tip
+                ),
+            });
+        }
+        if !slot_tips.is_empty() {
             for (role, tip) in [
                 ("p1_tip", ab.p1_tip.as_str()),
                 ("p2_tip", ab.p2_tip.as_str()),
@@ -2631,6 +2844,7 @@ pub fn audit_declarative_study_config(
         }
     }
 
+    let mut monophyly_clades_checked = 0usize;
     if cfg.benchmark_design_path.trim().is_empty() {
         issues.push(ManuscriptTableAuditIssue {
             code: "CFG_EMPTY_BENCHMARK_PATH".to_string(),
@@ -2638,6 +2852,79 @@ pub fn audit_declarative_study_config(
             table_or_gate: "StudyConfig".to_string(),
             message: "benchmark_design_path is empty.".to_string(),
         });
+    } else if let Some(ws_root) = workspace_root_opt {
+        let raw_rel = cfg.benchmark_design_path.trim();
+        let rel_path = Path::new(raw_rel);
+        let stripped_rel = raw_rel
+            .strip_prefix("crvscience-labs/")
+            .or_else(|| raw_rel.strip_prefix("crvscience-labs\\"));
+        let mut candidates: Vec<std::path::PathBuf> = Vec::with_capacity(4);
+        if rel_path.is_absolute() {
+            candidates.push(rel_path.to_path_buf());
+        } else {
+            candidates.push(ws_root.join(rel_path));
+            if let Some(sub) = stripped_rel {
+                candidates.push(ws_root.join(sub));
+                candidates.push(ws_root.join("crvscience-labs").join(sub));
+            }
+            if let Some(parent) = ws_root.parent() {
+                candidates.push(parent.join(rel_path));
+            }
+        }
+        if let Some(resolved_bench) = candidates.into_iter().find(|p| p.is_file()) {
+            match crate::seqnet_runie::CladeBenchmark::load(&resolved_bench) {
+                Ok(bench) => {
+                    monophyly_clades_checked = bench.scored_clades.len();
+                    if !slot_families.is_empty() && !bench.scored_clades.is_empty() {
+                        let mut missing_fams: Vec<String> = Vec::new();
+                        for cl in &bench.scored_clades {
+                            for fam in &cl.families {
+                                if !slot_families.contains(fam.trim())
+                                    && !missing_fams.iter().any(|m| m == fam)
+                                {
+                                    missing_fams.push(fam.clone());
+                                }
+                            }
+                        }
+                        if !missing_fams.is_empty() {
+                            issues.push(ManuscriptTableAuditIssue {
+                                code: "CFG_UNMATCHED_BENCHMARK_FAMILIES".to_string(),
+                                severity: AuditSeverity::Error,
+                                table_or_gate: "StudyConfig / Benchmark".to_string(),
+                                message: format!(
+                                    "Benchmark '{}' references {} scored_clades family/families absent from species_slots: {}.",
+                                    bench.benchmark_id,
+                                    missing_fams.len(),
+                                    missing_fams.join(", ")
+                                ),
+                            });
+                        }
+                    }
+                }
+                Err(e) => {
+                    issues.push(ManuscriptTableAuditIssue {
+                        code: "CFG_INVALID_BENCHMARK_JSON".to_string(),
+                        severity: AuditSeverity::Error,
+                        table_or_gate: "StudyConfig / Benchmark".to_string(),
+                        message: format!(
+                            "Failed to parse benchmark_design_path '{}': {}",
+                            cfg.benchmark_design_path,
+                            crate::privacy::redact_telemetry_line(&e)
+                        ),
+                    });
+                }
+            }
+        } else {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_MISSING_BENCHMARK_FILE".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Benchmark".to_string(),
+                message: format!(
+                    "benchmark_design_path '{}' could not be resolved under workspace root.",
+                    cfg.benchmark_design_path
+                ),
+            });
+        }
     }
 
     if !slot_tips.is_empty() {
@@ -2721,7 +3008,20 @@ pub fn audit_declarative_study_config(
         }
     }
 
+    let mut seen_sky_codes = std::collections::HashSet::with_capacity(cfg.skyline_cohorts.len());
     for sc in &cfg.skyline_cohorts {
+        let cid = sc.cohort_code.trim();
+        if cid.is_empty() || !seen_sky_codes.insert(cid.to_string()) || sc.query.trim().is_empty() {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_DUPLICATE_OR_EMPTY_SKYLINE_COHORT".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Skylines".to_string(),
+                message: format!(
+                    "Skyline cohort '{}' has empty/duplicate cohort_code or empty Entrez query.",
+                    sc.cohort_code
+                ),
+            });
+        }
         let q_lc = sc.query.to_ascii_lowercase();
         if q_lc.contains(" spp.") || q_lc.contains(" spp[") {
             issues.push(ManuscriptTableAuditIssue {
@@ -2731,6 +3031,22 @@ pub fn audit_declarative_study_config(
                 message: format!(
                     "Skyline cohort {} query may pool non-conspecific taxa ('spp.').",
                     sc.cohort_code
+                ),
+            });
+        }
+    }
+
+    let mut seen_fam_codes = std::collections::HashSet::with_capacity(cfg.functional_families.len());
+    for ff in &cfg.functional_families {
+        let fc = ff.family_code.trim();
+        if fc.is_empty() || !seen_fam_codes.insert(fc.to_string()) {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_DUPLICATE_OR_EMPTY_FAMILY".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Stage 4".to_string(),
+                message: format!(
+                    "functional_families has empty or duplicate family_code '{}'.",
+                    ff.family_code
                 ),
             });
         }
@@ -2752,7 +3068,7 @@ pub fn audit_declarative_study_config(
         calibrated_nodes_checked: cfg.calibrated_nodes.len(),
         anch_placeholders_found: 0,
         partitioned_loci_checked: cfg.locus_defs.len(),
-        monophyly_clades_checked: 0,
+        monophyly_clades_checked,
         haplotype_figures_checked: cfg.haplotype_panels.len(),
         issues,
     }
@@ -3410,7 +3726,7 @@ pub fn export_declarative_manuscript_and_staged_bundle(
     let table_audit = audit_run_dir_tables_and_gates(report, manifest, run_dir);
     let audit_json_path = run_dir.join("manuscript_table_audit.json");
     if let Ok(audit_text) = serde_json::to_string_pretty(&table_audit) {
-        if fs::write(&audit_json_path, audit_text).is_ok() {
+        if crate::supervisor::write_text_atomic(&audit_json_path, &audit_text).is_ok() {
             written.push(audit_json_path.to_string_lossy().to_string());
         }
     }
@@ -5595,5 +5911,124 @@ mod tests {
         ] {
             assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
         }
+    }
+
+    #[test]
+    fn audit_cross_table_sync_and_span_additivity_catches_drift() {
+        let (mut report, mut manifest) = make_clean_fixtures();
+        manifest.calibrated_nodes = report.calibrated_nodes.clone();
+        let mut part = make_clean_partitioned_result();
+
+        let clean = audit_manuscript_tables_and_gates_with_partitioned(
+            &report,
+            &manifest,
+            Some(&part),
+        );
+        assert!(clean.passed, "expected synced cross-table fixture to pass: {:?}", clean.issues);
+        assert_eq!(clean.warning_count, 0, "expected zero warnings on synced fixture: {:?}", clean.issues);
+
+        // 1. Inject Figure 1 vs Table 2A manifest/report calibrated-node drift
+        manifest.calibrated_nodes[0].age_ma += 3.5;
+        // 2. Inject Table 3C duplicate global_rank + rank-1 worse than sweep max lnL
+        report.combinatorial_sweep_32_chains[1].marginal_ln_l = -9_900.0;
+        let dup_rank_chain = report.combinatorial_sweep_32_chains[1].clone();
+        report.combinatorial_sweep_32_chains.push(dup_rank_chain);
+        // 3. Inject Table 3D overlapping/bad span + per-locus lnL additivity drift + Table 3A mismatch
+        part.per_locus_models[1].start_col_1based = 950; // overlaps locus 0 [1..1000] and mismatches length_bp=1000
+        part.per_locus_models[1].locus_ln_l = -4_100.0; // sum = -9300 vs partitioned_ln_l = -10000
+        manifest.runie_9col_comparison_table[0].marginal_ln_l = -10_420.0; // diverges from Table 3D -10000
+
+        let bad = audit_manuscript_tables_and_gates_with_partitioned(
+            &report,
+            &manifest,
+            Some(&part),
+        );
+        assert!(!bad.passed);
+        let codes: std::collections::HashSet<&str> =
+            bad.issues.iter().map(|i| i.code.as_str()).collect();
+        for expected in [
+            "T2A_MANIFEST_REPORT_DRIFT",
+            "T3C_DUPLICATE_GLOBAL_RANK",
+            "T3C_RANK1_NOT_BEST_LNL",
+            "T3D_PARTITION_SPAN_INVALID",
+            "T3D_LOCUS_LNL_SUM_DRIFT",
+            "T3A_T3D_LNL_MISMATCH",
+        ] {
+            assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
+        }
+    }
+
+    #[test]
+    fn audit_declarative_study_config_with_workspace_verifies_benchmarks_and_new_rules() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let studies_dir = manifest_dir.join("benchmarks/studies");
+        let mut checked = 0usize;
+        for entry in fs::read_dir(&studies_dir).expect("read benchmarks/studies").flatten() {
+            let p = entry.path();
+            if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(&p)
+                .unwrap_or_else(|e| panic!("failed loading {}: {}", p.display(), e));
+            let rep = audit_declarative_study_config_with_workspace(&cfg, Some(manifest_dir));
+            assert!(
+                rep.passed,
+                "study config {} failed workspace audit: {:?}",
+                p.display(),
+                rep.issues
+            );
+            assert!(
+                rep.monophyly_clades_checked > 0,
+                "expected scored benchmark clades > 0 for {}",
+                p.display()
+            );
+            checked += 1;
+        }
+        assert!(checked >= 16, "expected >= 16 repo study configs, checked {}", checked);
+
+        let mut cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
+            &studies_dir.join("chiroptera_origins_preprint36.json"),
+        )
+        .expect("load preprint36 config");
+        cfg.locus_defs[0].min_bp = cfg.locus_defs[0].max_bp + 50;
+        if cfg.abba_baba_contrasts.len() >= 2 {
+            cfg.abba_baba_contrasts[1].quartet_id = cfg.abba_baba_contrasts[0].quartet_id.clone();
+            cfg.abba_baba_contrasts[0].p2_tip = cfg.abba_baba_contrasts[0].p1_tip.clone();
+        }
+        if cfg.skyline_cohorts.len() >= 2 {
+            cfg.skyline_cohorts[1].cohort_code = cfg.skyline_cohorts[0].cohort_code.clone();
+        }
+        if cfg.functional_families.len() >= 2 {
+            cfg.functional_families[1].family_code = cfg.functional_families[0].family_code.clone();
+        }
+        cfg.benchmark_design_path = "crvscience-labs/benchmarks/does_not_exist_999.json".to_string();
+
+        let bad_missing = audit_declarative_study_config_with_workspace(&cfg, Some(manifest_dir));
+        assert!(!bad_missing.passed);
+        let codes: std::collections::HashSet<&str> =
+            bad_missing.issues.iter().map(|i| i.code.as_str()).collect();
+        for expected in [
+            "CFG_INVALID_LOCUS_BOUNDS",
+            "CFG_INVALID_ABBA_QUARTET",
+            "CFG_DUPLICATE_ABBA_TIPS",
+            "CFG_DUPLICATE_OR_EMPTY_SKYLINE_COHORT",
+            "CFG_DUPLICATE_OR_EMPTY_FAMILY",
+            "CFG_MISSING_BENCHMARK_FILE",
+        ] {
+            assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
+        }
+
+        // Also test unmatched benchmark families when benchmark file exists
+        cfg.benchmark_design_path =
+            "crvscience-labs/benchmarks/chiroptera_origins_preprint36_design.json".to_string();
+        for sl in &mut cfg.species_slots {
+            sl.family = "SyntheticUnmatchedFamily".to_string();
+        }
+        let bad_fam = audit_declarative_study_config_with_workspace(&cfg, Some(manifest_dir));
+        assert!(
+            bad_fam.issues.iter().any(|i| i.code == "CFG_UNMATCHED_BENCHMARK_FAMILIES"),
+            "expected CFG_UNMATCHED_BENCHMARK_FAMILIES in {:?}",
+            bad_fam.issues
+        );
     }
 }

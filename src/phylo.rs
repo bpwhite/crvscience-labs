@@ -2357,9 +2357,10 @@ pub fn neighbor_joining_newick(dist: &[Vec<f64>], labels: &[String]) -> String {
 
     let mut d = vec![0.0f64; n * n];
     for i in 0..n {
-        let row = &dist[i];
-        let copy_len = row.len().min(n);
-        d[i * n..i * n + copy_len].copy_from_slice(&row[..copy_len]);
+        if let Some(row) = dist.get(i) {
+            let copy_len = row.len().min(n);
+            d[i * n..i * n + copy_len].copy_from_slice(&row[..copy_len]);
+        }
     }
 
     let mut nodes: Vec<Option<String>> = labels.iter().cloned().map(Some).collect();

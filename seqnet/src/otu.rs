@@ -92,8 +92,11 @@ pub fn assemble_and_value_otus(
     let mut gap_directives: Vec<GapRefillDirective> = Vec::new();
 
     for (sp_binomial, cands) in by_species {
-        let genus = cands[0].record.genus.clone();
-        let family = cands[0].record.family.clone();
+        let Some(first_cand) = cands.first() else {
+            continue;
+        };
+        let genus = first_cand.record.genus.clone();
+        let family = first_cand.record.family.clone();
 
         // Count how many distinct loci each non-empty `voucher_id` spans for this species
         // so we prefer assembling around a primary museum voucher before grafting chimeric loci.
@@ -125,7 +128,7 @@ pub fn assemble_and_value_otus(
             if let Some(options) = by_locus.get(locus_name.as_str()) {
                 // Select best accession maximizing:
                 //   neural_confidence + 0.08 * (voucher_span / loci_target) + 0.03 * length_ratio
-                let best = options
+                let Some(best) = options
                     .iter()
                     .copied()
                     .max_by(|a, b| {
@@ -141,11 +144,11 @@ pub fn assemble_and_value_otus(
                             / (loci_target as f64);
                         let score_a = a.neural_confidence + 0.08 * span_a;
                         let score_b = b.neural_confidence + 0.08 * span_b;
-                        score_a
-                            .partial_cmp(&score_b)
-                            .unwrap_or(std::cmp::Ordering::Equal)
+                        crate::cmp_f64_asc_nan_first(score_a, score_b)
                     })
-                    .unwrap();
+                else {
+                    continue;
+                };
 
                 let spec_key = if !best.record.voucher_id.is_empty() {
                     best.record.voucher_id.clone()
@@ -243,11 +246,11 @@ pub fn assemble_and_value_otus(
     for (genus, mut sp_list) in by_genus {
         if sp_list.len() >= min_sp_req {
             retained_genera_count += 1;
-            // Sort by coverage * neural confidence descending
+            // Sort by coverage * neural confidence descending (strictly NaN-safe)
             sp_list.sort_by(|a, b| {
                 let sa = a.locus_coverage_ratio * a.mean_neural_confidence;
                 let sb = b.locus_coverage_ratio * b.mean_neural_confidence;
-                sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
+                crate::cmp_f64_desc_nan_last(sa, sb)
             });
             retained_otus.extend(sp_list);
         } else {
@@ -268,9 +271,7 @@ pub fn assemble_and_value_otus(
     };
 
     gap_directives.sort_by(|a, b| {
-        b.priority_score
-            .partial_cmp(&a.priority_score)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::cmp_f64_desc_nan_last(a.priority_score, b.priority_score)
     });
 
     OtuValuationReport {
@@ -280,5 +281,81 @@ pub fn assemble_and_value_otus(
         gap_directives,
         matrix_occupancy,
         retained_genera_count,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::SequenceRecord;
+
+    fn make_candidate(sp: &str, genus: &str, locus: &str, acc: &str, conf: f64) -> ValidatedCandidate {
+        ValidatedCandidate {
+            record: SequenceRecord {
+                accession_version: acc.to_string(),
+                ncbi_taxid: 1,
+                organism_name: sp.to_string(),
+                genus: genus.to_string(),
+                species_binomial: sp.to_string(),
+                family: "Testidae".to_string(),
+                voucher_id: format!("V_{}", acc),
+                isolate_code: String::new(),
+                country_locality: String::new(),
+                locus_canonical: locus.to_string(),
+                locus_class: LocusClass::Mitochondrial,
+                sequence_raw: "ATGCTAGCTAGC".to_string(),
+                seq_length: 12,
+                gc_fraction: 0.5,
+                ambig_fraction: 0.0,
+                shannon_entropy: 2.0,
+                reading_frame_ok: true,
+                ncbi_mod_date: "2026/01/01".to_string(),
+            },
+            features: [1.0; 8],
+            within_locus_k2p_dist: 0.01,
+            kmer_cosine_sim: 0.99,
+            neural_confidence: conf,
+            rehabilitated_from_quarantine: false,
+        }
+    }
+
+    #[test]
+    fn assemble_and_value_otus_handles_nan_confidence_and_empty_inputs() {
+        let mut cfg = ConsensusConfig::default();
+        cfg.otu_rank = OtuRank::Species;
+        cfg.min_species_per_genus = 1;
+        cfg.min_locus_coverage_ratio = 0.5;
+        cfg.target_otu_count = 10;
+
+        // Empty panel & candidates must not panic or divide by zero
+        let empty_rep = assemble_and_value_otus(&cfg, &[], &[]);
+        assert!(empty_rep.retained_otus.is_empty());
+        assert_eq!(empty_rep.matrix_occupancy, 0.0);
+
+        let panel = vec![LocusSpec {
+            canonical_name: "COI".to_string(),
+            locus_class: LocusClass::Mitochondrial,
+            protein_coding: true,
+            genetic_code_table: 5,
+            min_expected_bp: 10,
+            max_expected_bp: 2000,
+            entrez_synonyms: vec!["COI".to_string()],
+        }];
+        let candidates = vec![
+            make_candidate("Alpha one", "Alpha", "COI", "ACC_NAN", f64::NAN),
+            make_candidate("Alpha one", "Alpha", "COI", "ACC_GOOD", 0.92),
+            make_candidate("Alpha two", "Alpha", "COI", "ACC_ONLY_NAN", f64::NAN),
+            make_candidate("Alpha three", "Alpha", "COI", "ACC_LOW", 0.70),
+        ];
+        let rep = assemble_and_value_otus(&cfg, &panel, &candidates);
+        assert_eq!(rep.retained_otus.len(), 3);
+        // Finite ACC_GOOD must beat ACC_NAN for Alpha one, and finite OTUs must rank ahead of NaN
+        assert_eq!(rep.retained_otus[0].species_binomial, "Alpha one");
+        assert_eq!(
+            rep.retained_otus[0].locus_slots["COI"].accession_version,
+            "ACC_GOOD"
+        );
+        assert_eq!(rep.retained_otus[1].species_binomial, "Alpha three");
+        assert_eq!(rep.retained_otus[2].species_binomial, "Alpha two");
     }
 }

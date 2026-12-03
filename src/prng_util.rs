@@ -156,6 +156,10 @@ pub fn permutation_between_within_z<T: Clone + PartialEq>(
     b_perms: usize,
     seed: u64,
 ) -> f64 {
+    if labels.is_empty() || pair_dists.is_empty() || !obs_delta.is_finite() {
+        return 0.0;
+    }
+    let n_labels = labels.len();
     let perms = b_perms.max(1);
     let mut perm_deltas = Vec::with_capacity(perms);
     let mut rng = DeterministicLcg64::new(seed);
@@ -167,6 +171,9 @@ pub fn permutation_between_within_z<T: Clone + PartialEq>(
         let mut b_sum = 0.0;
         let mut b_cnt = 0usize;
         for &(i, j, d) in pair_dists {
+            if i >= n_labels || j >= n_labels || !d.is_finite() {
+                continue;
+            }
             if perm_sec[i] == perm_sec[j] {
                 w_sum += d;
                 w_cnt += 1;
@@ -185,7 +192,8 @@ pub fn permutation_between_within_z<T: Clone + PartialEq>(
         .sum::<f64>()
         / (perms as f64);
     let perm_sd = perm_var.sqrt().max(1e-6);
-    (obs_delta - perm_mean) / perm_sd
+    let z = (obs_delta - perm_mean) / perm_sd;
+    if z.is_finite() { z } else { 0.0 }
 }
 
 #[cfg(test)]
@@ -332,5 +340,22 @@ mod tests {
                 .max_by(|a, b| cmp_f32_asc_nan_first(*a, *b)),
             Some(1.5)
         );
+    }
+
+    #[test]
+    fn permutation_z_handles_empty_oob_and_nan_safely() {
+        assert_eq!(permutation_between_within_z::<&str>(&[], &[], 0.5, 16, 1), 0.0);
+        assert_eq!(
+            permutation_between_within_z(&["A", "B"], &[(0, 1, 0.2)], f64::NAN, 16, 1),
+            0.0
+        );
+        let z = permutation_between_within_z(
+            &["A", "B"],
+            &[(0, 99, 0.4), (42, 1, 0.3), (0, 1, f64::NAN)],
+            0.25,
+            16,
+            1,
+        );
+        assert!(z.is_finite());
     }
 }

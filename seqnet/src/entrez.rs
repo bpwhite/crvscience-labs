@@ -100,8 +100,8 @@ pub fn check_reading_frame_clean(seq: &str, genetic_code_table: u8) -> bool {
                 5 => codon == b"TAA" || codon == b"TAG",
                 // Table 2: Vertebrate Mitochondrial (TAA, TAG, AGA, AGG)
                 2 => codon == b"TAA" || codon == b"TAG" || codon == b"AGA" || codon == b"AGG",
-                // Table 1 (Standard Nuclear) & Table 11 (Bacterial/Archaeal/Plastid: TAA, TAG, TGA)
-                1 | 11 | _ => codon == b"TAA" || codon == b"TAG" || codon == b"TGA",
+                // Table 1 (Standard Nuclear), Table 11 (Bacterial/Archaeal/Plastid), & default: TAA, TAG, TGA
+                _ => codon == b"TAA" || codon == b"TAG" || codon == b"TGA",
             };
             if is_stop {
                 internal_stops += 1;

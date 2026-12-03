@@ -556,9 +556,10 @@ pub fn audit_coding_ortholog_cohort(
                 .iter()
                 .enumerate()
                 .max_by(|(_, a), (_, b)| {
-                    cosine_216(a, &centroid)
-                        .partial_cmp(&cosine_216(b, &centroid))
-                        .unwrap_or(std::cmp::Ordering::Equal)
+                    crate::cmp_f64_asc_nan_first(
+                        cosine_216(a, &centroid),
+                        cosine_216(b, &centroid),
+                    )
                 })
                 .map(|(i, _)| i)
                 .unwrap_or(0)

@@ -1819,8 +1819,12 @@ pub fn run_runie_mcmc_skyline_sampler(
         .map(|n| n.height_ka)
         .unwrap_or(268.40);
 
-    let mut epoch_ne_samples: Vec<Vec<f64>> = vec![Vec::with_capacity(post_burnin_target); 12];
-    let mut epoch_sap_samples: Vec<Vec<f64>> = vec![Vec::with_capacity(post_burnin_target); 12];
+    let mut epoch_ne_samples: Vec<Vec<f64>> = (0..12)
+        .map(|_| Vec::with_capacity(post_burnin_target))
+        .collect();
+    let mut epoch_sap_samples: Vec<Vec<f64>> = (0..12)
+        .map(|_| Vec::with_capacity(post_burnin_target))
+        .collect();
     let mut post_ln_l_samples: Vec<f64> = Vec::with_capacity(post_burnin_target);
     let mut post_prior_samples: Vec<f64> = Vec::with_capacity(post_burnin_target);
     let mut post_posterior_samples: Vec<f64> = Vec::with_capacity(post_burnin_target);

@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.25` — December 2026)
+## Summary Telemetry (`v2.0.26` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **60 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-060`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **61 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-061`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,21 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.26`] — 2026-12-03 — Workspace-Wide `seqnet` NaN-Safe Float Total-Order Migration, Core Panic-Safety Fixes (`modeltest`, `pocket_dock`, `phylo`, `prng_util`), `mcmc_skyline` Capacity Hygiene & Expanded `core_fidelity` Guardrails (`RN-2026-061`)
+
+- **Entry ID**: `RN-2026-061`
+- **Affected Modules, Workspace Crates & Tests**: `seqnet/src/lib.rs` (`cmp_f64_asc_nan_last`, `cmp_f64_asc_nan_first`, `cmp_f64_desc_nan_last`, `cmp_f32_asc_nan_first`, `float_cmp_tests`), `seqnet/src/neurons.rs`, `seqnet/src/otu.rs` (`assemble_and_value_otus` + `otu::tests`), `seqnet/src/coding_ortholog.rs`, `seqnet/src/entrez.rs`, `src/modeltest.rs` (`run_native_modeltest`, `compress_alignment_patterns`, `build_pruning_tree` + unit test), `src/pocket_dock.rs` (`pdb_col_str`, `parse_pdb_receptor_and_ligand_str`, `parse_pdb_receptor_and_ligand` + unit test), `src/phylo.rs` (`neighbor_joining_newick`), `src/prng_util.rs` (`permutation_between_within_z` + unit test), `src/mcmc_skyline.rs`, `tests/core_fidelity.rs`, `RUNIE_CHANGELOG.md`, `README.md`
+- **Gap Identified**:
+  1. While `RN-2026-055` achieved zero `.partial_cmp` calls across `crvscience-labs/src/`, the workspace member crate `crvscience-labs/seqnet/src/` retained **9 non-transitive `.partial_cmp(...).unwrap_or(Ordering::Equal)` sites** across `seqnet/src/neurons.rs` (5), `seqnet/src/otu.rs` (3, alongside a bare `.unwrap()` and unchecked `cands[0]` indexing), and `seqnet/src/coding_ortholog.rs` (1), plus a redundant wildcard match arm (`1 | 11 | _`) in `seqnet/src/entrez.rs`, and `tests/core_fidelity.rs` did not scan `seqnet/src/` or `seqnet/Cargo.toml`.
+  2. In `src/modeltest.rs`, `build_pruning_tree` computed `aln_len = aligned[0].aligned_seq.len().max(1)` and directly indexed `seqs[i][c]`, panicking immediately on 0-length sequences and uneven-length alignments; `compress_alignment_patterns` also directly indexed `seq_bytes[i][col]` / `seq_bytes[j][col]` despite guarding column extraction with `.get(col)` earlier in the same function.
+  3. In `src/pocket_dock.rs`, `parse_pdb_receptor_and_ligand` sliced raw PDB `&str` lines by fixed byte ranges (`&line[0..6]`, `&line[6..11]`, ..., `&line[76..78]`), panicking with a UTF-8 char-boundary error on any PDB file containing non-ASCII symbols (`Å`, `α`, `β`, `—`, `±`) in comment or coordinate lines; `phylo::neighbor_joining_newick` panicked if `dist.len() < labels.len()`, `prng_util::permutation_between_within_z` did not bounds-check pair indices or filter non-finite distances/deltas, and `src/mcmc_skyline.rs` used `vec![Vec::with_capacity(post_burnin_target); 12]` (which discards pre-allocated capacity on clone).
+- **Implementation**:
+  - Materialized strictly transitive IEEE-754 total-order comparators (`cmp_f64_asc_nan_last`, `cmp_f64_asc_nan_first`, `cmp_f64_desc_nan_last`, `cmp_f32_asc_nan_first`) in `seqnet/src/lib.rs`, migrated all 9 `.partial_cmp` sites in `seqnet/src/{neurons,otu,coding_ortholog}.rs` (plus removed `.unwrap()` and `cands[0]` in `otu.rs` and cleaned up `entrez.rs`), achieving **0 `.partial_cmp` calls across the entire Cargo workspace (`src/` + `seqnet/src/`)**.
+  - Fixed OOB indexing panics in `modeltest::{compress_alignment_patterns,build_pruning_tree}` and `phylo::neighbor_joining_newick`, extracted byte-safe `pocket_dock::parse_pdb_receptor_and_ligand_str` (with finite coordinate guards), hardened `prng_util::permutation_between_within_z` against empty/OOB/NaN inputs, and replaced `vec![Vec::with_capacity(...); 12]` in `src/mcmc_skyline.rs` with `(0..12).map(|_| Vec::with_capacity(...)).collect()`.
+  - Upgraded `tests/core_fidelity.rs` (`test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety`) to enforce zero `.partial_cmp` and standalone isolation across both `src/` and `seqnet/src/` (and `seqnet/Cargo.toml`) plus runtime panic-safety assertions across `modeltest`, `phylo`, `pocket_dock`, `prng_util`, and `bio_suite_seqnet`, accompanied by 5 new targeted unit tests.
+
+---
 
 ### [`v2.0.25`] — 2026-12-03 — Supervisor Figures 5–6 & Supplemental S1–S3 Visual Fidelity, Short-rDNA Panic Elimination, Bacterial Code 11 Parity, 3D Orthonormal Frame Hardening & Dynamic Node/Cohort Layout (`RN-2026-060`)
 

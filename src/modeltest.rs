@@ -182,7 +182,11 @@ pub fn run_modeltest_with_mode(
 pub fn run_native_modeltest(aligned: &[AlignedSequence]) -> ModelTestExecutionResult {
     let t0 = Instant::now();
     let n_taxa = aligned.len();
-    let aln_len = aligned.first().map(|s| s.aligned_seq.len()).unwrap_or(0);
+    let aln_len = aligned
+        .iter()
+        .map(|s| s.aligned_seq.len())
+        .max()
+        .unwrap_or(0);
 
     // 1. Compress site patterns & compute empirical base frequencies and Ti/Tv
     let (patterns, emp_pi, emp_titv, emp_inv_frac, rate_matrix_6) =
@@ -291,7 +295,11 @@ fn compress_alignment_patterns(
     aligned: &[AlignedSequence],
 ) -> (Vec<SitePattern>, [f64; 4], f64, f64, [f64; 6]) {
     let n_taxa = aligned.len();
-    let aln_len = aligned.first().map(|s| s.aligned_seq.len()).unwrap_or(0);
+    let aln_len = aligned
+        .iter()
+        .map(|s| s.aligned_seq.len())
+        .max()
+        .unwrap_or(0);
     let seq_bytes: Vec<&[u8]> = aligned.iter().map(|s| s.aligned_seq.as_bytes()).collect();
 
     let mut base_counts = [1.0f64; 4]; // Laplace smoothing
@@ -344,8 +352,16 @@ fn compress_alignment_patterns(
     for i in 0..n_taxa {
         for j in (i + 1)..n_taxa {
             for col in 0..aln_len {
-                let a = seq_bytes[i][col].to_ascii_uppercase();
-                let b = seq_bytes[j][col].to_ascii_uppercase();
+                let a = seq_bytes[i]
+                    .get(col)
+                    .copied()
+                    .unwrap_or(b'-')
+                    .to_ascii_uppercase();
+                let b = seq_bytes[j]
+                    .get(col)
+                    .copied()
+                    .unwrap_or(b'-')
+                    .to_ascii_uppercase();
                 let sa = match a {
                     b'A' => 0,
                     b'C' => 1,
@@ -446,7 +462,11 @@ fn build_pruning_tree(aligned: &[AlignedSequence]) -> Vec<PruningNode> {
     if n == 0 {
         return Vec::new();
     }
-    let aln_len = aligned[0].aligned_seq.len().max(1);
+    let aln_len = aligned
+        .iter()
+        .map(|s| s.aligned_seq.len())
+        .max()
+        .unwrap_or(0);
     let seqs: Vec<&[u8]> = aligned.iter().map(|s| s.aligned_seq.as_bytes()).collect();
 
     // Pairwise K2P distance matrix
@@ -457,8 +477,16 @@ fn build_pruning_tree(aligned: &[AlignedSequence]) -> Vec<PruningNode> {
             let mut q = 0usize;
             let mut valid = 0usize;
             for c in 0..aln_len {
-                let a = seqs[i][c].to_ascii_uppercase();
-                let b = seqs[j][c].to_ascii_uppercase();
+                let a = seqs[i]
+                    .get(c)
+                    .copied()
+                    .unwrap_or(b'-')
+                    .to_ascii_uppercase();
+                let b = seqs[j]
+                    .get(c)
+                    .copied()
+                    .unwrap_or(b'-')
+                    .to_ascii_uppercase();
                 let sa = matches!(a, b'A' | b'C' | b'G' | b'T' | b'U');
                 let sb = matches!(b, b'A' | b'C' | b'G' | b'T' | b'U');
                 if sa && sb {
@@ -2287,5 +2315,36 @@ mod tests {
             .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.bic, b.bic))
             .unwrap();
         assert_eq!(best_bic.model_name, "HKY");
+    }
+
+    #[test]
+    fn test_modeltest_empty_zero_length_and_jagged_alignments_panic_safe() {
+        let mk = |id: &str, seq: &str| AlignedSequence {
+            id: id.into(),
+            taxon: id.into(),
+            common_name: id.into(),
+            family: "Fam".into(),
+            aligned_seq: seq.into(),
+        };
+
+        // Empty slice
+        let empty = run_native_modeltest(&[]);
+        assert_eq!(empty.models_evaluated.len(), 24);
+        assert!(empty.best_bic_ln_l.is_finite() && empty.best_bic_score.is_finite());
+
+        // Zero-length sequences (previously panicked in build_pruning_tree on aln_len.max(1))
+        let zero_len = run_native_modeltest(&[mk("T1", ""), mk("T2", ""), mk("T3", "")]);
+        assert_eq!(zero_len.models_evaluated.len(), 24);
+        assert!(zero_len.best_bic_ln_l.is_finite() && zero_len.best_bic_score.is_finite());
+
+        // Jagged uneven-length sequences (previously panicked in compress_alignment_patterns & build_pruning_tree)
+        let jagged = run_native_modeltest(&[
+            mk("T1", "ATGCTAGCTAGCATCGATCG"),
+            mk("T2", "ATGCTAGC"),
+            mk("T3", ""),
+        ]);
+        assert_eq!(jagged.alignment_length_bp, 20);
+        assert_eq!(jagged.models_evaluated.len(), 24);
+        assert!(jagged.best_bic_ln_l.is_finite() && jagged.best_bic_score.is_finite());
     }
 }

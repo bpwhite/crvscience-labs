@@ -3088,15 +3088,17 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         }
     }
 
-    // 1. Static repo-wide guardrail: forbid BOTH bare `.partial_cmp(...).unwrap()` AND
+    // 1. Static workspace-wide guardrail: forbid BOTH bare `.partial_cmp(...).unwrap()` AND
     //    non-transitive `.partial_cmp(...).unwrap_or(...)` across EVERY `.rs` file in `src/`
-    //    (library modules and all `src/bin/*.rs` executables). Under Rust 1.81+, `slice::sort_by`
-    //    panics at runtime on non-transitive `NaN == x` comparators, and `min_by`/`max_by` can
-    //    silently return `NaN` over finite values. Use `prng_util::cmp_f{32,64}_*` everywhere.
+    //    AND `seqnet/src/` (all library modules, workspace crates, and `src/bin/*.rs` executables).
+    //    Under Rust 1.81+, `slice::sort_by` panics at runtime on non-transitive `NaN == x`
+    //    comparators, and `min_by`/`max_by` can silently return `NaN` over finite values.
+    //    Use `prng_util::cmp_f{32,64}_*` (or `bio_suite_seqnet::cmp_f{32,64}_*`) everywhere.
     let root = repo_root();
     let mut rs_files = Vec::new();
     collect_rs(&root.join("src"), &mut rs_files);
-    assert!(!rs_files.is_empty(), "Expected Rust files under src/");
+    collect_rs(&root.join("seqnet").join("src"), &mut rs_files);
+    assert!(!rs_files.is_empty(), "Expected Rust files under src/ and seqnet/src/");
 
     let mut bare_partial_cmp_unwraps = Vec::new();
     let mut non_transitive_partial_cmps = Vec::new();
@@ -3136,12 +3138,12 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
     }
     assert!(
         bare_partial_cmp_unwraps.is_empty(),
-        "Found bare `.partial_cmp(...).unwrap()` panic hazards in src/: {:?}",
+        "Found bare `.partial_cmp(...).unwrap()` panic hazards in workspace src: {:?}",
         bare_partial_cmp_unwraps
     );
     assert!(
         non_transitive_partial_cmps.is_empty(),
-        "Found non-transitive `.partial_cmp(...).unwrap_or(...)` float comparators in src/: {:?}",
+        "Found non-transitive `.partial_cmp(...).unwrap_or(...)` float comparators in workspace src: {:?}",
         non_transitive_partial_cmps
     );
 
@@ -3163,13 +3165,16 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         );
     }
 
-    // 2. Standalone repository isolation guardrail
-    let cargo_toml = fs::read_to_string(root.join("Cargo.toml"))
-        .expect("Failed to read Cargo.toml");
-    assert!(
-        !cargo_toml.contains("crvscience-code-orchestrator"),
-        "Cargo.toml must remain standalone with zero dependency on crvscience-code-orchestrator"
-    );
+    // 2. Standalone repository isolation guardrail (root + seqnet member crate)
+    for manifest_rel in ["Cargo.toml", "seqnet/Cargo.toml"] {
+        let cargo_toml = fs::read_to_string(root.join(manifest_rel))
+            .unwrap_or_else(|e| panic!("Failed to read {}: {}", manifest_rel, e));
+        assert!(
+            !cargo_toml.contains("crvscience-code-orchestrator"),
+            "{} must remain standalone with zero dependency on crvscience-code-orchestrator",
+            manifest_rel
+        );
+    }
 
     // 3. Edge-case panic-safety invariants on core public RuNIE / Bio-Suite functions
     assert!(parse_single_fasta("").is_none());
@@ -3276,6 +3281,59 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         assert!(member.wakefield_abf.is_finite() && member.posterior_inclusion_prob.is_finite());
     }
     assert!(intersect_high_complexity_windows(&[], &[], 0.5).is_empty());
+
+    // 6. Edge-case panic-safety for ModelTest (empty/0-bp/jagged), NJ mismatched matrix,
+    //    UTF-8 PDB parser, permutation_between_within_z OOB/NaN, and bio-suite-seqnet comparators
+    let jagged_mt = bio_suite::modeltest::run_native_modeltest(&[
+        bio_suite::phylo::AlignedSequence {
+            id: "J1".into(),
+            taxon: "Taxon_1".into(),
+            common_name: "J1".into(),
+            family: "Fam".into(),
+            aligned_seq: "ATGCTAGCTAGCATCGATCG".into(),
+        },
+        bio_suite::phylo::AlignedSequence {
+            id: "J2".into(),
+            taxon: "Taxon_2".into(),
+            common_name: "J2".into(),
+            family: "Fam".into(),
+            aligned_seq: String::new(),
+        },
+    ]);
+    assert_eq!(jagged_mt.models_evaluated.len(), 24);
+    assert!(jagged_mt.best_bic_ln_l.is_finite() && jagged_mt.best_bic_score.is_finite());
+
+    let mismatched_nwk = neighbor_joining_newick(
+        &[vec![0.0]],
+        &["TaxA".to_string(), "TaxB".to_string(), "TaxC".to_string()],
+    );
+    assert!(mismatched_nwk.ends_with(';'));
+
+    let (utf8_rec, utf8_lig) = bio_suite::pocket_dock::parse_pdb_receptor_and_ligand_str(
+        "REMARK 1 Resolution: 1.85 Å — α-helix ± 0.1 Å (multi-byte UTF-8 line > 54 bytes)\n\
+         ATOM      1  CA  ALA A   1      10.000  20.000  30.000  1.00 15.00           C\n",
+        'A',
+        "LIG",
+        None,
+    );
+    assert_eq!(utf8_rec.len(), 1);
+    assert!(utf8_lig.is_empty());
+
+    let z_oob = bio_suite::prng_util::permutation_between_within_z(
+        &["A", "B"],
+        &[(0, 99, 0.5), (0, 1, f64::NAN)],
+        0.2,
+        16,
+        7,
+    );
+    assert!(z_oob.is_finite());
+
+    assert_eq!(
+        [f64::NAN, -3.0, 2.5]
+            .into_iter()
+            .max_by(|a, b| bio_suite_seqnet::cmp_f64_asc_nan_first(*a, *b)),
+        Some(2.5)
+    );
 }
 
 

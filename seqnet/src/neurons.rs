@@ -826,7 +826,7 @@ pub fn run_neural_network_schedule(
 
                 // Median GC & representative consensus anchor sequence
                 let mut gc_vals: Vec<f64> = recs.iter().map(|r| r.gc_fraction).collect();
-                gc_vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                gc_vals.sort_by(|a, b| crate::cmp_f64_asc_nan_last(*a, *b));
                 let gc_med = gc_vals[gc_vals.len() / 2];
 
                 // Pick sequence with highest k-mer similarity to centroid as locus reference anchor
@@ -844,7 +844,7 @@ pub fn run_neural_network_schedule(
                 let anchor_idx = sims
                     .iter()
                     .enumerate()
-                    .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
+                    .max_by(|a, b| crate::cmp_f64_asc_nan_first(*a.1, *b.1))
                     .map(|(i, _)| i)
                     .unwrap_or(0);
                 let anchor_seq = &recs[anchor_idx].sequence_raw;
@@ -856,11 +856,11 @@ pub fn run_neural_network_schedule(
                     .collect();
 
                 let mut sorted_k2p = k2p_dists.clone();
-                sorted_k2p.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                sorted_k2p.sort_by(|a, b| crate::cmp_f64_asc_nan_last(*a, *b));
                 let k2p_med = sorted_k2p[sorted_k2p.len() / 2];
                 let mut abs_devs: Vec<f64> =
                     sorted_k2p.iter().map(|d| (d - k2p_med).abs()).collect();
-                abs_devs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                abs_devs.sort_by(|a, b| crate::cmp_f64_asc_nan_last(*a, *b));
                 // Robust MAD floor (`0.035` prevents zero-variance division on conserved nuclear genes)
                 let k2p_mad = (abs_devs[abs_devs.len() / 2] * 1.4826).max(0.035);
 
@@ -891,9 +891,7 @@ pub fn run_neural_network_schedule(
                                 && r.seq_length >= min_anchor_len
                         })
                         .max_by(|(ia, _), (ib, _)| {
-                            sims[*ia]
-                                .partial_cmp(&sims[*ib])
-                                .unwrap_or(std::cmp::Ordering::Equal)
+                            crate::cmp_f64_asc_nan_first(sims[*ia], sims[*ib])
                         })
                         .or_else(|| {
                             recs.iter()

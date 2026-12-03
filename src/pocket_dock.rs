@@ -418,52 +418,68 @@ fn assign_xs_atom_types(atoms: &mut [BiomolAtom], is_ligand: bool) {
     }
 }
 
-/// Parses a PDB file into receptor heavy atoms (`ATOM` on `chain_id`) and ligand heavy atoms (`HETATM` matching `ligand_id`).
-pub(crate) fn parse_pdb_receptor_and_ligand(
-    pdb_path: &Path,
+/// Extracts a fixed-column PDB field using byte offsets without panicking on multi-byte UTF-8 lines.
+#[inline]
+fn pdb_col_str(bytes: &[u8], start: usize, end: usize) -> &str {
+    bytes
+        .get(start..end)
+        .and_then(|s| std::str::from_utf8(s).ok())
+        .unwrap_or("")
+}
+
+/// Parses raw PDB text into receptor heavy atoms (`ATOM` on `chain_id`) and ligand heavy atoms
+/// (`HETATM` matching `ligand_id`) without panicking on non-ASCII UTF-8 or malformed lines.
+pub fn parse_pdb_receptor_and_ligand_str(
+    raw: &str,
     chain_id: char,
     ligand_id: &str,
     ligand_res_seq: Option<i32>,
-) -> Result<(Vec<BiomolAtom>, Vec<BiomolAtom>), String> {
-    let raw = fs::read_to_string(pdb_path)
-        .map_err(|e| format!("Failed to read {}: {}", pdb_path.display(), e))?;
+) -> (Vec<BiomolAtom>, Vec<BiomolAtom>) {
     let mut rec_atoms = Vec::new();
     let mut lig_atoms = Vec::new();
 
     for line in raw.lines() {
-        if line.len() < 54 {
+        let bytes = line.as_bytes();
+        if bytes.len() < 54 {
             continue;
         }
-        let rec_type = &line[0..6];
-        if rec_type != "ATOM  " && rec_type != "HETATM" {
+        let rec_type = &bytes[0..6];
+        if rec_type != b"ATOM  " && rec_type != b"HETATM" {
             continue;
         }
-        let alt_loc = line.as_bytes()[16] as char;
+        let alt_loc = bytes[16] as char;
         if alt_loc != ' ' && alt_loc != 'A' && alt_loc != '1' {
             continue;
         }
-        let ch = line.as_bytes()[21] as char;
+        let ch = bytes[21] as char;
         if ch != chain_id && ch != ' ' {
             continue;
         }
-        let serial = line[6..11].trim().parse::<usize>().unwrap_or(1);
-        let atom_name = line[12..16].trim().to_string();
-        let res_name = line[17..20].trim().to_string();
-        let res_seq = line[22..26].trim().parse::<i32>().unwrap_or(1);
-        let x = line[30..38].trim().parse::<f64>().unwrap_or(0.0);
-        let y = line[38..46].trim().parse::<f64>().unwrap_or(0.0);
-        let z = line[46..54].trim().parse::<f64>().unwrap_or(0.0);
-        let occupancy = if line.len() >= 60 {
-            line[54..60].trim().parse::<f64>().unwrap_or(1.0)
+        let serial = pdb_col_str(bytes, 6, 11).trim().parse::<usize>().unwrap_or(1);
+        let atom_name = pdb_col_str(bytes, 12, 16).trim().to_string();
+        let res_name = pdb_col_str(bytes, 17, 20).trim().to_string();
+        let res_seq = pdb_col_str(bytes, 22, 26).trim().parse::<i32>().unwrap_or(1);
+        let x = pdb_col_str(bytes, 30, 38).trim().parse::<f64>().unwrap_or(0.0);
+        let y = pdb_col_str(bytes, 38, 46).trim().parse::<f64>().unwrap_or(0.0);
+        let z = pdb_col_str(bytes, 46, 54).trim().parse::<f64>().unwrap_or(0.0);
+        if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+            continue;
+        }
+        let occupancy = if bytes.len() >= 60 {
+            pdb_col_str(bytes, 54, 60).trim().parse::<f64>().unwrap_or(1.0)
         } else {
             1.0
         };
-        let temp_factor = if line.len() >= 66 {
-            line[60..66].trim().parse::<f64>().unwrap_or(20.0)
+        let temp_factor = if bytes.len() >= 66 {
+            pdb_col_str(bytes, 60, 66).trim().parse::<f64>().unwrap_or(20.0)
         } else {
             20.0
         };
-        let raw_el = if line.len() >= 78 { &line[76..78] } else { "" };
+        let raw_el = if bytes.len() >= 78 {
+            pdb_col_str(bytes, 76, 78)
+        } else {
+            ""
+        };
         let element = clean_element(raw_el, &atom_name);
         if element == "H" || element == "D" {
             continue;
@@ -478,17 +494,17 @@ pub(crate) fn parse_pdb_receptor_and_ligand(
             x,
             y,
             z,
-            occupancy,
-            temp_factor,
+            occupancy: if occupancy.is_finite() { occupancy } else { 1.0 },
+            temp_factor: if temp_factor.is_finite() { temp_factor } else { 20.0 },
             element,
             xs_type: XsAtomType::CH,
             has_polar_h: false,
             raw_pdb_line: line.to_string(),
         };
 
-        if rec_type == "ATOM  " {
+        if rec_type == b"ATOM  " {
             rec_atoms.push(atom);
-        } else if rec_type == "HETATM" {
+        } else if rec_type == b"HETATM" {
             if res_name == ligand_id {
                 if let Some(req_seq) = ligand_res_seq {
                     if res_seq != req_seq {
@@ -505,7 +521,24 @@ pub(crate) fn parse_pdb_receptor_and_ligand(
 
     assign_xs_atom_types(&mut rec_atoms, false);
     assign_xs_atom_types(&mut lig_atoms, true);
-    Ok((rec_atoms, lig_atoms))
+    (rec_atoms, lig_atoms)
+}
+
+/// Parses a PDB file into receptor heavy atoms (`ATOM` on `chain_id`) and ligand heavy atoms (`HETATM` matching `ligand_id`).
+pub(crate) fn parse_pdb_receptor_and_ligand(
+    pdb_path: &Path,
+    chain_id: char,
+    ligand_id: &str,
+    ligand_res_seq: Option<i32>,
+) -> Result<(Vec<BiomolAtom>, Vec<BiomolAtom>), String> {
+    let raw = fs::read_to_string(pdb_path)
+        .map_err(|e| format!("Failed to read {}: {}", pdb_path.display(), e))?;
+    Ok(parse_pdb_receptor_and_ligand_str(
+        &raw,
+        chain_id,
+        ligand_id,
+        ligand_res_seq,
+    ))
 }
 
 /// Synthesizes the flat 4-stranded poly-alanine beta-sheet decoy + steroid probe for Negative Control #2.
@@ -2057,4 +2090,25 @@ pub fn run_pocket_dock_calibration_benchmark(
     }
 
     Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_pdb_utf8_and_nonfinite_lines_do_not_panic() {
+        let malformed_utf8_pdb = concat!(
+            "REMARK 1 Resolution: 1.85 Å — α-helix ± 0.1 Å (multi-byte UTF-8 comment line exceeding 54 bytes)\n",
+            "ATOM      1  CA  ALA A   1      10.000  20.000  30.000  1.00 15.00           C\n",
+            "ATOM  αβ  2  CB  ALA A   1      11.000  21.000  31.000  1.00 15.00           C\n",
+            "ATOM      3  CG  ALA A   1         NaN  22.000  32.000  1.00 15.00           C\n",
+            "HETATM    4  C1  LIG A 201      12.500  22.500  32.500  1.00 18.00           C\n",
+        );
+        let (rec, lig) = parse_pdb_receptor_and_ligand_str(malformed_utf8_pdb, 'A', "LIG", None);
+        assert_eq!(rec.len(), 1, "Only the valid finite ATOM line should be kept");
+        assert_eq!(rec[0].atom_name, "CA");
+        assert_eq!(lig.len(), 1, "Valid HETATM ligand atom must be parsed");
+        assert_eq!(lig[0].res_name, "LIG");
+    }
 }

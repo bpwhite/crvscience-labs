@@ -22,7 +22,10 @@ fn main() {
     let cache = PoliteCacheManager::new(&cache_dir);
 
     if let Err(e) = run_align_viewer_cli(&args, &cache) {
-        eprintln!("[runie-align-view] Error: {}", e);
+        eprintln!(
+            "[runie-align-view] Error: {}",
+            bio_suite::privacy::redact_telemetry_line(&e)
+        );
         std::process::exit(1);
     }
 }

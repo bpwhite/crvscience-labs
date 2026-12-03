@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.18` — December 2026)
+## Summary Telemetry (`v2.0.19` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **53 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-053`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **54 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-054`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,23 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.19`] — 2026-12-03 — `align_viewer` Cross-Alphabet `RunieConservation` Fix, Mode/Palette-Aware Wrapped SVG Legends, SVG↔PNG Conservation Parity, Panic-Safe Selection Export & Hardened `runie-align-view` CLI (`RN-2026-054`)
+
+- **Entry ID**: `RN-2026-054`
+- **Affected Modules & Docs**: `src/align_viewer.rs` (`residue_cell_colors`, `compact_codon_start_col`, `apply_consensus_match_mode`, `legend_items_for_mode_and_scheme`, `layout_wrapped_legend_rows`, `render_alignment_snapshot_svg`, `AlignmentWorkspace::recompute_telemetry_and_auto_features`, `AlignmentWorkspace::aa_column_conservation`, `AlignmentWorkspace::reverse_complement_all`, `AlignmentWorkspace::export_fasta`, `parse_any_sequence_format`, `parse_external_annotations_str`, `AlignmentViewerState::render_interactive_frame`, `align_viewer_help_text`, `run_align_viewer_cli`), `src/bin/runie_align_view.rs`, `runie_changelog.md`, `README.md`
+- **Gap Identified**:
+  1. In `residue_cell_colors`, `AlignmentColorScheme::RunieConservation` checked `ch != st.consensus_dna && ch != st.consensus_aa`, causing amino-acid variants `A`/`C`/`G`/`T` at parsimony-informative sites (e.g., Supplemental Figure S3) to be falsely colored as consensus blue whenever they matched the column's DNA consensus byte (and vice versa in nucleotide mode).
+  2. `render_alignment_snapshot_svg` hardcoded a single-line 9-item AliView DNA+AA bottom legend (~1,141 px wide) that overflowed past the right edge of 880 px viewBoxes and displayed wrong keys for `Nucleotide` rDNA S2, `RunieConservation` S3, `Ry3Recoded`, `Dayhoff6Recoded`, `OkabeItoSafe`, and `Hydrophobicity`; additionally, its conservation track plotted DNA identity while `render_interactive_frame` plotted AA identity in translated modes, `DualDnaAndAminoAcid` dropped boundary-intersecting partial codons in SVG and ignored `ConsensusMatchMode` in the raster framebuffer, `HighlightVariableOnly` was unimplemented, `AminoAcidCompact` ignored `reading_frame` phase, and `SnapshotConfig::subtitle_note` was unused.
+  3. `AlignmentWorkspace::export_fasta` panicked on reversed 1-based ranges (such as right-to-left mouse drag selection); `strip_gap_heavy_columns` and `apply_adna_deamination_mask` left per-sequence `gc_percent`, `gap_percent`, `rcfv_taxon`, and `total_rcfv` stale; terminal aDNA `5' C->T` / `3' G->A` counts counted all `T`/`A` bases instead of consensus-relative transitions; `reverse_complement_all` omitted IUPAC complements `M<->K`, `B<->V`, and `D<->H`; and `parse_any_sequence_format` / `parse_external_annotations_str` did not strip UTF-8 BOMs.
+  4. `run_align_viewer_cli` lacked `--help`/`-h`, `--version`/`-V`, `--flag=value` parsing, `--variable-only`, strict validation on `--frame`/`--genetic-code`/`--strip-gaps`/`--region`/`--window`, and privacy-redacted file/CLI error logging.
+- **Implementation**:
+  - Fixed `residue_cell_colors` to compare `RunieConservation` against the active alphabet's consensus (`consensus_aa` vs. `consensus_dna`) and centralized `apply_consensus_match_mode` (implementing `DotsForConsensus`, `DotsForReferenceTaxon`, and `HighlightVariableOnly`) across both SVG and raster renderers.
+  - Added `legend_items_for_mode_and_scheme` + `layout_wrapped_legend_rows` in `render_alignment_snapshot_svg` (dynamically sizing `svg_h` with zero right-edge overflow), hoisted `AlignmentWorkspace::aa_column_conservation` for SVG↔PNG conservation/PI parity, rendered `subtitle_note` and XML-escaped residue cells, rendered clipped boundary codons in `DualDnaAndAminoAcid`, and aligned `AminoAcidCompact` to `reading_frame` via `compact_codon_start_col`.
+  - Hardened `export_fasta` against reversed/out-of-bounds ranges, moved per-sequence GC/gap/RCFV and true consensus-relative 5' C→T / 3' G→A aDNA counts into `recompute_telemetry_and_auto_features`, included `B/D/H/V` in IUPAC nucleotide detection and completed IUPAC complements in `reverse_complement_all`, and added UTF-8 BOM stripping across sequence and annotation parsers.
+  - Upgraded `run_align_viewer_cli` with `--help`/`-h`, `--version`/`-V`, `--flag=value` parsing, `--variable-only`, strict numeric/range validation, and `privacy::redact_telemetry_line` across `from_file` and `runie_align_view.rs`; added 4 targeted unit tests in `align_viewer::tests`.
+
+---
 
 ### [`v2.0.18`] — 2026-12-02 — Run-Artifact Monophyly/Coverage/Figure-7 Audit Gates, Unified Embedded Config Orchestration, Post-`--rebootstrap` Table 3A/3C Sync & `--strict-audit`/`--json` CLI Hardening (`RN-2026-053`)
 

@@ -1767,8 +1767,9 @@ pub struct ManuscriptTableAuditIssue {
     pub message: String,
 }
 
-/// Structured pre-export audit report covering Table 2A, Table 3A, Table 3C, Table 3D,
-/// Stage 4 functional codon selection, `ANCH_*` placeholder hygiene, Stage 5 conspecific
+/// Structured pre-export audit report covering Table 2A, Table 2B (ABBA-BABA), Table 3A, Table 3C,
+/// Table 3D, supermatrix coverage & crown-clade monophyly artifacts, Figure 7 haplotype cluster
+/// gates, Stage 4 functional codon selection, `ANCH_*` placeholder hygiene, Stage 5 conspecific
 /// skyline gates, and pre-flight `DeclarativeStudyConfig` validation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ManuscriptTableAuditReport {
@@ -1779,6 +1780,10 @@ pub struct ManuscriptTableAuditReport {
     pub anch_placeholders_found: usize,
     #[serde(default)]
     pub partitioned_loci_checked: usize,
+    #[serde(default)]
+    pub monophyly_clades_checked: usize,
+    #[serde(default)]
+    pub haplotype_figures_checked: usize,
     pub issues: Vec<ManuscriptTableAuditIssue>,
 }
 
@@ -1798,14 +1803,25 @@ fn has_mid_word_ellipsis(s: &str) -> bool {
     false
 }
 
+fn parse_caption_cluster_count(caption: &str) -> Option<usize> {
+    let lower = caption.to_ascii_lowercase();
+    let idx = lower.find("cluster")?;
+    let prefix = lower[..idx].trim_end();
+    let token = prefix
+        .rsplit(|c: char| !c.is_ascii_digit())
+        .next()
+        .filter(|s| !s.is_empty())?;
+    token.parse::<usize>().ok()
+}
+
 /// Audits `MultiCompartmentStudyReport` and `SupervisorRunManifest` against mandatory
-/// pre-export Table 2A, Table 3A, Table 3C, Stage 4 codon selection, `ANCH_*` placeholder,
-/// and conspecific skyline gates.
+/// pre-export Table 2A, Table 2B, Table 3A, Table 3C, Stage 4 codon selection, `ANCH_*`
+/// placeholder, Figure 7 cluster, and conspecific skyline gates.
 pub fn audit_manuscript_tables_and_gates(
     report: &MultiCompartmentStudyReport,
     manifest: &SupervisorRunManifest,
 ) -> ManuscriptTableAuditReport {
-    audit_manuscript_tables_and_gates_with_partitioned(report, manifest, None)
+    audit_manuscript_tables_and_gates_with_run_artifacts(report, manifest, None, None, None)
 }
 
 /// Extended pre-export audit that also verifies Table 3D (`PartitionedSupermatrixMlResult`),
@@ -1815,6 +1831,60 @@ pub fn audit_manuscript_tables_and_gates_with_partitioned(
     report: &MultiCompartmentStudyReport,
     manifest: &SupervisorRunManifest,
     partitioned_opt: Option<&crate::partitioned_modeltest::PartitionedSupermatrixMlResult>,
+) -> ManuscriptTableAuditReport {
+    audit_manuscript_tables_and_gates_with_run_artifacts(
+        report,
+        manifest,
+        partitioned_opt,
+        None,
+        None,
+    )
+}
+
+/// Loads optional run-directory tree/coverage artifacts (`partitioned_modeltest_summary.json`,
+/// `trees/supermatrix_coverage_summary.json`, `trees/clade_recovery_summary.json`) and executes
+/// the complete pre-export audit suite against `report` and `manifest`.
+pub fn audit_run_dir_tables_and_gates(
+    report: &MultiCompartmentStudyReport,
+    manifest: &SupervisorRunManifest,
+    run_dir: &Path,
+) -> ManuscriptTableAuditReport {
+    let part_opt = crate::supermatrix_audit_util::load_partitioned_summary(Some(run_dir));
+    let cov_path = run_dir.join("trees/supermatrix_coverage_summary.json");
+    let cov_opt = if cov_path.is_file() {
+        fs::read_to_string(&cov_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+    } else {
+        None
+    };
+    let clade_path = run_dir.join("trees/clade_recovery_summary.json");
+    let clade_opt = if clade_path.is_file() {
+        fs::read_to_string(&clade_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+    } else {
+        None
+    };
+    audit_manuscript_tables_and_gates_with_run_artifacts(
+        report,
+        manifest,
+        part_opt.as_ref(),
+        cov_opt.as_ref(),
+        clade_opt.as_ref(),
+    )
+}
+
+/// Complete pre-export audit covering Table 2A, Table 2B (ABBA-BABA), Table 3A, Table 3C,
+/// Table 3D (`PartitionedSupermatrixMlResult`), supermatrix coverage gate (`>= 2` loci),
+/// crown-clade monophyly (`clade_recovery_summary.json`), Figure 7 `>= 3` haplotype clusters,
+/// Stage 4 codon selection, `ANCH_*` placeholder hygiene, and Stage 5 conspecific skylines.
+pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
+    report: &MultiCompartmentStudyReport,
+    manifest: &SupervisorRunManifest,
+    partitioned_opt: Option<&crate::partitioned_modeltest::PartitionedSupermatrixMlResult>,
+    coverage_summary_opt: Option<&serde_json::Value>,
+    clade_recovery_opt: Option<&serde_json::Value>,
 ) -> ManuscriptTableAuditReport {
     let mut issues: Vec<ManuscriptTableAuditIssue> = Vec::new();
     let mut seen_node_ids = std::collections::HashSet::new();
@@ -1871,6 +1941,16 @@ pub fn audit_manuscript_tables_and_gates_with_partitioned(
                     cn.node_id, cn.clade_name, cn.quartet_q1, cn.quartet_q2, cn.quartet_q3
                 ),
             });
+        } else if (q_sum - 1.0).abs() > 0.05 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_QUARTET_SUM_DRIFT".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Table 2A".to_string(),
+                message: format!(
+                    "{} ({}) quartet frequencies sum to {:.4} (expected 1.000 +/- 0.05).",
+                    cn.node_id, cn.clade_name, q_sum
+                ),
+            });
         }
         if !cn.quartet_lpp.is_finite() || !(0.0..=1.0).contains(&cn.quartet_lpp) {
             issues.push(ManuscriptTableAuditIssue {
@@ -1880,6 +1960,17 @@ pub fn audit_manuscript_tables_and_gates_with_partitioned(
                 message: format!(
                     "{} ({}) has out-of-range quartet LPP {:.4}.",
                     cn.node_id, cn.clade_name, cn.quartet_lpp
+                ),
+            });
+        }
+        if !cn.coalescent_units_cu.is_finite() || cn.coalescent_units_cu < 0.0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_INVALID_CU".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A".to_string(),
+                message: format!(
+                    "{} ({}) has non-finite or negative coalescent branch length ({:.4} CU).",
+                    cn.node_id, cn.clade_name, cn.coalescent_units_cu
                 ),
             });
         }
@@ -2209,6 +2300,138 @@ pub fn audit_manuscript_tables_and_gates_with_partitioned(
         }
     }
 
+    // 8. Table 2B ABBA-BABA Patterson's D & Z-score finiteness/range check
+    for ab in &report.abba_baba_tests {
+        if !ab.patterson_d_stat.is_finite()
+            || ab.patterson_d_stat.abs() > 1.0 + 1e-6
+            || !ab.z_score.is_finite()
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2B_INVALID_ABBA_BABA".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2B / ABBA-BABA".to_string(),
+                message: format!(
+                    "ABBA-BABA quartet '{}' has out-of-range Patterson's D ({:.4}) or non-finite Z ({:.4}).",
+                    ab.quartet_id, ab.patterson_d_stat, ab.z_score
+                ),
+            });
+        }
+    }
+
+    // 9. Supermatrix coverage gate (`trees/supermatrix_coverage_summary.json`)
+    if let Some(cov) = coverage_summary_opt {
+        if let Some(min_loci) = cov.get("coverage_gate_min_loci").and_then(|v| v.as_u64()) {
+            if min_loci < 2 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "COV_GATE_MIN_LOCI".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "Supermatrix Gate / Supp S4".to_string(),
+                    message: format!(
+                        "supermatrix_coverage_summary.json reports coverage_gate_min_loci = {} (< 2 mandatory distinct loci).",
+                        min_loci
+                    ),
+                });
+            }
+        }
+        if let Some(retained) = cov.get("loci_retained").and_then(|v| v.as_u64()) {
+            if retained < 2 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "COV_GATE_MIN_LOCI".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "Supermatrix Gate / Supp S4".to_string(),
+                    message: format!(
+                        "supermatrix_coverage_summary.json reports loci_retained = {} (< 2 mandatory distinct loci).",
+                        retained
+                    ),
+                });
+            }
+        }
+        if let Some(gate_pct) = cov.get("coverage_gate_pct").and_then(|v| v.as_f64()) {
+            if !gate_pct.is_finite() || gate_pct <= 0.0 || gate_pct > 100.0 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "COV_GATE_INVALID_PCT".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "Supermatrix Gate / Supp S4".to_string(),
+                    message: format!(
+                        "supermatrix_coverage_summary.json has invalid coverage_gate_pct = {:.2} (expected (0, 100]).",
+                        gate_pct
+                    ),
+                });
+            }
+        }
+        if let Some(n_phy) = cov.get("phylogram_gated_otus_n").and_then(|v| v.as_u64()) {
+            if n_phy < 4 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "COV_GATE_LOW_GATED_TAXA".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "Supermatrix Gate / Supp S4".to_string(),
+                    message: format!(
+                        "supermatrix_coverage_summary.json has only {} gated OTUs (< 4 minimum for phylogenetic inference).",
+                        n_phy
+                    ),
+                });
+            }
+        }
+    }
+
+    // 10. Crown-clade monophyly benchmark gate (`trees/clade_recovery_summary.json`)
+    let mut monophyly_clades_checked = 0usize;
+    if let Some(cr) = clade_recovery_opt {
+        for (tree_key, tree_label) in [("ml_ry3", "ML RY3"), ("quartet_msc", "Quartet MSC")] {
+            if let Some(clades) = cr
+                .get(tree_key)
+                .and_then(|t| t.get("clades"))
+                .and_then(|v| v.as_array())
+            {
+                for cl in clades {
+                    let scored = cl.get("scored").and_then(|v| v.as_bool()).unwrap_or(true);
+                    if !scored {
+                        continue;
+                    }
+                    monophyly_clades_checked += 1;
+                    if cl.get("recovered").and_then(|v| v.as_bool()) == Some(false) {
+                        let cid = cl.get("id").and_then(|v| v.as_str()).unwrap_or("Clade");
+                        let cname = cl.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                        issues.push(ManuscriptTableAuditIssue {
+                            code: "CLADE_MONOPHYLY_FAILED".to_string(),
+                            severity: AuditSeverity::Error,
+                            table_or_gate: format!("Monophyly / {}", tree_label),
+                            message: format!(
+                                "Benchmark clade {} ('{}') failed monophyly recovery on {} tree.",
+                                cid, cname, tree_label
+                            ),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // 11. Stage 3C Figure 7 >= 3 distinguishable haplotype cluster gate
+    let mut haplotype_figures_checked = 0usize;
+    for fig in &manifest.figures {
+        let is_fig7 = fig.data_mapping_kind == "TcsMsnHaplotypeCluster"
+            || fig.figure_id == "fig-7a"
+            || fig.figure_id == "fig-7b";
+        if !is_fig7 {
+            continue;
+        }
+        haplotype_figures_checked += 1;
+        if let Some(k) = parse_caption_cluster_count(&fig.caption_summary) {
+            if k < 3 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "FIG7_BELOW_THREE_CLUSTERS".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "Stage 3C / Figure 7".to_string(),
+                    message: format!(
+                        "Haplotype network figure '{}' reports only {} cluster(s) (< 3 required for Figure 7 rendering).",
+                        fig.figure_id, k
+                    ),
+                });
+            }
+        }
+    }
+
     let error_count = issues
         .iter()
         .filter(|i| i.severity == AuditSeverity::Error)
@@ -2225,6 +2448,8 @@ pub fn audit_manuscript_tables_and_gates_with_partitioned(
         calibrated_nodes_checked,
         anch_placeholders_found,
         partitioned_loci_checked,
+        monophyly_clades_checked,
+        haplotype_figures_checked,
         issues,
     }
 }
@@ -2406,6 +2631,96 @@ pub fn audit_declarative_study_config(
         }
     }
 
+    if cfg.benchmark_design_path.trim().is_empty() {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "CFG_EMPTY_BENCHMARK_PATH".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "StudyConfig".to_string(),
+            message: "benchmark_design_path is empty.".to_string(),
+        });
+    }
+
+    if !slot_tips.is_empty() {
+        for cn in &cfg.calibrated_nodes {
+            if !cn.tip_prefixes.is_empty() {
+                let any_match = slot_tips.iter().any(|t| {
+                    cn.tip_prefixes.iter().any(|p| {
+                        let pn = p.trim().replace(':', "_");
+                        !pn.is_empty() && (t.starts_with(p.trim()) || t.starts_with(&pn))
+                    })
+                });
+                if !any_match {
+                    issues.push(ManuscriptTableAuditIssue {
+                        code: "CFG_UNMATCHED_CALIBRATION_PREFIX".to_string(),
+                        severity: AuditSeverity::Error,
+                        table_or_gate: "StudyConfig / Calibrations".to_string(),
+                        message: format!(
+                            "{} tip_prefixes {:?} do not match any declared species_slots tip_code.",
+                            cn.node_id, cn.tip_prefixes
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
+    let mut seen_hap_panels = std::collections::HashSet::with_capacity(cfg.haplotype_panels.len());
+    for hp in &cfg.haplotype_panels {
+        let pid = hp.panel_id.trim();
+        if pid.is_empty() || !seen_hap_panels.insert(pid.to_string()) {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_DUPLICATE_OR_EMPTY_HAP_PANEL".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Figure 7".to_string(),
+                message: format!("haplotype_panels has empty or duplicate panel_id '{}'.", hp.panel_id),
+            });
+        }
+        if !hp.min_occ.is_finite() || hp.min_occ <= 0.0 || hp.min_occ > 1.0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_INVALID_HAP_MIN_OCC".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Figure 7".to_string(),
+                message: format!(
+                    "Haplotype panel '{}' has invalid min_occ = {} (expected finite in (0.0, 1.0]).",
+                    hp.panel_id, hp.min_occ
+                ),
+            });
+        }
+        for &cidx in &hp.cohort_indices {
+            if cidx >= cfg.skyline_cohorts.len() {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "CFG_HAP_COHORT_OUT_OF_BOUNDS".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "StudyConfig / Figure 7".to_string(),
+                    message: format!(
+                        "Haplotype panel '{}' references skyline cohort index {} (skyline_cohorts.len() = {}).",
+                        hp.panel_id,
+                        cidx,
+                        cfg.skyline_cohorts.len()
+                    ),
+                });
+            }
+        }
+    }
+
+    for ep in &cfg.skyline_epochs {
+        if !ep.age_min_ka.is_finite()
+            || !ep.age_max_ka.is_finite()
+            || ep.age_min_ka < 0.0
+            || !(ep.age_max_ka > ep.age_min_ka)
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_INVALID_SKYLINE_EPOCH".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Skylines".to_string(),
+                message: format!(
+                    "Skyline epoch '{}' has invalid interval [{}, {}] ka (expected 0 <= age_min_ka < age_max_ka).",
+                    ep.label, ep.age_min_ka, ep.age_max_ka
+                ),
+            });
+        }
+    }
+
     for sc in &cfg.skyline_cohorts {
         let q_lc = sc.query.to_ascii_lowercase();
         if q_lc.contains(" spp.") || q_lc.contains(" spp[") {
@@ -2437,6 +2752,8 @@ pub fn audit_declarative_study_config(
         calibrated_nodes_checked: cfg.calibrated_nodes.len(),
         anch_placeholders_found: 0,
         partitioned_loci_checked: cfg.locus_defs.len(),
+        monophyly_clades_checked: 0,
+        haplotype_figures_checked: cfg.haplotype_panels.len(),
         issues,
     }
 }
@@ -2894,32 +3211,6 @@ pub fn export_declarative_manuscript_and_staged_bundle(
 
     let mut written = Vec::new();
     let part_opt = load_partitioned_summary(Some(run_dir));
-    let table_audit = audit_manuscript_tables_and_gates_with_partitioned(
-        report,
-        manifest,
-        part_opt.as_ref(),
-    );
-    let audit_json_path = run_dir.join("manuscript_table_audit.json");
-    if let Ok(audit_text) = serde_json::to_string_pretty(&table_audit) {
-        if fs::write(&audit_json_path, audit_text).is_ok() {
-            written.push(audit_json_path.to_string_lossy().to_string());
-        }
-    }
-    eprintln!(
-        "[bio-suite-supervisor][audit] Table/Gate Audit: passed={} | errors={} | warnings={} | nodes={} | loci_3d={} | ANCH_={}",
-        table_audit.passed,
-        table_audit.error_count,
-        table_audit.warning_count,
-        table_audit.calibrated_nodes_checked,
-        table_audit.partitioned_loci_checked,
-        table_audit.anch_placeholders_found
-    );
-    for issue in &table_audit.issues {
-        eprintln!(
-            "  [{:?}][{}][{}] {}",
-            issue.severity, issue.table_or_gate, issue.code, issue.message
-        );
-    }
     let labs_dir = ws_root.join("labs");
     let labs_figures_dir = labs_dir.join("figures");
     let labs_releases_dir = labs_dir.join("releases");
@@ -3114,6 +3405,31 @@ pub fn export_declarative_manuscript_and_staged_bundle(
                 height_px: 680,
             });
         }
+    }
+
+    let table_audit = audit_run_dir_tables_and_gates(report, manifest, run_dir);
+    let audit_json_path = run_dir.join("manuscript_table_audit.json");
+    if let Ok(audit_text) = serde_json::to_string_pretty(&table_audit) {
+        if fs::write(&audit_json_path, audit_text).is_ok() {
+            written.push(audit_json_path.to_string_lossy().to_string());
+        }
+    }
+    eprintln!(
+        "[bio-suite-supervisor][audit] Table/Gate Audit: passed={} | errors={} | warnings={} | nodes={} | loci_3d={} | monophyly={} | fig7={} | ANCH_={}",
+        table_audit.passed,
+        table_audit.error_count,
+        table_audit.warning_count,
+        table_audit.calibrated_nodes_checked,
+        table_audit.partitioned_loci_checked,
+        table_audit.monophyly_clades_checked,
+        table_audit.haplotype_figures_checked,
+        table_audit.anch_placeholders_found
+    );
+    for issue in &table_audit.issues {
+        eprintln!(
+            "  [{:?}][{}][{}] {}",
+            issue.severity, issue.table_or_gate, issue.code, issue.message
+        );
     }
 
     for src_dir in [&run_fig_dir, &labs_figures_dir] {
@@ -5118,9 +5434,18 @@ mod tests {
         .expect("load preprint32 config");
         cfg.genetic_code_table = 99;
         cfg.coverage_gate_floor_ratio = Some(1.5);
+        cfg.benchmark_design_path = "   ".to_string();
         cfg.species_slots[1].tip_code = cfg.species_slots[0].tip_code.clone();
         cfg.calibrated_nodes[0].ci_min_ma = cfg.calibrated_nodes[0].ci_max_ma + 10.0;
+        cfg.calibrated_nodes[0].tip_prefixes = vec!["NO_SUCH_CLADE_PREFIX".to_string()];
         cfg.abba_baba_contrasts[0].p1_tip = "NONEXISTENT_TIP_999".to_string();
+        if let Some(hp) = cfg.haplotype_panels.first_mut() {
+            hp.min_occ = 0.0;
+            hp.cohort_indices.push(cfg.skyline_cohorts.len() + 4);
+        }
+        if let Some(ep) = cfg.skyline_epochs.first_mut() {
+            ep.age_max_ka = ep.age_min_ka;
+        }
 
         let bad = audit_declarative_study_config(&cfg);
         assert!(!bad.passed);
@@ -5129,9 +5454,144 @@ mod tests {
         for expected in [
             "CFG_INVALID_GENETIC_CODE",
             "CFG_INVALID_COVERAGE_GATE",
+            "CFG_EMPTY_BENCHMARK_PATH",
             "CFG_EMPTY_OR_DUPLICATE_SLOTS",
             "CFG_INVALID_CALIBRATION_BOUNDS",
+            "CFG_UNMATCHED_CALIBRATION_PREFIX",
             "CFG_UNKNOWN_ABBA_TIP",
+            "CFG_INVALID_HAP_MIN_OCC",
+            "CFG_HAP_COHORT_OUT_OF_BOUNDS",
+            "CFG_INVALID_SKYLINE_EPOCH",
+        ] {
+            assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
+        }
+    }
+
+    #[test]
+    fn audit_run_dir_tables_and_gates_checks_coverage_monophyly_abba_and_fig7_clusters() {
+        let (mut report, mut manifest) = make_clean_fixtures();
+        let part = make_clean_partitioned_result();
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_run_dir_audit_test_{}",
+            std::process::id()
+        ));
+        let trees_dir = tmp_dir.join("trees");
+        fs::create_dir_all(&trees_dir).expect("create temp trees dir");
+
+        let clean_cov = serde_json::json!({
+            "loci_retained": 12,
+            "coverage_gate_min_loci": 2,
+            "coverage_gate_pct": 80.0,
+            "phylogram_gated_otus_n": 32
+        });
+        let clean_clades = serde_json::json!({
+            "ml_ry3": {
+                "clades": [
+                    { "id": "C1", "name": "Crown Clade Alpha", "scored": true, "recovered": true },
+                    { "id": "C2", "name": "Unscored Single", "scored": false, "recovered": false }
+                ]
+            },
+            "quartet_msc": {
+                "clades": [
+                    { "id": "C1", "name": "Crown Clade Alpha", "scored": true, "recovered": true }
+                ]
+            }
+        });
+        fs::write(
+            trees_dir.join("partitioned_modeltest_summary.json"),
+            serde_json::to_string_pretty(&part).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            trees_dir.join("supermatrix_coverage_summary.json"),
+            serde_json::to_string_pretty(&clean_cov).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            trees_dir.join("clade_recovery_summary.json"),
+            serde_json::to_string_pretty(&clean_clades).unwrap(),
+        )
+        .unwrap();
+        manifest.figures.push(crate::supervisor::GeneratedFigureArtifact {
+            figure_number: 8,
+            figure_id: "fig-7a".to_string(),
+            data_mapping_kind: "TcsMsnHaplotypeCluster".to_string(),
+            title: "Figure 7A".to_string(),
+            caption_summary: "N=48, H=19, 4 clusters, k_max=3".to_string(),
+            svg_rel_path: "figures/fig7a.svg".to_string(),
+            png_rel_path: "figures/fig7a.png".to_string(),
+            pdf_rel_path: "figures/fig7a.pdf".to_string(),
+            width_px: 1080,
+            height_px: 680,
+        });
+
+        let ok = audit_run_dir_tables_and_gates(&report, &manifest, &tmp_dir);
+        assert!(ok.passed, "expected clean run-dir audit to pass: {:?}", ok.issues);
+        assert_eq!(ok.monophyly_clades_checked, 2);
+        assert_eq!(ok.haplotype_figures_checked, 1);
+
+        // Now inject failures across every new artifact gate
+        report.calibrated_nodes[0].quartet_q1 = 0.60;
+        report.calibrated_nodes[0].quartet_q2 = 0.10;
+        report.calibrated_nodes[0].quartet_q3 = 0.05; // sums to 0.75 -> drift warning
+        report.calibrated_nodes[0].coalescent_units_cu = -0.25;
+        report.abba_baba_tests.push(crate::coalescent::AbbaBabaTestRecord {
+            quartet_id: "Q1".to_string(),
+            p1_taxon: "A".to_string(),
+            p2_taxon: "B".to_string(),
+            p3_donor_taxon: "C".to_string(),
+            outgroup_taxon: "O".to_string(),
+            bbaa_concordant_sites: 50,
+            abba_shared_p2_p3_sites: 10,
+            baba_shared_p1_p3_sites: 2,
+            patterson_d_stat: 1.42, // invalid > 1.0
+            z_score: f64::NAN,
+            biological_interpretation: "test".to_string(),
+        });
+        manifest.figures[0].caption_summary = "N=12, H=4, 2 clusters, k_max=3".to_string();
+        let bad_cov = serde_json::json!({
+            "loci_retained": 1,
+            "coverage_gate_min_loci": 1,
+            "coverage_gate_pct": 120.0,
+            "phylogram_gated_otus_n": 3
+        });
+        let bad_clades = serde_json::json!({
+            "ml_ry3": {
+                "clades": [
+                    { "id": "C1", "name": "Crown Clade Alpha", "scored": true, "recovered": false }
+                ]
+            },
+            "quartet_msc": {
+                "clades": [
+                    { "id": "C1", "name": "Crown Clade Alpha", "scored": true, "recovered": true }
+                ]
+            }
+        });
+        fs::write(
+            trees_dir.join("supermatrix_coverage_summary.json"),
+            serde_json::to_string_pretty(&bad_cov).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            trees_dir.join("clade_recovery_summary.json"),
+            serde_json::to_string_pretty(&bad_clades).unwrap(),
+        )
+        .unwrap();
+
+        let bad = audit_run_dir_tables_and_gates(&report, &manifest, &tmp_dir);
+        let _ = fs::remove_dir_all(&tmp_dir);
+        assert!(!bad.passed);
+        let codes: std::collections::HashSet<&str> =
+            bad.issues.iter().map(|i| i.code.as_str()).collect();
+        for expected in [
+            "T2A_QUARTET_SUM_DRIFT",
+            "T2A_INVALID_CU",
+            "T2B_INVALID_ABBA_BABA",
+            "COV_GATE_MIN_LOCI",
+            "COV_GATE_INVALID_PCT",
+            "COV_GATE_LOW_GATED_TAXA",
+            "CLADE_MONOPHYLY_FAILED",
+            "FIG7_BELOW_THREE_CLUSTERS",
         ] {
             assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
         }

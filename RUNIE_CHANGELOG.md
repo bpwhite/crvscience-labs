@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.17` — December 2026)
+## Summary Telemetry (`v2.0.18` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **52 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-052`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **53 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-053`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,21 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.18`] — 2026-12-02 — Run-Artifact Monophyly/Coverage/Figure-7 Audit Gates, Unified Embedded Config Orchestration, Post-`--rebootstrap` Table 3A/3C Sync & `--strict-audit`/`--json` CLI Hardening (`RN-2026-053`)
+
+- **Entry ID**: `RN-2026-053`
+- **Affected Modules & Docs**: `src/supervisor_manuscript.rs` (`ManuscriptTableAuditReport`, `audit_manuscript_tables_and_gates_with_run_artifacts`, `audit_run_dir_tables_and_gates`, `audit_declarative_study_config`, `export_declarative_manuscript_and_staged_bundle`), `src/supervisor.rs` (`write_text_atomic`, `sync_table_3a_after_rebootstrap`, `run_supervisor_cli`, `print_supervisor_help`), `RUNIE_CHANGELOG.md`, `README.md`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`
+- **Gap Identified**:
+  1. `audit_manuscript_tables_and_gates_with_partitioned` audited Table 2A/3A/3C/3D, `ANCH_*`, Stage 4, and Stage 5 skylines, but did not validate `trees/supermatrix_coverage_summary.json` (`>= 2` distinct loci, valid gate percentage, `>= 4` gated OTUs), `trees/clade_recovery_summary.json` (100% scored crown-clade monophyly across ML RY3 & Quartet MSC), Stage 3C Figure 7 `>= 3` haplotype clusters, Table 2A quartet-sum drift / non-negative coalescent units, or Table 2B ABBA-BABA `D`/`Z` finiteness; additionally, `export_declarative_manuscript_and_staged_bundle` wrote `manuscript_table_audit.json` *before* registering `fig-7a`/`fig-7b` and `supp-s4` in `manifest.figures`.
+  2. `audit_declarative_study_config` did not check empty `benchmark_design_path`, unmatched `calibrated_nodes[].tip_prefixes`, out-of-bounds `haplotype_panels[].cohort_indices`, invalid `min_occ`, duplicate/empty `panel_id`, or invalid `skyline_epochs` intervals.
+  3. In `src/supervisor.rs`, running `bio-suite-supervisor figures --run-id <id> --redate` (or `--rebootstrap`/`--nuclear-clock`/`--reskyline`/`--refam`) without repeating `--study-config` fell into a duplicate `run_dir/study-config.json` fallback branch that silently skipped `--redate`, `--rebootstrap`, `--nuclear-clock`, `--reskyline`, `--refam`, `reconcile_sweep_32_partitioned_winner`, and `ANCH_*` resolution; passing `--rebootstrap` or `--nuclear-clock` without `--redate` was also a silent no-op, and `--rebootstrap` updated only Rows 0–1 of Table 3A without resyncing Row `2..` deltas or re-reconciling the 32-chain sweep.
+  4. `bio-suite-supervisor audit --run-id` skipped embedded `run_dir/study-config.json`, `--strict-audit` was not enforced on `run` or `audit` warnings, `list` lacked `crvscience-labs/runs` fallback, and `list`/`inspect` lacked `--json` output.
+- **Implementation**:
+  - Added `audit_manuscript_tables_and_gates_with_run_artifacts` and `audit_run_dir_tables_and_gates` in `src/supervisor_manuscript.rs` enforcing `COV_GATE_MIN_LOCI`, `COV_GATE_INVALID_PCT`, `COV_GATE_LOW_GATED_TAXA`, `CLADE_MONOPHYLY_FAILED`, `FIG7_BELOW_THREE_CLUSTERS`, `T2A_QUARTET_SUM_DRIFT`, `T2A_INVALID_CU`, and `T2B_INVALID_ABBA_BABA`; deferred `manuscript_table_audit.json` generation in `export_declarative_manuscript_and_staged_bundle` until after Figure 7 / Supplemental S4 registration; expanded `audit_declarative_study_config` with `CFG_EMPTY_BENCHMARK_PATH`, `CFG_UNMATCHED_CALIBRATION_PREFIX`, `CFG_DUPLICATE_OR_EMPTY_HAP_PANEL`, `CFG_HAP_COHORT_OUT_OF_BOUNDS`, `CFG_INVALID_HAP_MIN_OCC`, and `CFG_INVALID_SKYLINE_EPOCH` (verified 0 errors across all 16 repo study JSON configs).
+  - Unified declarative `figures` config resolution (`--study-config` or embedded `run_dir/study-config.json`), made `--rebootstrap`/`--nuclear-clock` automatically enable `--redate`, added `sync_table_3a_after_rebootstrap` + post-`--rebootstrap` `reconcile_sweep_32_partitioned_winner` and atomic JSON persistence (`write_text_atomic`), enforced `--strict-audit` across `figures`, `run`, and `audit` (warning-strict), added auto-embedded config auditing in `audit --run-id`, and added `--json` output on `list` and `inspect` (with `crvscience-labs/runs` fallback on `list`) in `src/supervisor.rs`; added 3 targeted unit tests across `supervisor_manuscript::tests` and `supervisor::cli_tests`.
+
+---
 
 ### [`v2.0.17`] — 2026-12-02 — 15x Gotoh DP Footprint Reduction, `O(N*L)` Algebraic MSA Telemetry, Shared `O(1)` `RefKmer9Index`, Stack-Bitset 6-mer Medoid, Sparse Parallel Center-Star Merge & Zero-Clone Flat NJ in `src/phylo.rs` (`RN-2026-052`)
 

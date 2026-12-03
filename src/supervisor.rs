@@ -2069,18 +2069,7 @@ pub fn run_autonomous_supervisor(
         let manifest_path = run_dir.join("run-manifest.json");
         let manifest_json =
             serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
-        let tmp_manifest = manifest_path.with_extension("json.tmp");
-        if fs::write(&tmp_manifest, &manifest_json).is_ok() {
-            if fs::rename(&tmp_manifest, &manifest_path).is_err() {
-                let _ = fs::remove_file(&manifest_path);
-                if fs::rename(&tmp_manifest, &manifest_path).is_err() {
-                    let _ = fs::remove_file(&tmp_manifest);
-                    fs::write(&manifest_path, &manifest_json).map_err(|e| e.to_string())?;
-                }
-            }
-        } else {
-            fs::write(&manifest_path, &manifest_json).map_err(|e| e.to_string())?;
-        }
+        write_text_atomic(&manifest_path, &manifest_json)?;
         eprintln!(
             "[bio-suite-supervisor] Declarative Run '{}' completed in {} ms -> {}",
             manifest.run_id,
@@ -3421,6 +3410,57 @@ pub fn run_autonomous_supervisor(
     Ok(manifest)
 }
 
+/// Atomically writes UTF-8 text to `path` via a sibling `.tmp` file + rename (with Windows
+/// replace fallback) so partial/corrupted JSON manifests are never left on disk.
+fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
+    let tmp_path = path.with_extension("json.tmp");
+    if fs::write(&tmp_path, content).is_ok() {
+        if fs::rename(&tmp_path, path).is_ok() {
+            return Ok(());
+        }
+        let _ = fs::remove_file(path);
+        if fs::rename(&tmp_path, path).is_ok() {
+            return Ok(());
+        }
+        let _ = fs::remove_file(&tmp_path);
+    }
+    fs::write(path, content).map_err(|e| e.to_string())
+}
+
+/// Synchronizes all rows of `manifest.runie_9col_comparison_table` (Table 3A) after `--rebootstrap`
+/// updates `part_res.partitioned_ln_l` and `part_res.unpartitioned_ln_l`, ensuring Row 0 has
+/// `delta_ln_l_vs_best == 0.0` and every subsequent row `1..` has an exact recomputed delta.
+pub fn sync_table_3a_after_rebootstrap(
+    table: &mut [RunieComparisonRow],
+    part_res: &crate::partitioned_modeltest::PartitionedSupermatrixMlResult,
+) {
+    if let Some(r0) = table.get_mut(0) {
+        r0.marginal_ln_l = part_res.partitioned_ln_l;
+        r0.delta_ln_l_vs_best = 0.0;
+        r0.runie_bootstrap = format!(
+            "{:.1}% (B = {})",
+            part_res.partitioned_bootstrap.mean_split_support_pct,
+            part_res.partitioned_bootstrap.b_replicates
+        );
+    }
+    if let Some(r1) = table.get_mut(1) {
+        r1.marginal_ln_l = part_res.unpartitioned_ln_l;
+        r1.runie_bootstrap = format!(
+            "{:.1}% (B = {})",
+            part_res.unpartitioned_bootstrap.mean_split_support_pct,
+            part_res.unpartitioned_bootstrap.b_replicates
+        );
+    }
+    if part_res.partitioned_ln_l.is_finite() {
+        for row in table.iter_mut().skip(1) {
+            if row.marginal_ln_l.is_finite() {
+                row.delta_ln_l_vs_best =
+                    crate::complexity::round4(row.marginal_ln_l - part_res.partitioned_ln_l);
+            }
+        }
+    }
+}
+
 /// Discovers all existing Supervisor Run directories in `runs/` and loads their `SupervisorRunManifest`s.
 pub fn list_existing_supervisor_runs(runs_root_dir: &Path) -> Vec<SupervisorRunManifest> {
     let mut out = Vec::new();
@@ -3469,12 +3509,12 @@ OPTIONS:
   --fasta, --input <PATH,...>               Comma-separated local FASTA path(s)
   --generations, -g <N>                     MCMC generations for Bayesian coalescent skylines (> 0)
   --redate                                  Re-run relaxed-clock dating during `figures`
-  --rebootstrap                             Re-run GENESITE partitioned UFBoot2 during `figures --redate`
-  --nuclear-clock                           Re-optimize branch lengths on nuclear loci for `--redate`
+  --rebootstrap                             Re-run GENESITE partitioned UFBoot2 during `figures` (implies `--redate`)
+  --nuclear-clock                           Re-optimize branch lengths on nuclear loci during `figures` (implies `--redate`)
   --reskyline                               Refresh Stage 5 Bayesian GMRF skylines & haplotype panels
   --refam                                   Refresh Stage 4 functional gene families & PDB threading
-  --strict-audit                            Fail `figures` with exit code 1 if manuscript_table_audit has errors
-  --json                                    Emit machine-readable JSON output for `audit`
+  --strict-audit                            Fail `figures`/`run` on audit errors, and fail `audit` on any warning or error
+  --json                                    Emit machine-readable JSON output for `audit`, `list`, or `inspect`
   --no-loopback                             Disable autonomous Super-BLAST replacement pull
   --no-haplotype-clusters                   Disable Stage 3C haplotype cluster network computation
   --no-figures                              Skip figure and manuscript bundle generation
@@ -3491,6 +3531,8 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
     let mut runs_root = PathBuf::from("runs");
     let mut launch_gui = false;
     let mut redate_timetree = false;
+    let mut rebootstrap_genesite = false;
+    let mut nuclear_clock_branches = false;
     let mut reskyline_cohorts = false;
     let mut refam_orthologs = false;
     let mut strict_audit = false;
@@ -3556,7 +3598,12 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             "--redate" => {
                 redate_timetree = true;
             }
-            "--rebootstrap" | "--nuclear-clock" => {}
+            "--rebootstrap" => {
+                rebootstrap_genesite = true;
+            }
+            "--nuclear-clock" => {
+                nuclear_clock_branches = true;
+            }
             "--reskyline" => {
                 reskyline_cohorts = true;
             }
@@ -3778,8 +3825,18 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
         i += 1;
     }
 
+    if (rebootstrap_genesite || nuclear_clock_branches) && !redate_timetree {
+        redate_timetree = true;
+        if !json_output {
+            eprintln!(
+                "[bio-suite-supervisor] Note: --rebootstrap / --nuclear-clock automatically enables --redate."
+            );
+        }
+    }
+
     if subcmd == "audit" {
         let mut combined_errors = 0usize;
+        let mut combined_warnings = 0usize;
         let mut config_report_opt = None;
         let mut run_report_opt = None;
 
@@ -3789,6 +3846,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             )?;
             let cfg_rep = crate::supervisor_manuscript::audit_declarative_study_config(&cfg);
             combined_errors += cfg_rep.error_count;
+            combined_warnings += cfg_rep.warning_count;
             config_report_opt = Some(cfg_rep);
         }
 
@@ -3808,6 +3866,17 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
         };
 
         if let Some((run_dir, manifest_path)) = run_manifest_path {
+            if config_report_opt.is_none() {
+                let embedded_cfg = run_dir.join("study-config.json");
+                if embedded_cfg.is_file() {
+                    let cfg =
+                        crate::supermatrix_audit_util::DeclarativeStudyConfig::load(&embedded_cfg)?;
+                    let cfg_rep = crate::supervisor_manuscript::audit_declarative_study_config(&cfg);
+                    combined_errors += cfg_rep.error_count;
+                    combined_warnings += cfg_rep.warning_count;
+                    config_report_opt = Some(cfg_rep);
+                }
+            }
             let rep_path = run_dir.join("multi-compartment-report.json");
             if rep_path.is_file() {
                 let m_txt = fs::read_to_string(&manifest_path).map_err(|e| e.to_string())?;
@@ -3816,15 +3885,11 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                 let r_txt = fs::read_to_string(&rep_path).map_err(|e| e.to_string())?;
                 let rep: crate::supervisor_study::MultiCompartmentStudyReport =
                     serde_json::from_str(&r_txt).map_err(|e| e.to_string())?;
-                let part_opt =
-                    crate::supermatrix_audit_util::load_partitioned_summary(Some(&run_dir));
-                let run_rep =
-                    crate::supervisor_manuscript::audit_manuscript_tables_and_gates_with_partitioned(
-                        &rep,
-                        &m,
-                        part_opt.as_ref(),
-                    );
+                let run_rep = crate::supervisor_manuscript::audit_run_dir_tables_and_gates(
+                    &rep, &m, &run_dir,
+                );
                 combined_errors += run_rep.error_count;
+                combined_warnings += run_rep.warning_count;
                 run_report_opt = Some(run_rep);
             } else if should_audit_run {
                 return Err(format!(
@@ -3841,10 +3906,13 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             ));
         }
 
+        let audit_passed = combined_errors == 0 && (!strict_audit || combined_warnings == 0);
         if json_output {
             let payload = serde_json::json!({
-                "passed": combined_errors == 0,
+                "passed": audit_passed,
+                "strict_audit": strict_audit,
                 "total_errors": combined_errors,
+                "total_warnings": combined_warnings,
                 "study_config_audit": config_report_opt,
                 "run_tables_audit": run_report_opt,
             });
@@ -3855,12 +3923,13 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
         } else {
             if let Some(ref cr) = config_report_opt {
                 println!(
-                    "[audit][study-config] passed={} | errors={} | warnings={} | nodes={} | loci={}",
+                    "[audit][study-config] passed={} | errors={} | warnings={} | nodes={} | loci={} | fig7_cfg={}",
                     cr.passed,
                     cr.error_count,
                     cr.warning_count,
                     cr.calibrated_nodes_checked,
-                    cr.partitioned_loci_checked
+                    cr.partitioned_loci_checked,
+                    cr.haplotype_figures_checked
                 );
                 for iss in &cr.issues {
                     println!(
@@ -3871,12 +3940,14 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             }
             if let Some(ref rr) = run_report_opt {
                 println!(
-                    "[audit][run-tables] passed={} | errors={} | warnings={} | nodes={} | loci_3d={} | ANCH_={}",
+                    "[audit][run-tables] passed={} | errors={} | warnings={} | nodes={} | loci_3d={} | monophyly={} | fig7={} | ANCH_={}",
                     rr.passed,
                     rr.error_count,
                     rr.warning_count,
                     rr.calibrated_nodes_checked,
                     rr.partitioned_loci_checked,
+                    rr.monophyly_clades_checked,
+                    rr.haplotype_figures_checked,
                     rr.anch_placeholders_found
                 );
                 for iss in &rr.issues {
@@ -3887,31 +3958,65 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                 }
             }
         }
-        if combined_errors > 0 {
+        if !audit_passed {
             return Err(format!(
-                "bio-suite-supervisor audit failed with {} error(s).",
-                combined_errors
+                "bio-suite-supervisor audit failed with {} error(s) and {} warning(s){}.",
+                combined_errors,
+                combined_warnings,
+                if strict_audit { " (--strict-audit)" } else { "" }
             ));
         }
         return Ok(());
     }
 
     if subcmd == "list" {
-        let runs = list_existing_supervisor_runs(&runs_root);
-        println!(
-            "=== CRV Science Labs | bio-suite-supervisor Managed Runs ({}) ===",
-            runs.len()
-        );
-        for r in runs {
+        let alt_runs_root = PathBuf::from("crvscience-labs").join("runs");
+        let list_root = if !has_explicit_runs_dir && !runs_root.is_dir() && alt_runs_root.is_dir() {
+            alt_runs_root
+        } else {
+            runs_root.clone()
+        };
+        let runs = list_existing_supervisor_runs(&list_root);
+        if json_output {
+            let items: Vec<serde_json::Value> = runs
+                .iter()
+                .map(|r| {
+                    serde_json::json!({
+                        "run_id": r.run_id,
+                        "model_design": r.model_design.code(),
+                        "cleaned_taxa": r.final_cleaned_cohort_count,
+                        "aligned_cols_l": r.native_mafft_aligned_cols_l,
+                        "figures_count": r.figures.len(),
+                        "anomalies_flagged": r.ncbi_flagged_anomalies.len(),
+                        "escalation_status": format!("{:?}", r.escalation_status),
+                    })
+                })
+                .collect();
+            let payload = serde_json::json!({
+                "runs_dir": crate::privacy::redact_local_paths(&list_root.to_string_lossy()),
+                "count": items.len(),
+                "runs": items,
+            });
             println!(
-                "  • {} | Design: {} | Cleaned Taxa: {} | L = {} bp | Figures: {} | Status: {:?}",
-                r.run_id,
-                r.model_design.code(),
-                r.final_cleaned_cohort_count,
-                r.native_mafft_aligned_cols_l,
-                r.figures.len(),
-                r.escalation_status
+                "{}",
+                serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?
             );
+        } else {
+            println!(
+                "=== CRV Science Labs | bio-suite-supervisor Managed Runs ({}) ===",
+                runs.len()
+            );
+            for r in runs {
+                println!(
+                    "  • {} | Design: {} | Cleaned Taxa: {} | L = {} bp | Figures: {} | Status: {:?}",
+                    r.run_id,
+                    r.model_design.code(),
+                    r.final_cleaned_cohort_count,
+                    r.native_mafft_aligned_cols_l,
+                    r.figures.len(),
+                    r.escalation_status
+                );
+            }
         }
         return Ok(());
     }
@@ -3997,9 +4102,18 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                     serde_json::from_str(&rep_txt).map_err(|e| e.to_string())?;
                 let ws_root = resolve_crv_workspace_root();
                 let labs_fig_dir = ws_root.join("labs").join("figures");
-                if let Some(ref cfg_path) = spec.study_config_path {
+                let embedded_cfg_path = run_dir.join("study-config.json");
+                let effective_cfg_path: Option<(PathBuf, bool)> =
+                    if let Some(ref cfg_path) = spec.study_config_path {
+                        Some((PathBuf::from(cfg_path), false))
+                    } else if embedded_cfg_path.is_file() {
+                        Some((embedded_cfg_path.clone(), true))
+                    } else {
+                        None
+                    };
+                if let Some((cfg_path, from_embedded)) = effective_cfg_path {
                     let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
-                        Path::new(cfg_path),
+                        &cfg_path,
                     )?;
                     crate::supermatrix_audit_util::reconcile_sweep_32_partitioned_winner(
                         &mut rep,
@@ -4060,8 +4174,8 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         }
                     }
                     if redate_timetree {
-                        let rebootstrap = args.iter().any(|a| a == "--rebootstrap");
-                        let nuclear_clock = args.iter().any(|a| a == "--nuclear-clock");
+                        let rebootstrap = rebootstrap_genesite;
+                        let nuclear_clock = nuclear_clock_branches;
                         // Load saved 64-taxon supermatrix FASTA on disk (used for ABBA-BABA & optional --rebootstrap)
                         let mut sm_map: std::collections::HashMap<String, Vec<u8>> =
                             std::collections::HashMap::new();
@@ -4243,25 +4357,15 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                     }
                                 }
                             }
-                            if let Some(r0) = m.runie_9col_comparison_table.get_mut(0) {
-                                r0.marginal_ln_l = part_res.partitioned_ln_l;
-                                r0.runie_bootstrap = format!(
-                                    "{:.1}% (B = {})",
-                                    part_res.partitioned_bootstrap.mean_split_support_pct,
-                                    part_res.partitioned_bootstrap.b_replicates
-                                );
-                            }
-                            if let Some(r1) = m.runie_9col_comparison_table.get_mut(1) {
-                                r1.marginal_ln_l = part_res.unpartitioned_ln_l;
-                                r1.delta_ln_l_vs_best = crate::complexity::round4(
-                                    part_res.unpartitioned_ln_l - part_res.partitioned_ln_l,
-                                );
-                                r1.runie_bootstrap = format!(
-                                    "{:.1}% (B = {})",
-                                    part_res.unpartitioned_bootstrap.mean_split_support_pct,
-                                    part_res.unpartitioned_bootstrap.b_replicates
-                                );
-                            }
+                            sync_table_3a_after_rebootstrap(
+                                &mut m.runie_9col_comparison_table,
+                                &part_res,
+                            );
+                            crate::supermatrix_audit_util::reconcile_sweep_32_partitioned_winner(
+                                &mut rep,
+                                &mut m,
+                                &run_dir,
+                            );
                         }
                         let full_mask_phy: u64 = if phy_labels.len() >= 64 {
                             u64::MAX
@@ -4369,8 +4473,10 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                     } else if !reskyline_cohorts {
                         run_supervisor_haplotype_stage(&mut m, &run_dir, &spec)?;
                     }
-                    if let Ok(cfg_json) = serde_json::to_string_pretty(&cfg) {
-                        let _ = fs::write(run_dir.join("study-config.json"), cfg_json);
+                    if !from_embedded {
+                        if let Ok(cfg_json) = serde_json::to_string_pretty(&cfg) {
+                            let _ = write_text_atomic(&embedded_cfg_path, &cfg_json);
+                        }
                     }
                     crate::supervisor_figures::generate_declarative_locked_figures(
                         &mut m,
@@ -4386,12 +4492,15 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         &ws_root,
                         &run_dir,
                     )?;
+                    if let Ok(rep_json) = serde_json::to_string_pretty(&rep) {
+                        let _ = write_text_atomic(&rep_path, &rep_json);
+                    }
+                    if let Ok(man_json) = serde_json::to_string_pretty(&m) {
+                        let _ = write_text_atomic(&existing_manifest_path, &man_json);
+                    }
                     if strict_audit {
-                        let part_opt = crate::supermatrix_audit_util::load_partitioned_summary(Some(&run_dir));
-                        let audit = crate::supervisor_manuscript::audit_manuscript_tables_and_gates_with_partitioned(
-                            &rep,
-                            &m,
-                            part_opt.as_ref(),
+                        let audit = crate::supervisor_manuscript::audit_run_dir_tables_and_gates(
+                            &rep, &m, &run_dir,
                         );
                         if !audit.passed {
                             return Err(format!(
@@ -4399,12 +4508,6 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                 m.run_id, audit.error_count
                             ));
                         }
-                    }
-                    if let Ok(rep_json) = serde_json::to_string_pretty(&rep) {
-                        let _ = fs::write(&rep_path, rep_json);
-                    }
-                    if let Ok(man_json) = serde_json::to_string_pretty(&m) {
-                        let _ = fs::write(&existing_manifest_path, man_json);
                     }
                 } else if is_basal_metazoa_study_target(None, &m.run_id) {
                     crate::supervisor_basal_metazoa_figures::generate_basal_metazoa_locked_figures(
@@ -4533,39 +4636,6 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         &ws_root,
                         &run_dir,
                     )?;
-                } else if run_dir.join("study-config.json").is_file() {
-                    let cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
-                        &run_dir.join("study-config.json"),
-                    )?;
-                    run_supervisor_haplotype_stage(&mut m, &run_dir, &spec)?;
-                    crate::supervisor_figures::generate_declarative_locked_figures(
-                        &mut m,
-                        &rep,
-                        &cfg.figure_theme,
-                        &run_dir,
-                        Some(labs_fig_dir.as_path()),
-                    )?;
-                    crate::supervisor_manuscript::export_declarative_manuscript_and_staged_bundle(
-                        &cfg,
-                        &rep,
-                        &mut m,
-                        &ws_root,
-                        &run_dir,
-                    )?;
-                    if strict_audit {
-                        let part_opt = crate::supermatrix_audit_util::load_partitioned_summary(Some(&run_dir));
-                        let audit = crate::supervisor_manuscript::audit_manuscript_tables_and_gates_with_partitioned(
-                            &rep,
-                            &m,
-                            part_opt.as_ref(),
-                        );
-                        if !audit.passed {
-                            return Err(format!(
-                                "--strict-audit rejected staged export for '{}' with {} error(s).",
-                                m.run_id, audit.error_count
-                            ));
-                        }
-                    }
                 } else {
                     crate::supervisor_figures::generate_bemisia_locked_figures(
                         &mut m,
@@ -4584,12 +4654,77 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                 crate::figure_generator::generate_all_locked_figures_and_preprint(&mut m, &run_dir)?;
             }
             let updated = serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?;
-            fs::write(&existing_manifest_path, updated).map_err(|e| e.to_string())?;
+            write_text_atomic(&existing_manifest_path, &updated)?;
         }
         m
     } else {
-        run_autonomous_supervisor(&spec, cache, &runs_root)?
+        let m = run_autonomous_supervisor(&spec, cache, &runs_root)?;
+        if strict_audit {
+            let run_dir = runs_root.join(&m.run_id);
+            let rep_path = run_dir.join("multi-compartment-report.json");
+            if rep_path.is_file() {
+                let rep_txt = fs::read_to_string(&rep_path).map_err(|e| e.to_string())?;
+                let rep: crate::supervisor_study::MultiCompartmentStudyReport =
+                    serde_json::from_str(&rep_txt).map_err(|e| e.to_string())?;
+                let audit = crate::supervisor_manuscript::audit_run_dir_tables_and_gates(
+                    &rep, &m, &run_dir,
+                );
+                if !audit.passed {
+                    return Err(format!(
+                        "--strict-audit rejected run '{}' with {} error(s).",
+                        m.run_id, audit.error_count
+                    ));
+                }
+            }
+        }
+        m
     };
+
+    if subcmd == "inspect" && json_output {
+        let run_dir = active_runs_root.join(&manifest.run_id);
+        let audit_opt = {
+            let rep_path = run_dir.join("multi-compartment-report.json");
+            if rep_path.is_file() {
+                fs::read_to_string(&rep_path)
+                    .ok()
+                    .and_then(|txt| {
+                        serde_json::from_str::<crate::supervisor_study::MultiCompartmentStudyReport>(
+                            &txt,
+                        )
+                        .ok()
+                    })
+                    .map(|rep| {
+                        crate::supervisor_manuscript::audit_run_dir_tables_and_gates(
+                            &rep, &manifest, &run_dir,
+                        )
+                    })
+            } else {
+                None
+            }
+        };
+        let payload = serde_json::json!({
+            "run_id": manifest.run_id,
+            "model_design": manifest.model_design.code(),
+            "model_design_label": manifest.model_design_label,
+            "escalation_status": format!("{:?}", manifest.escalation_status),
+            "autonomous_resolution_rate_pct": manifest.autonomous_resolution_rate_pct,
+            "initial_requested_count": manifest.initial_requested_count,
+            "final_cleaned_cohort_count": manifest.final_cleaned_cohort_count,
+            "anomalies_flagged": manifest.ncbi_flagged_anomalies.len(),
+            "aligned_cols_l": manifest.native_mafft_aligned_cols_l,
+            "parsimony_informative_sites": manifest.parsimony_informative_sites,
+            "rcfv_ry3_cleaned": manifest.rcfv_ry3_cleaned,
+            "rcfv_zero_beaker_raw": manifest.rcfv_zero_beaker_raw,
+            "figures_count": manifest.figures.len(),
+            "latex_main_tex_rel_path": manifest.latex_main_tex_rel_path,
+            "run_tables_audit": audit_opt,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
 
     // Print concise console executive summary
     eprintln!("\n================================================================================================");
@@ -5008,6 +5143,197 @@ mod cli_tests {
             &cache,
         );
         assert!(audit_res.is_err());
+
+        // Also test `list --json` and `inspect --json` against this temp run dir
+        assert!(
+            run_supervisor_cli(
+                &mk_args(&[
+                    "bio-suite-supervisor",
+                    "list",
+                    "--runs-dir",
+                    &run_root_dir.to_string_lossy(),
+                    "--json",
+                ]),
+                &cache,
+            )
+            .is_ok()
+        );
+        assert!(
+            run_supervisor_cli(
+                &mk_args(&[
+                    "bio-suite-supervisor",
+                    "inspect",
+                    "--runs-dir",
+                    &run_root_dir.to_string_lossy(),
+                    "--run-id",
+                    &run_folder_name,
+                    "--json",
+                ]),
+                &cache,
+            )
+            .is_ok()
+        );
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn sync_table_3a_after_rebootstrap_updates_all_row_deltas_and_bootstraps() {
+        let mut table = vec![
+            RunieComparisonRow {
+                rank_label: "1st".to_string(),
+                tool_chain: "Part".to_string(),
+                model_summary: "Part".to_string(),
+                marginal_ln_l: -10_000.0,
+                delta_ln_l_vs_best: -12.0, // stale non-zero
+                rcfv: 0.015,
+                runie_bootstrap: "90.0%".to_string(),
+                posterior_z: 8.0,
+                cpu_time_summary: "1s".to_string(),
+            },
+            RunieComparisonRow {
+                rank_label: "2nd".to_string(),
+                tool_chain: "Unpart".to_string(),
+                model_summary: "Unpart".to_string(),
+                marginal_ln_l: -10_200.0,
+                delta_ln_l_vs_best: -200.0,
+                rcfv: 0.02,
+                runie_bootstrap: "85.0%".to_string(),
+                posterior_z: 4.0,
+                cpu_time_summary: "1s".to_string(),
+            },
+            RunieComparisonRow {
+                rank_label: "3rd".to_string(),
+                tool_chain: "Codon12".to_string(),
+                model_summary: "Codon12".to_string(),
+                marginal_ln_l: -10_550.0,
+                delta_ln_l_vs_best: -550.0, // stale once row 0 moves to -9750.0
+                rcfv: 0.025,
+                runie_bootstrap: "82.0%".to_string(),
+                posterior_z: 2.0,
+                cpu_time_summary: "1s".to_string(),
+            },
+        ];
+        let metrics = crate::tree_builder::SingleTreeRunMetrics {
+            engine_name: "Native".to_string(),
+            run_model_code: "GTR".to_string(),
+            duration_ms: 1.0,
+            leaf_nodes: 4,
+            internal_nodes: 2,
+            total_nodes: 6,
+            nontrivial_splits: 1,
+            ln_l: -9750.0,
+            neg_ln_l: 9750.0,
+            free_parameters_k: 48,
+            aic: 19_596.0,
+            bic: 19_800.0,
+            total_tree_length: 1.0,
+            mean_internal_branch_length: 0.2,
+            nni_moves_evaluated: 1,
+            nni_moves_accepted: 0,
+            mean_branch_support_pct: 99.2,
+            newick_tree: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+        };
+        let part_boot = crate::tree_builder::MlBootstrapReport {
+            b_replicates: 500,
+            estimator_model_code: "GENESITE".to_string(),
+            binary_ry_columns_detected: 1000,
+            four_state_columns_detected: 1000,
+            nontrivial_reference_splits: 1,
+            mean_split_support_pct: 99.2,
+            min_split_support_pct: 98.0,
+            max_split_support_pct: 100.0,
+            identity_replicate_concordance_pct: 100.0,
+            identity_replicate_rf_distance: 0,
+            estimator_self_consistent: true,
+            duration_ms: 1.0,
+            split_support_pct_by_mask: Vec::new(),
+        };
+        let mut unpart_boot = part_boot.clone();
+        unpart_boot.mean_split_support_pct = 94.6;
+        let part_res = crate::partitioned_modeltest::PartitionedSupermatrixMlResult {
+            per_locus_models: Vec::new(),
+            n_taxa: 4,
+            n_partitions: 2,
+            total_sites: 2000,
+            partitioned_free_params_k: 48,
+            partitioned_ln_l: -9750.0,
+            partitioned_aic: 19_596.0,
+            partitioned_bic: 19_800.0,
+            unpartitioned_best_model: "GTR+F+I+G4".to_string(),
+            unpartitioned_free_params_k: 40,
+            unpartitioned_ln_l: -10_120.0,
+            unpartitioned_aic: 20_320.0,
+            unpartitioned_bic: 20_490.0,
+            delta_ln_l_partitioned_minus_unpartitioned: 370.0,
+            delta_bic_partitioned_minus_unpartitioned: -690.0,
+            partitioned_metrics: metrics.clone(),
+            partitioned_bootstrap: part_boot,
+            unpartitioned_metrics: metrics,
+            unpartitioned_bootstrap: unpart_boot,
+            total_duration_ms: 2.0,
+        };
+
+        sync_table_3a_after_rebootstrap(&mut table, &part_res);
+        assert!((table[0].marginal_ln_l - (-9750.0)).abs() < 1e-6);
+        assert!(table[0].delta_ln_l_vs_best.abs() < 1e-6);
+        assert_eq!(table[0].runie_bootstrap, "99.2% (B = 500)");
+        assert!((table[1].marginal_ln_l - (-10_120.0)).abs() < 1e-6);
+        assert!((table[1].delta_ln_l_vs_best - (-370.0)).abs() < 1e-6);
+        assert_eq!(table[1].runie_bootstrap, "94.6% (B = 500)");
+        // Row 2 delta MUST be resynced to -10550 - (-9750) = -800.0
+        assert!((table[2].delta_ln_l_vs_best - (-800.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn supervisor_cli_audit_strict_rejects_warnings_and_auto_audits_embedded_config() {
+        let cache = PoliteCacheManager::new(std::env::temp_dir().join("crv_sup_strict_audit_cache"));
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_strict_audit_test_{}",
+            std::process::id()
+        ));
+        let trees_dir = tmp_dir.join("trees");
+        fs::create_dir_all(&trees_dir).expect("create temp trees dir");
+
+        // Copy a real study config into run_dir/study-config.json with a low-taxon warning (no errors)
+        let cfg_src = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("benchmarks/studies/eukaryotic_nucleus_preprint32.json");
+        let mut cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(&cfg_src)
+            .expect("load preprint32");
+        // Inject a pure warning (target_age_ma at boundary) with 0 errors
+        cfg.calibrated_nodes[0].target_age_ma = cfg.calibrated_nodes[0].ci_min_ma;
+        let tmp_cfg_path = tmp_dir.join("study-config.json");
+        fs::write(&tmp_cfg_path, serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
+        let tmp_cfg_str = tmp_cfg_path.to_string_lossy().to_string();
+
+        // Non-strict audit passes (0 errors, 1 warning)
+        assert!(
+            run_supervisor_cli(
+                &mk_args(&[
+                    "bio-suite-supervisor",
+                    "audit",
+                    "--study-config",
+                    &tmp_cfg_str,
+                    "--json",
+                ]),
+                &cache,
+            )
+            .is_ok()
+        );
+        // --strict-audit fails when any warning is present
+        let strict_res = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "audit",
+                "--study-config",
+                &tmp_cfg_str,
+                "--strict-audit",
+                "--json",
+            ]),
+            &cache,
+        );
+        assert!(strict_res.is_err());
+        assert!(strict_res.unwrap_err().contains("--strict-audit"));
 
         let _ = fs::remove_dir_all(&tmp_dir);
     }

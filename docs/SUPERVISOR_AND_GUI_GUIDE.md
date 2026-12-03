@@ -96,10 +96,10 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 
 | Flag / Option | Description | Default |
 | :--- | :--- | :--- |
-| `run` / `audit` / `list` / `inspect` / `figures` / `gui` | Primary supervisor mode (`audit` validates `--study-config` JSON and/or existing run tables offline; plus `supermatrix-viz` for Preprint 28–31 diagnostics) | `run` |
-| `--study-config <path>` (`--study`, `--config`) | Path to a declarative study JSON config (`benchmarks/studies/*.json`) | `None` |
-| `--strict-audit` | Fail `figures` with exit code 1 if `manuscript_table_audit.json` reports any errors | `false` |
-| `--json` | Emit machine-readable JSON output for the `audit` subcommand | `false` |
+| `run` / `audit` / `list` / `inspect` / `figures` / `gui` | Primary supervisor mode (`audit` validates `--study-config` JSON and/or existing run tables, coverage, monophyly, and Figure 7 gates offline; plus `supermatrix-viz` for Preprint 28–31 diagnostics) | `run` |
+| `--study-config <path>` (`--study`, `--config`) | Path to a declarative study JSON config (`benchmarks/studies/*.json`; `figures` and `audit` auto-load embedded `run_dir/study-config.json` when omitted) | `None` |
+| `--strict-audit` | Fail `figures`/`run` with exit code 1 on `manuscript_table_audit` errors, and fail `audit` on any warning or error | `false` |
+| `--json` | Emit machine-readable JSON output for `audit`, `list`, or `inspect` | `false` |
 | `-h`, `--help` / `-V`, `--version` | Print CLI usage help or version string and exit cleanly | `false` |
 | `--run-id <id>` (`--id`) | Unique identifier for the managed run directory (`runs/<run-id>/`) | Derived from preset or `runie-3way-multifactorial-anopheles-mosquitos` |
 | `--preset <name>` | Built-in dataset preset: `anopheles-3way`, `coleoptera-function-18`, `rhinolophus-asia-21`, `bemisia-global-23`, `invasive-snails-24`, `nudibranchs-global-25`, `isoptera-termites-26`, `nematoda-pests-27`, `acanthochitonidae-28`, `china-australia-pests-29`, `us-ag-pests-30`, `gram-positive-31`, `basal-metazoa-05` | `anopheles-3way` |

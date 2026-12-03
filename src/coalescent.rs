@@ -219,23 +219,53 @@ fn parse_newick_to_bitset_tree(
         }
     }
 
+    fn skip_comment_brackets(bytes: &[u8], pos: &mut usize) {
+        while *pos < bytes.len() && bytes[*pos] == b'[' {
+            let mut depth = 0usize;
+            while *pos < bytes.len() {
+                if bytes[*pos] == b'[' {
+                    depth += 1;
+                } else if bytes[*pos] == b']' {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        *pos += 1;
+                        break;
+                    }
+                }
+                *pos += 1;
+            }
+            skip_ws(bytes, pos);
+        }
+    }
+
     fn skip_label_and_branch_length(bytes: &[u8], pos: &mut usize) {
         while *pos < bytes.len() {
             let b = bytes[*pos];
             if b == b'\'' {
                 *pos += 1;
-                while *pos < bytes.len() && bytes[*pos] != b'\'' {
-                    *pos += 1;
-                }
-                if *pos < bytes.len() {
+                while *pos < bytes.len() {
+                    if bytes[*pos] == b'\'' {
+                        *pos += 1;
+                        if *pos < bytes.len() && bytes[*pos] == b'\'' {
+                            *pos += 1; // escaped '' inside single-quoted Newick label
+                            continue;
+                        }
+                        break;
+                    }
                     *pos += 1;
                 }
             } else if b == b'[' {
-                *pos += 1;
-                while *pos < bytes.len() && bytes[*pos] != b']' {
-                    *pos += 1;
-                }
-                if *pos < bytes.len() {
+                let mut depth = 0usize;
+                while *pos < bytes.len() {
+                    if bytes[*pos] == b'[' {
+                        depth += 1;
+                    } else if bytes[*pos] == b']' {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            *pos += 1;
+                            break;
+                        }
+                    }
                     *pos += 1;
                 }
             } else if b == b',' || b == b')' {
@@ -254,6 +284,7 @@ fn parse_newick_to_bitset_tree(
         idx_to_taxon: &mut Vec<String>,
     ) -> Option<usize> {
         skip_ws(bytes, pos);
+        skip_comment_brackets(bytes, pos);
         if *pos >= bytes.len() {
             return None;
         }
@@ -289,15 +320,44 @@ fn parse_newick_to_bitset_tree(
             });
             Some(idx)
         } else {
-            let start = *pos;
-            while *pos < bytes.len() {
-                let b = bytes[*pos];
-                if b == b':' || b == b',' || b == b')' || b == b'(' || b == b';' || b == b'\'' || b == b'[' {
-                    break;
+            let raw_name = if bytes[*pos] == b'\'' {
+                *pos += 1; // consume opening single quote
+                let mut unescaped = String::new();
+                while *pos < bytes.len() {
+                    if bytes[*pos] == b'\'' {
+                        *pos += 1;
+                        if *pos < bytes.len() && bytes[*pos] == b'\'' {
+                            unescaped.push('\'');
+                            *pos += 1;
+                            continue;
+                        }
+                        break;
+                    }
+                    let start_chunk = *pos;
+                    while *pos < bytes.len() && bytes[*pos] != b'\'' {
+                        *pos += 1;
+                    }
+                    unescaped.push_str(&String::from_utf8_lossy(&bytes[start_chunk..*pos]));
                 }
-                *pos += 1;
-            }
-            let raw_name = String::from_utf8_lossy(&bytes[start..*pos]).trim().to_string();
+                unescaped.trim().to_string()
+            } else {
+                let start = *pos;
+                while *pos < bytes.len() {
+                    let b = bytes[*pos];
+                    if b == b':'
+                        || b == b','
+                        || b == b')'
+                        || b == b'('
+                        || b == b';'
+                        || b == b'\''
+                        || b == b'['
+                    {
+                        break;
+                    }
+                    *pos += 1;
+                }
+                String::from_utf8_lossy(&bytes[start..*pos]).trim().to_string()
+            };
             skip_label_and_branch_length(bytes, pos);
             if raw_name.is_empty() {
                 return None;
@@ -391,6 +451,60 @@ fn compute_quadripartition_quartet_counts(
     }
 
     (f1_total, f2_total, f3_total, concordant_gene_trees)
+}
+
+/// Computes per-gene-tree normalized quartet weights `(eff_f1, eff_f2, eff_f3)`, concordant split
+/// count, and decisive gene-tree count across `gene_trees` for a quadripartition `(A, B | C, D)`,
+/// following Sayyari & Mirarab (2016 *MBE*) / `ASTRAL-III` and Minh et al. (2020 *MBE* `gCF`).
+///
+/// Each decisive gene tree `gt` (`|A ∩ L_g|, |B ∩ L_g|, |C ∩ L_g|, |D ∩ L_g| >= 1`) is normalized
+/// by its local quartet capacity `n_g = |A_g| * |B_g| * |C_g| * |D_g|`:
+/// - Every decisive binary gene tree contributes total effective weight `1.0` to `EN`, even when
+///   missing taxa reduce `n_g < |A| * |B| * |C| * |D|`.
+/// - Polytomous gene trees contribute their exact resolved fraction `(q1 + q2 + q3) / n_g <= 1.0`.
+/// - When all gene trees have complete taxon sampling, this reduces identically to raw sums divided
+///   by `|A| * |B| * |C| * |D|`.
+fn compute_quadripartition_normalized_metrics(
+    gene_trees: &[ParsedGeneTree],
+    mask_a: u64,
+    mask_b: u64,
+    mask_c: u64,
+    mask_d: u64,
+) -> (f64, f64, f64, usize, usize) {
+    let mut eff_f1 = 0.0f64;
+    let mut eff_f2 = 0.0f64;
+    let mut eff_f3 = 0.0f64;
+    let mut concordant_gts = 0usize;
+    let mut decisive_gts = 0usize;
+    let split_ab = mask_a | mask_b;
+
+    for gt in gene_trees {
+        let ga = mask_a & gt.full_mask;
+        let gb = mask_b & gt.full_mask;
+        let gc = mask_c & gt.full_mask;
+        let gd = mask_d & gt.full_mask;
+        if ga == 0 || gb == 0 || gc == 0 || gd == 0 {
+            continue;
+        }
+        decisive_gts += 1;
+        let can_ab = canonicalize_split(split_ab, gt.full_mask);
+        if gt.bipartition_masks.binary_search(&can_ab).is_ok() {
+            concordant_gts += 1;
+        }
+
+        let gt_capacity = (ga.count_ones() as f64)
+            * (gb.count_ones() as f64)
+            * (gc.count_ones() as f64)
+            * (gd.count_ones() as f64);
+        let (q1, q2, q3) = count_quartets_in_single_gene_tree(gt, ga, gb, gc, gd);
+        if gt_capacity > 0.0 {
+            eff_f1 += (q1 as f64) / gt_capacity;
+            eff_f2 += (q2 as f64) / gt_capacity;
+            eff_f3 += (q3 as f64) / gt_capacity;
+        }
+    }
+
+    (eff_f1, eff_f2, eff_f3, concordant_gts, decisive_gts)
 }
 
 /// Exact `O(|V_g|)` quartet topology counter for a single gene tree `gt` and four disjoint taxon masks `(A, B, C, D)`.
@@ -940,14 +1054,20 @@ pub fn compute_local_posterior_probability(f1: f64, f2: f64, f3: f64) -> f64 {
 
 /// Computes MSC branch length in Coalescent Units (`CU`): `tau = -ln(1.5 * (1 - q1))` when `q1 > 1/3`.
 pub fn compute_coalescent_units_branch_length(q1: f64, effective_n: f64) -> f64 {
-    if q1 <= 1.0 / 3.0 {
+    if !q1.is_finite() || q1 <= 1.0 / 3.0 {
         return 0.0;
     }
-    // Laplace smoothing matching ASTRAL when q1 == 1.0:
-    let smoothed_q1 = if q1 >= 0.999999 {
-        (effective_n + 0.5) / (effective_n + 1.5)
+    let q1_clamped = q1.min(1.0);
+    let n_eff = if effective_n.is_finite() {
+        effective_n.max(0.0)
     } else {
-        q1
+        0.0
+    };
+    // Laplace smoothing matching ASTRAL when q1 == 1.0:
+    let smoothed_q1 = if q1_clamped >= 0.999999 {
+        (n_eff + 0.5) / (n_eff + 1.5)
+    } else {
+        q1_clamped
     };
     let arg = 1.5 * (1.0 - smoothed_q1);
     if arg <= 1e-9 {
@@ -987,6 +1107,12 @@ pub fn run_native_quartet_coalescent(
     }
 
     let n_taxa = idx_to_taxon.len();
+    if n_taxa > 64 {
+        return Err(format!(
+            "Cohort {} has {} distinct taxa, exceeding the 64-taxon u64 bitset capacity of Native Quartet MSC",
+            cohort_id, n_taxa
+        ));
+    }
     let full_mask: u64 = if n_taxa == 64 {
         u64::MAX
     } else {
@@ -1025,6 +1151,7 @@ pub fn run_native_quartet_coalescent(
     cluster_counts.insert(work_mask, parsed_gts.len() * 2);
 
     for gt in &parsed_gts {
+        let is_incomplete = gt.full_mask != full_mask;
         for node in &gt.nodes {
             let m = node.clade_mask & full_mask;
             if m == 0 || m == full_mask {
@@ -1040,6 +1167,29 @@ pub fn run_native_quartet_coalescent(
                 let comp_in_work = work_mask ^ c_no_anchor;
                 if comp_in_work != 0 {
                     cluster_counts.entry(comp_in_work).or_insert(1);
+                }
+            }
+            // For incomplete gene trees (`gt.full_mask != full_mask`), also add the gene-tree-local
+            // complementary clade (`gt.full_mask ^ m`, oriented away from `anchor_bit`) so the DP
+            // lattice does not force all missing taxa onto one side of an observed bipartition.
+            if is_incomplete {
+                let gt_comp = (gt.full_mask ^ m) & full_mask;
+                if gt_comp != 0 && gt_comp != gt.full_mask {
+                    let local_no_anchor = if (gt_comp & anchor_bit) != 0 {
+                        full_mask ^ gt_comp
+                    } else {
+                        gt_comp
+                    };
+                    if local_no_anchor != 0
+                        && local_no_anchor != c_no_anchor
+                        && (local_no_anchor & work_mask) == local_no_anchor
+                    {
+                        cluster_counts.entry(local_no_anchor).or_insert(1);
+                        let local_comp_in_work = work_mask ^ local_no_anchor;
+                        if local_comp_in_work != 0 {
+                            cluster_counts.entry(local_comp_in_work).or_insert(1);
+                        }
+                    }
                 }
             }
         }
@@ -1494,29 +1644,21 @@ pub fn run_native_quartet_coalescent(
             }
         }
 
-        let (f1, f2, f3, concordant_gts) =
-            compute_quadripartition_quartet_counts(&parsed_gts, mask_a, mask_b, mask_c, mask_d);
-        let q_per_tree = (mask_a.count_ones() as f64)
-            * (mask_b.count_ones() as f64)
-            * (mask_c.count_ones() as f64)
-            * (mask_d.count_ones() as f64);
-        let sum_f = f1 + f2 + f3;
-        let en = if q_per_tree > 0.0 {
-            sum_f / q_per_tree
+        let (eff_f1, eff_f2, eff_f3, concordant_gts, decisive_gts) =
+            compute_quadripartition_normalized_metrics(&parsed_gts, mask_a, mask_b, mask_c, mask_d);
+        let en = eff_f1 + eff_f2 + eff_f3;
+        let (q1, q2, q3) = if en > 0.0 {
+            (eff_f1 / en, eff_f2 / en, eff_f3 / en)
         } else {
-            parsed_gts.len() as f64
+            (1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0)
         };
-        let (q1, q2, q3) = if sum_f > 0.0 {
-            (f1 / sum_f, f2 / sum_f, f3 / sum_f)
-        } else {
-            (0.3333, 0.3333, 0.3333)
-        };
-        let eff_f1 = q1 * en;
-        let eff_f2 = q2 * en;
-        let eff_f3 = q3 * en;
         let pp1 = compute_local_posterior_probability(eff_f1, eff_f2, eff_f3);
         let cu = compute_coalescent_units_branch_length(q1, en);
-        let gcf = (concordant_gts as f64 / (parsed_gts.len().max(1) as f64)) * 100.0;
+        let gcf = if decisive_gts > 0 {
+            (concordant_gts as f64 / (decisive_gts as f64)) * 100.0
+        } else {
+            0.0
+        };
         let asym_chisq = if eff_f2 + eff_f3 > 1.0 {
             (eff_f2 - eff_f3).powi(2) / (eff_f2 + eff_f3)
         } else {
@@ -1572,6 +1714,18 @@ pub fn run_native_quartet_coalescent(
         branch_metrics.push(bm);
     }
 
+    fn format_newick_taxon_label(name: &str) -> String {
+        let needs_quotes = name.bytes().any(|b| {
+            b.is_ascii_whitespace()
+                || matches!(b, b'(' | b')' | b',' | b':' | b';' | b'[' | b']' | b'\'')
+        });
+        if needs_quotes {
+            format!("'{}'", name.replace('\'', "''"))
+        } else {
+            name.to_string()
+        }
+    }
+
     // Format Newick string with coalescent branch lengths (`CU`) and `pp1` support
     fn format_species_newick(
         u_idx: usize,
@@ -1581,7 +1735,7 @@ pub fn run_native_quartet_coalescent(
     ) -> String {
         let u = &sp_tree.nodes[u_idx];
         if let Some(t_idx) = u.leaf_taxon_idx {
-            return idx_to_taxon[t_idx].clone();
+            return format_newick_taxon_label(&idx_to_taxon[t_idx]);
         }
         let child_strs: Vec<String> = u
             .children
@@ -2465,7 +2619,11 @@ Amniota Root (Gallus gallus Outgroup | 424 Nuclear Loci | 28,003,080 Quartets | 
 
 #[cfg(test)]
 mod tests {
-    use super::compute_local_posterior_probability;
+    use super::{
+        compute_coalescent_units_branch_length, compute_local_posterior_probability,
+        parse_newick_to_bitset_tree, run_native_quartet_coalescent,
+    };
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_lpp_symmetry_and_edge_cases() {
@@ -2508,5 +2666,165 @@ mod tests {
             "Expected low LPP for minority split, got {}",
             minority
         );
+    }
+
+    #[test]
+    fn test_incomplete_gene_trees_normalized_en_q1_and_decisive_gcf() {
+        // 8 taxa in 4 sister pairs: A={A1,A2}, B={B1,B2}, C={C1,C2}, D={D1,D2}.
+        // Complete trees have 2*2*2*2 = 16 quartets across (A,B|C,D); incomplete trees have 1*1*1*1 = 1 quartet.
+        let mut gts = Vec::new();
+        for _ in 0..10 {
+            gts.push("(((A1,A2),(B1,B2)),((C1,C2),(D1,D2)));".to_string());
+        }
+        // 8 incomplete decisive gene trees favoring alternative topology (A,C)|(B,D)
+        for _ in 0..8 {
+            gts.push("((A1,C1),(B1,D1));".to_string());
+        }
+        // 4 indecisive gene trees missing clade A entirely
+        for _ in 0..4 {
+            gts.push("((B1,B2),((C1,C2),(D1,D2)));".to_string());
+        }
+
+        let (res, _sp_tree, _taxa) =
+            run_native_quartet_coalescent("TEST-INCOMPLETE-MSC", &gts)
+                .expect("Incomplete-taxa MSC must succeed");
+        assert_eq!(res.taxa_count, 8);
+        assert_eq!(res.gene_tree_count, 22);
+
+        // Locate the central 4-vs-4 split separating {A1,A2,B1,B2} from {C1,C2,D1,D2}
+        let central = res
+            .focal_branches
+            .iter()
+            .find(|b| b.subset_size == 4)
+            .expect("Expected central 4-taxon split in 8-taxon species tree");
+
+        assert!(
+            (central.effective_loci_en - 18.0).abs() < 1e-3,
+            "Expected EN = 18.0 decisive loci (10 complete + 8 incomplete), got {}",
+            central.effective_loci_en
+        );
+        assert!(
+            (central.f1_quartet_weight - 10.0).abs() < 1e-3,
+            "Expected normalized f1 = 10.0, got {}",
+            central.f1_quartet_weight
+        );
+        let alt_max = central.f2_quartet_weight.max(central.f3_quartet_weight);
+        let alt_min = central.f2_quartet_weight.min(central.f3_quartet_weight);
+        assert!(
+            (alt_max - 8.0).abs() < 1e-3 && alt_min.abs() < 1e-3,
+            "Expected normalized alt weights (8.0, 0.0), got ({}, {})",
+            central.f2_quartet_weight,
+            central.f3_quartet_weight
+        );
+        assert!(
+            (central.q1_main_freq - (10.0 / 18.0)).abs() < 1e-3,
+            "Expected q1 = 10/18 = 0.5556 (not raw-biased 160/168 = 0.9524), got {}",
+            central.q1_main_freq
+        );
+        assert!(
+            (central.gene_concordance_gcf_pct - (10.0 / 18.0) * 100.0).abs() < 1e-2,
+            "Expected decisive-locus gCF = 55.56% (10/18, excluding 4 indecisive trees), got {}",
+            central.gene_concordance_gcf_pct
+        );
+    }
+
+    #[test]
+    fn test_polytomous_gene_trees_fractional_en_and_exact_quartets() {
+        // 4-taxon case: 4 binary trees + 4 unresolved star polytomies -> EN must be 4.0, q1 = 1.0
+        let gts_star = vec![
+            "((T1,T2),(T3,T4));".to_string(),
+            "((T1,T2),(T3,T4));".to_string(),
+            "((T1,T2),(T3,T4));".to_string(),
+            "((T1,T2),(T3,T4));".to_string(),
+            "(T1,T2,T3,T4);".to_string(),
+            "(T1,T2,T3,T4);".to_string(),
+            "(T1,T2,T3,T4);".to_string(),
+            "(T1,T2,T3,T4);".to_string(),
+        ];
+        let (res_star, _, _) =
+            run_native_quartet_coalescent("TEST-POLY-4TAXA", &gts_star).expect("Polytomy MSC");
+        assert_eq!(res_star.total_quartets_evaluated, 4);
+        assert_eq!(res_star.satisfied_quartet_score, 4);
+        let br = res_star
+            .focal_branches
+            .first()
+            .expect("Expected single internal branch for 4 taxa");
+        assert!(
+            (br.effective_loci_en - 4.0).abs() < 1e-3,
+            "Unresolved star trees must contribute 0 to EN, expected 4.0, got {}",
+            br.effective_loci_en
+        );
+        assert!((br.q1_main_freq - 1.0).abs() < 1e-3);
+
+        // 5-taxon partial polytomy: A={A1,A2}, B={B1}, C={C1}, D={D1}.
+        // In ((A1,B1),A2,C1,D1): quartets with A1 resolve (A1,B1)|(C1,D1), while quartets with A2 are unresolved -> 0.5 weight.
+        let gts_partial = vec![
+            "(((A1,A2),B1),(C1,D1));".to_string(),
+            "(((A1,A2),B1),(C1,D1));".to_string(),
+            "(((A1,A2),B1),(C1,D1));".to_string(),
+            "((A1,B1),A2,C1,D1);".to_string(),
+        ];
+        let (res_p, _, _) =
+            run_native_quartet_coalescent("TEST-POLY-5TAXA", &gts_partial).expect("Partial polytomy");
+        let split_ab = res_p
+            .focal_branches
+            .iter()
+            .find(|b| b.subset_size == 3 || b.clade_label.contains("C1"))
+            .expect("Expected {A1,A2,B1}|{C1,D1} split");
+        assert!(
+            (split_ab.effective_loci_en - 3.5).abs() < 1e-3,
+            "Expected EN = 3.5 (3 binary + 0.5 partial polytomy), got {}",
+            split_ab.effective_loci_en
+        );
+    }
+
+    #[test]
+    fn test_quoted_newick_labels_nested_comments_and_64_taxon_guard() {
+        let gts = vec![
+            "(('Homo sapiens':0.01,'Pan ''bonobo''':0.01)[&meta=[1,2]]:0.04,('Gorilla gorilla':0.02,'Pongo abelii':0.02):0.04);".to_string(),
+            "(('Homo sapiens':0.01,'Pan ''bonobo''':0.01)[&meta=[3,4]]:0.04,('Gorilla gorilla':0.02,'Pongo abelii':0.02):0.04);".to_string(),
+        ];
+        let (res, _sp_tree, taxa) =
+            run_native_quartet_coalescent("TEST-QUOTED-NEWICK", &gts)
+                .expect("Quoted Newick taxa with nested comments must parse cleanly");
+        assert_eq!(res.taxa_count, 4);
+        assert!(taxa.contains(&"Homo sapiens".to_string()));
+        assert!(taxa.contains(&"Pan 'bonobo'".to_string()));
+        assert!(res.species_tree_newick.contains("'Homo sapiens'"));
+        assert!(res.species_tree_newick.contains("'Pan ''bonobo'''"));
+
+        // Verify round-trip parsing of the emitted quoted species Newick
+        let mut tmap = BTreeMap::new();
+        let mut tlist = Vec::new();
+        let reparsed = parse_newick_to_bitset_tree(&res.species_tree_newick, &mut tmap, &mut tlist)
+            .expect("Emitted quoted species Newick must round-trip parse");
+        assert_eq!(tlist.len(), 4);
+        assert_eq!(reparsed.full_mask.count_ones(), 4);
+
+        // Verify > 64 taxa returns a clean Err instead of shifting past u64 width
+        let mut many_leaves = Vec::new();
+        for i in 1..=65 {
+            many_leaves.push(format!("T{:03}", i));
+        }
+        let mut nwk = format!("({},{})", many_leaves[0], many_leaves[1]);
+        for leaf in &many_leaves[2..] {
+            nwk = format!("({},{})", nwk, leaf);
+        }
+        nwk.push(';');
+        let err = run_native_quartet_coalescent("TEST-65TAXA-OVERFLOW", &[nwk])
+            .expect_err("Expected graceful Err when taxa count exceeds 64-bit u64 mask");
+        assert!(
+            err.contains("64"),
+            "Expected 64-taxon capacity diagnostic, got: {}",
+            err
+        );
+
+        // Verify CU branch-length NaN/overshoot safety
+        assert_eq!(compute_coalescent_units_branch_length(f64::NAN, 10.0), 0.0);
+        assert_eq!(compute_coalescent_units_branch_length(-0.5, 10.0), 0.0);
+        let cu_nan_en = compute_coalescent_units_branch_length(1.0001, f64::NAN);
+        assert!(cu_nan_en.is_finite() && cu_nan_en == 0.0);
+        let cu_over = compute_coalescent_units_branch_length(1.0001, 10.0);
+        assert!(cu_over.is_finite() && cu_over > 2.0);
     }
 }

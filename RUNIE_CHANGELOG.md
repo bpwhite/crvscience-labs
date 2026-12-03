@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.21` — December 2026)
+## Summary Telemetry (`v2.0.22` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **56 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-056`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **57 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-057`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,21 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.22`] — 2026-12-03 — Quartet MSC Per-Gene-Tree Normalization for Incomplete Taxa & Polytomies, Decisive-Locus `gCF`, Incomplete-Tree Bipartition Completion, Quoted Newick & `>64`-Taxon Guard (`RN-2026-057`)
+
+- **Entry ID**: `RN-2026-057`
+- **Affected Modules & Docs**: `src/coalescent.rs` (`parse_newick_to_bitset_tree`, `compute_quadripartition_normalized_metrics`, `compute_coalescent_units_branch_length`, `run_native_quartet_coalescent`, `coalescent::tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Gap Identified**:
+  1. In `src/coalescent.rs` Stage 4 (`run_native_quartet_coalescent`), branch metrics (`EN`, `q1/q2/q3`, `eff_f1/eff_f2/eff_f3`, `LPP`, `CU`, and discordance asymmetry $\chi^2$) previously summed raw quartet counts across all gene trees and divided by the global full-tree product `|A| * |B| * |C| * |D|`, severely under-counting effective loci `EN` and overweighting taxon-complete gene trees by up to $16\times$–$100\times$ relative to incomplete gene trees with missing taxa; additionally, `gCF` divided by total `parsed_gts.len()` instead of decisive gene trees (Minh et al. 2020 *MBE*).
+  2. In Stage 1 candidate cluster extraction, incomplete gene trees (`gt.full_mask != full_mask`) only inserted `full_mask ^ m` when `m` contained `anchor_bit`, lumping all missing taxa to one side instead of also registering the gene-tree-local complement `(gt.full_mask ^ m)`.
+  3. `parse_newick_to_bitset_tree` silently dropped single-quoted Newick leaf labels (`'Taxon name'`), did not track nested `[...]` comment depth or escaped `''` quotes, and `run_native_quartet_coalescent` could overflow `1u64 << n_taxa` if `n_taxa > 64`; `compute_coalescent_units_branch_length` also propagated `NaN` on non-finite `q1` or `effective_n`.
+- **Implementation**:
+  - Added `compute_quadripartition_normalized_metrics` following Sayyari & Mirarab (2016 *MBE*) / `ASTRAL-III` so every decisive gene tree is normalized by its own local quartet capacity `|A_g| * |B_g| * |C_g| * |D_g|` (yielding exact weight `1.0` per decisive binary locus, exact fractional resolved weight for polytomous loci, identical values on complete gene-tree ensembles, and decisive-locus `gCF` per Minh et al. 2020).
+  - Extended Stage 1 cluster extraction to include gene-tree-local complementary clades (`gt.full_mask ^ m`) for incomplete gene trees so exact DP can place missing taxa optimally.
+  - Upgraded `parse_newick_to_bitset_tree` and `format_species_newick` for lossless single-quoted leaf labels (`''` escape) and nested `[...]` comment skipping, added an explicit `> 64`-taxon `Err` guard before bitmask construction, hardened `compute_coalescent_units_branch_length` against `NaN`/overshoot inputs, and added 3 targeted unit tests in `coalescent::tests`.
+
+---
 
 ### [`v2.0.21`] — 2026-12-03 — Complete `bio-suite` CLI Error-Privacy Redaction, Strict Mode/Flag Validation, `help <subcommand>` Ergonomics, `file://` URI & Compact Auth Header Redaction, and Atomic `fetch` Cache Writes (`RN-2026-056`)
 

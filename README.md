@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Language: Rust](https://img.shields.io/badge/Language-Rust%202021-orange.svg)](https://www.rust-lang.org/)
-[![Engine: RuNIE v2.0.14 (candle-core + rayon)](https://img.shields.io/badge/Inference-RuNIE%20v2.0.14%20GA--MCMC%20%2B%20ModelTest-8a2be2.svg)](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)
+[![Engine: RuNIE v2.0.15 (candle-core + rayon)](https://img.shields.io/badge/Inference-RuNIE%20v2.0.15%20GA--MCMC%20%2B%20ModelTest-8a2be2.svg)](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)
 [![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23969275.svg)](https://doi.org/10.5281/zenodo.23969275)
 [![Figshare DOI](https://img.shields.io/badge/Figshare%20DOI-10.6084%2Fm9.figshare.34919469-f472b6.svg)](https://doi.org/10.6084/m9.figshare.34919469)
 [![Portal: crvscience.com/labs](https://img.shields.io/badge/Portal-crvscience.com%2Flabs-00bcd4.svg)](https://crvscience.com/labs)
@@ -34,7 +34,7 @@ To keep this front page concise, detailed mathematical formulations, validation 
 3. **[`docs/TOOL_BENCHMARK_MATRIX.md`](docs/TOOL_BENCHMARK_MATRIX.md)** — Complete **38-Tool Head-to-Head Comparison Table** (Native Rust vs. `MAFFT`, `IQ-TREE 2`, `PAML`, `BEAST`, `DIAMOND`, `HMMER3`, `ViennaRNA`, `US-align`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`, plus `bio-suite-supervisor` and `runie-blastx-cds`) and the active validation queue.
 4. **[`docs/DISCOVERIES_AND_CRITICAL_REPORTS.md`](docs/DISCOVERIES_AND_CRITICAL_REPORTS.md)** — Auto-synced index of all **36 Empirically Verified Preprints**, Lab Discoveries (`#1`–`#151`; `97` public discoveries cataloged), and dataset provenance mappings.
 5. **[`docs/SUPERVISOR_AND_GUI_GUIDE.md`](docs/SUPERVISOR_AND_GUI_GUIDE.md)** — Guide to the autonomous **`bio-suite-supervisor`** study orchestrator, `Super-BLAST` self-healing loop-back engine, and 5-tab native Win32 desktop GUI (`bio-suite-supervisor gui` & `runie-align-view`).
-6. **[`RUNIE_CHANGELOG.md`](RUNIE_CHANGELOG.md)** — Chronological engineering log of every calibration gap identified, native Rust fix implemented, and multi-stage `DAG` integrated (`RN-2026-001` through `RN-2026-049`).
+6. **[`RUNIE_CHANGELOG.md`](RUNIE_CHANGELOG.md)** — Chronological engineering log of every calibration gap identified, native Rust fix implemented, and multi-stage `DAG` integrated (`RN-2026-001` through `RN-2026-050`).
 
 ---
 
@@ -51,6 +51,7 @@ cargo build --release
 ```bash
 ./target/release/bio-suite --version
 ./target/release/bio-suite commands
+./target/release/bio-suite extract-cds --help
 ./target/release/bio-suite runie --cache-dir cache --out=runs/runie-pipeline-inference-report.json
 ```
 
@@ -146,7 +147,7 @@ cargo build --release
 crvscience-labs/
 ├── Cargo.toml                            # Rust crate manifest (candle-core, candle-nn, rayon, serde)
 ├── README.md                             # High-level overview, quick-start examples & repo layout
-├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..047)
+├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..050)
 ├── docs/                                 # Detailed technical & validation documentation
 │   ├── RUNIE_ARCHITECTURE_AND_STUDIES.md # Candle tensor GA-MCMC math, Step-Up loop & 36 Verified Preprints
 │   ├── VALIDATION_AND_CALIBRATION_PROCESS.md # 3-Tier system, 0🧪–5🧪 gate, Blinded SHA-256 audit & VAL-SET-001..075
@@ -156,7 +157,7 @@ crvscience-labs/
 ├── src/
 │   ├── main.rs                           # CLI entry point & subcommand dispatcher
 │   ├── lib.rs                            # Library module exports
-│   ├── runie.rs                          # RuNIE v2.0.12: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
+│   ├── runie.rs                          # RuNIE v2.0.15: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
 │   ├── runie_tools.rs                    # Synthesized & calibrated native Rust domain operators
 │   ├── runie_blastx.rs                   # Tool #38 (`runie-blastx-cds`): Native 6-frame Murphy-10 spaced-seed blastx vs. DIAMOND
 │   ├── genome_cds_extract_util.rs        # Spliced-exon DP chainer, canonical splice refiner & unannotated genome CDS rescue
@@ -228,9 +229,10 @@ cargo run --release --bin bio-suite-supervisor -- run `
 # Launch the interactive 5-Tab Win32 Desktop GUI
 cargo run --release --bin bio-suite-supervisor -- gui --run-id runie-3way-multifactorial-anopheles-mosquitos
 
-# List or inspect managed runs in crvscience-labs/runs/
+# List, inspect, or audit managed runs and declarative study configs offline
 cargo run --release --bin bio-suite-supervisor -- list
 cargo run --release --bin bio-suite-supervisor -- inspect --run-id runie-3way-multifactorial-anopheles-mosquitos
+cargo run --release --bin bio-suite-supervisor -- audit --study-config benchmarks/studies/eukaryotic_nucleus_preprint32.json
 ```
 
 See [**`docs/SUPERVISOR_AND_GUI_GUIDE.md`**](docs/SUPERVISOR_AND_GUI_GUIDE.md) for the complete command-line and GUI manual.

@@ -45,15 +45,16 @@ fn rewrite_path(token: &str) -> String {
     parts.last().map(|s| s.to_string()).unwrap_or_default()
 }
 
-/// Replace absolute local paths (`C:\Users\...`, `C:/...`, `\\server\share\...`,
-/// `/Users/...`, `/home/...`, `/mnt/<drive>/...`) in free text,
+/// Replace absolute local paths (`C:\Users\...`, `C:/...`, `\\?\C:\...`, `\\?\UNC\...`,
+/// `\\server\share\...`, `/Users/...`, `/home/...`, `/mnt/<drive>/...`) in free text,
 /// such as captured stdout/stderr of external tools.
 pub fn redact_local_paths(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < chars.len() {
-        let at_boundary = i == 0 || !is_path_char(chars[i - 1]) || chars[i - 1] == '=';
+        let at_boundary =
+            i == 0 || !is_path_char(chars[i - 1]) || matches!(chars[i - 1], '=' | ':');
         // Drive letters can follow progress counters directly ("…8C:\Users"), so only a preceding
         // letter (as in "http:") rules a Windows path out.
         let windows_abs = (i == 0 || !chars[i - 1].is_ascii_alphabetic())
@@ -61,11 +62,17 @@ pub fn redact_local_paths(text: &str) -> String {
             && chars[i].is_ascii_alphabetic()
             && chars[i + 1] == ':'
             && (chars[i + 2] == '\\' || chars[i + 2] == '/');
+        let windows_ext = at_boundary
+            && i + 4 < chars.len()
+            && chars[i] == '\\'
+            && chars[i + 1] == '\\'
+            && matches!(chars[i + 2], '?' | '.')
+            && (chars[i + 3] == '\\' || chars[i + 3] == '/');
         let windows_unc = at_boundary
             && i + 3 < chars.len()
             && chars[i] == '\\'
             && chars[i + 1] == '\\'
-            && (chars[i + 2].is_ascii_alphanumeric() || chars[i + 2] == '.');
+            && chars[i + 2].is_ascii_alphanumeric();
         let tail = if chars[i] == '/' {
             Some(&text[char_offset(&chars, i)..])
         } else {
@@ -80,7 +87,7 @@ pub fn redact_local_paths(text: &str) -> String {
                         && t.as_bytes()[5].is_ascii_alphabetic()
                         && t.as_bytes()[6] == b'/')
             });
-        if windows_abs || windows_unc || unix_home {
+        if windows_abs || windows_ext || windows_unc || unix_home {
             let start = i;
             while i < chars.len() && is_path_char(chars[i]) {
                 i += 1;
@@ -164,7 +171,11 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
     let core_lower = core.to_ascii_lowercase();
     let redacted_core = if let Some(q_idx) = core_lower.find(".fcgi?") {
         format!("{}?...[query-redacted]", &core[..q_idx + 5])
-    } else if core_lower.starts_with("http://") || core_lower.starts_with("https://") {
+    } else if core_lower.starts_with("http://")
+        || core_lower.starts_with("https://")
+        || core_lower.starts_with("ftp://")
+        || core_lower.starts_with("sftp://")
+    {
         // Redact basic-auth userinfo (`scheme://user:pass@host`) and sensitive query parameters.
         let scheme_end = core.find("://").map(|p| p + 3).unwrap_or(0);
         let after_scheme = &core[scheme_end..];
@@ -246,7 +257,11 @@ pub fn redact_url_credentials(text: &str) -> String {
         }
 
         let trimmed = tok.trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ':'));
-        if trimmed.eq_ignore_ascii_case("bearer") || trimmed.eq_ignore_ascii_case("basic") {
+        if trimmed.eq_ignore_ascii_case("bearer")
+            || trimmed.eq_ignore_ascii_case("basic")
+            || trimmed.eq_ignore_ascii_case("x-api-key")
+            || trimmed.eq_ignore_ascii_case("api-key")
+        {
             out.push_str(tok);
             redact_next_auth_value = true;
             continue;
@@ -329,6 +344,10 @@ const BENIGN_CONTEXT_CUES: &[&str] = &[
     "replicon",
     "blastp",
     "blastn",
+    "blastx",
+    "tblastn",
+    "tblastx",
+    "coding sequence",
     "blastoderm",
     "super-blast",
     "super_blast",
@@ -518,6 +537,18 @@ mod tests {
             redact_local_paths(r"unc=\\fileserver\users\alice\crvscience-labs\runs\out.json done"),
             "unc=runs/out.json done"
         );
+        assert_eq!(
+            redact_local_paths(r"canon=\\?\C:\Users\alice\Documents\Code\crvscience-labs\runs\r.json ok"),
+            "canon=runs/r.json ok"
+        );
+        assert_eq!(
+            redact_local_paths(r"ext_unc=\\?\UNC\fileserver\users\alice\crvscience-labs\cache\x.fa ok"),
+            "ext_unc=cache/x.fa ok"
+        );
+        assert_eq!(
+            redact_local_paths(r"err:\\?\C:\Users\alice\AppData\Local\Temp\seq.fna"),
+            "err:seq.fna"
+        );
     }
 
     #[test]
@@ -533,6 +564,10 @@ mod tests {
         assert_eq!(
             redact_url_credentials("proxy https://alice:s3cr3t@proxy.local:8080/api\tAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9"),
             "proxy https://[redacted-cred]@proxy.local:8080/api\tAuthorization: Bearer [redacted-cred]"
+        );
+        assert_eq!(
+            redact_url_credentials("mirror ftp://user:pw@ftp.ncbi.nlm.nih.gov/genomes/x.fna.gz X-API-Key: ncbi-key-999"),
+            "mirror ftp://[redacted-cred]@ftp.ncbi.nlm.nih.gov/genomes/x.fna.gz X-API-Key: [redacted-cred]"
         );
         assert_eq!(
             redact_url_credentials("contact=labs@crvscience.com or labs@crvscience.com ok"),
@@ -600,5 +635,12 @@ mod tests {
 
         assert_eq!(abbreviate_binomial_for_cli_log("Puccinia graminis"), "P. graminis");
         assert_eq!(abbreviate_binomial_for_cli_log("Candidatus Heimdallarchaeota"), "Ca. Heimdallarchaeota");
+
+        let blastx_benign = classify_sequence_metadata_false_positives(
+            "runie-blastx blastx coding sequence translated blast hit",
+        );
+        assert_eq!(blastx_benign.len(), 1);
+        assert_eq!(blastx_benign[0].term, "blast");
+        assert_eq!(blastx_benign[0].class, MetadataContextClass::BenignScientificContext);
     }
 }

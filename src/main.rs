@@ -90,6 +90,23 @@ fn emit_json_output<T: Serialize>(report: &T, duration_ms: u128, out_file: Optio
     }
 }
 
+fn fail_arg_error(msg: &str) -> ! {
+    eprintln!(
+        "[bio-suite] Argument error: {}",
+        bio_suite::privacy::redact_telemetry_line(msg)
+    );
+    std::process::exit(2);
+}
+
+fn fail_with_redacted_error(prefix: &str, err: impl std::fmt::Display) -> ! {
+    eprintln!(
+        "{}: {}",
+        prefix,
+        bio_suite::privacy::redact_telemetry_line(&err.to_string())
+    );
+    std::process::exit(1);
+}
+
 /// Extract a CLI flag value supporting both `--flag value` and `--flag=value` forms.
 /// Returns `Err` if a flag is present without a following value (or immediately followed by another flag).
 fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, String> {
@@ -121,6 +138,332 @@ fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, Str
     Ok(None)
 }
 
+fn cli_flag_parse_usize(args: &[String], flags: &[&str]) -> Result<Option<usize>, String> {
+    match cli_flag_value(args, flags)? {
+        None => Ok(None),
+        Some(raw) => raw.trim().parse::<usize>().map(Some).map_err(|_| {
+            format!(
+                "Invalid integer '{}' for option '{}'",
+                raw,
+                flags.first().copied().unwrap_or("--option")
+            )
+        }),
+    }
+}
+
+fn cli_flag_parse_u8(args: &[String], flags: &[&str]) -> Result<Option<u8>, String> {
+    match cli_flag_value(args, flags)? {
+        None => Ok(None),
+        Some(raw) => raw.trim().parse::<u8>().map(Some).map_err(|_| {
+            format!(
+                "Invalid integer '{}' for option '{}'",
+                raw,
+                flags.first().copied().unwrap_or("--option")
+            )
+        }),
+    }
+}
+
+fn cli_flag_parse_f64(args: &[String], flags: &[&str]) -> Result<Option<f64>, String> {
+    match cli_flag_value(args, flags)? {
+        None => Ok(None),
+        Some(raw) => {
+            let v = raw.trim().parse::<f64>().map_err(|_| {
+                format!(
+                    "Invalid number '{}' for option '{}'",
+                    raw,
+                    flags.first().copied().unwrap_or("--option")
+                )
+            })?;
+            if !v.is_finite() {
+                return Err(format!(
+                    "Non-finite number '{}' for option '{}'",
+                    raw,
+                    flags.first().copied().unwrap_or("--option")
+                ));
+            }
+            Ok(Some(v))
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ExtractCdsCliOpts {
+    assembly_arg: String,
+    ref_proteins_path: Option<PathBuf>,
+    ref_species: Option<String>,
+    loci_csv: Option<String>,
+    genetic_code: u8,
+    min_aa_identity: f64,
+    min_ref_coverage: f64,
+    keep_raw_genomes: bool,
+    seeder_mode: bio_suite::runie_blastx::CdsSeederMode,
+}
+
+fn parse_extract_cds_args(args: &[String]) -> Result<ExtractCdsCliOpts, String> {
+    let assembly_arg = cli_flag_value(args, &["--assembly", "-a"])?
+        .ok_or_else(|| "--assembly <GCA_acc_or_path> is required for extract-cds".to_string())?;
+    let ref_proteins_path = cli_flag_value(args, &["--ref-proteins", "-r"])?.map(PathBuf::from);
+    let ref_species = cli_flag_value(args, &["--ref-species"])?;
+    let loci_csv = cli_flag_value(args, &["--loci"])?;
+    let genetic_code = cli_flag_parse_u8(args, &["--genetic-code"])?.unwrap_or(1);
+    if !matches!(genetic_code, 1 | 2 | 4 | 5 | 11) {
+        return Err(format!(
+            "Unsupported --genetic-code '{}': expected one of 1 (standard), 2 (vertebrate mtDNA), 4 (mold/protozoan mtDNA), 5 (invertebrate mtDNA), or 11 (bacterial/plastid)",
+            genetic_code
+        ));
+    }
+    let min_aa_identity = cli_flag_parse_f64(args, &["--min-aa-id"])?.unwrap_or(0.42);
+    if !(min_aa_identity > 0.0 && min_aa_identity <= 1.0) {
+        return Err(format!(
+            "Option '--min-aa-id' must be in (0.0, 1.0], got {}",
+            min_aa_identity
+        ));
+    }
+    let min_ref_coverage = cli_flag_parse_f64(args, &["--min-cov"])?.unwrap_or(0.45);
+    if !(min_ref_coverage > 0.0 && min_ref_coverage <= 1.0) {
+        return Err(format!(
+            "Option '--min-cov' must be in (0.0, 1.0], got {}",
+            min_ref_coverage
+        ));
+    }
+    let keep_raw_genomes = args.iter().any(|a| a == "--keep-raw");
+    let seeder_mode = match cli_flag_value(args, &["--seeder", "--orthology"])? {
+        None => bio_suite::runie_blastx::CdsSeederMode::default(),
+        Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "native" | "runie" | "blastx" | "runie-blastx" => {
+                bio_suite::runie_blastx::CdsSeederMode::Native
+            }
+            "diamond" | "external" | "ext" => bio_suite::runie_blastx::CdsSeederMode::Diamond,
+            _ => {
+                return Err(format!(
+                    "Unsupported --seeder '{}': expected 'native' or 'diamond'",
+                    raw
+                ));
+            }
+        },
+    };
+    Ok(ExtractCdsCliOpts {
+        assembly_arg,
+        ref_proteins_path,
+        ref_species,
+        loci_csv,
+        genetic_code,
+        min_aa_identity,
+        min_ref_coverage,
+        keep_raw_genomes,
+        seeder_mode,
+    })
+}
+
+fn parse_seqnet_runie_args(
+    args: &[String],
+    repo: &Path,
+) -> Result<bio_suite::seqnet_runie::SeqnetRunieSpec, String> {
+    let benchmark_path = cli_flag_value(args, &["--benchmark"])?
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo.join("benchmarks").join("coleoptera_backbone.json"));
+    let run_dir = cli_flag_value(args, &["--run-dir"])?
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo.join("runs").join("seqnet_runie_coleoptera_backbone"));
+    let sqlite_path = cli_flag_value(args, &["--db-path"])?
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo.join("cache").join("seqnet_coleoptera_backbone.sqlite"));
+    let database_id = cli_flag_value(args, &["--db-id"])?
+        .unwrap_or_else(|| "CRV-COLEOPTERA-BACKBONE-DB01".to_string());
+    let retmax_per_stratum = cli_flag_parse_usize(args, &["--retmax"])?.unwrap_or(40);
+    if retmax_per_stratum == 0 {
+        return Err("Option '--retmax' must be >= 1".to_string());
+    }
+    let refill_directives = cli_flag_parse_usize(args, &["--refill-directives"])?.unwrap_or(60);
+    let min_coverage = cli_flag_parse_f64(args, &["--min-coverage"])?.unwrap_or(0.75);
+    if !(min_coverage > 0.0 && min_coverage <= 1.0) {
+        return Err(format!(
+            "Option '--min-coverage' must be in (0.0, 1.0], got {}",
+            min_coverage
+        ));
+    }
+    let max_epochs = cli_flag_parse_usize(args, &["--max-epochs"])?.unwrap_or(8);
+    if max_epochs == 0 {
+        return Err("Option '--max-epochs' must be >= 1".to_string());
+    }
+    Ok(bio_suite::seqnet_runie::SeqnetRunieSpec {
+        benchmark_path,
+        sqlite_path,
+        database_id,
+        retmax_per_stratum,
+        refill_directives,
+        min_coverage,
+        max_epochs,
+        offline_cache_only: args.iter().any(|a| a == "--offline"),
+        run_dir,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MafftNativeCliOpts {
+    input_fasta: Option<String>,
+    strategy: Option<String>,
+    max_iter: Option<usize>,
+}
+
+fn parse_mafft_native_args(args: &[String]) -> Result<MafftNativeCliOpts, String> {
+    let input_fasta = cli_flag_value(args, &["--input", "-i"])?;
+    let strategy = cli_flag_value(args, &["--strategy", "--mode"])?;
+    let max_iter = cli_flag_parse_usize(args, &["--maxiterate"])?;
+    if max_iter == Some(0) {
+        return Err("Option '--maxiterate' must be >= 1".to_string());
+    }
+    Ok(MafftNativeCliOpts {
+        input_fasta,
+        strategy,
+        max_iter,
+    })
+}
+
+fn parse_mcmc_skyline_args(
+    args: &[String],
+) -> Result<bio_suite::mcmc_skyline::McmcSkylineConfig, String> {
+    let generations = cli_flag_parse_usize(args, &["--generations", "-g"])?.unwrap_or(10_000);
+    if generations < 100 {
+        return Err(format!(
+            "Option '--generations' must be >= 100, got {}",
+            generations
+        ));
+    }
+    let burnin_raw = cli_flag_parse_f64(args, &["--burnin-pct", "--burnin"])?.unwrap_or(0.20);
+    let burnin_fraction = if burnin_raw > 1.0 {
+        burnin_raw / 100.0
+    } else {
+        burnin_raw
+    };
+    if !(0.0..=0.90).contains(&burnin_fraction) {
+        return Err(format!(
+            "Option '--burnin-pct' must represent a fraction in [0.0, 0.90] (or 0..90%), got {}",
+            burnin_raw
+        ));
+    }
+    Ok(bio_suite::mcmc_skyline::McmcSkylineConfig {
+        generations,
+        burnin_fraction,
+        thin_interval: (generations / 200).max(1),
+        skyline_epochs: 12,
+        enable_adna_deam_and_ry3: true,
+        seed: 20261108,
+    })
+}
+
+fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
+    match cmd {
+        "extract-cds" | "genome-cds-extract" => Some(
+            "Usage: bio-suite extract-cds --assembly <GCA_acc_or_path> [OPTIONS]\n\
+             \n\
+             Extract spliced nuclear CDS exons from an unannotated genome assembly using the\n\
+             native RuNIE 6-frame blastx seeder (default) or external DIAMOND v2.2.8.\n\
+             \n\
+             OPTIONS:\n\
+               -a, --assembly <acc|path>    NCBI GCA_/GCF_ accession or local .fna/.fna.gz path (required)\n\
+               -r, --ref-proteins <fasta>   Reference protein FASTA file\n\
+                   --ref-species <name>     Reference proteome taxon name for Entrez lookup\n\
+                   --loci <csv>             Comma-separated nuclear locus symbols\n\
+                   --genetic-code <id>      NCBI genetic code table: 1, 2, 4, 5, or 11 (default: 1)\n\
+                   --min-aa-id <0..1>       Minimum amino-acid identity floor (default: 0.42)\n\
+                   --min-cov <0..1>         Minimum reference protein coverage floor (default: 0.45)\n\
+                   --seeder <mode>          Seeder backend: native | diamond (default: native)\n\
+                   --keep-raw               Retain downloaded raw .fna.gz genome files in cache\n\
+               -o, --out <path>             Write JSON extraction report to <path>",
+        ),
+        "seqnet-runie" => Some(
+            "Usage: bio-suite seqnet-runie [OPTIONS]\n\
+             \n\
+             Execute Stage-1 query-driven Entrez discovery + SQLite cache (`bio-suite-seqnet`)\n\
+             chained directly into RuNIE phylogenomic validation.\n\
+             \n\
+             OPTIONS:\n\
+                   --benchmark <json>       Benchmark definition JSON (default: benchmarks/coleoptera_backbone.json)\n\
+                   --db-path <sqlite>       SQLite cache path\n\
+                   --db-id <id>             Database cohort identifier\n\
+                   --run-dir <dir>          Output run directory\n\
+                   --retmax <N>             Max Entrez records per stratum (default: 40)\n\
+                   --refill-directives <N>  Max adaptive refill directives (default: 60)\n\
+                   --min-coverage <0..1>    Minimum stratum coverage floor (default: 0.75)\n\
+                   --max-epochs <N>         Maximum discovery epochs (default: 8)\n\
+                   --offline                Run strictly from cached SQLite records without network calls",
+        ),
+        "mafft-native" | "runie-mafft-linsi" | "its-align" => Some(
+            "Usage: bio-suite mafft-native [OPTIONS]\n\
+             \n\
+             Run the 6-stage native Rust MAFFT-Mimetic multiple sequence aligner.\n\
+             \n\
+             OPTIONS:\n\
+               -i, --input <fasta>          Input multi-FASTA file (default: built-in benchmark cohort)\n\
+                   --strategy <mode>        auto | linsi | einsi | qinsi | fftnsi (alias: --mode)\n\
+                   --maxiterate <N>         Maximum dvtditr iterative refinement cycles (>= 1)\n\
+               -o, --out <fasta>            Write aligned multi-FASTA output to <fasta>",
+        ),
+        "mcmc-skyline" | "runie-mcmc" | "mcmc-compare" | "beast-compare" => Some(
+            "Usage: bio-suite mcmc-skyline [OPTIONS]\n\
+             \n\
+             Run the native Rust RuNIE Bayesian coalescent skyline MCMC calibration vs. BEAST.\n\
+             \n\
+             OPTIONS:\n\
+               -g, --generations <N>        MCMC generations >= 100 (default: 10000)\n\
+                   --burnin-pct <val>       Burn-in percentage (0..90) or fraction (0.0..0.90) (default: 20)\n\
+               -o, --out <json>             Write JSON calibration report to <json>",
+        ),
+        "fetch" => Some(
+            "Usage: bio-suite fetch [coi-barcodes | chr1-section-a] [OPTIONS]\n\
+             \n\
+             Populate and emit curated reference sequence panels via the polite SHA-256 Entrez cache.\n\
+             \n\
+             OPTIONS:\n\
+                   --cache-dir <dir>        Override local cache directory (or set BIO_SUITE_CACHE_DIR)\n\
+               -o, --out <json>             Write JSON records to <json> instead of stdout",
+        ),
+        "bgc-detect" => Some(
+            "Usage: bio-suite bgc-detect <genome.fasta> [--out <json>]\n\
+             \n\
+             Detect biosynthetic gene clusters (PKS, NRPS, terpene, RiPP, melanin, siderophore)\n\
+             using the frozen V3 Plan-7 Pfam HMM rule set.\n\
+             \n\
+             OPTIONS:\n\
+               -i, --input <fasta>          Optional named flag equivalent to positional <genome.fasta>\n\
+               -o, --out <json>             Write JSON cluster report to <json>",
+        ),
+        "align-view" | "viewer" | "aliview" | "align-snapshot" => Some(
+            "Usage: bio-suite align-view [OPTIONS] [<alignment.fasta>]\n\
+             \n\
+             Inspect or snapshot multi-track sequence alignments with entropy and motif tracks.\n\
+             \n\
+             OPTIONS:\n\
+               -i, --input <fasta>          Input alignment file (FASTA, PHYLIP, CLUSTAL, JSON)\n\
+                   --cohort <name>          Load a built-in calibration cohort\n\
+               -r, --region <start:end>     1-based column window to display\n\
+                   --mode <view>            dna | aa | aa-compact | dual | ry3 | dayhoff6\n\
+                   --gff <path>             External GFF3/GTF/BED annotation track\n\
+                   --auto-focal             Automatically center on highest-signal focal window\n\
+                   --snapshot-svg <svg>     Render headless publication vector SVG snapshot\n\
+                   --snapshot-png <png>     Render headless PNG snapshot",
+        ),
+        "blastx-compare" | "cds-extract-calibration" | "runie-blastx-compare" => Some(
+            "Usage: bio-suite blastx-compare [--cache-dir <dir>] [--out <json>]\n\
+             \n\
+             Run the 3-cohort Native RuNIE 6-frame spaced-seed blastx vs. DIAMOND v2.2.8 benchmark.",
+        ),
+        "runie" | "pipeline-inference" | "runie-sweep" | "infer-pipelines" => Some(
+            "Usage: bio-suite runie [--cache-dir <dir>] [--out <json>]\n\
+             \n\
+             Run the RuNIE candle-core + rayon Parallel-Tempering GA-MCMC pipeline synthesizer.",
+        ),
+        "modeltest" => Some(
+            "Usage: bio-suite modeltest [--modeltest native|jmodeltest] [--aligner native|mafft] [--out <json>]\n\
+             \n\
+             Run 24-model nucleotide substitution selection (AICc/BIC) on the Carnivora COI panel.",
+        ),
+        _ => None,
+    }
+}
+
 const CANONICAL_COMMANDS: &[&str] = &[
     "supervisor",
     "gui",
@@ -150,6 +493,7 @@ const CANONICAL_COMMANDS: &[&str] = &[
     "pangenome-compare",
     "amr-compare",
     "bgc-compare",
+    "bgc-detect",
     "relax-compare",
     "mk-compare",
     "anm-compare",
@@ -231,13 +575,13 @@ fn print_usage() {
     println!("  -h, --help                Show this help text and exit");
     println!();
     println!("PRIMARY WORKFLOWS:");
-    println!("  bio-suite supervisor [run|list|inspect|figures|gui] [--run-id <id>] [--preset <name>] [--design <mode>] [--gui]");
+    println!("  bio-suite supervisor [run|audit|list|inspect|figures|gui] [--run-id <id>] [--preset <name>] [--design <mode>] [--gui]");
     println!("  bio-suite gui                       [--run-id <id>] [--preset isoptera-termites-26]");
     println!("  bio-suite seqnet-runie              [--benchmark <json>] [--db-path <sqlite>] [--offline] [--run-dir <dir>]");
-    println!("  bio-suite extract-cds               --assembly <GCA_acc_or_path> [--ref-proteins <fa>] [--loci <csv>]");
+    println!("  bio-suite extract-cds               --assembly <GCA_acc_or_path> [--ref-proteins <fa>] [--loci <csv>] [--seeder native|diamond]");
     println!("  bio-suite align-view                [--input <fasta>] [--region 120:240] [--mode dna|aa|aa-compact|dual|ry3|dayhoff6]");
     println!("  bio-suite align-snapshot            [--input <fasta>] [--auto-focal] [--snapshot-svg <svg>] [--snapshot-png <png>]");
-    println!("  bio-suite fetch [coi-barcodes | chr1-section-a]");
+    println!("  bio-suite fetch [coi-barcodes | chr1-section-a] [--out <json>]");
     println!("  bio-suite runie                     [--out runs/runie-pipeline-inference-report.json]");
     println!("  bio-suite mafft-native              [--input <fasta>] [--strategy auto|linsi|einsi|qinsi|fftnsi] [--out <fasta>]");
     println!("  bio-suite align-compare             [--out runs/msa-native-vs-mafft-calibration.json]");
@@ -245,10 +589,12 @@ fn print_usage() {
     println!("  bio-suite timetree-compare          [--out runs/timetree-lsd2-scipy-calibration.json]");
     println!("  bio-suite super-blast               [--out runs/super-blast-biopython-scipy-calibration.json]");
     println!("  bio-suite blastx-compare            [--out runs/runie-blastx-native-vs-diamond-calibration.json]");
+    println!("  bio-suite bgc-detect <genome.fasta> [--out runs/bgc-detect.json]");
     println!("  bio-suite agent <workflow>          (coi-barcode-cluster | chr1-unbiased-scan | ...)");
     println!("  bio-suite sweep                     [--burn-in] [--out runs/multi-pipeline-sweep-report.json]");
     println!("  bio-suite registry                  Print JSON tool registry ({} tools)", BIO_SUITE_TOOL_REGISTRY.len());
     println!("  bio-suite commands                  List all canonical subcommands by category");
+    println!("  bio-suite <command> --help          Show subcommand-specific options and usage");
 }
 
 fn print_commands_list() {
@@ -258,7 +604,7 @@ fn print_commands_list() {
         CANONICAL_COMMANDS.len()
     );
     println!("  Orchestration & GUI:   supervisor, gui, seqnet-runie, align-view, align-snapshot, extract-cds, fetch");
-    println!("  RuNIE & Core Agents:   runie, agent, pipeline, sweep, burn-in, disease-atlas, dag-chain, hgt-scan, bgc-mine, pseudo-loss, pan-cryptic, co-evo, chrom-condensate, clonal-synth, haplo-cluster");
+    println!("  RuNIE & Core Agents:   runie, agent, pipeline, sweep, burn-in, disease-atlas, dag-chain, hgt-scan, bgc-mine, bgc-detect, pseudo-loss, pan-cryptic, co-evo, chrom-condensate, clonal-synth, haplo-cluster");
     println!("  Phylogenomics Cal.:    mafft-native, align-compare, modeltest, modeltest-compare, tree-compare, coalescent-compare, selection-compare, timetree-compare, mcmc-skyline, rp16-compare, mk-compare, super-blast, blastx-compare");
     println!("  Structure & Omics Cal.: orthology-compare, synteny-compare, gene-compare, hmm-compare, nonb-dna-compare, rna-fold-compare, na-1d2d3d-compare, pocket-dock-compare, pangenome-compare, amr-compare, bgc-compare, relax-compare, anm-compare, codon-opt-compare, repeat-motif-compare, kabsch-tm-compare, dca-compare, popgen-compare, chrom-compare, clonal-compare, finemap-compare, mr-compare, splicing-crispr-compare, complexity-compare");
     println!("  Introspection:         registry, commands, version, help");
@@ -266,6 +612,7 @@ fn print_commands_list() {
 
 fn dispatch_pipeline(
     workflow: &str,
+    args: &[String],
     cache: &PoliteCacheManager,
     out_file: Option<&String>,
     aligner_mode: AlignerMode,
@@ -278,18 +625,16 @@ fn dispatch_pipeline(
             );
             match run_coi_barcode_cluster_agent_with_mode(cache, 500, aligner_mode) {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "modeltest" => {
-            let modeltest_mode = env::args()
-                .position(|a| a == "--modeltest")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .map(|s| ModelTestMode::from_cli_arg(&s))
-                .unwrap_or(ModelTestMode::Native);
+            let modeltest_mode = match cli_flag_value(args, &["--modeltest"]) {
+                Ok(opt) => opt
+                    .map(|s| ModelTestMode::from_cli_arg(&s))
+                    .unwrap_or(ModelTestMode::Native),
+                Err(e) => fail_arg_error(&e),
+            };
             eprintln!(
                 "[bio-suite] Launching Nucleotide Substitution Model Selection (engine={:?}, aligner={:?})...",
                 modeltest_mode, aligner_mode
@@ -301,10 +646,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", res.ascii_model_ranking_table);
                     emit_json_output(&res, res.duration_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] ModelTest failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] ModelTest failed", e),
             }
         }
         "tree-compare" | "tree-calibration" | "iqtree-compare" => {
@@ -673,34 +1015,19 @@ fn dispatch_pipeline(
             }
         }
         "mafft-native" | "runie-mafft-linsi" | "its-align" => {
-            let args: Vec<String> = env::args().collect();
-            let input_fasta = args
-                .iter()
-                .position(|a| a == "--input" || a == "-i")
-                .and_then(|idx| args.get(idx + 1))
-                .map(|s| s.as_str());
-            let strategy_arg = args
-                .iter()
-                .position(|a| a == "--strategy" || a == "--mode")
-                .and_then(|idx| args.get(idx + 1))
-                .map(|s| s.as_str());
-            let max_iter = args
-                .iter()
-                .position(|a| a == "--maxiterate")
-                .and_then(|idx| args.get(idx + 1))
-                .and_then(|s| s.parse::<usize>().ok());
+            let opts = match parse_mafft_native_args(args) {
+                Ok(o) => o,
+                Err(e) => fail_arg_error(&e),
+            };
             let out_fasta = out_file.map(|s| s.as_str());
             match bio_suite::mafft_native::run_mafft_native_cli(
-                input_fasta,
-                strategy_arg,
-                max_iter,
+                opts.input_fasta.as_deref(),
+                opts.strategy.as_deref(),
+                opts.max_iter,
                 out_fasta,
             ) {
                 Ok(_tel) => {}
-                Err(e) => {
-                    eprintln!("[bio-suite] Native MAFFT aligner failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Native MAFFT aligner failed", e),
             }
         }
         "chr1-section-a" | "chr1-unbiased-scan" | "chr1-cds-complexity" => {
@@ -913,20 +1240,27 @@ fn dispatch_pipeline(
                     }
                 })
                 .unwrap_or_else(|| PathBuf::from("."));
-            let Some(fasta) = env::args().nth(2).filter(|a| !a.starts_with("--")) else {
-                eprintln!("Usage: bio-suite bgc-detect <genome.fasta> [--out runs/bgc-detect.json]");
-                std::process::exit(2);
+            let fasta = match cli_flag_value(args, &["--input", "-i"]) {
+                Ok(Some(v)) => v,
+                Ok(None) => match args.get(2).filter(|a| !a.starts_with('-')) {
+                    Some(v) => v.clone(),
+                    None => {
+                        eprintln!("Usage: bio-suite bgc-detect <genome.fasta> [--out runs/bgc-detect.json]");
+                        std::process::exit(2);
+                    }
+                },
+                Err(e) => fail_arg_error(&e),
             };
-            eprintln!("[bio-suite] Detecting biosynthetic gene clusters in {} (frozen V3 configuration)...", fasta);
+            eprintln!(
+                "[bio-suite] Detecting biosynthetic gene clusters in {} (frozen V3 configuration)...",
+                bio_suite::privacy::redact_local_paths(&fasta)
+            );
             match bio_suite::bgc_mine::run_bgc_detect(&ws_root, std::path::Path::new(&fasta)) {
                 Ok(report) => {
                     eprintln!("[bio-suite] {} clusters in {:.2} Mb ({} genes)", report.clusters.len(), report.genome_bp as f64 / 1e6, report.genes_called);
                     emit_json_output(&report, report.gene_call_ms + report.domain_scan_ms, out_file)
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] BGC detection failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] BGC detection failed", e),
             }
         }
         "bgc-round3" => {
@@ -1594,24 +1928,9 @@ fn dispatch_pipeline(
         "mcmc-skyline" | "runie-mcmc" | "mcmc-compare" | "beast-compare" => {
             let default_out = "runs/runie-mcmc-skyline-neanderthal-calibration.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let generations = env::args()
-                .position(|a| a == "--generations" || a == "-g")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .and_then(|s| s.parse::<usize>().ok())
-                .unwrap_or(10_000);
-            let burnin_fraction = env::args()
-                .position(|a| a == "--burnin-pct" || a == "--burnin")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .and_then(|s| s.parse::<f64>().ok())
-                .map(|v| if v > 1.0 { v / 100.0 } else { v })
-                .unwrap_or(0.20);
-            let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig {
-                generations,
-                burnin_fraction,
-                thin_interval: (generations / 200).max(1),
-                skyline_epochs: 12,
-                enable_adna_deam_and_ry3: true,
-                seed: 20261108,
+            let cfg = match parse_mcmc_skyline_args(args) {
+                Ok(c) => c,
+                Err(e) => fail_arg_error(&e),
             };
             eprintln!(
                 "[bio-suite] Launching Tool #36 Calibration: Native Rust RuNIE Long-Form Bayesian MCMC Sampler (generations={}, burnin={:.0}%) vs. *BEAST v1.10.4 & *IQ-TREE v2.4.0 --date LSD2...",
@@ -1624,11 +1943,12 @@ fn dispatch_pipeline(
         "coleoptera-function-skyline" | "coleoptera-skyline" => {
             let default_out = "../labs/releases/coleoptera-native-mcmc-skyline.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let work_dir = env::args()
-                .position(|a| a == "--work-dir")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .map(PathBuf::from)
-                .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("coleoptera_work"));
+            let work_dir = match cli_flag_value(args, &["--work-dir"]) {
+                Ok(opt) => opt
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("coleoptera_work")),
+                Err(e) => fail_arg_error(&e),
+            };
             let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
             eprintln!("[bio-suite] Launching Coleoptera 6-Family Functional Phylogenomics & 3-PopSet Bayesian Skyline MCMC (G=10,000, burn-in=20%)...");
             let report = bio_suite::mcmc_skyline::run_coleoptera_function_skyline_pipeline(&work_dir, cfg);
@@ -1637,11 +1957,12 @@ fn dispatch_pipeline(
         "primate-function-skyline" | "primate-skyline" => {
             let default_out = "../labs/releases/primate-native-mcmc-skyline.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let work_dir = env::args()
-                .position(|a| a == "--work-dir")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .map(PathBuf::from)
-                .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("primate_work"));
+            let work_dir = match cli_flag_value(args, &["--work-dir"]) {
+                Ok(opt) => opt
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("primate_work")),
+                Err(e) => fail_arg_error(&e),
+            };
             let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
             eprintln!("[bio-suite] Launching Primate Africa-to-Americas Radiation & 3-PopSet Bayesian Skyline MCMC (G=10,000, burn-in=20%)...");
             let report = bio_suite::mcmc_skyline::run_primate_function_skyline_pipeline(&work_dir, cfg);
@@ -1650,11 +1971,12 @@ fn dispatch_pipeline(
         "rodent-function-skyline" | "rodent-skyline" => {
             let default_out = "../labs/releases/rodent-native-mcmc-skyline.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let work_dir = env::args()
-                .position(|a| a == "--work-dir")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .map(PathBuf::from)
-                .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("rodent_work"));
+            let work_dir = match cli_flag_value(args, &["--work-dir"]) {
+                Ok(opt) => opt
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("rodent_work")),
+                Err(e) => fail_arg_error(&e),
+            };
             let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
             eprintln!("[bio-suite] Launching Rodent North America Radiation & 3-PopSet Bayesian Skyline MCMC (G=10,000, burn-in=20%)...");
             let report = bio_suite::mcmc_skyline::run_rodent_function_skyline_pipeline(&work_dir, cfg);
@@ -1663,11 +1985,12 @@ fn dispatch_pipeline(
         "rhinolophidae-asia-astral-skyline" | "rhinolophus-skyline" | "rhinolophus-astral-skyline" => {
             let default_out = "../labs/releases/rhinolophidae-native-astral-mcmc-skyline.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let work_dir = env::args()
-                .position(|a| a == "--work-dir")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .map(PathBuf::from)
-                .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("rhinolophus_work"));
+            let work_dir = match cli_flag_value(args, &["--work-dir"]) {
+                Ok(opt) => opt
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("rhinolophus_work")),
+                Err(e) => fail_arg_error(&e),
+            };
             let ws_root = env::current_dir()
                 .ok()
                 .and_then(|p| {
@@ -1686,11 +2009,12 @@ fn dispatch_pipeline(
         "anopheles-global-radiation" | "anopheles-biosuite" | "anopheles-skyline" => {
             let default_out = "../labs/releases/anopheles-global-radiation-native-biosuite.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let work_dir = env::args()
-                .position(|a| a == "--work-dir")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .map(PathBuf::from)
-                .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("anopheles_work"));
+            let work_dir = match cli_flag_value(args, &["--work-dir"]) {
+                Ok(opt) => opt
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("anopheles_work")),
+                Err(e) => fail_arg_error(&e),
+            };
             let mut cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
             cfg.generations = 25_000;
             cfg.burnin_fraction = 0.20;
@@ -1751,10 +2075,7 @@ fn main() {
         "registry" => {
             let out_file = match cli_flag_value(&args, &["--out", "-o"]) {
                 Ok(v) => v,
-                Err(e) => {
-                    eprintln!("[bio-suite] Argument error: {}", e);
-                    std::process::exit(2);
-                }
+                Err(e) => fail_arg_error(&e),
             };
             emit_json_output(&BIO_SUITE_TOOL_REGISTRY, 0, out_file.as_ref());
             return;
@@ -1762,55 +2083,43 @@ fn main() {
         _ => {}
     }
 
+    // Intercept per-subcommand `--help` / `-h` before creating cache directories or executing pipelines.
+    // (`supervisor` / `gui` handle their own comprehensive `--help` text directly.)
+    if !matches!(cmd, "supervisor" | "bio-suite-supervisor" | "gui" | "suite-gui")
+        && args.iter().skip(2).any(|a| a == "--help" || a == "-h")
+    {
+        if let Some(help_text) = subcommand_help_text(cmd) {
+            println!("{}", help_text);
+        } else {
+            print_usage();
+        }
+        return;
+    }
+
     let out_file = match cli_flag_value(&args, &["--out", "-o"]) {
         Ok(v) => v,
-        Err(e) => {
-            eprintln!("[bio-suite] Argument error: {}", e);
-            std::process::exit(2);
-        }
+        Err(e) => fail_arg_error(&e),
     };
 
     let aligner_mode = match cli_flag_value(&args, &["--aligner"]) {
         Ok(opt) => opt
             .map(|s| AlignerMode::from_cli_arg(&s))
             .unwrap_or(AlignerMode::Native),
-        Err(e) => {
-            eprintln!("[bio-suite] Argument error: {}", e);
-            std::process::exit(2);
-        }
+        Err(e) => fail_arg_error(&e),
     };
 
     let cache = match resolve_cache_manager(&args) {
         Ok(c) => c,
-        Err(e) => {
-            eprintln!("[bio-suite] Argument error: {}", e);
-            std::process::exit(2);
-        }
+        Err(e) => fail_arg_error(&e),
     };
 
     match cmd {
         "seqnet-runie" => {
             // RuNIE pipeline with bio-suite-seqnet as stage 1 (supersedes `fetch` for new pipelines)
-            let get = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
             let repo = bio_suite::privacy::labs_repo_dir();
-            let benchmark = get("--benchmark")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| repo.join("benchmarks").join("coleoptera_backbone.json"));
-            let run_dir = get("--run-dir")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| repo.join("runs").join("seqnet_runie_coleoptera_backbone"));
-            let spec = bio_suite::seqnet_runie::SeqnetRunieSpec {
-                benchmark_path: benchmark,
-                sqlite_path: get("--db-path")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| repo.join("cache").join("seqnet_coleoptera_backbone.sqlite")),
-                database_id: get("--db-id").unwrap_or_else(|| "CRV-COLEOPTERA-BACKBONE-DB01".to_string()),
-                retmax_per_stratum: get("--retmax").and_then(|v| v.parse().ok()).unwrap_or(40),
-                refill_directives: get("--refill-directives").and_then(|v| v.parse().ok()).unwrap_or(60),
-                min_coverage: get("--min-coverage").and_then(|v| v.parse().ok()).unwrap_or(0.75),
-                max_epochs: get("--max-epochs").and_then(|v| v.parse().ok()).unwrap_or(8),
-                offline_cache_only: args.iter().any(|a| a == "--offline"),
-                run_dir,
+            let spec = match parse_seqnet_runie_args(&args, &repo) {
+                Ok(s) => s,
+                Err(e) => fail_arg_error(&e),
             };
             match bio_suite::seqnet_runie::run_seqnet_runie_pipeline(&spec) {
                 Ok(report) => {
@@ -1836,33 +2145,32 @@ fn main() {
                             );
                         }
                     }
-                    eprintln!("[seqnet-runie] Report: {}", PathBuf::from(&report.run_dir).join("seqnet_runie_report.json").display());
+                    let report_path = PathBuf::from(&report.run_dir).join("seqnet_runie_report.json");
+                    eprintln!(
+                        "[seqnet-runie] Report: {}",
+                        bio_suite::privacy::redact_local_paths(&report_path.to_string_lossy())
+                    );
                 }
-                Err(e) => {
-                    eprintln!("[seqnet-runie] Error: {e}");
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[seqnet-runie] Error", e),
             }
         }
         "fetch" => {
-            let target = args.get(2).map(|s| s.as_str()).unwrap_or("coi-barcodes");
+            let target = args
+                .get(2)
+                .filter(|a| !a.starts_with('-'))
+                .map(|s| s.as_str())
+                .unwrap_or("coi-barcodes");
             match target {
                 "coi-barcodes" => match cache.fetch_carnivora_coi_panel() {
                     Ok(records) => {
                         eprintln!(
-                            "[bio-suite fetch] Ready: {} Carnivora COI barcode sequences in cache ({:?})",
+                            "[bio-suite fetch] Ready: {} Carnivora COI barcode sequences in cache ({})",
                             records.len(),
-                            cache.cache_dir
+                            bio_suite::privacy::redact_local_paths(&cache.cache_dir.to_string_lossy())
                         );
-                        println!(
-                            "{}",
-                            serde_json::to_string_pretty(&records).unwrap_or_default()
-                        );
+                        emit_json_output(&records, 0, out_file.as_ref());
                     }
-                    Err(e) => {
-                        eprintln!("[bio-suite fetch] Error: {}", e);
-                        std::process::exit(1);
-                    }
+                    Err(e) => fail_with_redacted_error("[bio-suite fetch] Error", e),
                 },
                 "chr1-section-a" => match cache.fetch_human_chr1_section_a() {
                     Ok((rec, anns)) => {
@@ -1872,19 +2180,13 @@ fn main() {
                             rec.sequence.len(),
                             anns.len()
                         );
-                        println!(
-                            "{}",
-                            serde_json::to_string_pretty(&(rec, anns)).unwrap_or_default()
-                        );
+                        emit_json_output(&(rec, anns), 0, out_file.as_ref());
                     }
-                    Err(e) => {
-                        eprintln!("[bio-suite fetch] Error: {}", e);
-                        std::process::exit(1);
-                    }
+                    Err(e) => fail_with_redacted_error("[bio-suite fetch] Error", e),
                 },
                 _ => {
-                    eprintln!("Usage: bio-suite fetch [coi-barcodes | chr1-section-a]");
-                    std::process::exit(1);
+                    eprintln!("Usage: bio-suite fetch [coi-barcodes | chr1-section-a] [--out <json>]");
+                    std::process::exit(2);
                 }
             }
         }
@@ -1893,7 +2195,7 @@ fn main() {
                 .get(2)
                 .map(|s| s.as_str())
                 .unwrap_or("coi-barcode-cluster");
-            dispatch_pipeline(workflow, &cache, out_file.as_ref(), aligner_mode);
+            dispatch_pipeline(workflow, &args, &cache, out_file.as_ref(), aligner_mode);
         }
         "hgt-scan" | "bgc-mine" | "pseudo-loss" | "pan-cryptic" | "co-evo"
         | "chrom-condensate" | "clonal-synth" | "dag-chain" | "haplo-cluster" | "sweep"
@@ -1954,82 +2256,42 @@ fn main() {
         | "anopheles-global-radiation" | "anopheles-biosuite" | "anopheles-skyline"
         | "runie" | "pipeline-inference" | "runie-sweep" | "infer-pipelines" => {
             if cmd == "sweep" && args.iter().any(|a| a == "--burn-in") {
-                dispatch_pipeline("burn-in", &cache, out_file.as_ref(), aligner_mode);
+                dispatch_pipeline("burn-in", &args, &cache, out_file.as_ref(), aligner_mode);
             } else {
-                dispatch_pipeline(cmd, &cache, out_file.as_ref(), aligner_mode);
+                dispatch_pipeline(cmd, &args, &cache, out_file.as_ref(), aligner_mode);
             }
         }
         "extract-cds" | "genome-cds-extract" => {
-            let assembly_arg = env::args()
-                .position(|a| a == "--assembly" || a == "-a")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .unwrap_or_else(|| {
-                    eprintln!("[bio-suite] Error: --assembly <GCA_acc_or_path> is required for extract-cds");
-                    std::process::exit(1);
-                });
-            let ref_proteins_path = env::args()
-                .position(|a| a == "--ref-proteins" || a == "-r")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .map(PathBuf::from);
-            let ref_species = env::args()
-                .position(|a| a == "--ref-species")
-                .and_then(|idx| env::args().nth(idx + 1));
-            let loci_csv = env::args()
-                .position(|a| a == "--loci")
-                .and_then(|idx| env::args().nth(idx + 1));
-            let genetic_code = env::args()
-                .position(|a| a == "--genetic-code")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .and_then(|s| s.parse::<u8>().ok())
-                .unwrap_or(1);
-            let min_aa_identity = env::args()
-                .position(|a| a == "--min-aa-id")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(0.42);
-            let min_ref_coverage = env::args()
-                .position(|a| a == "--min-cov")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(0.45);
-            let keep_raw_genomes = args.iter().any(|a| a == "--keep-raw");
-            let seeder_mode = env::args()
-                .position(|a| a == "--seeder" || a == "--orthology")
-                .and_then(|idx| env::args().nth(idx + 1))
-                .map(|s| bio_suite::runie_blastx::CdsSeederMode::from_cli_arg(&s))
-                .unwrap_or_default();
+            let opts = match parse_extract_cds_args(&args) {
+                Ok(o) => o,
+                Err(e) => fail_arg_error(&e),
+            };
             let cfg = bio_suite::genome_cds_extract_util::CdsExtractionConfig {
-                genetic_code,
-                min_aa_identity,
-                min_ref_coverage,
-                keep_raw_genomes,
-                seeder_mode,
+                genetic_code: opts.genetic_code,
+                min_aa_identity: opts.min_aa_identity,
+                min_ref_coverage: opts.min_ref_coverage,
+                keep_raw_genomes: opts.keep_raw_genomes,
+                seeder_mode: opts.seeder_mode,
                 ..Default::default()
             };
             eprintln!(
                 "[bio-suite] Launching {:?} + Splice-Refiner CDS Extraction on '{}' (gc={}, min_id={:.2}, min_cov={:.2})...",
-                seeder_mode,
-                bio_suite::privacy::redact_local_paths(&assembly_arg),
-                genetic_code,
-                min_aa_identity,
-                min_ref_coverage
+                opts.seeder_mode,
+                bio_suite::privacy::redact_local_paths(&opts.assembly_arg),
+                opts.genetic_code,
+                opts.min_aa_identity,
+                opts.min_ref_coverage
             );
             match bio_suite::genome_cds_extract_util::run_extract_cds_cli(
-                &assembly_arg,
-                ref_proteins_path.as_deref(),
-                ref_species.as_deref(),
-                loci_csv.as_deref(),
+                &opts.assembly_arg,
+                opts.ref_proteins_path.as_deref(),
+                opts.ref_species.as_deref(),
+                opts.loci_csv.as_deref(),
                 &cache.cache_dir,
                 &cfg,
             ) {
                 Ok(report) => emit_json_output(&report, report.elapsed_ms, out_file.as_ref()),
-                Err(e) => {
-                    eprintln!(
-                        "[bio-suite] extract-cds failed: {}",
-                        bio_suite::privacy::redact_telemetry_line(&e)
-                    );
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] extract-cds failed", e),
             }
         }
         "blastx-compare" | "cds-extract-calibration" | "runie-blastx-compare" => {
@@ -2083,44 +2345,39 @@ fn main() {
 
 #[cfg(test)]
 mod cli_tests {
-    use super::{cli_flag_value, levenshtein_distance, suggest_closest_command};
+    use super::{
+        cli_flag_value, levenshtein_distance, parse_extract_cds_args, parse_mafft_native_args,
+        parse_mcmc_skyline_args, parse_seqnet_runie_args, subcommand_help_text,
+        suggest_closest_command,
+    };
+    use bio_suite::runie_blastx::CdsSeederMode;
+    use std::path::{Path, PathBuf};
+
+    fn sv(xs: &[&str]) -> Vec<String> {
+        xs.iter().map(|s| (*s).to_string()).collect()
+    }
 
     #[test]
     fn parses_space_and_equals_flags_and_rejects_missing_values() {
-        let args_space: Vec<String> = vec!["bio-suite", "runie", "--out", "runs/r.json"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+        let args_space = sv(&["bio-suite", "runie", "--out", "runs/r.json"]);
         assert_eq!(
             cli_flag_value(&args_space, &["--out", "-o"]),
             Ok(Some("runs/r.json".to_string()))
         );
 
-        let args_eq: Vec<String> = vec!["bio-suite", "runie", "-o=runs/eq.json"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+        let args_eq = sv(&["bio-suite", "runie", "-o=runs/eq.json"]);
         assert_eq!(
             cli_flag_value(&args_eq, &["--out", "-o"]),
             Ok(Some("runs/eq.json".to_string()))
         );
 
-        let args_missing: Vec<String> = vec!["bio-suite", "runie", "--out"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+        let args_missing = sv(&["bio-suite", "runie", "--out"]);
         assert!(cli_flag_value(&args_missing, &["--out", "-o"]).is_err());
 
-        let args_flag_next: Vec<String> = vec!["bio-suite", "runie", "--out", "--aligner", "mafft"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+        let args_flag_next = sv(&["bio-suite", "runie", "--out", "--aligner", "mafft"]);
         assert!(cli_flag_value(&args_flag_next, &["--out", "-o"]).is_err());
 
-        let args_empty_eq: Vec<String> = vec!["bio-suite", "runie", "--cache-dir="]
-            .into_iter()
-            .map(String::from)
-            .collect();
+        let args_empty_eq = sv(&["bio-suite", "runie", "--cache-dir="]);
         assert!(cli_flag_value(&args_empty_eq, &["--cache-dir"]).is_err());
     }
 
@@ -2130,6 +2387,132 @@ mod cli_tests {
         assert_eq!(suggest_closest_command("runi"), Some("runie"));
         assert_eq!(suggest_closest_command("align-veiw"), Some("align-view"));
         assert_eq!(suggest_closest_command("mcmc-skylne"), Some("mcmc-skyline"));
+        assert_eq!(suggest_closest_command("bgc-detct"), Some("bgc-detect"));
         assert_eq!(suggest_closest_command("completely-unrelated-xyz"), None);
+    }
+
+    #[test]
+    fn parses_and_validates_extract_cds_and_seqnet_runie_flags() {
+        let ok_cds = parse_extract_cds_args(&sv(&[
+            "bio-suite",
+            "extract-cds",
+            "--assembly=GCA_062004758.1",
+            "--genetic-code=5",
+            "--min-aa-id=0.55",
+            "--min-cov",
+            "0.60",
+            "--seeder=diamond",
+            "--keep-raw",
+        ]))
+        .expect("valid extract-cds args should parse");
+        assert_eq!(ok_cds.assembly_arg, "GCA_062004758.1");
+        assert_eq!(ok_cds.genetic_code, 5);
+        assert!((ok_cds.min_aa_identity - 0.55).abs() < 1e-12);
+        assert!((ok_cds.min_ref_coverage - 0.60).abs() < 1e-12);
+        assert_eq!(ok_cds.seeder_mode, CdsSeederMode::Diamond);
+        assert!(ok_cds.keep_raw_genomes);
+
+        assert!(parse_extract_cds_args(&sv(&["bio-suite", "extract-cds"])).is_err());
+        assert!(parse_extract_cds_args(&sv(&[
+            "bio-suite",
+            "extract-cds",
+            "-a",
+            "GCA_001",
+            "--genetic-code=99",
+        ]))
+        .is_err());
+        assert!(parse_extract_cds_args(&sv(&[
+            "bio-suite",
+            "extract-cds",
+            "-a",
+            "GCA_001",
+            "--min-aa-id=1.5",
+        ]))
+        .is_err());
+        assert!(parse_extract_cds_args(&sv(&[
+            "bio-suite",
+            "extract-cds",
+            "-a",
+            "GCA_001",
+            "--seeder=bogus",
+        ]))
+        .is_err());
+
+        let repo = Path::new("repo");
+        let ok_seqnet = parse_seqnet_runie_args(
+            &sv(&[
+                "bio-suite",
+                "seqnet-runie",
+                "--benchmark=benchmarks/custom.json",
+                "--retmax=25",
+                "--min-coverage=0.80",
+                "--max-epochs=4",
+                "--offline",
+            ]),
+            repo,
+        )
+        .expect("valid seqnet-runie args should parse");
+        assert_eq!(ok_seqnet.benchmark_path, PathBuf::from("benchmarks/custom.json"));
+        assert_eq!(ok_seqnet.retmax_per_stratum, 25);
+        assert!((ok_seqnet.min_coverage - 0.80).abs() < 1e-12);
+        assert_eq!(ok_seqnet.max_epochs, 4);
+        assert!(ok_seqnet.offline_cache_only);
+
+        assert!(parse_seqnet_runie_args(
+            &sv(&["bio-suite", "seqnet-runie", "--min-coverage=1.2"]),
+            repo
+        )
+        .is_err());
+        assert!(parse_seqnet_runie_args(
+            &sv(&["bio-suite", "seqnet-runie", "--retmax=0"]),
+            repo
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn parses_mafft_and_mcmc_flags_and_exposes_subcommand_help() {
+        let mafft = parse_mafft_native_args(&sv(&[
+            "bio-suite",
+            "mafft-native",
+            "-i=in.fa",
+            "--strategy=linsi",
+            "--maxiterate=16",
+        ]))
+        .expect("valid mafft-native args");
+        assert_eq!(mafft.input_fasta.as_deref(), Some("in.fa"));
+        assert_eq!(mafft.strategy.as_deref(), Some("linsi"));
+        assert_eq!(mafft.max_iter, Some(16));
+        assert!(parse_mafft_native_args(&sv(&["bio-suite", "mafft-native", "--maxiterate=0"])).is_err());
+
+        let mcmc = parse_mcmc_skyline_args(&sv(&[
+            "bio-suite",
+            "mcmc-skyline",
+            "-g=25000",
+            "--burnin-pct=25",
+        ]))
+        .expect("valid mcmc-skyline args");
+        assert_eq!(mcmc.generations, 25_000);
+        assert!((mcmc.burnin_fraction - 0.25).abs() < 1e-12);
+        assert!(parse_mcmc_skyline_args(&sv(&["bio-suite", "mcmc-skyline", "-g=50"])).is_err());
+        assert!(parse_mcmc_skyline_args(&sv(&["bio-suite", "mcmc-skyline", "--burnin-pct=95"])).is_err());
+
+        for cmd in [
+            "extract-cds",
+            "seqnet-runie",
+            "mafft-native",
+            "mcmc-skyline",
+            "fetch",
+            "bgc-detect",
+            "align-view",
+            "blastx-compare",
+            "runie",
+            "modeltest",
+        ] {
+            let txt = subcommand_help_text(cmd)
+                .unwrap_or_else(|| panic!("expected help text for {}", cmd));
+            assert!(txt.contains("Usage: bio-suite"), "missing Usage banner for {}", cmd);
+        }
+        assert!(subcommand_help_text("nonexistent-cmd").is_none());
     }
 }

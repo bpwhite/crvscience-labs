@@ -1,5 +1,9 @@
 # `bio-suite-supervisor` & Multi-Tab `bio-suite` Desktop GUI Guide
 
+[← Back to `crvscience-labs` Front Page (`README.md`)](../README.md) • [📋 `RUNIE_CHANGELOG.md`](../RUNIE_CHANGELOG.md) • [📊 38-Tool Benchmark Matrix (`TOOL_BENCHMARK_MATRIX.md`)](TOOL_BENCHMARK_MATRIX.md)
+
+---
+
 `bio-suite-supervisor` (`src/supervisor.rs`, `src/figure_generator.rs`, `src/bio_suite_gui.rs`) is an autonomous, multi-threaded Rust orchestrator for **CRV Science Labs (`bio-suite` & `RuNIE`)**. It eliminates ad-hoc JavaScript/Python scripts by managing the entire bioinformatics study lifecycle inside compiled Rust:
 
 1. **Flexible Cohort Ingestion**: Accepts NCBI Entrez accession numbers (`--accessions`), local FASTA files (`--fasta`), or built-in gold-standard study presets (`--preset anopheles-3way`, `coleoptera-function-18`, `rhinolophus-asia-21`, `bemisia-global-23`, `invasive-snails-24`, `nudibranchs-global-25`, `isoptera-termites-26`, `nematoda-pests-27`, `acanthochitonidae-28`, `china-australia-pests-29`, `us-ag-pests-30`, `gram-positive-31`, `basal-metazoa-05`) combined with a factorial **Model Design** (`3way-multifactorial`, `biosuite-only`, `external-only`, `tool-calibration`).

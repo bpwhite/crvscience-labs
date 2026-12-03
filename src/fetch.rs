@@ -256,20 +256,8 @@ impl PoliteCacheManager {
             }
         }
 
-        // Parse "ACCESSION:START-STOP" or plain "ACCESSION"
-        let (acc, seq_start, seq_stop) = if let Some((a, range)) = accession_spec.split_once(':') {
-            if let Some((s, e)) = range.split_once('-') {
-                (
-                    a.trim(),
-                    s.trim().parse::<usize>().ok(),
-                    e.trim().parse::<usize>().ok(),
-                )
-            } else {
-                (a.trim(), None, None)
-            }
-        } else {
-            (accession_spec.trim(), None, None)
-        };
+        // Parse & validate "ACCESSION:START-STOP" or plain "ACCESSION"
+        let (acc, seq_start, seq_stop) = parse_accession_spec(accession_spec)?;
 
         let ncbi_api_key = std::env::var("NCBI_API_KEY")
             .ok()
@@ -295,7 +283,14 @@ impl PoliteCacheManager {
                 thread::sleep(Duration::from_millis(750 * (1 << attempt)));
             }
             match ureq::get(&url)
-                .set("User-Agent", "crvscience-bio-suite/0.1.0 (+https://crvscience.com/labs; GPL-3.0)")
+                .set(
+                    "User-Agent",
+                    concat!(
+                        "crvscience-bio-suite/",
+                        env!("CARGO_PKG_VERSION"),
+                        " (+https://crvscience.com/labs; GPL-3.0)"
+                    ),
+                )
                 .timeout(Duration::from_secs(20))
                 .call()
             {
@@ -540,13 +535,71 @@ pub fn parse_multi_fasta_pairs(
     out
 }
 
+/// Parse and validate an NCBI accession specification (`"ACCESSION"` or `"ACCESSION:START-STOP"`).
+///
+/// Rejects empty accessions, embedded whitespace, and malformed/inverted 1-based slice ranges so
+/// a range typo never silently falls back to downloading an entire chromosome.
+pub fn parse_accession_spec(spec: &str) -> Result<(&str, Option<usize>, Option<usize>), String> {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return Err("NCBI accession specification must not be empty".to_string());
+    }
+    let (acc, range_opt) = match trimmed.split_once(':') {
+        Some((a, range)) => (a.trim(), Some(range.trim())),
+        None => (trimmed, None),
+    };
+    if acc.is_empty() || acc.chars().any(|c| c.is_whitespace()) {
+        return Err(format!(
+            "Invalid NCBI accession '{}': expected non-empty token without whitespace",
+            spec
+        ));
+    }
+    match range_opt {
+        None => Ok((acc, None, None)),
+        Some(range) => {
+            let (s_raw, e_raw) = range.split_once('-').ok_or_else(|| {
+                format!(
+                    "Invalid coordinate slice '{}' in '{}': expected START-STOP (1-based)",
+                    range, spec
+                )
+            })?;
+            let start = s_raw.trim().parse::<usize>().map_err(|_| {
+                format!(
+                    "Invalid slice start '{}' in '{}': expected positive 1-based integer",
+                    s_raw.trim(),
+                    spec
+                )
+            })?;
+            let stop = e_raw.trim().parse::<usize>().map_err(|_| {
+                format!(
+                    "Invalid slice stop '{}' in '{}': expected positive 1-based integer",
+                    e_raw.trim(),
+                    spec
+                )
+            })?;
+            if start == 0 || stop < start {
+                return Err(format!(
+                    "Invalid coordinate slice {}-{} in '{}': require 1 <= start <= stop",
+                    start, stop, spec
+                ));
+            }
+            Ok((acc, Some(start), Some(stop)))
+        }
+    }
+}
+
 /// Reads an aligned or unaligned multi-FASTA file keeping uppercase letters and `-` gap characters.
 ///
-/// Panics with path context if the file cannot be read, matching the standalone audit contract.
+/// Panics with redacted path context if the file cannot be read, matching the standalone audit contract.
 pub fn read_multi_fasta_alpha_gap(path: impl AsRef<Path>) -> Vec<(String, String)> {
     let p = path.as_ref();
-    let content = fs::read_to_string(p)
-        .unwrap_or_else(|e| panic!("Failed reading multi-FASTA {}: {}", p.display(), e));
+    let content = fs::read_to_string(p).unwrap_or_else(|e| {
+        panic!(
+            "Failed reading multi-FASTA {}: {}",
+            crate::privacy::redact_local_paths(&p.to_string_lossy()),
+            crate::privacy::redact_telemetry_line(&e.to_string())
+        )
+    });
     parse_multi_fasta_pairs(&content, "SEQ", FastaSeqMode::UppercaseAlphaGap)
 }
 
@@ -673,5 +726,23 @@ mod fasta_parser_tests {
                 ("T002".to_string(), "TGCA".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn validates_accession_specs_and_rejects_malformed_slices() {
+        assert_eq!(
+            parse_accession_spec("NC_003427.1"),
+            Ok(("NC_003427.1", None, None))
+        );
+        assert_eq!(
+            parse_accession_spec("NC_003427.1:6484-8028"),
+            Ok(("NC_003427.1", Some(6484), Some(8028)))
+        );
+        assert!(parse_accession_spec("").is_err());
+        assert!(parse_accession_spec("NC_003427.1 extra").is_err());
+        assert!(parse_accession_spec("NC_003427.1:6484..8028").is_err());
+        assert!(parse_accession_spec("NC_003427.1:8028-6484").is_err());
+        assert!(parse_accession_spec("NC_003427.1:0-100").is_err());
+        assert!(parse_accession_spec("NC_003427.1:abc-8028").is_err());
     }
 }

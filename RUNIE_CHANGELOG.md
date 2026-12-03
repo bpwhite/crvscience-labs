@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.14` — December 2026)
+## Summary Telemetry (`v2.0.15` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **49 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-049`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **50 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-050`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,23 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.15`] — 2026-12-02 — Per-Subcommand `--help`, Typed CLI Flag Validation, Extended Windows Path / FTP / API-Key Privacy Redaction, Accession Slice Guard & 6-Doc Sync (`RN-2026-050`)
+
+- **Entry ID**: `RN-2026-050`
+- **Affected Modules & Docs**: `src/main.rs` (`subcommand_help_text`, `parse_extract_cds_args`, `parse_seqnet_runie_args`, `parse_mafft_native_args`, `parse_mcmc_skyline_args`, `cli_flag_parse_{usize,u8,f64}`, `fail_arg_error`, `fail_with_redacted_error`, `CANONICAL_COMMANDS`), `src/privacy.rs` (`redact_local_paths`, `redact_url_credentials`, `BENIGN_CONTEXT_CUES`), `src/fetch.rs` (`parse_accession_spec`, `fetch_ncbi_fasta_slice`, `read_multi_fasta_alpha_gap`), `README.md`, `RUNIE_CHANGELOG.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, `docs/VALIDATION_AND_CALIBRATION_PROCESS.md`, `docs/TOOL_BENCHMARK_MATRIX.md`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`
+- **Gap Identified**:
+  1. Running `bio-suite <subcommand> --help` on `extract-cds`, `seqnet-runie`, `mafft-native`, `mcmc-skyline`, `fetch`, `bgc-detect`, or `align-view` did not print subcommand help (some silently launched full pipelines or exited with missing-required-flag errors), while `extract-cds`, `seqnet-runie`, `mafft-native`, `mcmc-skyline`, `modeltest`, and the skyline arms bypassed `cli_flag_value` via raw `env::args().position(...)`—breaking `--flag=value` syntax, silently falling back to defaults on invalid numeric arguments, and omitting `bgc-detect` from `CANONICAL_COMMANDS` and `--out` from `fetch`.
+  2. `src/privacy.rs::redact_local_paths` missed Windows extended-length canonical paths (`\\?\C:\...` and `\\?\UNC\server\share\...` produced by `std::fs::canonicalize()`), while `redact_url_credentials` missed `ftp://`/`sftp://` userinfo and `X-API-Key:`/`api-key:` headers, and `BENIGN_CONTEXT_CUES` omitted `blastx`/`tblastn`/`tblastx`/`coding sequence`.
+  3. `src/fetch.rs::fetch_ncbi_fasta_slice` silently ignored malformed coordinate slices (e.g., `ACC:1000..2000` or inverted `8028-6484`), risking full-chromosome downloads, used a stale `0.1.0` `User-Agent` header, and logged raw local paths on `read_multi_fasta_alpha_gap` I/O errors.
+  4. Documentation drifted across `docs/` (`PREPRINT-01`–`PREPRINT-32` in `RUNIE_ARCHITECTURE_AND_STUDIES.md`, `VAL-SET-071` in `VALIDATION_AND_CALIBRATION_PROCESS.md`, `VAL-SET-065` in `TOOL_BENCHMARK_MATRIX.md`, stale `RN-2026-047` / `v2.0.12` in `README.md`, and missing top breadcrumb links in `SUPERVISOR_AND_GUI_GUIDE.md`).
+- **Implementation**:
+  - Added per-subcommand `--help`/`-h` dispatch (`subcommand_help_text`) before cache initialization, typed `--flag value`/`--flag=value` validators (`parse_extract_cds_args`, `parse_seqnet_runie_args`, `parse_mafft_native_args`, `parse_mcmc_skyline_args`) with exit code `2` on invalid values, `--out` support on `fetch`, `bgc-detect` in `CANONICAL_COMMANDS`, and `privacy::redact_telemetry_line` across CLI error/path logs in `src/main.rs`.
+  - Hardened `src/privacy.rs` for Windows `\\?\` / `\\?\UNC\` / `\\.\` extended paths, `:` path boundaries, `ftp://`/`sftp://` userinfo, `X-API-Key`/`api-key` auth tokens, and `blastx` benign context cues.
+  - Added `fetch::parse_accession_spec` rejecting empty accessions and malformed/inverted/zero-based coordinate slices, synced the Entrez `User-Agent` to `CARGO_PKG_VERSION`, and redacted `read_multi_fasta_alpha_gap` panic paths.
+  - Added unit tests across `privacy::tests`, `fetch::fasta_parser_tests`, and `bio-suite` `cli_tests`, and synchronized all 6 documentation files (`PREPRINT-01`–`PREPRINT-36`, `VAL-SET-001`–`VAL-SET-075`, `v2.0.15` / `RN-2026-050`, and uniform `docs/` breadcrumbs).
+
+---
 
 ### [`v2.0.14`] — 2026-12-02 — Centralized Strictly Transitive NaN-Safe Float Comparators Across 16 Core RuNIE Modules, `modeltest` Weight Hardening & Expanded Core Fidelity Guardrails (`RN-2026-049`)
 

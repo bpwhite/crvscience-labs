@@ -6,7 +6,7 @@
 
 ## 1. Head-to-Head Calibrated Native Engines vs. Public Counterparts (`✅ 38 Validated`)
 
-Every native Rust module below has been calibrated head-to-head against compiled external reference binaries (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `G4Hunter`, `Z-Hunt-II`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `gfatools`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, and `SciPy`/`NumPy`) across Development and Untouched Reserve cohorts (`VAL-SET-001` through `VAL-SET-065`):
+Every native Rust module below has been calibrated head-to-head against compiled external reference binaries (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `G4Hunter`, `Z-Hunt-II`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `gfatools`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, and `SciPy`/`NumPy`) across Development and Untouched Reserve cohorts (`VAL-SET-001` through `VAL-SET-075`):
 
 | # | Native Tool (`bio-suite` Command & Module) | Public Counterpart(s) | Validation Status & Concordance Summary | Function of the Tool |
 | :---: | :--- | :--- | :--- | :--- |

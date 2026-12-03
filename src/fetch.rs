@@ -16,8 +16,50 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+static ATOMIC_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Write a cache payload atomically via a unique sibling temp file and rename so concurrent
+/// readers or interrupted runs never observe truncated FASTA cache artifacts.
+pub(crate) fn write_cache_file_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let seq = ATOMIC_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let base_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("cache_entry");
+    let tmp_path = path.with_file_name(format!(
+        ".{}.tmp.{}.{}",
+        base_name,
+        std::process::id(),
+        seq
+    ));
+    fs::write(&tmp_path, contents)?;
+    match fs::rename(&tmp_path, path) {
+        Ok(()) => Ok(()),
+        Err(first_err) => {
+            if path.exists() {
+                let _ = fs::remove_file(path);
+                match fs::rename(&tmp_path, path) {
+                    Ok(()) => return Ok(()),
+                    Err(retry_err) => {
+                        let _ = fs::remove_file(&tmp_path);
+                        return Err(retry_err);
+                    }
+                }
+            }
+            let _ = fs::remove_file(&tmp_path);
+            Err(first_err)
+        }
+    }
+}
 
 const NCBI_EUTILS_BASE: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 const MIN_REQUEST_INTERVAL_MS: u64 = 400; // <= 2.5 req/sec polite limit (NCBI limit is 3 req/sec without key)
@@ -294,11 +336,11 @@ impl PoliteCacheManager {
                 .timeout(Duration::from_secs(20))
                 .call()
             {
-                Ok(resp) => {
-                    if let Ok(body) = resp.into_string() {
+                Ok(resp) => match resp.into_string() {
+                    Ok(body) => {
                         if let Some((desc, seq)) = parse_single_fasta(&body) {
                             if seq.len() >= 100 {
-                                let _ = fs::write(&cache_file, &body);
+                                let _ = write_cache_file_atomic(&cache_file, &body);
                                 return Ok(FastaRecord {
                                     id: accession_spec.to_string(),
                                     accession: accession_spec.to_string(),
@@ -314,7 +356,10 @@ impl PoliteCacheManager {
                         }
                         last_err = format!("Empty or invalid FASTA body for {}", accession_spec);
                     }
-                }
+                    Err(e) => {
+                        last_err = format_sanitized_fetch_error(accession_spec, &e.to_string());
+                    }
+                },
                 Err(e) => {
                     last_err = format_sanitized_fetch_error(accession_spec, &e.to_string());
                 }
@@ -548,9 +593,14 @@ pub fn parse_accession_spec(spec: &str) -> Result<(&str, Option<usize>, Option<u
         Some((a, range)) => (a.trim(), Some(range.trim())),
         None => (trimmed, None),
     };
-    if acc.is_empty() || acc.chars().any(|c| c.is_whitespace()) {
+    if acc.is_empty()
+        || acc.contains("..")
+        || !acc
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    {
         return Err(format!(
-            "Invalid NCBI accession '{}': expected non-empty token without whitespace",
+            "Invalid NCBI accession '{}': expected non-empty [A-Za-z0-9._-] token without whitespace or query characters",
             spec
         ));
     }
@@ -611,7 +661,14 @@ pub fn read_multi_fasta_lossy_upper(path: impl AsRef<Path>) -> Vec<(String, Stri
 
 /// Reads a multi-FASTA file into [`FastaRecord`] values using raw trimmed sequence lines.
 pub fn load_fasta_records_raw(path: impl AsRef<Path>, family: &str, gene: &str) -> Vec<FastaRecord> {
-    let content = fs::read_to_string(path.as_ref()).expect("Failed reading input FASTA");
+    let p = path.as_ref();
+    let content = fs::read_to_string(p).unwrap_or_else(|e| {
+        panic!(
+            "Failed reading input FASTA {}: {}",
+            crate::privacy::redact_local_paths(&p.to_string_lossy()),
+            crate::privacy::redact_telemetry_line(&e.to_string())
+        )
+    });
     parse_multi_fasta_pairs(&content, "UNKNOWN", FastaSeqMode::RawTrimmed)
         .into_iter()
         .map(|(id, sequence)| FastaRecord {
@@ -744,5 +801,26 @@ mod fasta_parser_tests {
         assert!(parse_accession_spec("NC_003427.1:8028-6484").is_err());
         assert!(parse_accession_spec("NC_003427.1:0-100").is_err());
         assert!(parse_accession_spec("NC_003427.1:abc-8028").is_err());
+        assert!(parse_accession_spec("NC_003427.1&api_key=leak").is_err());
+        assert!(parse_accession_spec("../NC_003427.1").is_err());
+    }
+
+    #[test]
+    fn writes_and_overwrites_cache_files_atomically_without_tmp_leaks() {
+        let dir = crate::privacy::default_scratch_dir("fetch_atomic_test")
+            .join(format!("pid_{}", std::process::id()));
+        let target = dir.join("entry.fasta");
+        write_cache_file_atomic(&target, ">ACC1\nACGTACGT\n").expect("initial atomic write");
+        assert_eq!(fs::read_to_string(&target).unwrap(), ">ACC1\nACGTACGT\n");
+
+        write_cache_file_atomic(&target, ">ACC1\nTTTTGGGG\n").expect("overwrite atomic write");
+        assert_eq!(fs::read_to_string(&target).unwrap(), ">ACC1\nTTTTGGGG\n");
+
+        let leftover_tmp = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().contains(".tmp."));
+        assert!(!leftover_tmp, "no .tmp.* files should remain after atomic rename");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

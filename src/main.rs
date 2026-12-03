@@ -54,10 +54,7 @@ use std::path::{Path, PathBuf};
 fn emit_json_output<T: Serialize>(report: &T, duration_ms: u128, out_file: Option<&String>) {
     let json = match serde_json::to_string_pretty(report) {
         Ok(s) => s,
-        Err(e) => {
-            eprintln!("[bio-suite] Error: failed to serialize pipeline report: {}", e);
-            std::process::exit(1);
-        }
+        Err(e) => fail_with_redacted_error("[bio-suite] Error: failed to serialize pipeline report", e),
     };
     if let Some(path) = out_file {
         if let Some(parent) = PathBuf::from(path).parent() {
@@ -107,6 +104,31 @@ fn fail_with_redacted_error(prefix: &str, err: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
+/// Resolve the CRV Science workspace root (`CRV_WEB_ROOT` when set, else parent of
+/// `crvscience-labs/` when invoked inside it, or the current working directory).
+fn resolve_workspace_root() -> PathBuf {
+    if let Ok(root) = env::var("CRV_WEB_ROOT") {
+        let trimmed = root.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    env::current_dir()
+        .ok()
+        .and_then(|p| {
+            if p.ends_with("crvscience-labs") {
+                p.parent().map(|pp| pp.to_path_buf())
+            } else {
+                Some(p)
+            }
+        })
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn is_known_short_flag(tok: &str) -> bool {
+    matches!(tok, "-o" | "-i" | "-a" | "-r" | "-g" | "-h" | "-V")
+}
+
 /// Extract a CLI flag value supporting both `--flag value` and `--flag=value` forms.
 /// Returns `Err` if a flag is present without a following value (or immediately followed by another flag).
 fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, String> {
@@ -116,7 +138,11 @@ fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, Str
         for &flag in flags {
             if arg == flag {
                 match args.get(i + 1) {
-                    Some(val) if !val.is_empty() && !val.starts_with("--") => {
+                    Some(val)
+                        if !val.is_empty()
+                            && !val.starts_with("--")
+                            && !is_known_short_flag(val) =>
+                    {
                         return Ok(Some(val.clone()));
                     }
                     _ => {
@@ -136,6 +162,66 @@ fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, Str
         i += 1;
     }
     Ok(None)
+}
+
+fn parse_aligner_mode_arg(raw: &str) -> Result<AlignerMode, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "native" | "default" | "auto" => Ok(AlignerMode::Native),
+        "mafft" | "external-mafft" => Ok(AlignerMode::Mafft),
+        "native-mafft" | "runie-mafft" | "runie-mafft-linsi" | "linsi" | "l-ins-i"
+        | "einsi" | "e-ins-i" | "qinsi" | "q-ins-i" | "fftnsi" => Ok(AlignerMode::NativeMafft),
+        "gotoh" | "gotoh-msa" | "center-star" => Ok(AlignerMode::NativeGotoh),
+        _ => Err(format!(
+            "Unsupported --aligner '{}': expected 'native', 'mafft', 'native-mafft' (linsi|einsi|qinsi|fftnsi), or 'gotoh'",
+            raw
+        )),
+    }
+}
+
+fn parse_modeltest_mode_arg(raw: &str) -> Result<ModelTestMode, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "native" | "default" => Ok(ModelTestMode::Native),
+        "jmodeltest" | "jmodeltest2" | "jmt" => Ok(ModelTestMode::JModelTest),
+        "iqtree" | "iqtree2" | "modelfinder" => Ok(ModelTestMode::IqTree),
+        _ => Err(format!(
+            "Unsupported --modeltest '{}': expected 'native', 'jmodeltest', or 'iqtree'",
+            raw
+        )),
+    }
+}
+
+/// Detect whether `args` requests top-level help (`Some(None)`) or subcommand-specific help
+/// (`Some(Some(topic))`), supporting both `bio-suite <cmd> --help` and `bio-suite help <cmd>`.
+fn resolve_help_target<'a>(args: &'a [String]) -> Option<Option<&'a str>> {
+    let cmd = match args.get(1) {
+        None => return Some(None),
+        Some(c) => c.as_str(),
+    };
+    if matches!(cmd, "--help" | "-h") {
+        return Some(None);
+    }
+    if cmd == "help" {
+        let topic = args
+            .get(2)
+            .map(|s| s.as_str())
+            .filter(|t| !t.is_empty() && !t.starts_with('-'));
+        return Some(topic);
+    }
+    if !matches!(cmd, "supervisor" | "bio-suite-supervisor" | "gui" | "suite-gui")
+        && args.iter().skip(2).any(|a| a == "--help" || a == "-h")
+    {
+        if matches!(cmd, "agent" | "pipeline") {
+            if let Some(wf) = args
+                .get(2)
+                .map(|s| s.as_str())
+                .filter(|t| !t.is_empty() && !t.starts_with('-'))
+            {
+                return Some(Some(wf));
+            }
+        }
+        return Some(Some(cmd));
+    }
+    None
 }
 
 fn cli_flag_parse_usize(args: &[String], flags: &[&str]) -> Result<Option<usize>, String> {
@@ -456,9 +542,45 @@ fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
              Run the RuNIE candle-core + rayon Parallel-Tempering GA-MCMC pipeline synthesizer.",
         ),
         "modeltest" => Some(
-            "Usage: bio-suite modeltest [--modeltest native|jmodeltest] [--aligner native|mafft] [--out <json>]\n\
+            "Usage: bio-suite modeltest [--modeltest native|jmodeltest|iqtree] [--aligner native|mafft|native-mafft|gotoh] [--out <json>]\n\
              \n\
              Run 24-model nucleotide substitution selection (AICc/BIC) on the Carnivora COI panel.",
+        ),
+        "align-compare" | "msa-calibration" | "linsi-compare" => Some(
+            "Usage: bio-suite align-compare [--cache-dir <dir>] [--out <json>]\n\
+             \n\
+             Run the 3-way MSA calibration (Native Rust MAFFT-Mimetic v4 vs. Center-Star Gotoh v3 vs. MAFFT v7.526).",
+        ),
+        "timetree-compare" | "timetree-calibration" | "lsd2-compare" | "chronogram-compare" => Some(
+            "Usage: bio-suite timetree-compare [--cache-dir <dir>] [--out <json>]\n\
+             \n\
+             Run the 12-cohort LSD2 relaxed-clock chronogram calibration vs. IQ-TREE 2 and SciPy.",
+        ),
+        "super-blast" | "super-blast-compare" | "super-blast-calibration" | "barcode-blast" | "jit-blast" => Some(
+            "Usage: bio-suite super-blast [--out <json>]\n\
+             \n\
+             Run the 5-stage adaptive multi-biotype Super-BLAST calibration vs. Biopython and SciPy.",
+        ),
+        "sweep" | "burn-in" => Some(
+            "Usage: bio-suite sweep [--burn-in] [--cache-dir <dir>] [--out <json>]\n\
+             \n\
+             Run the cross-kingdom multi-pipeline discovery sweep (or procedural burn-in calibration with --burn-in).",
+        ),
+        "agent" | "pipeline" => Some(
+            "Usage: bio-suite agent <workflow> [OPTIONS]\n\
+             \n\
+             Dispatch any canonical bio-suite workflow (e.g., coi-barcode-cluster, chr1-unbiased-scan, modeltest).\n\
+             Run `bio-suite commands` to view all supported workflows.",
+        ),
+        "registry" => Some(
+            "Usage: bio-suite registry [--out <json>]\n\
+             \n\
+             Emit the full JSON BIO_SUITE_TOOL_REGISTRY metadata table.",
+        ),
+        "commands" | "list-commands" => Some(
+            "Usage: bio-suite commands\n\
+             \n\
+             List all canonical bio-suite subcommands grouped by category.",
         ),
         _ => None,
     }
@@ -594,7 +716,7 @@ fn print_usage() {
     println!("  bio-suite sweep                     [--burn-in] [--out runs/multi-pipeline-sweep-report.json]");
     println!("  bio-suite registry                  Print JSON tool registry ({} tools)", BIO_SUITE_TOOL_REGISTRY.len());
     println!("  bio-suite commands                  List all canonical subcommands by category");
-    println!("  bio-suite <command> --help          Show subcommand-specific options and usage");
+    println!("  bio-suite help <command>            Show subcommand-specific options (or `<command> --help`)");
 }
 
 fn print_commands_list() {
@@ -630,9 +752,11 @@ fn dispatch_pipeline(
         }
         "modeltest" => {
             let modeltest_mode = match cli_flag_value(args, &["--modeltest"]) {
-                Ok(opt) => opt
-                    .map(|s| ModelTestMode::from_cli_arg(&s))
-                    .unwrap_or(ModelTestMode::Native),
+                Ok(Some(s)) => match parse_modeltest_mode_arg(&s) {
+                    Ok(m) => m,
+                    Err(e) => fail_arg_error(&e),
+                },
+                Ok(None) => ModelTestMode::Native,
                 Err(e) => fail_arg_error(&e),
             };
             eprintln!(
@@ -657,23 +781,11 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_vertebrate_cladogram);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Tree builder calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Tree builder calibration failed", e),
             }
         }
         "coalescent-compare" | "astral-compare" | "coalescent-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tool Pair 4 Calibration: Native Rust Quartet Multispecies Coalescent (MSC + LPP + ABBA-BABA) vs. ASTRAL v5.7.8...");
             match run_coalescent_native_vs_astral_calibration(&ws_root, cache) {
                 Ok(report) => {
@@ -684,23 +796,11 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_mammalian_species_cladogram);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Coalescent calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Coalescent calibration failed", e),
             }
         }
         "selection-compare" | "codeml-compare" | "paml-compare" | "selection-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tool Pair 5 Calibration: Native Rust 61-State Goldman-Yang Codon CTMC + 4D Grid BEB vs. PAML v4.10.10 (codeml)...");
             match run_codon_selection_native_vs_paml_calibration(cache, &ws_root) {
                 Ok(report) => {
@@ -708,23 +808,11 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_site_posterior_table);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Codon selection calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Codon selection calibration failed", e),
             }
         }
         "orthology-compare" | "diamond-compare" | "orthology-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tool Pair 6 Calibration: Native Rust 4-Stage Smith-Waterman BLOSUM62, Emms-Kelly Length Normalization & RBH Orthology Engine vs. DIAMOND v2.2.8...");
             match run_orthology_native_vs_diamond_calibration(&ws_root, cache) {
                 Ok(report) => {
@@ -736,23 +824,11 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_supermatrix_cladogram);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Orthology calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Orthology calibration failed", e),
             }
         }
         "synteny-compare" | "minimap2-compare" | "synteny-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tool Pair 7 Calibration: Native Rust 4-Stage Double-Stranded (w,k)-Minimizer, Concave-Gap Chaining & SyRI SV Breakpoint Engine vs. Minimap2 v2.31-r1302...");
             match run_synteny_native_vs_minimap2_calibration(&ws_root, cache) {
                 Ok(report) => {
@@ -764,10 +840,7 @@ fn dispatch_pipeline(
                     }
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Synteny calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Synteny calibration failed", e),
             }
         }
         "gene-compare" | "prodigal-compare" | "gene-calibration" => {
@@ -778,10 +851,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_rbs_initiation_alignment);
                     emit_json_output(&report, 0, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Gene caller calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Gene caller calibration failed", e),
             }
         }
         "hmm-compare" | "hmmer-compare" | "hmm-calibration" => {
@@ -804,23 +874,11 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.total_native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Profile HMM calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Profile HMM calibration failed", e),
             }
         }
         "nonb-dna-compare" | "g4hunter-compare" | "zhunt-compare" | "nonb-dna-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tool Pair 10 Calibration: Native Rust 4-Stage Non-B DNA Engine (G4Hunter + Z-Hunt-II Partition Function + CpG Islands) vs. Reference G4Hunter & ZHunt3...");
             match run_nonb_dna_vs_g4hunter_zhunt_calibration(&ws_root, cache) {
                 Ok(report) => {
@@ -828,10 +886,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_focal_myc_pbr322_alignment);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Non-B DNA calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Non-B DNA calibration failed", e),
             }
         }
         "rna-fold-compare" | "viennarna-compare" | "rnafold-compare" | "rna-fold-calibration" => {
@@ -842,23 +897,11 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_focal_structural_alignments);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] RNA folding calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] RNA folding calibration failed", e),
             }
         }
         "na-1d2d3d-compare" | "na-3d-sweep" | "na3d-compare" | "na-structure-sweep" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Nucleic Acid 1D -> 2D -> 3D Structural Prediction & Exploratory Calibration Sweep (DNA & RNA vs. ViennaRNA v2.7.2, RNAPKplex & US-align v20261019)...");
             match run_na_1d2d3d_exploratory_calibration_sweep(&ws_root) {
                 Ok(report) => {
@@ -866,10 +909,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_focal_1d2d3d_projections);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] NA 1D->2D->3D calibration sweep failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] NA 1D->2D->3D calibration sweep failed", e),
             }
         }
         "pocket-dock-compare" | "vina-compare" | "fpocket-compare" | "docking-calibration" => {
@@ -898,10 +938,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.total_native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Pocket & docking calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pocket & docking calibration failed", e),
             }
         }
         "pangenome-compare" | "minigraph-compare" | "gfatools-compare" | "pangenome-calibration" => {
@@ -927,23 +964,11 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.total_native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Pangenome calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pangenome calibration failed", e),
             }
         }
         "phylo-2x2-compare" | "phylo-factorial" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching 2×2 Factorial Phylogenomic Calibration: [Native Aligner v2 vs. MAFFT v7.526] × [Native ModelTest vs. jModelTest v2.1.9]...");
             match run_factorial_msa_x_modeltest_calibration(&ws_root, cache) {
                 Ok(report) => {
@@ -952,23 +977,11 @@ fn dispatch_pipeline(
                     }
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] 2×2 Factorial calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] 2×2 Factorial calibration failed", e),
             }
         }
         "modeltest-compare" | "modeltest-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Head-to-Head ModelTest Calibration: Native Rust (Felsenstein Pruning + Yang G4) vs. jModelTest v2.1.9 (PhyML v3.0)...");
             match run_modeltest_native_vs_jmodeltest_calibration(&ws_root, cache) {
                 Ok(report) => {
@@ -983,23 +996,11 @@ fn dispatch_pipeline(
                     }
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] ModelTest calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] ModelTest calibration failed", e),
             }
         }
         "align-compare" | "msa-calibration" | "linsi-compare" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching 3-Way Head-to-Head MSA Calibration: Native Rust v4 MAFFT-Mimetic (runie-mafft-linsi: FFT-NS + hat3 Smith-Waterman + rDNA 18S-ITS1-5.8S-ITS2-28S Subunit Lock + dvtditr) vs. Center-Star Gotoh v3 vs. External *MAFFT v7.526...");
             match run_msa_native_vs_mafft_calibration(&ws_root, cache) {
                 Ok(report) => {
@@ -1008,10 +1009,7 @@ fn dispatch_pipeline(
                     }
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] MSA calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] MSA calibration failed", e),
             }
         }
         "mafft-native" | "runie-mafft-linsi" | "its-align" => {
@@ -1034,90 +1032,63 @@ fn dispatch_pipeline(
             eprintln!("[bio-suite] Launching Pipeline 2: {}...", workflow);
             match run_chr1_complexity_agent(cache) {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "hgt-scan" => {
             eprintln!("[bio-suite] Launching Pipeline 3: hgt-scan (Horizontal Gene Transfer & Mobile Resistome Scanner)...");
             match run_hgt_resistome_scanner_agent() {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "bgc-mine" => {
             eprintln!("[bio-suite] Launching Pipeline 4: bgc-mine (Cryptic Biosynthetic Gene Cluster & AMP Miner)...");
             match run_bgc_amp_miner_agent() {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "pseudo-loss" => {
             eprintln!("[bio-suite] Launching Pipeline 5: pseudo-loss (Lineage-Specific Pseudogenization & Trait-Loss Detector)...");
             match run_pseudogene_trait_loss_agent() {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "pan-cryptic" => {
             eprintln!("[bio-suite] Launching Pipeline 6: pan-cryptic (Pangenome Structural-Entropy & Allosteric Cryptic Target Engine)...");
             match run_pangenome_cryptic_target_agent() {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "co-evo" => {
             eprintln!("[bio-suite] Launching Pipeline 7: co-evo (Co-Evolutionary Host-Pathogen Interface & Epistatic Escape Predictor)...");
             match run_coevo_epistatic_escape_agent() {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "chrom-condensate" => {
             eprintln!("[bio-suite] Launching Pipeline 8: chrom-condensate (3D Chromatin Phase-Separation & Non-Coding RNA Scaffolder)...");
             match run_chromatin_condensate_scaffolder_agent() {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "clonal-synth" => {
             eprintln!("[bio-suite] Launching Pipeline 9: clonal-synth (Somatic Mosaicism, Clonal Entropy & Synthetic Lethal Neoantigen Engine)...");
             match run_somatic_clonal_synthetic_lethal_agent() {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "dag-chain" => {
             eprintln!("[bio-suite] Launching Master DAG Meta-Pipeline: dag-chain (Chaining Pipelines 1-9)...");
             match run_master_dag_chain_agent() {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Pipeline failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pipeline failed", e),
             }
         }
         "haplo-cluster" => {
@@ -1129,37 +1100,19 @@ fn dispatch_pipeline(
                     eprintln!("{}", report.large_dataset_cohort.visualizations.ascii_supercluster_heatmap);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Haplotype clustering failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Haplotype clustering failed", e),
             }
         }
         "sweep" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             match run_multi_pipeline_discovery_sweep(&ws_root) {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] Sweep failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Sweep failed", e),
             }
         }
         "burn-in" => match run_procedural_burnin_calibration_sweep() {
             Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-            Err(e) => {
-                eprintln!("[bio-suite] Burn-in calibration failed: {}", e);
-                std::process::exit(1);
-            }
+            Err(e) => fail_with_redacted_error("[bio-suite] Burn-in calibration failed", e),
         },
         "disease-atlas" | "disease-genes" => {
             eprintln!("[bio-suite] Building 32-Panel Human Disease & Therapeutic Pathway Atlas...");
@@ -1167,79 +1120,34 @@ fn dispatch_pipeline(
             emit_json_output(&report, report.total_duration_ms, out_file);
         }
         "apoe-sweep" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tiered APOE Discovery & Calibration Sweep (0★ Burn-In -> 1★-3★ Unpublished Calibration -> 4★-5★ Emergent Signals)...");
             match run_apoe_tiered_discovery_sweep(&ws_root, cache) {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] APOE tiered sweep failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] APOE tiered sweep failed", e),
             }
         }
         "avian-sweep" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tiered Avian Systematics Sweep across 16S, 18S, 28S & ITS (0★ Burn-In -> 1★-3★ Unpublished Calibration -> 4★-5★ Multi-Locus Partitioned Alignment)...");
             match run_avian_tiered_systematics_sweep(&ws_root, cache) {
                 Ok(report) => {
                     eprintln!("\n{}", report.combined_partitioned_focal_alignment_ascii);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Avian tiered systematics sweep failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Avian tiered systematics sweep failed", e),
             }
         }
         "bgc-round4" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching BGC calibration round 4: revision 4 rules, wider grid, second reserve set...");
             match bio_suite::bgc_mine::run_bgc_calibration_round4(&ws_root) {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] BGC calibration round 4 failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] BGC calibration round 4 failed", e),
             }
         }
         "bgc-detect" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             let fasta = match cli_flag_value(args, &["--input", "-i"]) {
                 Ok(Some(v)) => v,
                 Ok(None) => match args.get(2).filter(|a| !a.starts_with('-')) {
@@ -1264,79 +1172,34 @@ fn dispatch_pipeline(
             }
         }
         "bgc-round3" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching BGC calibration round 3: rule set V3, development grid search, frozen reserve-set evaluation...");
             match bio_suite::bgc_mine::run_bgc_calibration_round3(&ws_root) {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] BGC calibration round 3 failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] BGC calibration round 3 failed", e),
             }
         }
         "bgc-calibrate" | "bgc-round2" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching BGC calibration round 2: model source x cut-off policy, negative controls & held-out genomes...");
             match bio_suite::bgc_mine::run_bgc_calibration_round2(&ws_root) {
                 Ok(report) => emit_json_output(&report, report.total_duration_ms, out_file),
-                Err(e) => {
-                    eprintln!("[bio-suite] BGC calibration round 2 failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] BGC calibration round 2 failed", e),
             }
         }
         "bgc-compare" | "gecco-compare" | "bgc-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tool Pair 15 Calibration: Native Architecture-Aware BGC Engine vs. GECCO v0.11.0 (MIBiG 4.0 ground truth)...");
             match run_bgc_calibration_benchmark(&ws_root) {
                 Ok(report) => {
                     eprintln!("\n{}", report.ascii_master_summary_table);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] BGC calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] BGC calibration failed", e),
             }
         }
         "amr-compare" | "amrfinder-compare" | "amr-hgt-compare" | "amr-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tool Pair 14 Calibration: Native Rust Hierarchical AMR, Point-Mutation, Porin-Disruption & HGT Island Engine vs. NCBI AMRFinderPlus v4.2.7 (DB 2026-08-07.1)...");
             match run_amr_hgt_calibration_benchmark(&ws_root) {
                 Ok(report) => {
@@ -1344,23 +1207,11 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_hierarchy_walk_diagram);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] AMR & HGT calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] AMR & HGT calibration failed", e),
             }
         }
         "relax-compare" | "pseudo-loss-compare" | "macse-compare" | "pseudo-loss-calibration" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching Tool Validation #16 (RuNIE Step-Up): Native Frameshift & Stop-Codon Coding Aligner + 3-Model Branch Relaxation Engine vs. MACSE v2.07 & PAML v4.10.10 (6 Dev + 6 Untouched Reserve Cohorts)...");
             match run_pseudo_loss_calibration(&ws_root) {
                 Ok(report) => {
@@ -1376,10 +1227,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Pseudo-loss calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Pseudo-loss calibration failed", e),
             }
         }
         "mk-compare" | "mk-morpho-compare" | "mk-calibration" | "morpho-compare" => {
@@ -1405,10 +1253,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_summary_table);
                     emit_json_output(&report, report.total_native_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] RP16 supermatrix calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] RP16 supermatrix calibration failed", e),
             }
         }
         "codon-opt-compare" | "mrna-compare" | "codon-opt" => {
@@ -1442,10 +1287,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_summary_table);
                     emit_json_output(&report, report.total_native_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] ANM/KaiABC calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] ANM/KaiABC calibration failed", e),
             }
         }
         "popgen-compare" | "haplo-compare" | "msn-compare" | "fst-compare" => {
@@ -1468,10 +1310,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] PopGen/MSN calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] PopGen/MSN calibration failed", e),
             }
         }
         "popgen-tier2-validate" | "haplomap-tier2" | "popgen-plos-validate" => {
@@ -1490,10 +1329,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Tier 2 PopGen/HaploMap validation failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Tier 2 PopGen/HaploMap validation failed", e),
             }
         }
         "popgen-tier2-deep-sweep" | "haplomap-deep-sweep" | "tier2-bayesian-sweep" => {
@@ -1512,10 +1348,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Tier 2 deep calibration sweep failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Tier 2 deep calibration sweep failed", e),
             }
         }
         "popgen-tier2-blind-validate" | "haplomap-blind-validate" | "tier2-blind-validate" => {
@@ -1535,10 +1368,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Tier 2 blinded vs. context validation failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Tier 2 blinded vs. context validation failed", e),
             }
         }
         "popgen-tier3-synthesis" | "haplomap-tier3" | "tier3-popgen-synthesis" => {
@@ -1558,10 +1388,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Tier 3 scientific synthesis failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Tier 3 scientific synthesis failed", e),
             }
         }
         "chrom-compare" | "chrom-laplacian-compare" | "tad-compare" | "condensate-compare" => {
@@ -1594,10 +1421,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.total_native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] 3D Chromatin Laplacian calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] 3D Chromatin Laplacian calibration failed", e),
             }
         }
         "htt-somatic-repeat" | "htt-expansion" | "huntington-repeat" => {
@@ -1617,23 +1441,11 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] HTT somatic repeat analysis failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] HTT somatic repeat analysis failed", e),
             }
         }
         "runie" | "pipeline-inference" | "runie-sweep" | "infer-pipelines" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching RuNIE (Rust Native Inference Engine): Candle-Core Tensor + Rayon Parallel-Tempering GA-MCMC Step-Up Pipeline Synthesis & 9-Study Validation...");
             match run_runie_master_pipeline_inference(cache, &ws_root) {
                 Ok(report) => {
@@ -1642,23 +1454,11 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_markov_dag_convergence_plot);
                     emit_json_output(&report, report.total_duration_ms, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] RuNIE pipeline inference failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] RuNIE pipeline inference failed", e),
             }
         }
         "clonal-compare" | "somatic-compare" | "nnls-compare" | "chronos-compare" => {
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             eprintln!("[bio-suite] Launching 12-Cohort Somatic Clonal 96-Channel Mutational JSD, NNLS COSMIC Deconvolution & CRISPR Synthetic Lethality Calibration vs. SciPy v1.18.1 (VAL-SET-017)...");
             match run_clonal_synth_vs_scipy_calibration(&ws_root) {
                 Ok(report) => {
@@ -1667,10 +1467,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_cladogram);
                     emit_json_output(&report, report.dev_summary.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Clonal-synth SciPy calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Clonal-synth SciPy calibration failed", e),
             }
         }
         "finemap-compare" | "coloc-compare" | "abf-compare" | "finemap-calibration" => {
@@ -1724,10 +1521,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Splicing & CRISPR SciPy calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Splicing & CRISPR SciPy calibration failed", e),
             }
         }
         "complexity-compare" | "kmer-complexity-compare" | "dfa-compare" | "lz76-compare" | "complexity-calibration" => {
@@ -1748,10 +1542,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Complexity SciPy calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Complexity SciPy calibration failed", e),
             }
         }
         "super-blast" | "super-blast-compare" | "super-blast-calibration" | "barcode-blast" | "jit-blast" => {
@@ -1771,10 +1562,7 @@ fn dispatch_pipeline(
                     );
                     emit_json_output(&report, report.native_runtime_ms as u128, out_file);
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Super-BLAST calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Super-BLAST calibration failed", e),
             }
         }
         "asgard-tier1" | "heimdall-tier1" | "asgard-explore" => {
@@ -1786,10 +1574,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_summary_table);
                     emit_json_output(&report, report.native_runtime_ms as u128, Some(target_out));
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Asgard Tier 1 sweep failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Asgard Tier 1 sweep failed", e),
             }
         }
         "asgard-tier2" | "heimdall-tier2" | "asgard-blind-validate" => {
@@ -1801,25 +1586,13 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_summary_table);
                     emit_json_output(&report, report.native_runtime_ms as u128, Some(target_out));
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Asgard Tier 2 validation failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Asgard Tier 2 validation failed", e),
             }
         }
         "asgard-tier3" | "heimdall-tier3" | "asgard-synthesis" => {
             let default_out = "runs/asgard-tier3-eukaryogenesis-synthesis.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             let figures_dir = ws_root.join("labs/figures");
             eprintln!("[bio-suite] Launching Asgard Archaea (Heimdallarchaeia) Tier 3 Full Scientific Synthesis (32 Cohorts / 1.44 Mb / 64 Taxa -> 5🧪 Posterior)...");
             match bio_suite::asgard_tier_synthesis::run_asgard_tier3_scientific_synthesis(target_out, &figures_dir) {
@@ -1827,10 +1600,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_synthesis_table);
                     emit_json_output(&report, report.native_runtime_ms as u128, Some(target_out));
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Asgard Tier 3 synthesis failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Asgard Tier 3 synthesis failed", e),
             }
         }
         "ncldv-tier1" | "giant-virus-tier1" | "ncldv-explore" => {
@@ -1850,16 +1620,7 @@ fn dispatch_pipeline(
         "ncldv-tier3" | "giant-virus-tier3" | "ncldv-synthesis" => {
             let default_out = "runs/ncldv-tier3-chromatin-synthesis.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             let figures_dir = ws_root.join("labs/figures");
             eprintln!("[bio-suite] Launching Dry-Lab Nucleocytoviricota Tier 3 Full Scientific Synthesis (32 Cohorts / 1.50 Mb / 64 Taxa -> 5🧪 Posterior)...");
             let _ = bio_suite::graphical_reports::generate_tier3_ncldv_graphical_reports(&figures_dir);
@@ -1883,16 +1644,7 @@ fn dispatch_pipeline(
         "mito-tier3" | "alphaproteo-tier3" | "mito-synthesis" => {
             let default_out = "runs/mito-tier3-endosymbiosis-synthesis.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             let figures_dir = ws_root.join("labs/figures");
             eprintln!("[bio-suite] Launching Dry-Lab Alphaproteobacterial Endosymbiosis & Proto-Mitochondrial Tier 3 Full Scientific Synthesis (32 Cohorts / 1.52 Mb / 64 Taxa -> 5🧪 Posterior)...");
             let _ = bio_suite::graphical_reports::generate_tier3_mito_graphical_reports(&figures_dir);
@@ -1902,16 +1654,7 @@ fn dispatch_pipeline(
         "timetree-compare" | "timetree-calibration" | "lsd2-compare" | "chronogram-compare" => {
             let default_out = "runs/timetree-lsd2-relaxed-clock-calibration.json".to_string();
             let target_out = out_file.unwrap_or(&default_out);
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             let figures_dir = ws_root.join("labs/figures");
             eprintln!("[bio-suite] Launching Tool #35 Tier 1 Calibration Sweep: Native Rust Constrained Least-Squares Dating (LSD2), Relaxed Molecular Clock & X-Axis Time-Tree SVG Engine vs. SciPy v1.18.1 across 12 Cohorts (VAL-SET-040)...");
             match bio_suite::timetree_calibration::run_timetree_lsd2_calibration_benchmark(Some(&figures_dir)) {
@@ -1919,10 +1662,7 @@ fn dispatch_pipeline(
                     eprintln!("\n{}", report.ascii_summary_chart);
                     emit_json_output(&report, report.native_runtime_ms as u128, Some(target_out));
                 }
-                Err(e) => {
-                    eprintln!("[bio-suite] Time-tree calibration failed: {}", e);
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] Time-tree calibration failed", e),
             }
         }
         "mcmc-skyline" | "runie-mcmc" | "mcmc-compare" | "beast-compare" => {
@@ -1991,16 +1731,7 @@ fn dispatch_pipeline(
                     .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("rhinolophus_work")),
                 Err(e) => fail_arg_error(&e),
             };
-            let ws_root = env::current_dir()
-                .ok()
-                .and_then(|p| {
-                    if p.ends_with("crvscience-labs") {
-                        p.parent().map(|pp| pp.to_path_buf())
-                    } else {
-                        Some(p)
-                    }
-                })
-                .unwrap_or_else(|| PathBuf::from("."));
+            let ws_root = resolve_workspace_root();
             let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
             eprintln!("[bio-suite] Launching Asian Horseshoe Bat (Rhinolophidae) Radiation, 18-Locus Quartet Coalescent (Native vs. *ASTRAL v5.7.8) & 3-PopSet Bayesian Skyline MCMC (G=10,000, burn-in=20%)...");
             let report = bio_suite::mcmc_skyline::run_rhinolophidae_asia_astral_skyline_pipeline(&work_dir, &ws_root, cfg);
@@ -2054,13 +1785,38 @@ fn main() {
         .stack_size(16 * 1024 * 1024)
         .build_global();
     let args: Vec<String> = env::args().collect();
+
+    // Intercept top-level or per-subcommand help (`bio-suite --help`, `bio-suite help <cmd>`,
+    // `bio-suite <cmd> --help`, `bio-suite agent <wf> --help`) before creating cache directories.
+    if let Some(help_topic) = resolve_help_target(&args) {
+        match help_topic {
+            None => print_usage(),
+            Some(topic) => {
+                if let Some(help_text) = subcommand_help_text(topic) {
+                    println!("{}", help_text);
+                } else if CANONICAL_COMMANDS.contains(&topic) {
+                    println!(
+                        "Usage: bio-suite {} [--cache-dir <dir>] [--out <json>]\n\
+                         \n\
+                         Run `bio-suite --help` for global options or `bio-suite commands` for all workflows.",
+                        topic
+                    );
+                } else {
+                    eprintln!("[bio-suite] Unknown help topic: '{}'.", topic);
+                    if let Some(suggestion) = suggest_closest_command(topic) {
+                        eprintln!("[bio-suite] Did you mean '{}'?", suggestion);
+                    }
+                    eprintln!("[bio-suite] Run `bio-suite --help` or `bio-suite commands` for available subcommands.");
+                    std::process::exit(2);
+                }
+            }
+        }
+        return;
+    }
+
     let cmd = args.get(1).map(|s| s.as_str()).unwrap_or("help");
 
     match cmd {
-        "help" | "--help" | "-h" => {
-            print_usage();
-            return;
-        }
         "version" | "--version" | "-V" => {
             println!(
                 "bio-suite {} (CRV Science Labs; GPL-3.0-or-later)",
@@ -2083,28 +1839,17 @@ fn main() {
         _ => {}
     }
 
-    // Intercept per-subcommand `--help` / `-h` before creating cache directories or executing pipelines.
-    // (`supervisor` / `gui` handle their own comprehensive `--help` text directly.)
-    if !matches!(cmd, "supervisor" | "bio-suite-supervisor" | "gui" | "suite-gui")
-        && args.iter().skip(2).any(|a| a == "--help" || a == "-h")
-    {
-        if let Some(help_text) = subcommand_help_text(cmd) {
-            println!("{}", help_text);
-        } else {
-            print_usage();
-        }
-        return;
-    }
-
     let out_file = match cli_flag_value(&args, &["--out", "-o"]) {
         Ok(v) => v,
         Err(e) => fail_arg_error(&e),
     };
 
     let aligner_mode = match cli_flag_value(&args, &["--aligner"]) {
-        Ok(opt) => opt
-            .map(|s| AlignerMode::from_cli_arg(&s))
-            .unwrap_or(AlignerMode::Native),
+        Ok(Some(s)) => match parse_aligner_mode_arg(&s) {
+            Ok(mode) => mode,
+            Err(e) => fail_arg_error(&e),
+        },
+        Ok(None) => AlignerMode::Native,
         Err(e) => fail_arg_error(&e),
     };
 
@@ -2305,31 +2050,17 @@ fn main() {
                     eprintln!("\n{}", report.ascii_master_summary_table);
                     emit_json_output(&report, report.total_duration_ms, Some(target_out));
                 }
-                Err(e) => {
-                    eprintln!(
-                        "[bio-suite] blastx-compare failed: {}",
-                        bio_suite::privacy::redact_telemetry_line(&e)
-                    );
-                    std::process::exit(1);
-                }
+                Err(e) => fail_with_redacted_error("[bio-suite] blastx-compare failed", e),
             }
         }
         "align-view" | "viewer" | "aliview" | "align-snapshot" => {
             if let Err(e) = bio_suite::align_viewer::run_align_viewer_cli(&args, &cache) {
-                eprintln!(
-                    "[bio-suite align-view] Error: {}",
-                    bio_suite::privacy::redact_telemetry_line(&e)
-                );
-                std::process::exit(1);
+                fail_with_redacted_error("[bio-suite align-view] Error", e);
             }
         }
         "supervisor" | "bio-suite-supervisor" | "gui" | "suite-gui" => {
             if let Err(e) = bio_suite::supervisor::run_supervisor_cli(&args, &cache) {
-                eprintln!(
-                    "[bio-suite-supervisor] Error: {}",
-                    bio_suite::privacy::redact_telemetry_line(&e)
-                );
-                std::process::exit(1);
+                fail_with_redacted_error("[bio-suite-supervisor] Error", e);
             }
         }
         unknown => {
@@ -2346,10 +2077,13 @@ fn main() {
 #[cfg(test)]
 mod cli_tests {
     use super::{
-        cli_flag_value, levenshtein_distance, parse_extract_cds_args, parse_mafft_native_args,
-        parse_mcmc_skyline_args, parse_seqnet_runie_args, subcommand_help_text,
+        cli_flag_value, levenshtein_distance, parse_aligner_mode_arg, parse_extract_cds_args,
+        parse_mafft_native_args, parse_mcmc_skyline_args, parse_modeltest_mode_arg,
+        parse_seqnet_runie_args, resolve_help_target, subcommand_help_text,
         suggest_closest_command,
     };
+    use bio_suite::modeltest::ModelTestMode;
+    use bio_suite::phylo::AlignerMode;
     use bio_suite::runie_blastx::CdsSeederMode;
     use std::path::{Path, PathBuf};
 
@@ -2376,6 +2110,9 @@ mod cli_tests {
 
         let args_flag_next = sv(&["bio-suite", "runie", "--out", "--aligner", "mafft"]);
         assert!(cli_flag_value(&args_flag_next, &["--out", "-o"]).is_err());
+
+        let args_short_flag_next = sv(&["bio-suite", "mafft-native", "-i", "-o", "out.fa"]);
+        assert!(cli_flag_value(&args_short_flag_next, &["--input", "-i"]).is_err());
 
         let args_empty_eq = sv(&["bio-suite", "runie", "--cache-dir="]);
         assert!(cli_flag_value(&args_empty_eq, &["--cache-dir"]).is_err());
@@ -2508,11 +2245,48 @@ mod cli_tests {
             "blastx-compare",
             "runie",
             "modeltest",
+            "align-compare",
+            "timetree-compare",
+            "super-blast",
+            "sweep",
+            "burn-in",
+            "agent",
+            "registry",
+            "commands",
         ] {
             let txt = subcommand_help_text(cmd)
                 .unwrap_or_else(|| panic!("expected help text for {}", cmd));
             assert!(txt.contains("Usage: bio-suite"), "missing Usage banner for {}", cmd);
         }
         assert!(subcommand_help_text("nonexistent-cmd").is_none());
+    }
+
+    #[test]
+    fn validates_aligner_and_modeltest_modes_and_resolves_help_targets() {
+        assert_eq!(parse_aligner_mode_arg("native"), Ok(AlignerMode::Native));
+        assert_eq!(parse_aligner_mode_arg("MAFFT"), Ok(AlignerMode::Mafft));
+        assert_eq!(parse_aligner_mode_arg("linsi"), Ok(AlignerMode::NativeMafft));
+        assert_eq!(parse_aligner_mode_arg("gotoh"), Ok(AlignerMode::NativeGotoh));
+        assert!(parse_aligner_mode_arg("bogus-aligner").is_err());
+
+        assert_eq!(parse_modeltest_mode_arg("native"), Ok(ModelTestMode::Native));
+        assert_eq!(parse_modeltest_mode_arg("jModelTest"), Ok(ModelTestMode::JModelTest));
+        assert_eq!(parse_modeltest_mode_arg("iqtree2"), Ok(ModelTestMode::IqTree));
+        assert!(parse_modeltest_mode_arg("bogus-mt").is_err());
+
+        let bare = sv(&["bio-suite"]);
+        assert_eq!(resolve_help_target(&bare), Some(None));
+        let top_help = sv(&["bio-suite", "help"]);
+        assert_eq!(resolve_help_target(&top_help), Some(None));
+        let sub_help = sv(&["bio-suite", "help", "extract-cds"]);
+        assert_eq!(resolve_help_target(&sub_help), Some(Some("extract-cds")));
+        let flag_help = sv(&["bio-suite", "mafft-native", "--help"]);
+        assert_eq!(resolve_help_target(&flag_help), Some(Some("mafft-native")));
+        let agent_help = sv(&["bio-suite", "agent", "modeltest", "-h"]);
+        assert_eq!(resolve_help_target(&agent_help), Some(Some("modeltest")));
+        let supervisor_passthrough = sv(&["bio-suite", "supervisor", "--help"]);
+        assert_eq!(resolve_help_target(&supervisor_passthrough), None);
+        let normal_run = sv(&["bio-suite", "runie", "--out", "r.json"]);
+        assert_eq!(resolve_help_target(&normal_run), None);
     }
 }

@@ -46,8 +46,8 @@ fn rewrite_path(token: &str) -> String {
 }
 
 /// Replace absolute local paths (`C:\Users\...`, `C:/...`, `\\?\C:\...`, `\\?\UNC\...`,
-/// `\\server\share\...`, `/Users/...`, `/home/...`, `/mnt/<drive>/...`) in free text,
-/// such as captured stdout/stderr of external tools.
+/// `\\server\share\...`, `file:///...`, `/Users/...`, `/home/...`, `/root/...`, `/mnt/<drive>/...`)
+/// in free text, such as captured stdout/stderr of external tools.
 pub fn redact_local_paths(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
@@ -73,20 +73,46 @@ pub fn redact_local_paths(text: &str) -> String {
             && chars[i] == '\\'
             && chars[i + 1] == '\\'
             && chars[i + 2].is_ascii_alphanumeric();
-        let tail = if chars[i] == '/' {
+        let tail = if matches!(chars[i], '/' | 'f' | 'F') {
             Some(&text[char_offset(&chars, i)..])
         } else {
             None
         };
+        let file_uri = at_boundary
+            && tail.is_some_and(|t| {
+                t.len() >= 8
+                    && t.as_bytes()[..7].eq_ignore_ascii_case(b"file://")
+                    && (t.as_bytes()[7] == b'/'
+                        || (t.len() >= 17
+                            && t.as_bytes()[7..17].eq_ignore_ascii_case(b"localhost/")))
+            });
         let unix_home = at_boundary
             && tail.is_some_and(|t| {
                 t.starts_with("/Users/")
                     || t.starts_with("/home/")
+                    || t.starts_with("/root/")
                     || (t.len() >= 7
                         && t.starts_with("/mnt/")
                         && t.as_bytes()[5].is_ascii_alphabetic()
                         && t.as_bytes()[6] == b'/')
             });
+        if file_uri {
+            let start = i;
+            while i < chars.len() && is_path_char(chars[i]) {
+                i += 1;
+            }
+            let token: String = chars[start..i].iter().collect();
+            let without_scheme = &token[7..];
+            let path_part = if without_scheme.len() >= 10
+                && without_scheme.as_bytes()[..10].eq_ignore_ascii_case(b"localhost/")
+            {
+                &without_scheme[9..]
+            } else {
+                without_scheme
+            };
+            out.push_str(&rewrite_path(path_part));
+            continue;
+        }
         if windows_abs || windows_ext || windows_unc || unix_home {
             let start = i;
             while i < chars.len() && is_path_char(chars[i]) {
@@ -209,6 +235,20 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
         } else {
             core.to_string()
         }
+    } else if let Some((k, v)) = core.split_once(':') {
+        let k_lower = k.to_ascii_lowercase();
+        if !v.is_empty()
+            && matches!(
+                k_lower.as_str(),
+                "x-api-key" | "api-key" | "authorization" | "bearer" | "basic"
+            )
+            && !(k_lower == "authorization"
+                && (v.eq_ignore_ascii_case("bearer") || v.eq_ignore_ascii_case("basic")))
+        {
+            format!("{}:[redacted-cred]", k)
+        } else {
+            core.to_string()
+        }
     } else {
         core.to_string()
     };
@@ -217,8 +257,8 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
 }
 
 /// Redact query-string credentials (`api_key=`, `token=`, `password=`, `secret=`, `email=`, `%40`),
-/// URL userinfo (`https://user:pass@host`), bare email addresses, and `Bearer`/`Basic` auth tokens
-/// from log lines while preserving whitespace and punctuation.
+/// URL userinfo (`https://user:pass@host`), bare email addresses, and `Authorization` / `Bearer` /
+/// `Basic` / `X-API-Key` auth tokens from log lines while preserving whitespace and punctuation.
 pub fn redact_url_credentials(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let bytes = text.as_bytes();
@@ -243,7 +283,13 @@ pub fn redact_url_credentials(text: &str) -> String {
             i += 1;
         }
         let tok = &text[start..i];
+        let trimmed = tok.trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ':'));
         if redact_next_auth_value {
+            // Preserve `Bearer` / `Basic` scheme keywords after `Authorization:` and redact the token that follows.
+            if trimmed.eq_ignore_ascii_case("bearer") || trimmed.eq_ignore_ascii_case("basic") {
+                out.push_str(tok);
+                continue;
+            }
             redact_next_auth_value = false;
             let trail_len = tok
                 .bytes()
@@ -256,15 +302,25 @@ pub fn redact_url_credentials(text: &str) -> String {
             continue;
         }
 
-        let trimmed = tok.trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ':'));
         if trimmed.eq_ignore_ascii_case("bearer")
             || trimmed.eq_ignore_ascii_case("basic")
+            || trimmed.eq_ignore_ascii_case("authorization")
             || trimmed.eq_ignore_ascii_case("x-api-key")
             || trimmed.eq_ignore_ascii_case("api-key")
         {
             out.push_str(tok);
             redact_next_auth_value = true;
             continue;
+        }
+
+        if let Some((k, v)) = trimmed.split_once(':') {
+            if k.eq_ignore_ascii_case("authorization")
+                && (v.eq_ignore_ascii_case("bearer") || v.eq_ignore_ascii_case("basic"))
+            {
+                out.push_str(tok);
+                redact_next_auth_value = true;
+                continue;
+            }
         }
 
         out.push_str(&redact_single_url_or_cred_token(tok));
@@ -549,6 +605,18 @@ mod tests {
             redact_local_paths(r"err:\\?\C:\Users\alice\AppData\Local\Temp\seq.fna"),
             "err:seq.fna"
         );
+        assert_eq!(
+            redact_local_paths("uri=file:///C:/Users/alice/Documents/Code/crvscience-labs/src/main.rs ok"),
+            "uri=src/main.rs ok"
+        );
+        assert_eq!(
+            redact_local_paths("uri=file:///home/alice/crvscience-labs/runs/r.json and file://localhost/Users/alice/tmp/raw.fa"),
+            "uri=runs/r.json and raw.fa"
+        );
+        assert_eq!(
+            redact_local_paths("root=/root/crvscience-labs/cache/a.fa json=\"C:\\\\Users\\\\alice\\\\crvscience-labs\\\\runs\\\\x.json\""),
+            "root=cache/a.fa json=\"runs/x.json\""
+        );
     }
 
     #[test]
@@ -568,6 +636,14 @@ mod tests {
         assert_eq!(
             redact_url_credentials("mirror ftp://user:pw@ftp.ncbi.nlm.nih.gov/genomes/x.fna.gz X-API-Key: ncbi-key-999"),
             "mirror ftp://[redacted-cred]@ftp.ncbi.nlm.nih.gov/genomes/x.fna.gz X-API-Key: [redacted-cred]"
+        );
+        assert_eq!(
+            redact_url_credentials("compact X-API-Key:ncbi-compact-777 Authorization:rawtok999 Authorization:Bearer jwt-compact-1"),
+            "compact X-API-Key:[redacted-cred] Authorization:[redacted-cred] Authorization:Bearer [redacted-cred]"
+        );
+        assert_eq!(
+            redact_url_credentials("raw Authorization: my-raw-secret-token ok"),
+            "raw Authorization: [redacted-cred] ok"
         );
         assert_eq!(
             redact_url_credentials("contact=labs@crvscience.com or labs@crvscience.com ok"),

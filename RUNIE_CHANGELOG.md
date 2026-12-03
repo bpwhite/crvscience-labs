@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.20` — December 2026)
+## Summary Telemetry (`v2.0.21` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **55 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-055`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **56 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-056`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,21 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.21`] — 2026-12-03 — Complete `bio-suite` CLI Error-Privacy Redaction, Strict Mode/Flag Validation, `help <subcommand>` Ergonomics, `file://` URI & Compact Auth Header Redaction, and Atomic `fetch` Cache Writes (`RN-2026-056`)
+
+- **Entry ID**: `RN-2026-056`
+- **Affected Modules & Docs**: `src/main.rs` (`resolve_workspace_root`, `is_known_short_flag`, `cli_flag_value`, `parse_aligner_mode_arg`, `parse_modeltest_mode_arg`, `resolve_help_target`, `subcommand_help_text`, `dispatch_pipeline`, `main`, `cli_tests`), `src/privacy.rs` (`redact_local_paths`, `redact_single_url_or_cred_token`, `redact_url_credentials`, `privacy::tests`), `src/fetch.rs` (`write_cache_file_atomic`, `PoliteCacheManager::fetch_ncbi_fasta_slice`, `parse_accession_spec`, `load_fasta_records_raw`, `fasta_parser_tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Gap Identified**:
+  1. In `src/main.rs`, 53 pipeline/calibration `Err(e)` arms still emitted raw `eprintln!("[bio-suite] ...: {}", e)` without privacy redaction, 26 subcommands duplicated inline `env::current_dir()` workspace-root resolution without honoring `CRV_WEB_ROOT`, `--aligner` / `--modeltest` silently fell back to `Native` on typos, `cli_flag_value` could consume a short flag (`-o`) as a missing option value, and `bio-suite help <subcommand>` ignored `<subcommand>`.
+  2. In `src/privacy.rs`, `redact_local_paths` did not strip `file:///` / `file://localhost/` URIs or `/root/` home paths, and `redact_url_credentials` missed compact colon-delimited credentials (`X-API-Key:secret`, `Authorization:rawtok`, `Authorization:Bearer <jwt>`) and raw `Authorization: <token>` headers.
+  3. In `src/fetch.rs`, `PoliteCacheManager::fetch_ncbi_fasta_slice` silently dropped `resp.into_string()` I/O errors (returning `Err("")`) and wrote FASTA cache files non-atomically, `parse_accession_spec` allowed URL query/path metacharacters (`&`, `?`, `/`, `..`), and `load_fasta_records_raw` panicked without redacted path context.
+- **Implementation**:
+  - Routed all remaining 53 error exits in `src/main.rs` through `fail_with_redacted_error`, consolidated all 26 `ws_root` blocks into `resolve_workspace_root()`, added strict `parse_aligner_mode_arg` / `parse_modeltest_mode_arg` and short-flag missing-value detection in `cli_flag_value`, added `resolve_help_target` (`bio-suite help <cmd>`, `bio-suite <cmd> --help`, `bio-suite agent <wf> --help`), and expanded `subcommand_help_text` across 18 primary workflows.
+  - Hardened `src/privacy.rs` for `file:///` and `file://localhost/` URIs, `/root/` paths, compact colon-delimited header secrets (`X-API-Key:<val>`, `Authorization:<val>`, `Authorization:Bearer <jwt>`), and space-delimited `Authorization: <token>` headers.
+  - Added `write_cache_file_atomic` (unique sibling `.tmp.<pid>.<seq>` + rename), explicit `resp.into_string()` redacted error capture, strict `[A-Za-z0-9._-]` / no-`..` accession validation in `parse_accession_spec`, and redacted-path panic diagnostics in `load_fasta_records_raw` in `src/fetch.rs`; added unit tests across `privacy::tests`, `fetch::fasta_parser_tests`, and `bio-suite` `cli_tests`, and synchronized `README.md` and `RUNIE_CHANGELOG.md` to `v2.0.21`.
+
+---
 
 ### [`v2.0.20`] — 2026-12-03 — 100% Repo-Wide NaN-Safe Float Total-Order Migration (All Remaining Library & Binary Modules), Overflow-Safe Log-Sum-Exp Wakefield ABF Fine-Mapping & Universal Static `core_fidelity` Guardrail (`RN-2026-055`)
 

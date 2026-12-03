@@ -8,7 +8,7 @@ use crate::align_viewer::{
     AlignmentColorScheme, AlignmentViewerState, AlignmentWorkspace, ConsensusMatchMode,
     GeneticCodeTable, SoftwareFrameBuffer, ViewAlphabetMode,
 };
-use crate::mcmc_skyline::{parse_phylo_tree, ParsedPhyloNode};
+use crate::mcmc_skyline::{parse_phylo_tree, CombinatorialSweepChain, ParsedPhyloNode};
 use crate::supervisor::{GeneratedFigureArtifact, RunieComparisonRow, SupervisorRunManifest};
 use crate::supervisor_study::{DetailedPopsetSkyline, MultiCompartmentStudyReport};
 use serde::{Deserialize, Serialize};
@@ -262,11 +262,238 @@ pub(crate) fn truncate_word_clean(s: &str, max_chars: usize) -> String {
     }
     let sub: String = chars[..max_chars].iter().collect();
     if let Some(pos) = sub.rfind(' ') {
-        if pos > max_chars / 2 {
-            return sub[..pos].trim_end_matches(|c: char| c == ',' || c == ';' || c == '(').to_string();
+        if sub[..pos].chars().count() > max_chars / 2 {
+            return sub[..pos]
+                .trim_end_matches(|c: char| c == ',' || c == ';' || c == '(')
+                .to_string();
         }
     }
     sub
+}
+
+#[inline]
+fn finite_or(v: f64, fallback: f64) -> f64 {
+    if v.is_finite() {
+        v
+    } else {
+        fallback
+    }
+}
+
+/// Constructs a right-handed 3D orthonormal frame `(e1, e2, n)` from two reference directions,
+/// falling back deterministically to a non-collinear cardinal axis when either vector is
+/// zero-length, non-finite, or collinear (preventing degenerate 1D/NaN 3D ligand projections).
+pub(crate) fn build_orthonormal_frame_3d(
+    raw_u: (f64, f64, f64),
+    raw_v: (f64, f64, f64),
+) -> ((f64, f64, f64), (f64, f64, f64), (f64, f64, f64)) {
+    let norm = |v: (f64, f64, f64)| -> Option<(f64, f64, f64)> {
+        if !v.0.is_finite() || !v.1.is_finite() || !v.2.is_finite() {
+            return None;
+        }
+        let l = (v.0 * v.0 + v.1 * v.1 + v.2 * v.2).sqrt();
+        if l > 1e-6 && l.is_finite() {
+            Some((v.0 / l, v.1 / l, v.2 / l))
+        } else {
+            None
+        }
+    };
+    let dot = |a: (f64, f64, f64), b: (f64, f64, f64)| a.0 * b.0 + a.1 * b.1 + a.2 * b.2;
+    let cross = |a: (f64, f64, f64), b: (f64, f64, f64)| {
+        (
+            a.1 * b.2 - a.2 * b.1,
+            a.2 * b.0 - a.0 * b.2,
+            a.0 * b.1 - a.1 * b.0,
+        )
+    };
+    let e1 = norm(raw_u).unwrap_or((1.0, 0.0, 0.0));
+    let v_cand = norm(raw_v).unwrap_or((0.0, 1.0, 0.0));
+    let proj = dot(v_cand, e1);
+    let e2 = norm((
+        v_cand.0 - proj * e1.0,
+        v_cand.1 - proj * e1.1,
+        v_cand.2 - proj * e1.2,
+    ))
+    .unwrap_or_else(|| {
+        let fallback_axis = if e1.0.abs() < 0.9 {
+            (1.0, 0.0, 0.0)
+        } else {
+            (0.0, 1.0, 0.0)
+        };
+        let d = dot(fallback_axis, e1);
+        norm((
+            fallback_axis.0 - d * e1.0,
+            fallback_axis.1 - d * e1.1,
+            fallback_axis.2 - d * e1.2,
+        ))
+        .unwrap_or((0.0, 1.0, 0.0))
+    });
+    let n = norm(cross(e1, e2)).unwrap_or((0.0, 0.0, 1.0));
+    (e1, e2, n)
+}
+
+/// Selects up to 8 Regime-1 substitution-model sweep chains for Figure 5 Panel C, sorted
+/// deterministically by ascending finite BIC (with `global_rank` tie-break) and falling back
+/// cleanly to all finite chains when no `RY3`/`Regime 1` tag is present.
+pub(crate) fn select_fig5_regime1_chains(
+    chains: &[CombinatorialSweepChain],
+) -> Vec<&CombinatorialSweepChain> {
+    let mut selected: Vec<&CombinatorialSweepChain> = chains
+        .iter()
+        .filter(|c| c.bic.is_finite() && (c.regime_id.contains("RY3") || c.regime_id.contains("Regime 1")))
+        .collect();
+    if selected.is_empty() {
+        selected = chains.iter().filter(|c| c.bic.is_finite()).collect();
+    }
+    selected.sort_by(|a, b| {
+        crate::prng_util::cmp_f64_asc_nan_last(a.bic, b.bic)
+            .then_with(|| a.global_rank.cmp(&b.global_rank))
+            .then_with(|| a.model_name.cmp(&b.model_name))
+    });
+    selected.truncate(8);
+    selected
+}
+
+/// Locates a codon-framed motif window `(start_1b, end_1b, motif_start_1b, motif_end_1b, hover_col_1b)`
+/// safely for Supplemental Figures S1/S3 without panicking or emitting out-of-bounds spans on
+/// empty or short (`< 3 bp`) alignments.
+pub(crate) fn select_codon_motif_window(
+    ws: &AlignmentWorkspace,
+    code: GeneticCodeTable,
+    patterns: &[&str],
+    window_codons: usize,
+) -> (usize, usize, usize, usize, usize) {
+    let total_cols = ws.alignment_length;
+    if total_cols == 0 {
+        return (1, 1, 1, 1, 1);
+    }
+    let n_codons = total_cols / 3;
+    if n_codons == 0 {
+        return (1, total_cols, 1, total_cols, 1);
+    }
+    let win_cod = window_codons.max(1).min(n_codons);
+    let mut seq0_aa = String::with_capacity(n_codons);
+    let mut cons_aa = String::with_capacity(n_codons);
+    for c in 0..n_codons {
+        let p = c * 3;
+        if let Some(s0) = ws.sequences.first() {
+            if p + 2 < s0.aligned_dna.len() {
+                seq0_aa.push(
+                    code.translate_codon(
+                        s0.aligned_dna[p],
+                        s0.aligned_dna[p + 1],
+                        s0.aligned_dna[p + 2],
+                    ) as char,
+                );
+            }
+        }
+        let cons_bytes = ws.consensus_dna_string.as_bytes();
+        if p + 2 < cons_bytes.len() {
+            cons_aa.push(
+                code.translate_codon(cons_bytes[p], cons_bytes[p + 1], cons_bytes[p + 2]) as char,
+            );
+        } else if p < ws.column_stats.len() {
+            cons_aa.push(ws.column_stats[p].consensus_aa as char);
+        }
+    }
+    let mut hit_codon = n_codons / 2;
+    let mut motif_cod_s = hit_codon.saturating_sub(4);
+    let mut motif_cod_e = (motif_cod_s + 8).min(n_codons).max(motif_cod_s + 1);
+    for pat in patterns {
+        if let Some(idx) = seq0_aa.find(pat).or_else(|| cons_aa.find(pat)) {
+            let offset = pat.find('C').unwrap_or(pat.len() / 2);
+            hit_codon = (idx + offset).min(n_codons - 1);
+            motif_cod_s = idx;
+            motif_cod_e = (idx + pat.len()).min(n_codons).max(idx + 1);
+            break;
+        }
+    }
+    let lead_codons = 5usize.min(win_cod / 3);
+    let start_cod = motif_cod_s
+        .saturating_sub(lead_codons)
+        .min(n_codons.saturating_sub(win_cod));
+    let end_cod = (start_cod + win_cod).min(n_codons).max(start_cod + 1);
+    let s1 = (start_cod * 3 + 1).clamp(1, total_cols);
+    let e1 = (end_cod * 3).clamp(s1, total_cols);
+    let m_s1 = (motif_cod_s * 3 + 1).clamp(s1, e1);
+    let m_e1 = (motif_cod_e * 3).clamp(m_s1, e1);
+    let hover_col = (hit_codon * 3 + 1).clamp(s1, e1);
+    (s1, e1, m_s1, m_e1, hover_col)
+}
+
+/// Locates a dense, low-gap internal rDNA/rRNA window `(start_1b, end_1b)` for Supplemental
+/// Figure S2, bounds-checked for arbitrary alignment lengths including empty and `< target_win`
+/// alignments (eliminating slice out-of-bounds panics when `alignment_length < 80`).
+pub(crate) fn select_dense_rdna_window(ws: &AlignmentWorkspace, target_win: usize) -> (usize, usize) {
+    let avail = ws.alignment_length.min(ws.column_stats.len());
+    if avail == 0 {
+        return (1, 1);
+    }
+    let win = target_win.max(1).min(avail);
+    let max_start0 = avail - win;
+    let margin = (avail / 12).clamp(0, 42).min(max_start0 / 2);
+    let interior_end_incl = max_start0.saturating_sub(margin);
+
+    let mut best_s = margin + 1;
+    let mut best_score = f64::NEG_INFINITY;
+    if margin <= interior_end_incl {
+        for start0 in margin..=interior_end_incl {
+            let slice = &ws.column_stats[start0..start0 + win];
+            let mean_gap = slice.iter().map(|c| c.gap_fraction).sum::<f64>() / (win as f64);
+            if !mean_gap.is_finite() || mean_gap > 0.12 {
+                continue;
+            }
+            let worst_row_gaps = ws
+                .sequences
+                .iter()
+                .take(32)
+                .map(|s| {
+                    s.aligned_dna
+                        .get(start0..start0 + win)
+                        .map(|sub| sub.iter().filter(|&&b| b == b'-').count())
+                        .unwrap_or(0)
+                })
+                .max()
+                .unwrap_or(0);
+            if worst_row_gaps * 5 > win {
+                continue;
+            }
+            let conserved_stem = slice
+                .iter()
+                .filter(|c| c.gap_fraction <= 0.06 && c.conservation_fraction >= 0.85)
+                .count();
+            let structured_indel = slice
+                .iter()
+                .filter(|c| c.gap_fraction > 0.02 && c.gap_fraction <= 0.55)
+                .count();
+            let var_cols = slice
+                .iter()
+                .filter(|c| c.is_variable && c.gap_fraction <= 0.15)
+                .count();
+            let sc = (conserved_stem.min(52) as f64) * 1.8
+                + (structured_indel.min(18) as f64) * 2.6
+                + (var_cols.min(22) as f64) * 2.4
+                - mean_gap * 80.0;
+            if sc > best_score {
+                best_score = sc;
+                best_s = start0 + 1;
+            }
+        }
+    }
+    if !best_score.is_finite() {
+        let mut min_gap = f64::INFINITY;
+        for start0 in 0..=max_start0 {
+            let slice = &ws.column_stats[start0..start0 + win];
+            let mg = slice.iter().map(|c| c.gap_fraction).sum::<f64>() / (win as f64);
+            if mg.is_finite() && mg < min_gap {
+                min_gap = mg;
+                best_s = start0 + 1;
+            }
+        }
+    }
+    let s1 = best_s.clamp(1, avail);
+    let e1 = (s1 + win - 1).min(avail);
+    (s1, e1)
 }
 
 pub(crate) fn build_balanced_sector_clade(
@@ -4400,7 +4627,7 @@ fn render_bemisia_fig5_selection_and_sweep(
             by,
             xml_esc(&fam.family_code),
             xml_esc(&short_fam_titles[fi]),
-            fam.selection_result.m0_omega,
+            finite_or(fam.selection_result.m0_omega, 0.0),
             fam.selection_result.beb_sites_p95_count
         ));
 
@@ -4436,11 +4663,17 @@ fn render_bemisia_fig5_selection_and_sweep(
                     ry,
                     aa_bg(aa_ch)
                 ));
+                let aa_esc = match aa_ch {
+                    '<' => "&lt;".to_string(),
+                    '>' => "&gt;".to_string(),
+                    '&' => "&amp;".to_string(),
+                    c => c.to_string(),
+                };
                 svg.push_str(&format!(
                     r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="monospace" font-size="10.2" font-weight="800" fill="#0f172a">{}</text>"##,
                     cx + 7.5,
                     ry + 13.5,
-                    aa_ch
+                    aa_esc
                 ));
             }
         }
@@ -4451,15 +4684,35 @@ fn render_bemisia_fig5_selection_and_sweep(
     svg.push_str(r##"<rect x="20" y="482" width="520" height="36" rx="8" fill="#0f172a"/>"##);
     svg.push_str(r##"<text x="36" y="505" font-size="11.5" font-weight="800" fill="#f8fafc">Panel B | 61-State Goldman-Yang Codon Selection (ω₀, ω₂ &amp; 4D BEB)</text>"##);
     fb.fill_rect(20, 482, 520, 36, (15, 23, 42));
+    fb.draw_text(
+        36,
+        494,
+        "Panel B | 61-State Goldman-Yang Codon Selection",
+        (248, 250, 252),
+        1,
+        Some(490),
+    );
 
     let fam_short_names = &theme.fig5_panel_b_fam_names;
     for (fi, fam) in study.functional_families.iter().take(4).enumerate() {
         let fy = 544.0 + (fi as f64) * 136.0;
         let sel = &fam.selection_result;
-        let om0 = sel.m0_omega.clamp(0.01, 0.80);
-        let bw0 = (om0 / 0.60).min(1.0) * 240.0;
-        let om2 = sel.m2a_omega2.clamp(1.0, 4.5);
-        let bw2 = (om2 / 4.2).min(1.0) * 260.0;
+        let m0_w = finite_or(sel.m0_omega, 0.0);
+        let m2a_w0 = finite_or(sel.m2a_omega0, 0.0);
+        let m2a_p0_pct = finite_or(sel.m2a_p0, 0.0).clamp(0.0, 1.0) * 100.0;
+        let m2a_w2 = finite_or(sel.m2a_omega2, 1.0);
+        let m2a_p2_pct = finite_or(sel.m2a_p2, 0.0).clamp(0.0, 1.0) * 100.0;
+        let m2a_k = finite_or(sel.m2a_kappa, 1.0);
+        let lrt_stat = finite_or(sel.lrt_m2a_vs_m1a_stat, 0.0);
+        let lrt_p = finite_or(sel.lrt_m2a_vs_m1a_pvalue, 1.0);
+        let br_fg = finite_or(sel.branch_fg_omega1, 0.0);
+        let br_bg = finite_or(sel.branch_bg_omega0, 0.0);
+
+        // Keep bars within x = 46..206 (160 px max) so metric text stays strictly inside x <= 518 (< 526 right border)
+        let om0 = m0_w.clamp(0.01, 0.80);
+        let bw0 = ((om0 / 0.60).min(1.0) * 160.0).max(14.0);
+        let om2 = m2a_w2.clamp(1.0, 4.5);
+        let bw2 = ((om2 / 4.5).min(1.0) * 160.0).max(18.0);
         svg.push_str(&format!(
             r##"<rect x="34" y="{:.1}" width="492" height="122" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.0"/>"##,
             fy - 16.0
@@ -4467,45 +4720,45 @@ fn render_bemisia_fig5_selection_and_sweep(
         svg.push_str(&format!(
             r##"<text x="46" y="{:.1}" font-size="10.2" font-weight="800" fill="#0f172a">{} ({} codons; κ = {:.2})</text>"##,
             fy + 2.0,
-            xml_esc(&fam_short_names[fi]),
+            xml_esc(&truncate_word_clean(&fam_short_names[fi], 42)),
             fam.aligned_codons,
-            sel.m2a_kappa
+            m2a_k
         ));
         // Purifying / Global M0 bar
         svg.push_str(&format!(
             r##"<rect x="46" y="{:.1}" width="{:.1}" height="18" rx="4" fill="#0284c7"/>"##,
             fy + 12.0,
-            bw0.max(14.0)
+            bw0
         ));
         svg.push_str(&format!(
-            r##"<text x="{:.1}" y="{:.1}" font-size="9.2" font-weight="700" fill="#1e293b">Global M0 ω = {:.4} | Purifying ω₀ = {:.4} ({:.1}%)</text>"##,
-            54.0 + bw0.max(14.0),
+            r##"<text x="{:.1}" y="{:.1}" font-size="8.8" font-weight="700" fill="#1e293b">M0 ω = {:.4} | ω₀ = {:.4} ({:.1}%)</text>"##,
+            54.0 + bw0,
             fy + 25.0,
-            sel.m0_omega,
-            sel.m2a_omega0,
-            sel.m2a_p0 * 100.0
+            m0_w,
+            m2a_w0,
+            m2a_p0_pct
         ));
         // Diversifying M2a omega_2 bar
         svg.push_str(&format!(
             r##"<rect x="46" y="{:.1}" width="{:.1}" height="18" rx="4" fill="#7c3aed"/>"##,
             fy + 38.0,
-            bw2.max(18.0)
+            bw2
         ));
         svg.push_str(&format!(
-            r##"<text x="{:.1}" y="{:.1}" font-size="9.2" font-weight="800" fill="#4c1d95">M2a ω₂ = {:.3} ({:.1}%) | BEB p≥0.95 = {} sites</text>"##,
-            54.0 + bw2.max(18.0),
+            r##"<text x="{:.1}" y="{:.1}" font-size="8.8" font-weight="800" fill="#4c1d95">M2a ω₂ = {:.3} ({:.1}%) | BEB p≥0.95 = {} sites</text>"##,
+            54.0 + bw2,
             fy + 51.0,
-            sel.m2a_omega2,
-            sel.m2a_p2 * 100.0,
+            m2a_w2,
+            m2a_p2_pct,
             sel.beb_sites_p95_count
         ));
         svg.push_str(&format!(
-            r##"<text x="46" y="{:.1}" font-size="8.8" fill="#475569">LRT 2ΔlnL (M2a vs M1a) = {:.2} (p = {:.2e}) | Branch ω_fg / ω_bg = {:.3} / {:.3}</text>"##,
+            r##"<text x="46" y="{:.1}" font-size="8.6" fill="#475569">LRT 2ΔlnL (M2a vs M1a) = {:.2} (p = {:.2e}) | Branch ω_fg / ω_bg = {:.3} / {:.3}</text>"##,
             fy + 82.0,
-            sel.lrt_m2a_vs_m1a_stat,
-            sel.lrt_m2a_vs_m1a_pvalue,
-            sel.branch_fg_omega1,
-            sel.branch_bg_omega0
+            lrt_stat,
+            lrt_p,
+            br_fg,
+            br_bg
         ));
     }
 
@@ -4514,16 +4767,25 @@ fn render_bemisia_fig5_selection_and_sweep(
     svg.push_str(r##"<rect x="556" y="482" width="520" height="36" rx="8" fill="#0f172a"/>"##);
     svg.push_str(r##"<text x="572" y="505" font-size="11.5" font-weight="800" fill="#f8fafc">Panel C | 32-Chain RuNIE Sweep (RCFV, Marginal ln L &amp; BIC)</text>"##);
     fb.fill_rect(556, 482, 520, 36, (15, 23, 42));
+    fb.draw_text(
+        572,
+        494,
+        "Panel C | 32-Chain RuNIE Sweep (RCFV, ln L & BIC)",
+        (248, 250, 252),
+        1,
+        Some(490),
+    );
 
+    let rcfv_denom = finite_or(study.rcfv_raw0, 0.03).max(0.03);
     let reg_bars = [
-        ("1st: RY3 + Hygiene (5 Beakers)", study.rcfv_ry3, study.regime1_ry3_marginal_ln_l, "#0284c7"),
-        ("2nd: Codon-12 (5 Beakers)", study.rcfv_codon12, study.regime2_codon12_marginal_ln_l, "#0d9488"),
-        ("3rd: Unrecoded 4-State (4 Beakers)", study.rcfv_unrec4, study.regime3_unrec4_marginal_ln_l, "#2563eb"),
-        ("4th: 0-Beaker Control (Rejected)", study.rcfv_raw0, study.regime4_raw0_marginal_ln_l, "#dc2626"),
+        ("1st: RY3 + Hygiene (5 Beakers)", finite_or(study.rcfv_ry3, 0.0), finite_or(study.regime1_ry3_marginal_ln_l, 0.0), "#0284c7"),
+        ("2nd: Codon-12 (5 Beakers)", finite_or(study.rcfv_codon12, 0.0), finite_or(study.regime2_codon12_marginal_ln_l, 0.0), "#0d9488"),
+        ("3rd: Unrecoded 4-State (4 Beakers)", finite_or(study.rcfv_unrec4, 0.0), finite_or(study.regime3_unrec4_marginal_ln_l, 0.0), "#2563eb"),
+        ("4th: 0-Beaker Control (Rejected)", finite_or(study.rcfv_raw0, 0.0), finite_or(study.regime4_raw0_marginal_ln_l, 0.0), "#dc2626"),
     ];
     for (ri, &(rlbl, rcfv_v, lnl_v, col)) in reg_bars.iter().enumerate() {
         let ry = 544.0 + (ri as f64) * 82.0;
-        let rw = (rcfv_v / (study.rcfv_raw0.max(0.03))).clamp(0.06, 1.0) * 245.0;
+        let rw = (rcfv_v / rcfv_denom).clamp(0.06, 1.0) * 205.0;
         svg.push_str(&format!(
             r##"<text x="574" y="{:.1}" font-size="10.0" font-weight="800" fill="#0f172a">{}</text>"##,
             ry, xml_esc(rlbl)
@@ -4533,7 +4795,7 @@ fn render_bemisia_fig5_selection_and_sweep(
             ry + 9.0, rw, col
         ));
         svg.push_str(&format!(
-            r##"<text x="{:.1}" y="{:.1}" font-size="9.3" font-weight="700" fill="#1e293b">RCFV = {:.4} | ln L = {:.1}</text>"##,
+            r##"<text x="{:.1}" y="{:.1}" font-size="9.1" font-weight="700" fill="#1e293b">RCFV = {:.4} | ln L = {:.1}</text>"##,
             582.0 + rw,
             ry + 22.5,
             rcfv_v,
@@ -4544,12 +4806,7 @@ fn render_bemisia_fig5_selection_and_sweep(
     // Bottom sub-card in Panel C: 8-Model Substitution Hierarchy inside Regime 1 (`RY3`)
     svg.push_str(r##"<rect x="572" y="876" width="488" height="212" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.1"/>"##);
     svg.push_str(r##"<text x="586" y="897" font-size="9.8" font-weight="800" fill="#0f172a">Regime 1 (RY3) 8-Model Felsenstein Pruning Hierarchy (BIC Improvement)</text>"##);
-    let r1_chains: Vec<_> = study
-        .combinatorial_sweep_32_chains
-        .iter()
-        .filter(|c| c.regime_id.contains("RY3"))
-        .take(8)
-        .collect();
+    let r1_chains = select_fig5_regime1_chains(&study.combinatorial_sweep_32_chains);
     if !r1_chains.is_empty() {
         let min_bic = r1_chains.iter().map(|c| c.bic).fold(f64::INFINITY, f64::min);
         let max_bic = r1_chains.iter().map(|c| c.bic).fold(f64::NEG_INFINITY, f64::max);
@@ -4557,12 +4814,13 @@ fn render_bemisia_fig5_selection_and_sweep(
         for (mi, ch) in r1_chains.iter().enumerate() {
             let my = 916.0 + (mi as f64) * 20.5;
             let rel_fit = (1.0 - ((ch.bic - min_bic).max(0.0) / bic_span)).clamp(0.14, 1.0);
-            let mw = rel_fit * 210.0;
-            let mcol = if ch.global_rank == 1 { "#059669" } else { "#0284c7" };
+            let mw = rel_fit * 175.0;
+            let is_winner = ch.global_rank == 1 || (mi == 0 && (ch.bic - min_bic).abs() < 1e-6);
+            let mcol = if is_winner { "#059669" } else { "#0284c7" };
             svg.push_str(&format!(
                 r##"<text x="586" y="{:.1}" font-size="8.4" font-family="monospace" font-weight="700" fill="#334155">{}</text>"##,
                 my + 10.0,
-                xml_esc(&ch.model_name)
+                xml_esc(&truncate_word_clean(&ch.model_name, 16))
             ));
             svg.push_str(&format!(
                 r##"<rect x="692" y="{:.1}" width="{:.1}" height="12" rx="2.5" fill="{}"/>"##,
@@ -4573,7 +4831,7 @@ fn render_bemisia_fig5_selection_and_sweep(
                 698.0 + mw,
                 my + 9.5,
                 ch.bic - min_bic,
-                if ch.global_rank == 1 { " (Winner)" } else { "" }
+                if is_winner { " (Winner)" } else { "" }
             ));
         }
     }
@@ -4586,6 +4844,14 @@ fn render_bemisia_fig5_selection_and_sweep(
         xml_esc(&theme.fig5_panel_d_header)
     ));
     fb.fill_rect(1092, 482, 488, 36, (15, 23, 42));
+    fb.draw_text(
+        1108,
+        494,
+        &theme.fig5_panel_d_header,
+        (248, 250, 252),
+        1,
+        Some(460),
+    );
 
     if let Some(pdb) = manifest.pdb_structures.first() {
         // --- Upper Sub-Viewport (`y = 526..806`): 3D Microsomal P450 Protein Ribbon Fold ---
@@ -4619,6 +4885,7 @@ fn render_bemisia_fig5_selection_and_sweep(
                 .collect();
             let max_span = rot_cas
                 .iter()
+                .filter(|(rx, ry, rz)| rx.is_finite() && ry.is_finite() && rz.is_finite())
                 .map(|(rx, ry, _)| rx.abs().max(ry.abs()))
                 .fold(10.0_f64, f64::max);
             let f_scale = 104.0 / max_span;
@@ -4633,21 +4900,32 @@ fn render_bemisia_fig5_selection_and_sweep(
 
             let mut z_prims: Vec<(f64, String)> = Vec::with_capacity(pdb.atoms.len() + 64);
 
-            // Contiguous smooth cubic-Bezier C-alpha segments (never bridge missing disordered loop gaps!)
+            // Contiguous smooth cubic-Bezier C-alpha segments (never bridge across chains or disordered loop gaps!)
+            let is_ca_contiguous = |prev: &crate::supervisor::PdbCaAtom, next: &crate::supervisor::PdbCaAtom| {
+                prev.chain_id == next.chain_id
+                    && next.residue_seq > prev.residue_seq
+                    && next.residue_seq <= prev.residue_seq + 2
+                    && prev.x.is_finite()
+                    && prev.y.is_finite()
+                    && prev.z.is_finite()
+                    && next.x.is_finite()
+                    && next.y.is_finite()
+                    && next.z.is_finite()
+            };
             for i in 0..pdb.atoms.len().saturating_sub(1) {
                 let a0 = &pdb.atoms[i];
                 let a1 = &pdb.atoms[i + 1];
-                if a1.residue_seq > a0.residue_seq + 2 {
+                if !is_ca_contiguous(a0, a1) {
                     continue;
                 }
                 let p1 = rot_cas[i];
                 let p2 = rot_cas[i + 1];
-                let p0 = if i > 0 && a0.residue_seq <= pdb.atoms[i - 1].residue_seq + 2 {
+                let p0 = if i > 0 && is_ca_contiguous(&pdb.atoms[i - 1], a0) {
                     rot_cas[i - 1]
                 } else {
                     p1
                 };
-                let p3 = if i + 2 < pdb.atoms.len() && pdb.atoms[i + 2].residue_seq <= a1.residue_seq + 2 {
+                let p3 = if i + 2 < pdb.atoms.len() && is_ca_contiguous(a1, &pdb.atoms[i + 2]) {
                     rot_cas[i + 2]
                 } else {
                     p2
@@ -4837,10 +5115,6 @@ fn render_bemisia_fig5_selection_and_sweep(
                 pdb.het_atoms.iter().map(|h| h.y).sum::<f64>() / n_h,
                 pdb.het_atoms.iter().map(|h| h.z).sum::<f64>() / n_h,
             );
-            let norm3 = |v: (f64, f64, f64)| -> (f64, f64, f64) {
-                let l = (v.0 * v.0 + v.1 * v.1 + v.2 * v.2).sqrt().max(1e-6);
-                (v.0 / l, v.1 / l, v.2 / l)
-            };
             let dot3 = |a: (f64, f64, f64), b: (f64, f64, f64)| -> f64 {
                 a.0 * b.0 + a.1 * b.1 + a.2 * b.2
             };
@@ -4851,10 +5125,10 @@ fn render_bemisia_fig5_selection_and_sweep(
             let r_ref = find_het("O6")
                 .or_else(|| find_het("N7"))
                 .unwrap_or((c_het.0, c_het.1 + 3.0, c_het.2));
-            let e1 = norm3((b_ref.0 - p_ref.0, b_ref.1 - p_ref.1, b_ref.2 - p_ref.2));
-            let p_tmp = (r_ref.0 - p_ref.0, r_ref.1 - p_ref.1, r_ref.2 - p_ref.2);
-            let p_dot = dot3(p_tmp, e1);
-            let p2 = norm3((p_tmp.0 - p_dot * e1.0, p_tmp.1 - p_dot * e1.1, p_tmp.2 - p_dot * e1.2));
+            let (e1, p2, _) = build_orthonormal_frame_3d(
+                (b_ref.0 - p_ref.0, b_ref.1 - p_ref.1, b_ref.2 - p_ref.2),
+                (r_ref.0 - p_ref.0, r_ref.1 - p_ref.1, r_ref.2 - p_ref.2),
+            );
 
             let uv_raw: Vec<(f64, f64)> = pdb
                 .het_atoms
@@ -5111,30 +5385,13 @@ fn render_bemisia_fig5_selection_and_sweep(
             let nb = find_het("NB").unwrap_or((fe.0, fe.1 + 2.0, fe.2));
             let nd = find_het("ND").unwrap_or((fe.0, fe.1 - 2.0, fe.2));
 
-            let norm3 = |v: (f64, f64, f64)| -> (f64, f64, f64) {
-                let l = (v.0 * v.0 + v.1 * v.1 + v.2 * v.2).sqrt().max(1e-6);
-                (v.0 / l, v.1 / l, v.2 / l)
-            };
             let dot3 = |a: (f64, f64, f64), b: (f64, f64, f64)| -> f64 {
                 a.0 * b.0 + a.1 * b.1 + a.2 * b.2
             };
-            let cross3 = |a: (f64, f64, f64), b: (f64, f64, f64)| -> (f64, f64, f64) {
-                (
-                    a.1 * b.2 - a.2 * b.1,
-                    a.2 * b.0 - a.0 * b.2,
-                    a.0 * b.1 - a.1 * b.0,
-                )
-            };
-
-            let e1 = norm3((na.0 - nc.0, na.1 - nc.1, na.2 - nc.2));
-            let b_raw = (nb.0 - nd.0, nb.1 - nd.1, nb.2 - nd.2);
-            let b_dot = dot3(b_raw, e1);
-            let p2 = norm3((
-                b_raw.0 - b_dot * e1.0,
-                b_raw.1 - b_dot * e1.1,
-                b_raw.2 - b_dot * e1.2,
-            ));
-            let mut n_vec = norm3(cross3(e1, p2));
+            let (e1, p2, mut n_vec) = build_orthonormal_frame_3d(
+                (na.0 - nc.0, na.1 - nc.1, na.2 - nc.2),
+                (nb.0 - nd.0, nb.1 - nd.1, nb.2 - nd.2),
+            );
             if let Some((sgx, sgy, sgz, _, _)) = pdb.proximal_cys_sg {
                 let sg_rel = (sgx - fe.0, sgy - fe.1, sgz - fe.2);
                 if dot3(sg_rel, n_vec) > 0.0 {
@@ -5218,39 +5475,49 @@ fn render_bemisia_fig5_selection_and_sweep(
             // 3. Proximal Cys-Sγ axial heme-thiolate coordination bond (`Fe-Sγ = 2.35 Å`)
             if let Some((sgx, sgy, sgz, cys_num, fe_sg_dist)) = pdb.proximal_cys_sg {
                 let sg_xy = proj_hem(sgx, sgy, sgz);
-                let sy_clamped = sg_xy.1.max(fe_xy.1 + 30.0).min(1038.0);
+                let sx_clamped = finite_or(sg_xy.0, fe_xy.0).clamp(1124.0, 1548.0);
+                let sy_clamped = finite_or(sg_xy.1, fe_xy.1 + 36.0)
+                    .max(fe_xy.1 + 30.0)
+                    .min(1038.0);
+                let pill_w = 194.0_f64;
+                let pill_x = if sx_clamped + 16.0 + pill_w <= 1558.0 {
+                    sx_clamped + 16.0
+                } else {
+                    (sx_clamped - 16.0 - pill_w).clamp(1118.0, 1558.0 - pill_w)
+                };
                 svg.push_str(&format!(
                     r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="3.4"/>"##,
-                    fe_xy.0, fe_xy.1, sg_xy.0, sy_clamped
+                    fe_xy.0, fe_xy.1, sx_clamped, sy_clamped
                 ));
                 svg.push_str(&format!(
                     r##"<circle cx="{:.1}" cy="{:.1}" r="6.2" fill="#eab308" stroke="#713f12" stroke-width="1.3"/>"##,
-                    sg_xy.0, sy_clamped
+                    sx_clamped, sy_clamped
                 ));
                 svg.push_str(&format!(
                     r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.8" font-weight="900" fill="#422006">Sγ</text>"##,
-                    sg_xy.0, sy_clamped + 2.4
+                    sx_clamped, sy_clamped + 2.4
                 ));
                 svg.push_str(&format!(
-                    r##"<rect x="{:.1}" y="{:.1}" width="194" height="20" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.1"/>"##,
-                    sg_xy.0 + 16.0,
-                    sy_clamped - 10.0
+                    r##"<rect x="{:.1}" y="{:.1}" width="{:.0}" height="20" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.1"/>"##,
+                    pill_x,
+                    sy_clamped - 10.0,
+                    pill_w
                 ));
                 if is_bacterial {
                     svg.push_str(&format!(
                         r##"<text x="{:.1}" y="{:.1}" font-size="8.0" font-weight="800" fill="#92400e">Cys400 (ORF Cys{}) Sγ–Fe³⁺ = {:.2} Å</text>"##,
-                        sg_xy.0 + 22.0,
+                        pill_x + 6.0,
                         sy_clamped + 3.0,
                         cys_num,
-                        fe_sg_dist
+                        finite_or(fe_sg_dist, 0.0)
                     ));
                 } else {
                     svg.push_str(&format!(
                         r##"<text x="{:.1}" y="{:.1}" font-size="8.2" font-weight="800" fill="#92400e">Cys{} Sγ–Fe³⁺ = {:.2} Å (Thiolate)</text>"##,
-                        sg_xy.0 + 22.0,
+                        pill_x + 6.0,
                         sy_clamped + 3.0,
                         cys_num,
-                        fe_sg_dist
+                        finite_or(fe_sg_dist, 0.0)
                     ));
                 }
             }
@@ -5289,78 +5556,32 @@ fn render_bemisia_fig5_selection_and_sweep(
         }
         }
 
-        let tpl_footer = if is_col4_1li1 {
-            format!(
-                "Template {} | {} Cα + {} HET | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-                pdb.template_pdb_code.split(" (").next().unwrap_or("1LI1_A"),
-                pdb.atoms.len(),
-                pdb.het_atoms.len(),
-                pdb.kabsch_rmsd_angstrom,
-                pdb.tm_score
-            )
+        let (tpl_name, het_unit) = if is_col4_1li1 {
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("1LI1_A"), "HET")
         } else if is_pipt_4j05 {
-            format!(
-                "Template {} | {} Cα + {} PO₄ | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-                pdb.template_pdb_code.split(" (").next().unwrap_or("4J05_A"),
-                pdb.atoms.len(),
-                pdb.het_atoms.len(),
-                pdb.kabsch_rmsd_angstrom,
-                pdb.tm_score
-            )
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("4J05_A"), "PO₄")
         } else if is_abo_1lzi {
-            format!(
-                "Template {} | {} Cα + {} UDP/MN | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-                pdb.template_pdb_code.split(" (").next().unwrap_or("1LZI_A"),
-                pdb.atoms.len(),
-                pdb.het_atoms.len(),
-                pdb.kabsch_rmsd_angstrom,
-                pdb.tm_score
-            )
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("1LZI_A"), "UDP/MN")
         } else if is_rh1_1u19 {
-            format!(
-                "Template {} | {} Cα + {} RET | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-                pdb.template_pdb_code.split(" (").next().unwrap_or("1U19_A"),
-                pdb.atoms.len(),
-                pdb.het_atoms.len(),
-                pdb.kabsch_rmsd_angstrom,
-                pdb.tm_score
-            )
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("1U19_A"), "RET")
         } else if is_prestin_7lgu {
-            format!(
-                "Template {} | {} Cα + {} Cl⁻ | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-                pdb.template_pdb_code.split(" (").next().unwrap_or("7LGU Chain A"),
-                pdb.atoms.len(),
-                pdb.het_atoms.len(),
-                pdb.kabsch_rmsd_angstrom,
-                pdb.tm_score
-            )
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("7LGU Chain A"), "Cl⁻")
         } else if is_non_heme {
-            format!(
-                "Template {} | {} Cα + {} GDP/MG | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-                pdb.template_pdb_code.split(" (").next().unwrap_or("1BYU_A"),
-                pdb.atoms.len(),
-                pdb.het_atoms.len(),
-                pdb.kabsch_rmsd_angstrom,
-                pdb.tm_score
-            )
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("1BYU_A"), "GDP/MG")
         } else if is_bacterial {
-            format!(
-                "Template 1BU7_A (1.65 Å) | {} Cα + {} HEM | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-                pdb.atoms.len(),
-                pdb.het_atoms.len(),
-                pdb.kabsch_rmsd_angstrom,
-                pdb.tm_score
-            )
+            ("1BU7_A (1.65 Å)", "HEM")
         } else {
-            format!(
-                "Template {} | {} Cα + {} HET | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-                pdb.template_pdb_code.split(" (").next().unwrap_or("1TQN_A"),
-                pdb.atoms.len(),
-                pdb.het_atoms.len(),
-                pdb.kabsch_rmsd_angstrom,
-                pdb.tm_score
-            )
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("1TQN_A"), "HET")
         };
+        let tpl_footer = format!(
+            "Template {} | {} Cα + {} {} | Kabsch RMSD = {:.3} Å | TM = {:.4}",
+            tpl_name,
+            pdb.atoms.len(),
+            pdb.het_atoms.len(),
+            het_unit,
+            finite_or(pdb.kabsch_rmsd_angstrom, 0.0),
+            finite_or(pdb.tm_score, 0.0)
+        );
         svg.push_str(&format!(
             r##"<text x="1336" y="1080" text-anchor="middle" font-size="8.8" font-weight="800" fill="#0f172a">{}</text>"##,
             xml_esc(&tpl_footer)
@@ -5427,15 +5648,36 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
         .map(|r| count_parsed_phylo_tips(&r))
         .filter(|&k| k > 0)
         .unwrap_or(fallback_n_phy);
-    let n1_age = study.calibrated_nodes.first().map(|n| n.age_ma).unwrap_or(0.0);
-    let n8_age = study.calibrated_nodes.get(7).map(|n| n.age_ma).unwrap_or(0.0);
+    let first_cal = study.calibrated_nodes.first();
+    let last_cal = study.calibrated_nodes.last();
+    let n1_age = first_cal.map(|n| finite_or(n.age_ma, 0.0)).unwrap_or(0.0);
+    let n_last_age = last_cal.map(|n| finite_or(n.age_ma, 0.0)).unwrap_or(0.0);
+    let first_node_lbl = first_cal
+        .map(|n| n.node_id.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Node I");
+    let last_node_lbl = last_cal
+        .map(|n| n.node_id.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Node I");
+    let node_range_lbl = {
+        let a = first_node_lbl.strip_prefix("Node ").unwrap_or(first_node_lbl).trim();
+        let b = last_node_lbl.strip_prefix("Node ").unwrap_or(last_node_lbl).trim();
+        if study.calibrated_nodes.is_empty() {
+            "Nodes (none)".to_string()
+        } else if a == b {
+            first_node_lbl.to_string()
+        } else {
+            format!("Nodes {}–{}", a, b)
+        }
+    };
     let msa_s = study.stage_msa_ms as f64 / 1000.0;
     let mt_s = study.stage_modeltest_ms as f64 / 1000.0;
     let ml_s = study.stage_ml_ufboot_ms as f64 / 1000.0;
     let msc_ms = study.msc_regime1_ry3.wall_clock_ms;
     let pop_s = study.stage_popsets_mcmc_ms as f64 / 1000.0;
     let tot_s = study.total_wall_clock_ms as f64 / 1000.0;
-    let rcfv_drop_pct = if study.rcfv_unrec4 > 0.0 {
+    let rcfv_drop_pct = if study.rcfv_unrec4.is_finite() && study.rcfv_unrec4 > 0.0 && study.rcfv_ry3.is_finite() {
         ((study.rcfv_unrec4 - study.rcfv_ry3) / study.rcfv_unrec4) * 100.0
     } else {
         0.0
@@ -5469,7 +5711,8 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
         .unwrap_or(-2.0 * study.regime4_raw0_marginal_ln_l + (k_branches + 1.0) * ln_super_cols);
     let b_lbl = infer_bootstrap_count_label(manifest);
 
-    let pop_cohorts = study.popset_skylines.len().max(1);
+    let pop_cohorts = study.popset_skylines.len();
+    let pop_denom = pop_cohorts.max(1) as f64;
     let pop_n_tot: usize = study.popset_skylines.iter().map(|p| p.num_isolates).sum();
     let pop_axis_a_n: usize = study
         .popset_skylines
@@ -5487,25 +5730,27 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
         .popset_skylines
         .iter()
         .map(|p| p.ess)
+        .filter(|v| v.is_finite())
         .fold(f64::INFINITY, f64::min);
     let pop_min_ess_disp = if pop_min_ess.is_finite() { pop_min_ess } else { 0.0 };
     let pop_max_rhat = study
         .popset_skylines
         .iter()
         .map(|p| p.rhat)
+        .filter(|v| v.is_finite())
         .fold(0.0_f64, f64::max);
-    let pop_ry3_lnl: f64 = study.popset_skylines.iter().map(|p| p.runie_ry3_marginal_ln_l).sum();
-    let pop_cod_lnl: f64 = study.popset_skylines.iter().map(|p| p.codon12_ln_l).sum();
-    let pop_unr_lnl: f64 = study.popset_skylines.iter().map(|p| p.unrec4_ln_l).sum();
-    let pop_raw_lnl: f64 = study.popset_skylines.iter().map(|p| p.raw0_ln_l).sum();
-    let pop_rcfv_ry3 = study.popset_skylines.iter().map(|p| p.rcfv_ry3).sum::<f64>()
-        / pop_cohorts as f64;
-    let pop_rcfv_cod = study.popset_skylines.iter().map(|p| p.rcfv_codon12).sum::<f64>()
-        / pop_cohorts as f64;
-    let pop_rcfv_unr = study.popset_skylines.iter().map(|p| p.rcfv_unrecoded).sum::<f64>()
-        / pop_cohorts as f64;
-    let pop_rcfv_raw = study.popset_skylines.iter().map(|p| p.rcfv_raw0).sum::<f64>()
-        / pop_cohorts as f64;
+    let pop_ry3_lnl: f64 = study.popset_skylines.iter().map(|p| finite_or(p.runie_ry3_marginal_ln_l, 0.0)).sum();
+    let pop_cod_lnl: f64 = study.popset_skylines.iter().map(|p| finite_or(p.codon12_ln_l, 0.0)).sum();
+    let pop_unr_lnl: f64 = study.popset_skylines.iter().map(|p| finite_or(p.unrec4_ln_l, 0.0)).sum();
+    let pop_raw_lnl: f64 = study.popset_skylines.iter().map(|p| finite_or(p.raw0_ln_l, 0.0)).sum();
+    let pop_rcfv_ry3 = study.popset_skylines.iter().map(|p| finite_or(p.rcfv_ry3, 0.0)).sum::<f64>()
+        / pop_denom;
+    let pop_rcfv_cod = study.popset_skylines.iter().map(|p| finite_or(p.rcfv_codon12, 0.0)).sum::<f64>()
+        / pop_denom;
+    let pop_rcfv_unr = study.popset_skylines.iter().map(|p| finite_or(p.rcfv_unrecoded, 0.0)).sum::<f64>()
+        / pop_denom;
+    let pop_rcfv_raw = study.popset_skylines.iter().map(|p| finite_or(p.rcfv_raw0, 0.0)).sum::<f64>()
+        / pop_denom;
     let (pop_bic_ry3, pop_bic_cod, pop_bic_unr, pop_bic_raw): (f64, f64, f64, f64) =
         study.popset_skylines.iter().fold((0.0, 0.0, 0.0, 0.0), |acc, p| {
             let ln_n = (p.aligned_cols_bp.max(2) as f64).ln();
@@ -5650,7 +5895,7 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             } else if is_universal_ae {
                 format!("• SSU/LSU rRNA: {} cols", study.mito_aligned_cols)
             } else if is_nuclear_code1 {
-                "• 18S+28S rRNA: 3660 cols".to_string()
+                format!("• 18S+28S rRNA: {} cols", study.mito_aligned_cols)
             } else {
                 format!("• Mito: {} cols", study.mito_aligned_cols)
             },
@@ -5697,8 +5942,8 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
         (
             "A6. TimeTreeLSD2 Clock",
             format!("• {} Fossil Calibrations", manifest.calibrated_nodes.iter().filter(|c| c.age_ma > 0.0).count()),
-            format!("• Root Node I: {:.1} Ma", n1_age),
-            format!("• Crown Node VIII: {:.1} Ma", n8_age),
+            format!("• Root {}: {:.1} Ma", first_node_lbl, n1_age),
+            format!("• Crown {}: {:.1} Ma", last_node_lbl, n_last_age),
             format!("• 100% 2-Sided 95% HPD"),
             "#ecfdf5",
             "#059669",
@@ -5710,6 +5955,7 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
     let widths = [136i32, 136, 142, 138, 136, 130];
     for (i, (head, b1, b2, b3, b4, fill_hex, stroke_hex, acc_hex)) in a_boxes.iter().enumerate() {
         let bw = widths[i];
+        let max_line_chars = ((bw - 14).max(40) as usize) / 4;
         svg.push_str(&format!(
             r##"  <rect x="{}" y="50" width="{}" height="92" rx="5" fill="{}" stroke="{}" stroke-width="1.4"/>
   <text x="{}" y="66" font-size="8.2" font-weight="800" fill="#0f172a">{}</text>
@@ -5723,16 +5969,16 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             fill_hex,
             stroke_hex,
             bx + 7,
-            xml_esc(head),
+            xml_esc(&truncate_word_clean(head, max_line_chars)),
             bx + 7,
-            xml_esc(b1),
+            xml_esc(&truncate_word_clean(b1, max_line_chars)),
             bx + 7,
-            xml_esc(b2),
+            xml_esc(&truncate_word_clean(b2, max_line_chars)),
             bx + 7,
-            xml_esc(b3),
+            xml_esc(&truncate_word_clean(b3, max_line_chars)),
             bx + 7,
             acc_hex,
-            xml_esc(b4),
+            xml_esc(&truncate_word_clean(b4, max_line_chars)),
         ));
         fb.fill_rect(bx, 50, bw, 92, (248, 250, 252));
         fb.stroke_rect(bx, 50, bw, 92, (100, 116, 139));
@@ -5936,6 +6182,7 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
     let mut bx_b = 26i32;
     for (i, (head, b1, b2, b3, b4, fill_hex, stroke_hex, acc_hex)) in b_boxes.iter().enumerate() {
         let bw = widths[i];
+        let max_line_chars = ((bw - 14).max(40) as usize) / 4;
         svg.push_str(&format!(
             r##"  <rect x="{}" y="292" width="{}" height="92" rx="5" fill="{}" stroke="{}" stroke-width="1.4"/>
   <text x="{}" y="308" font-size="8.2" font-weight="800" fill="#0f172a">{}</text>
@@ -5949,16 +6196,16 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             fill_hex,
             stroke_hex,
             bx_b + 7,
-            xml_esc(head),
+            xml_esc(&truncate_word_clean(head, max_line_chars)),
             bx_b + 7,
-            xml_esc(b1),
+            xml_esc(&truncate_word_clean(b1, max_line_chars)),
             bx_b + 7,
-            xml_esc(b2),
+            xml_esc(&truncate_word_clean(b2, max_line_chars)),
             bx_b + 7,
-            xml_esc(b3),
+            xml_esc(&truncate_word_clean(b3, max_line_chars)),
             bx_b + 7,
             acc_hex,
-            xml_esc(b4),
+            xml_esc(&truncate_word_clean(b4, max_line_chars)),
         ));
         fb.fill_rect(bx_b, 292, bw, 92, (248, 250, 252));
         fb.stroke_rect(bx_b, 292, bw, 92, (100, 116, 139));
@@ -6119,8 +6366,13 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
     } else {
         (0, 0.0, 0.0, 0.0, 0.0, [pop_s, pop_s, pop_s, pop_s])
     };
+    let coh_suffix = format!("{} coh", pop_cohorts);
     let fmt_pop_boot = |pct: f64, suffix: &str| -> String {
-        format!("{:.1}% (B={}, {})", pct, pop_b_k, suffix)
+        if pop_cohorts == 0 || pop_b_k == 0 {
+            "N/A".to_string()
+        } else {
+            format!("{:.1}% (B={}, {})", finite_or(pct, 0.0), pop_b_k, suffix)
+        }
     };
     let c_rows: [(
         &str,
@@ -6142,14 +6394,20 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             short_model(r0, "RY3 + GTR+F+R4"),
             format!("super-blast → gotoh-msa ({} Loci) → RY3/4-St → ModelTest → ML+UFBoot2 → TimeTreeLSD2", msc_loci),
             format!(
-                "{}-taxon {} supermatrix (L = {} cols); cuts RCFV by {:.1}%; Nodes I–VIII ({:.1}–{:.1} Ma)",
-                n_phy, theme.fig6_clade_label, study.supermatrix_aligned_cols, rcfv_drop_pct, n1_age, n8_age
+                "{}-taxon {} (L={} cols); -RCFV {:.1}%; {} ({:.1}–{:.1} Ma)",
+                n_phy,
+                truncate_word_clean(&theme.fig6_clade_label, 22),
+                study.supermatrix_aligned_cols,
+                rcfv_drop_pct,
+                node_range_lbl,
+                n1_age,
+                n_last_age
             ),
-            format!("{:.2}", r0_lnl),
-            format!("{:.2}", bic_for_row(r0, r0_lnl, bic_r1)),
-            format!("{:.4}", r0.map(|r| r.rcfv).unwrap_or(study.rcfv_ry3)),
+            format!("{:.2}", finite_or(r0_lnl, 0.0)),
+            format!("{:.2}", finite_or(bic_for_row(r0, r0_lnl, bic_r1), 0.0)),
+            format!("{:.4}", finite_or(r0.map(|r| r.rcfv).unwrap_or(study.rcfv_ry3), 0.0)),
             fmt_fig6_boot(r0),
-            format!("{:+.2} SD", r0.map(|r| r.posterior_z).unwrap_or(0.0)),
+            format!("{:+.2} SD", finite_or(r0.map(|r| r.posterior_z).unwrap_or(0.0), 0.0)),
             format!("{:.2} s", msa_s + mt_s + ml_s),
             "#ecfdf5",
             "#10b981",
@@ -6161,14 +6419,14 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             format!("super-blast -> gotoh-msa ({} Loci) -> {} -> ModelTest -> ML+UFBoot2 -> LSD2", msc_loci, if r1_model.contains("Unrecoded") { "Unrecoded-4" } else { "Codon-12" }),
             format!(
                 "Empirical ModelTest carryover; Δln L = {:.2} nats vs. Rank 1; Quartet MSC Q = {:.4}",
-                r1_lnl - r0_lnl,
-                study.msc_regime1_ry3.normalized_quartet_score
+                finite_or(r1_lnl - r0_lnl, 0.0),
+                finite_or(study.msc_regime1_ry3.normalized_quartet_score, 0.0)
             ),
-            format!("{:.2}", r1_lnl),
-            format!("{:.2}", bic_for_row(r1, r1_lnl, bic_r2)),
-            format!("{:.4}", r1.map(|r| r.rcfv).unwrap_or(study.rcfv_codon12)),
+            format!("{:.2}", finite_or(r1_lnl, 0.0)),
+            format!("{:.2}", finite_or(bic_for_row(r1, r1_lnl, bic_r2), 0.0)),
+            format!("{:.4}", finite_or(r1.map(|r| r.rcfv).unwrap_or(study.rcfv_codon12), 0.0)),
             fmt_fig6_boot(r1),
-            format!("{:+.2} SD", r1.map(|r| r.posterior_z).unwrap_or(0.0)),
+            format!("{:+.2} SD", finite_or(r1.map(|r| r.posterior_z).unwrap_or(0.0), 0.0)),
             format!("{:.2} s", msa_s + mt_s + ml_s),
             "#f8fafc",
             "#cbd5e1",
@@ -6180,14 +6438,14 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             format!("super-blast -> gotoh-msa ({} Loci) -> {} -> ModelTest -> ML+UFBoot2 -> LSD2", msc_loci, if r2_model.contains("Unrecoded") { "Unrecoded-4" } else { "Codon-12" }),
             format!(
                 "Retains compositional skew (RCFV = {:.4}); Δln L = {:.2} nats vs. Rank 1",
-                r2.map(|r| r.rcfv).unwrap_or(study.rcfv_unrec4),
-                r2_lnl - r0_lnl
+                finite_or(r2.map(|r| r.rcfv).unwrap_or(study.rcfv_unrec4), 0.0),
+                finite_or(r2_lnl - r0_lnl, 0.0)
             ),
-            format!("{:.2}", r2_lnl),
-            format!("{:.2}", bic_for_row(r2, r2_lnl, bic_r3)),
-            format!("{:.4}", r2.map(|r| r.rcfv).unwrap_or(study.rcfv_unrec4)),
+            format!("{:.2}", finite_or(r2_lnl, 0.0)),
+            format!("{:.2}", finite_or(bic_for_row(r2, r2_lnl, bic_r3), 0.0)),
+            format!("{:.4}", finite_or(r2.map(|r| r.rcfv).unwrap_or(study.rcfv_unrec4), 0.0)),
             fmt_fig6_boot(r2),
-            format!("{:+.2} SD", r2.map(|r| r.posterior_z).unwrap_or(0.0)),
+            format!("{:+.2} SD", finite_or(r2.map(|r| r.posterior_z).unwrap_or(0.0), 0.0)),
             format!("{:.2} s", msa_s + ml_s),
             "#fffbeb",
             "#fcd34d",
@@ -6199,14 +6457,14 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             format!("Raw Unphased Alignment ({} UNVERIFIED Anomalies + AT Skew) → ModelTest → BIONJ-NNI", study.quarantined_records_on_disk),
             format!(
                 "Δln L = {:+.2} nats vs. Rank 1; Quartet MSC Q = {:.4}; logged to 0-Beaker dump",
-                r3_lnl - r0_lnl,
-                study.msc_regime4_raw0.normalized_quartet_score
+                finite_or(r3_lnl - r0_lnl, 0.0),
+                finite_or(study.msc_regime4_raw0.normalized_quartet_score, 0.0)
             ),
-            format!("{:.2}", r3_lnl),
-            format!("{:.2}", bic_for_row(r3, r3_lnl, bic_r4)),
-            format!("{:.4}", r3.map(|r| r.rcfv).unwrap_or(study.rcfv_raw0)),
+            format!("{:.2}", finite_or(r3_lnl, 0.0)),
+            format!("{:.2}", finite_or(bic_for_row(r3, r3_lnl, bic_r4), 0.0)),
+            format!("{:.4}", finite_or(r3.map(|r| r.rcfv).unwrap_or(study.rcfv_raw0), 0.0)),
             fmt_fig6_boot(r3),
-            format!("{:+.2} SD", r3.map(|r| r.posterior_z).unwrap_or(0.0)),
+            format!("{:+.2} SD", finite_or(r3.map(|r| r.posterior_z).unwrap_or(0.0), 0.0)),
             format!("{:.2} s", msa_s + ml_s),
             "#fef2f2",
             "#fca5a5",
@@ -6221,10 +6479,10 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
                 pop_n_tot, pop_min_ess_disp, pop_max_rhat
             ),
             format!("{:.2}", pop_ry3_lnl),
-            format!("{:.2}", pop_bic_ry3),
+            format!("{:.2}", finite_or(pop_bic_ry3, 0.0)),
             format!("{:.4}", pop_rcfv_ry3),
-            fmt_pop_boot(pop_b1, "12 coh"),
-            format!("{:+.2} SD", pop_z_ry3),
+            fmt_pop_boot(pop_b1, &coh_suffix),
+            format!("{:+.2} SD", finite_or(pop_z_ry3, 0.0)),
             format!("{:.2} s", pop_cpu_s[0]),
             "#eff6ff",
             "#2563eb",
@@ -6235,14 +6493,14 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             "FFT-NS-i / K80+G4".to_string(),
             "super-blast → mafft-native FFT-NS-i → K80+G4 → UFBoot2 + 25k Skyline".to_string(),
             format!(
-                "Progressive MSA under equal-frequency K80+G4 without +I/+F or Buneman pruning; Δln L = {:.2} nats",
+                "Progressive MSA under K80+G4 without +I/+F or Buneman pruning; Δln L = {:.2} nats",
                 pop_cod_lnl - pop_ry3_lnl
             ),
             format!("{:.2}", pop_cod_lnl),
-            format!("{:.2}", pop_bic_cod),
+            format!("{:.2}", finite_or(pop_bic_cod, 0.0)),
             format!("{:.4}", pop_rcfv_cod),
-            fmt_pop_boot(pop_b2, "12 coh"),
-            format!("{:+.2} SD", pop_z_cod),
+            fmt_pop_boot(pop_b2, &coh_suffix),
+            format!("{:+.2} SD", finite_or(pop_z_cod, 0.0)),
             format!("{:.2} s", pop_cpu_s[1]),
             "#f8fafc",
             "#cbd5e1",
@@ -6257,10 +6515,10 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
                 pop_unr_lnl - pop_ry3_lnl
             ),
             format!("{:.2}", pop_unr_lnl),
-            format!("{:.2}", pop_bic_unr),
+            format!("{:.2}", finite_or(pop_bic_unr, 0.0)),
             format!("{:.4}", pop_rcfv_unr),
-            fmt_pop_boot(pop_b3, "12 coh"),
-            format!("{:+.2} SD", pop_z_unr),
+            fmt_pop_boot(pop_b3, &coh_suffix),
+            format!("{:+.2} SD", finite_or(pop_z_unr, 0.0)),
             format!("{:.2} s", pop_cpu_s[2]),
             "#fffbeb",
             "#fcd34d",
@@ -6275,10 +6533,10 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
                 pop_raw_lnl - pop_ry3_lnl
             ),
             format!("{:.2}", pop_raw_lnl),
-            format!("{:.2}", pop_bic_raw),
+            format!("{:.2}", finite_or(pop_bic_raw, 0.0)),
             format!("{:.4}", pop_rcfv_raw),
             fmt_pop_boot(pop_b4, "Reject"),
-            format!("{:+.2} SD", pop_z_raw),
+            format!("{:+.2} SD", finite_or(pop_z_raw, 0.0)),
             format!("{:.2} s", pop_cpu_s[3]),
             "#fef2f2",
             "#fca5a5",
@@ -6316,9 +6574,9 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             fg_hex,
             xml_esc(&truncate_word_clean(sub_rk, 24)),
             ry + 16,
-            xml_esc(tc),
+            xml_esc(&truncate_word_clean(tc, 84)),
             ry + 30,
-            xml_esc(desc),
+            xml_esc(&truncate_word_clean(desc, 90)),
             ry + 23,
             fg_hex,
             xml_esc(lnl_s),
@@ -6330,7 +6588,7 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
             xml_esc(rcfv_s),
             ry + 23,
             fg_hex,
-            xml_esc(boot_s),
+            xml_esc(&truncate_word_clean(boot_s, 21)),
             ry + 23,
             fg_hex,
             xml_esc(z_s),
@@ -6376,58 +6634,6 @@ fn generate_bemisia_supplemental_alignview_snapshots(
     let fig_dir = run_dir.join("figures");
     let _ = fs::create_dir_all(&fig_dir);
 
-    let find_codon_motif_window = |ws: &AlignmentWorkspace,
-                                   code: GeneticCodeTable,
-                                   patterns: &[&str],
-                                   window_codons: usize|
-     -> (usize, usize, usize, usize, usize) {
-        let total_cols = ws.alignment_length.max(3);
-        let n_codons = total_cols / 3;
-        // Translate sequence 0 and consensus codon-by-codon
-        let mut seq0_aa = String::with_capacity(n_codons);
-        let mut cons_aa = String::with_capacity(n_codons);
-        for c in 0..n_codons {
-            let p = c * 3;
-            if let Some(s0) = ws.sequences.first() {
-                if p + 2 < s0.aligned_dna.len() {
-                    seq0_aa.push(
-                        code.translate_codon(
-                            s0.aligned_dna[p],
-                            s0.aligned_dna[p + 1],
-                            s0.aligned_dna[p + 2],
-                        ) as char,
-                    );
-                }
-            }
-            if p < ws.column_stats.len() {
-                cons_aa.push(ws.column_stats[p].consensus_aa as char);
-            }
-        }
-        let mut hit_codon = n_codons / 2;
-        let mut motif_cod_s = hit_codon.saturating_sub(4);
-        let mut motif_cod_e = (motif_cod_s + 8).min(n_codons).max(motif_cod_s + 1);
-        for pat in patterns {
-            if let Some(idx) = seq0_aa.find(pat).or_else(|| cons_aa.find(pat)) {
-                let offset = pat.find('C').unwrap_or(pat.len() / 2);
-                hit_codon = idx + offset;
-                motif_cod_s = idx;
-                motif_cod_e = (idx + pat.len()).min(n_codons).max(idx + 1);
-                break;
-            }
-        }
-        let lead_codons = 5usize.min(window_codons / 3);
-        let start_cod = motif_cod_s
-            .saturating_sub(lead_codons)
-            .min(n_codons.saturating_sub(window_codons));
-        let end_cod = (start_cod + window_codons).min(n_codons).max(start_cod + 1);
-        let s1 = start_cod * 3 + 1;
-        let e1 = (end_cod * 3).min(total_cols);
-        let m_s1 = (motif_cod_s * 3 + 1).clamp(1, total_cols);
-        let m_e1 = (motif_cod_e * 3).clamp(m_s1, total_cols);
-        let hover_col = (hit_codon * 3 + 1).clamp(s1, e1);
-        (s1, e1, m_s1, m_e1, hover_col)
-    };
-
     let mirror_pair = |svg_src: &Path, png_src: &Path, stem: &str| -> Result<(), String> {
         if let Some(wdir) = web_figures_dir {
             fs::create_dir_all(wdir).map_err(|e| e.to_string())?;
@@ -6456,10 +6662,15 @@ fn generate_bemisia_supplemental_alignview_snapshots(
     // --- Supplemental Figure S1: FAM-04 Primary Structural Target (CYP450, Ran GTPase, COL4A1, or RH1, Dual DNA+AA) ---
     let s1_fasta = aln_dir.join(&theme.supp_s1_fasta_name);
     if s1_fasta.is_file() {
+        let s1_gcode = if is_bacterial {
+            GeneticCodeTable::BacterialPlastid11
+        } else {
+            GeneticCodeTable::Standard1
+        };
         let mut ws = AlignmentWorkspace::from_file(
             &s1_fasta,
             None,
-            GeneticCodeTable::Standard1,
+            s1_gcode,
             1,
             false,
         )?;
@@ -6484,9 +6695,9 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         } else {
             &["PFGDGPRNCIG", "FGDGPRNCIG", "GPRLC", "GPRNC", "GPRMC", "FGDGP", "GKRNC", "GPRSC", "GPRIC", "GPRAC", "FGAGP", "FGEGP", "FSAGP", "FGGGP"]
         };
-        let (s1, e1, m_s1, m_e1, hcol) = find_codon_motif_window(
+        let (s1, e1, m_s1, m_e1, hcol) = select_codon_motif_window(
             &ws,
-            GeneticCodeTable::Standard1,
+            s1_gcode,
             s1_motifs,
             22,
         );
@@ -6548,7 +6759,7 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             },
         );
         let mut state = AlignmentViewerState::new(ws);
-        state.genetic_code = GeneticCodeTable::Standard1;
+        state.genetic_code = s1_gcode;
         state.mode = ViewAlphabetMode::DualDnaAndAminoAcid;
         state.color_scheme = AlignmentColorScheme::ClustalX;
         state.match_mode = ConsensusMatchMode::ShowAllCharacters;
@@ -6607,67 +6818,7 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             .retain(|f| !f.feature_id.starts_with("MOTIF-HEME-") && !f.feature_id.starts_with("MOTIF-GXGXXG-"));
 
         // Locate dense internal rDNA window (strictly excluding 5'/3' overhangs and per-row gappy outliers)
-        let win = 74usize.min(ws.alignment_length.max(1));
-        let margin = (ws.alignment_length / 12).clamp(6, 42);
-        let mut best_s = (margin + 1).min(ws.alignment_length.saturating_sub(win).max(1));
-        let mut best_score = f64::NEG_INFINITY;
-        let interior_end = ws.alignment_length.saturating_sub(win + margin).max(margin + 1);
-        for start0 in margin..interior_end {
-            let slice = &ws.column_stats[start0..start0 + win];
-            let mean_gap = slice.iter().map(|c| c.gap_fraction).sum::<f64>() / (win as f64);
-            if mean_gap > 0.12 {
-                continue;
-            }
-            let worst_row_gaps = ws
-                .sequences
-                .iter()
-                .take(32)
-                .map(|s| {
-                    s.aligned_dna
-                        .get(start0..start0 + win)
-                        .map(| sub| sub.iter().filter(|&&b| b == b'-').count())
-                        .unwrap_or(0)
-                })
-                .max()
-                .unwrap_or(0);
-            if worst_row_gaps * 5 > win {
-                continue;
-            }
-            let conserved_stem = slice
-                .iter()
-                .filter(|c| c.gap_fraction <= 0.06 && c.conservation_fraction >= 0.85)
-                .count();
-            let structured_indel = slice
-                .iter()
-                .filter(|c| c.gap_fraction > 0.02 && c.gap_fraction <= 0.55)
-                .count();
-            let var_cols = slice
-                .iter()
-                .filter(|c| c.is_variable && c.gap_fraction <= 0.15)
-                .count();
-            let sc = (conserved_stem.min(52) as f64) * 1.8
-                + (structured_indel.min(18) as f64) * 2.6
-                + (var_cols.min(22) as f64) * 2.4
-                - mean_gap * 80.0;
-            if sc > best_score {
-                best_score = sc;
-                best_s = start0 + 1;
-            }
-        }
-        if !best_score.is_finite() {
-            // Fallback: pick minimum-gap 74-bp window anywhere in the alignment
-            let mut min_gap = f64::INFINITY;
-            for start0 in 0..=ws.alignment_length.saturating_sub(win) {
-                let slice = &ws.column_stats[start0..start0 + win];
-                let mg = slice.iter().map(|c| c.gap_fraction).sum::<f64>() / (win as f64);
-                if mg < min_gap {
-                    min_gap = mg;
-                    best_s = start0 + 1;
-                }
-            }
-        }
-        let s1 = best_s;
-        let e1 = (s1 + win - 1).min(ws.alignment_length.max(1));
+        let (s1, e1) = select_dense_rdna_window(&ws, 74);
         ws.features
             .retain(|f| f.end_col_1based + 3 < s1 || f.start_col_1based > e1 + 3);
         ws.features.insert(
@@ -6746,7 +6897,9 @@ fn generate_bemisia_supplemental_alignview_snapshots(
     // --- Supplemental Figure S3: Phased Coding Locus (Mito Table 5, Vertebrate Mito Table 2, Bacterial Code 11, Nuclear Code 1, or Universal Code 1/11) ---
     let s3_fasta = aln_dir.join("supp_s3_cox1_64taxa.fasta");
     if s3_fasta.is_file() {
-        let gcode = if is_bacterial || is_universal_ae || is_nuclear_code1_s3 {
+        let gcode = if is_bacterial {
+            GeneticCodeTable::BacterialPlastid11
+        } else if is_universal_ae || is_nuclear_code1_s3 {
             GeneticCodeTable::Standard1
         } else if is_vert_mito2_s3 {
             GeneticCodeTable::VertebrateMito2
@@ -6781,23 +6934,40 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         } else {
             &["FPRMN", "APDMA", "GFGNW", "GHPEV", "WLLPP"]
         };
-        let (s1, e1, m_s3, m_e3, hcol) = find_codon_motif_window(
+        let (s1, e1, m_s3, m_e3, hcol) = select_codon_motif_window(
             &ws,
             gcode,
             s3_motifs,
             22,
         );
         if is_nuclear_code1_s3 || is_universal_ae || is_bacterial {
-            ws.sequences.retain(|seq_row| {
-                let lo = s1.saturating_sub(1).min(seq_row.aligned_dna.len());
-                let hi = e1.min(seq_row.aligned_dna.len()).max(lo);
-                let sub = &seq_row.aligned_dna[lo..hi];
-                let valid = sub
-                    .iter()
-                    .filter(|&&b| b != b'-' && b != b'N' && b != b'?')
-                    .count();
-                valid * 2 >= sub.len().max(1)
-            });
+            let dense_count = ws
+                .sequences
+                .iter()
+                .filter(|seq_row| {
+                    let lo = s1.saturating_sub(1).min(seq_row.aligned_dna.len());
+                    let hi = e1.min(seq_row.aligned_dna.len()).max(lo);
+                    let sub = &seq_row.aligned_dna[lo..hi];
+                    let valid = sub
+                        .iter()
+                        .filter(|&&b| b != b'-' && b != b'N' && b != b'?')
+                        .count();
+                    valid * 2 >= sub.len().max(1)
+                })
+                .count();
+            if dense_count > 0 && dense_count < ws.sequences.len() {
+                ws.sequences.retain(|seq_row| {
+                    let lo = s1.saturating_sub(1).min(seq_row.aligned_dna.len());
+                    let hi = e1.min(seq_row.aligned_dna.len()).max(lo);
+                    let sub = &seq_row.aligned_dna[lo..hi];
+                    let valid = sub
+                        .iter()
+                        .filter(|&&b| b != b'-' && b != b'N' && b != b'?')
+                        .count();
+                    valid * 2 >= sub.len().max(1)
+                });
+                ws.recompute_telemetry_and_auto_features(gcode, 1);
+            }
         }
         if is_universal_ae || is_bacterial || is_nuclear_code1_s3 {
             ws.features
@@ -7429,6 +7599,526 @@ mod tests {
         assert!(!svg.contains("NaN"), "Rendered SVG must never contain NaN coordinates");
         assert!(svg.contains("Clade A &amp; B"), "Header text must be XML-escaped");
         assert!(!svg.contains(r#"<polygon points="""#), "Empty cohort must not emit empty polygon");
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    fn make_test_manifest_and_study() -> (SupervisorRunManifest, MultiCompartmentStudyReport) {
+        let msc = crate::coalescent::CoalescentEngineRunResult {
+            engine_name: "Native".to_string(),
+            engine_mode: "Exact".to_string(),
+            taxa_count: 4,
+            gene_tree_count: 6,
+            total_quartets_evaluated: 1200,
+            satisfied_quartet_score: 1140,
+            normalized_quartet_score: 0.95,
+            mean_local_posterior_pp1: 0.99,
+            mean_branch_length_cu: 1.2,
+            wall_clock_ms: 4.5,
+            species_tree_newick: "((A:1,B:1):1,(C:1,D:1):1);".to_string(),
+            focal_branches: Vec::new(),
+        };
+        let study = MultiCompartmentStudyReport {
+            study_id: "TEST-FIG56".to_string(),
+            validation_set_id: "VAL-TEST".to_string(),
+            run_id: "fig56-test".to_string(),
+            total_records_on_disk: 48,
+            quarantined_records_on_disk: 2,
+            total_raw_bp_on_disk: 48_000,
+            mito_aligned_cols: 2_842,
+            nuclear_aligned_cols: 4_120,
+            supermatrix_aligned_cols: 6_962,
+            distinct_patterns_ry3: 900,
+            parsimony_informative_ry3: 450,
+            rcfv_ry3: 0.014,
+            rcfv_codon12: 0.019,
+            rcfv_unrec4: 0.032,
+            rcfv_raw0: 0.071,
+            stage_fetch_audit_ms: 100,
+            stage_msa_ms: 250,
+            stage_modeltest_ms: 350,
+            stage_ml_ufboot_ms: 400,
+            stage_quartet_msc_ms: 50,
+            stage_codon_dnds_ms: 120,
+            stage_supermatrix_mcmc_ms: 180,
+            stage_popsets_mcmc_ms: 220,
+            total_wall_clock_ms: 1670,
+            regime1_ry3_marginal_ln_l: -12_000.0,
+            regime1_ry3_post_mean_ln_l: -11_995.0,
+            regime2_codon12_marginal_ln_l: -12_150.0,
+            regime3_unrec4_marginal_ln_l: -12_400.0,
+            regime4_raw0_marginal_ln_l: -13_100.0,
+            supermatrix_ess: 620.0,
+            supermatrix_rhat: 1.001,
+            solved_ry3_ml_newick: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            solved_timetree_newick: "((A:10,B:10):10,(C:10,D:10):10);".to_string(),
+            msc_regime1_ry3: msc.clone(),
+            msc_regime2_codon12: msc.clone(),
+            msc_regime3_unrec4: msc.clone(),
+            msc_regime4_raw0: msc,
+            abba_baba_tests: Vec::new(),
+            calibrated_nodes: Vec::new(),
+            combinatorial_sweep_32_chains: Vec::new(),
+            functional_families: Vec::new(),
+            popset_skylines: Vec::new(),
+        };
+        let manifest = SupervisorRunManifest {
+            run_id: "fig56-test".to_string(),
+            study_title: "Test Study".to_string(),
+            study_subtitle: "Test Subtitle".to_string(),
+            taxonomic_scope: "Testa".to_string(),
+            created_timestamp_utc: "2026-12-03T00:00:00Z".to_string(),
+            model_design: crate::supervisor::ModelDesignMode::BioSuiteNativeOnly,
+            model_design_label: "Native".to_string(),
+            input_source_summary: "Cache".to_string(),
+            rayon_worker_threads: 4,
+            escalation_status: crate::supervisor::SupervisorEscalationStatus::AutonomousResolved,
+            autonomous_resolution_rate_pct: 100.0,
+            total_wall_clock_ms: 1670,
+            stage_fetch_audit_ms: 100,
+            stage_msa_ms: 250,
+            stage_runie_phylo_ms: 400,
+            stage_skyline_pdb_ms: 220,
+            stage_haplotype_clusters_ms: 50,
+            stage_figures_tex_ms: 50,
+            initial_requested_count: 48,
+            final_cleaned_cohort_count: 46,
+            zero_beaker_control_count: 1,
+            total_raw_bp_cleaned: 46_000,
+            sequences: Vec::new(),
+            ncbi_flagged_anomalies: Vec::new(),
+            loop_back_iterations: Vec::new(),
+            native_mafft_aligned_cols_l: 6962,
+            native_gotoh_aligned_cols_l: 6962,
+            external_mafft_aligned_cols_l: 6962,
+            distinct_site_patterns: 900,
+            parsimony_informative_sites: 450,
+            rcfv_4state_unrecoded: 0.032,
+            rcfv_ry3_cleaned: 0.014,
+            rcfv_dayhoff6_codon12: 0.019,
+            rcfv_zero_beaker_raw: 0.071,
+            k2p_native_vs_external_r: 0.999,
+            aligned_fasta_rel_path: "a.fasta".to_string(),
+            runie_9col_comparison_table: Vec::new(),
+            combinatorial_32chain_sweep: Vec::new(),
+            solved_newick_topology: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            calibrated_nodes: Vec::new(),
+            gene_family_selection: Vec::new(),
+            skyline_cohorts: Vec::new(),
+            haplotype_cohorts: Vec::new(),
+            pdb_structures: Vec::new(),
+            abba_baba_summary: "None".to_string(),
+            figures: Vec::new(),
+            latex_main_tex_rel_path: "main.tex".to_string(),
+            html_manuscript_rel_path: "single-column-manuscript.html".to_string(),
+            pdf_preprint_rel_path: "preprint.pdf".to_string(),
+        };
+        (manifest, study)
+    }
+
+    #[test]
+    fn test_select_dense_rdna_window_and_codon_motif_window_short_and_empty_no_panic() {
+        let mk_rec = |id: &str, seq: &str| crate::fetch::FastaRecord {
+            id: id.to_string(),
+            accession: id.to_string(),
+            taxon: "Testus".to_string(),
+            common_name: String::new(),
+            family: String::new(),
+            gene: String::new(),
+            description: String::new(),
+            sequence: seq.to_string(),
+            cached_from_disk: false,
+        };
+        // Previously panicked with slice index out-of-bounds for every alignment_length in 0..=79
+        for &len in &[0usize, 1, 2, 10, 60, 74, 79, 80, 160] {
+            let seq = "ACGT".repeat((len / 4) + 1);
+            let recs = if len == 0 {
+                Vec::new()
+            } else {
+                vec![mk_rec("S1", &seq[..len]), mk_rec("S2", &seq[..len])]
+            };
+            let ws = AlignmentWorkspace::from_fasta_records(
+                "Short rDNA",
+                "unit",
+                &recs,
+                GeneticCodeTable::Standard1,
+                1,
+                false,
+            );
+            let (s1, e1) = select_dense_rdna_window(&ws, 74);
+            let max_col = ws.alignment_length.max(1);
+            assert!(s1 >= 1 && e1 >= s1 && e1 <= max_col, "len={len}: got ({s1}, {e1})");
+
+            let (cs1, ce1, ms1, me1, hc) = select_codon_motif_window(
+                &ws,
+                GeneticCodeTable::BacterialPlastid11,
+                &["FGNGQRACIG"],
+                22,
+            );
+            assert!(cs1 >= 1 && ce1 >= cs1 && ce1 <= max_col, "len={len}: codon ({cs1}, {ce1})");
+            assert!(ms1 >= cs1 && me1 >= ms1 && me1 <= ce1);
+            assert!(hc >= cs1 && hc <= ce1);
+        }
+
+        // Verify motif detection locates exact codon span under BacterialPlastid11
+        // ATG GCC TTT GGT AAC GGT CAG CGT GCG TGC ATC GGT CCG AAA -> M A F G N G Q R A C I G P K
+        let dna = "ATGGCCTTTGGTAACGGTCAGCGTGCGTGCATCGGTCCGAAAGAACGTCTGATG";
+        let recs = vec![mk_rec("Bact1", dna)];
+        let ws = AlignmentWorkspace::from_fasta_records(
+            "Bact CYP",
+            "unit",
+            &recs,
+            GeneticCodeTable::BacterialPlastid11,
+            1,
+            false,
+        );
+        let (s1, e1, ms1, me1, hc) = select_codon_motif_window(
+            &ws,
+            GeneticCodeTable::BacterialPlastid11,
+            &["FGNGQRACIG"],
+            12,
+        );
+        // FGNGQRACIG starts at codon index 2 (1-based nt 7) through codon index 11 (nt 36), C is codon 9 (nt 28)
+        assert_eq!((ms1, me1, hc), (7, 36, 28));
+        assert!(s1 <= ms1 && e1 >= me1);
+    }
+
+    #[test]
+    fn test_build_orthonormal_frame_3d_collinear_and_fig5_bounds_and_regime1_sort() {
+        // Collinear and zero-vector inputs must yield finite unit right-handed orthonormal frames
+        for (u, v) in [
+            ((3.0, 0.0, 0.0), (6.0, 0.0, 0.0)),
+            ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+            ((f64::NAN, 1.0, 0.0), (0.0, f64::INFINITY, 0.0)),
+        ] {
+            let (e1, e2, n) = build_orthonormal_frame_3d(u, v);
+            let norm = |a: (f64, f64, f64)| (a.0 * a.0 + a.1 * a.1 + a.2 * a.2).sqrt();
+            let dot = |a: (f64, f64, f64), b: (f64, f64, f64)| a.0 * b.0 + a.1 * b.1 + a.2 * b.2;
+            assert!((norm(e1) - 1.0).abs() < 1e-6);
+            assert!((norm(e2) - 1.0).abs() < 1e-6);
+            assert!((norm(n) - 1.0).abs() < 1e-6);
+            assert!(dot(e1, e2).abs() < 1e-6);
+            assert!(dot(e1, n).abs() < 1e-6);
+            assert!(dot(e2, n).abs() < 1e-6);
+        }
+
+        // Unsorted chains (including NaN BIC and non-RY3 fallback) must sort ascending by finite BIC
+        let mk_chain = |reg: &str, name: &str, bic: f64, rank: usize| CombinatorialSweepChain {
+            regime_id: reg.to_string(),
+            chain_rank_in_regime: rank,
+            global_rank: rank,
+            tool_chain_summary: "native".to_string(),
+            model_name: name.to_string(),
+            k_free_params: 10,
+            marginal_ln_l: -bic * 0.5,
+            delta_ln_l_vs_best: 0.0,
+            aic: bic - 10.0,
+            bic,
+            rcfv: 0.015,
+            bootstrap_support_pct: 99.0,
+            posterior_prob: 0.99,
+            msa_time_ms: 1,
+            modeltest_time_ms: 1,
+            tree_mcmc_time_ms: 1,
+            total_cpu_time_ms: 3,
+        };
+        let unsorted = vec![
+            mk_chain("Regime 1 (RY3)", "JC69", 25000.0, 3),
+            mk_chain("Regime 1 (RY3)", "BrokenNaN", f64::NAN, 4),
+            mk_chain("Regime 1 (RY3)", "GTR+F+I+R4", 24100.0, 1),
+            mk_chain("Regime 1 (RY3)", "HKY+F+G4", 24400.0, 2),
+        ];
+        let picked = select_fig5_regime1_chains(&unsorted);
+        assert_eq!(picked.len(), 3);
+        assert_eq!(picked[0].model_name, "GTR+F+I+R4");
+        assert_eq!(picked[1].model_name, "HKY+F+G4");
+        assert_eq!(picked[2].model_name, "JC69");
+
+        // Fallback when no RY3/Regime 1 label is present
+        let fallback_only = vec![
+            mk_chain("Codon-12", "ModelB", 19000.0, 2),
+            mk_chain("Codon-12", "ModelA", 18500.0, 1),
+        ];
+        let picked_fb = select_fig5_regime1_chains(&fallback_only);
+        assert_eq!(picked_fb.len(), 2);
+        assert_eq!(picked_fb[0].model_name, "ModelA");
+
+        // Render Figure 5 with extreme omega, XML-unsafe residue char, multi-chain PDB, and right-edge Cys Sγ
+        let (mut manifest, mut study) = make_test_manifest_and_study();
+        study.combinatorial_sweep_32_chains = unsorted;
+        study.functional_families.push(crate::supervisor_study::DetailedFunctionalFamily {
+            family_code: "FAM-01".to_string(),
+            family_title: "CYP".to_string(),
+            physiological_role: "Detox".to_string(),
+            num_records: 12,
+            aligned_bp: 300,
+            aligned_codons: 100,
+            msa_cpu_ms: 10,
+            tree_cpu_ms: 10,
+            selection_result: crate::codon_selection::CodonSelectionEngineResult {
+                engine_name: "Native".to_string(),
+                engine_mode: "Exact".to_string(),
+                genetic_code_icode: 1,
+                sense_codon_states: 61,
+                taxa_count: 12,
+                codon_sites: 100,
+                expected_nonsyn_sites_n: 220.0,
+                expected_syn_sites_s: 80.0,
+                mean_ng86_dn: 0.1,
+                mean_ng86_ds: 0.4,
+                mean_ng86_omega: 0.25,
+                m0_lnl: -900.0,
+                m0_kappa: 2.1,
+                m0_omega: f64::NAN,
+                m0_tree_length_codon: 1.5,
+                m0_tree_length_dn: 0.3,
+                m0_tree_length_ds: 1.2,
+                m1a_lnl: -890.0,
+                m1a_kappa: 2.1,
+                m1a_p0: 0.85,
+                m1a_omega0: 0.08,
+                m1a_p1: 0.15,
+                m2a_lnl: -870.0,
+                m2a_kappa: 2.2,
+                m2a_p0: 0.80,
+                m2a_omega0: 0.07,
+                m2a_p1: 0.10,
+                m2a_p2: 0.10,
+                m2a_omega2: 4.5,
+                lrt_m2a_vs_m1a_stat: 40.0,
+                lrt_m2a_vs_m1a_pvalue: 1e-9,
+                branch_2ratio_lnl: -895.0,
+                branch_bg_omega0: 0.09,
+                branch_fg_omega1: 0.42,
+                branch_lrt_vs_m0_stat: 10.0,
+                relax_intensity_k: 1.1,
+                neb_sites_p95_count: 4,
+                beb_sites_p95_count: 4,
+                beb_sites_p99_count: 2,
+                wall_clock_ms: 15.0,
+                candidate_sites: Vec::new(),
+            },
+            motif_rows: vec![("A_ACC1 | Testus sp".to_string(), "AC<DEF&GH>".to_string())],
+            records_meta: Vec::new(),
+        });
+        manifest.pdb_structures.push(crate::supervisor::SupervisedPdbStructure {
+            structure_id: "TEST-1TQN".to_string(),
+            target_protein: "CYP".to_string(),
+            template_pdb_code: "1TQN_A (2.05 Å)".to_string(),
+            organism: "Testus".to_string(),
+            num_residues: 3,
+            kabsch_rmsd_angstrom: 0.85,
+            tm_score: 0.91,
+            pocket_center_xyz: (0.0, 0.0, 0.0),
+            pocket_radius_angstrom: 8.0,
+            pocket_volume_a3: 420.0,
+            docking_affinity_kcal_mol: -7.5,
+            catalytic_residues: vec!["CYS442".to_string()],
+            pdb_file_rel_path: "1tqn.pdb".to_string(),
+            atoms: vec![
+                crate::supervisor::PdbCaAtom {
+                    residue_seq: 10,
+                    residue_name_3: "ALA".to_string(),
+                    residue_aa_1: 'A',
+                    chain_id: 'A',
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    template_x: 0.0,
+                    template_y: 0.0,
+                    template_z: 0.0,
+                    per_residue_rmsd_angstrom: 0.2,
+                    b_factor_conservation: 0.9,
+                    secondary_structure: "HELIX".to_string(),
+                },
+                crate::supervisor::PdbCaAtom {
+                    residue_seq: 11,
+                    residue_name_3: "CYS".to_string(),
+                    residue_aa_1: 'C',
+                    chain_id: 'B', // Different chain -> must NOT bridge a spline from chain A!
+                    x: 15.0,
+                    y: 0.0,
+                    z: 0.0,
+                    template_x: 15.0,
+                    template_y: 0.0,
+                    template_z: 0.0,
+                    per_residue_rmsd_angstrom: 0.2,
+                    b_factor_conservation: 0.9,
+                    secondary_structure: "CYS_LOOP".to_string(),
+                },
+            ],
+            het_atoms: vec![
+                crate::supervisor::PdbHetAtom {
+                    atom_name: "FE".to_string(),
+                    res_name: "HEM".to_string(),
+                    element: "FE".to_string(),
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+                crate::supervisor::PdbHetAtom {
+                    atom_name: "NA".to_string(),
+                    res_name: "HEM".to_string(),
+                    element: "N".to_string(),
+                    x: 2.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            ],
+            // Extreme +x shift to verify Heme Cys Sγ callout pill stays inside Panel D (< 1566)
+            proximal_cys_sg: Some((20.0, 0.0, -2.35, 442, 2.35)),
+        });
+
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_fig5_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::create_dir_all(&tmp_dir);
+        let theme = FigureStudyTheme::from(&BEMISIA_THEME);
+        let art = render_bemisia_fig5_selection_and_sweep(&manifest, &study, &theme, &tmp_dir, None)
+            .expect("Fig 5 renders cleanly");
+        let svg = fs::read_to_string(tmp_dir.join(&art.svg_rel_path)).expect("read Fig 5 SVG");
+        assert!(!svg.contains("NaN"), "Fig 5 SVG must never emit NaN");
+        assert!(svg.contains("&lt;") && svg.contains("&amp;") && svg.contains("&gt;"));
+        assert!(
+            !svg.contains("<path d=\"M "),
+            "Cross-chain C-alpha pair (A:10 -> B:11) must not emit a spurious connecting path"
+        );
+        assert!(svg.contains("Cys442 Sγ–Fe³⁺ = 2.35 Å"));
+        // Verify Cys Sγ pill x is clamped inside the lower viewport (pill_x + 194 <= 1558)
+        let pill_marker = r##"width="194" height="20" rx="4" fill="#fef3c7""##;
+        let idx = svg.find(pill_marker).expect("Heme Cys pill rect present");
+        let prefix = &svg[idx.saturating_sub(40)..idx];
+        let x_val: f64 = prefix
+            .split(r#"x=""#)
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .and_then(|s| s.parse().ok())
+            .expect("parse pill x");
+        assert!(x_val >= 1118.0 && x_val + 194.0 <= 1558.5, "Pill x={x_val} overflowed Panel D");
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_render_fig6_dynamic_nodes_cohorts_and_no_hardcoded_3660_or_12coh() {
+        let (manifest, mut study) = make_test_manifest_and_study();
+        study.calibrated_nodes = vec![
+            crate::supervisor::SupervisedCalibratedNode {
+                node_id: "Node I".to_string(),
+                clade_name: "Root".to_string(),
+                sector_code: "[A]-[E]".to_string(),
+                fossil_or_biogeo_anchor: "Fossil 1".to_string(),
+                age_ma: 210.5,
+                ci_min_ma: 190.0,
+                ci_max_ma: 230.0,
+                ufboot_pct: 100.0,
+                quartet_q1: 0.9,
+                quartet_q2: 0.05,
+                quartet_q3: 0.05,
+                quartet_lpp: 1.0,
+                coalescent_units_cu: 1.5,
+                trophic_guild: "Herbivore".to_string(),
+                key_enzymes_or_loci: "CYP".to_string(),
+                ecosystem_role: "Primary".to_string(),
+            },
+            crate::supervisor::SupervisedCalibratedNode {
+                node_id: "Node V".to_string(),
+                clade_name: "Crown".to_string(),
+                sector_code: "[E]".to_string(),
+                fossil_or_biogeo_anchor: "Fossil 5".to_string(),
+                age_ma: 44.2,
+                ci_min_ma: 38.0,
+                ci_max_ma: 51.0,
+                ufboot_pct: 99.0,
+                quartet_q1: 0.85,
+                quartet_q2: 0.08,
+                quartet_q3: 0.07,
+                quartet_lpp: 0.99,
+                coalescent_units_cu: 1.1,
+                trophic_guild: "Herbivore".to_string(),
+                key_enzymes_or_loci: "CYP".to_string(),
+                ecosystem_role: "Primary".to_string(),
+            },
+        ];
+
+        let mut theme = FigureStudyTheme::from(&BEMISIA_THEME);
+        theme.supp_s3_source = "Nuclear Code 1 EF1A".to_string();
+
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_fig6_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::create_dir_all(&tmp_dir);
+        let art = render_bemisia_fig6_runie_pipeline_architecture(
+            &manifest,
+            &study,
+            &theme,
+            &tmp_dir,
+            None,
+        )
+        .expect("Fig 6 renders cleanly");
+        let svg = fs::read_to_string(tmp_dir.join(&art.svg_rel_path)).expect("read Fig 6 SVG");
+        assert!(!svg.contains("NaN"), "Fig 6 SVG must never emit NaN");
+        assert!(svg.contains("18S+28S rRNA: 2842 cols"), "Must use live mito_aligned_cols, not hardcoded 3660");
+        assert!(!svg.contains("3660 cols"), "Hardcoded 3660 cols must be gone");
+        assert!(svg.contains("Crown Node V: 44.2 Ma"), "Must use last calibrated node, not Node VIII 0.0 Ma");
+        assert!(svg.contains("Nodes I–V (210.5–44.2 Ma)"), "Range label must reflect actual first..last nodes");
+        assert!(!svg.contains("12 coh"), "Hardcoded 12 coh must be gone when 0 cohorts exist");
+        assert!(svg.contains("0 Single-Spp. Cohorts"), "Empty popset must report 0 cohorts, not 1");
+        assert!(svg.contains(">N/A<"), "Missing popset bootstrap JSON must render N/A, not 0.0% (B=0)");
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_supplemental_s1_s2_s3_bacterial_code11_short_s2_and_s3_recompute() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_supp_s123_test_{}",
+            std::process::id()
+        ));
+        let aln_dir = tmp_dir.join("alignments");
+        let _ = fs::create_dir_all(&aln_dir);
+
+        let mut theme = FigureStudyTheme::from(&GRAM_POSITIVE_THEME);
+        theme.supp_s1_fasta_name = "supp_s1_bact.fasta".to_string();
+        theme.supp_s1_stem = "test-s1".to_string();
+        theme.supp_s2_stem = "test-s2".to_string();
+        theme.supp_s3_stem = "test-s3".to_string();
+
+        // S1: bacterial CYP coding alignment
+        let s1_dna = "ATGGCCTTTGGTAACGGTCAGCGTGCGTGCATCGGTCCGAAAGAACGTCTGATGGCAGCA";
+        fs::write(
+            aln_dir.join(&theme.supp_s1_fasta_name),
+            format!(">B1\n{s1_dna}\n>B2\n{s1_dna}\n"),
+        )
+        .unwrap();
+        // S2: 60-bp 16S rRNA alignment (< 80 bp previously panicked in select_dense_rdna_window!)
+        let s2_dna = "AGAGTTTGATCCTGGCTCAGGACGAACGCTGGCGGCGTGCCTAACACATGCAAGTCGAGC";
+        fs::write(
+            aln_dir.join("supp_s2_its1_5_8s_einsi.fasta"),
+            format!(">R1\n{s2_dna}\n>R2\n{s2_dna}\n"),
+        )
+        .unwrap();
+        // S3: 1 dense row + 1 all-gap row (retain filters gappy row & recomputes stats cleanly)
+        let s3_dna = "ATGCAGCTGTCGCAGTTTATGGACCAGGGTGAACGTGTTCTGGAAGGAGACTCCGCACCA";
+        let s3_gap = "-".repeat(s3_dna.len());
+        fs::write(
+            aln_dir.join("supp_s3_cox1_64taxa.fasta"),
+            format!(">C_T01\n{s3_dna}\n>C_T02_GAP\n{s3_gap}\n"),
+        )
+        .unwrap();
+
+        generate_bemisia_supplemental_alignview_snapshots(&theme, &tmp_dir, None)
+            .expect("Supplemental S1-S3 snapshots generate cleanly on short S2 and bacterial Code 11");
+
+        let s1_svg = fs::read_to_string(tmp_dir.join("figures/test-s1.svg")).expect("read S1 SVG");
+        let s2_svg = fs::read_to_string(tmp_dir.join("figures/test-s2.svg")).expect("read S2 SVG");
+        let s3_svg = fs::read_to_string(tmp_dir.join("figures/test-s3.svg")).expect("read S3 SVG");
+        assert!(
+            s1_svg.contains("Table 11") || s1_svg.contains("Bacterial Genetic Code 11"),
+            "Bacterial S1 SVG must reflect GeneticCodeTable::BacterialPlastid11"
+        );
+        assert!(s2_svg.starts_with("<svg ") && !s2_svg.contains("NaN"));
+        assert!(s3_svg.contains("C_T01") && !s3_svg.contains("C_T02_GAP"));
+        assert!(tmp_dir.join("figures/test-s2.png").is_file());
         let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

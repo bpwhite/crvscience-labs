@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.24` — December 2026)
+## Summary Telemetry (`v2.0.25` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **59 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-059`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **60 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-060`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,21 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.25`] — 2026-12-03 — Supervisor Figures 5–6 & Supplemental S1–S3 Visual Fidelity, Short-rDNA Panic Elimination, Bacterial Code 11 Parity, 3D Orthonormal Frame Hardening & Dynamic Node/Cohort Layout (`RN-2026-060`)
+
+- **Entry ID**: `RN-2026-060`
+- **Affected Modules & Docs**: `src/supervisor_figures.rs` (`truncate_word_clean`, `build_orthonormal_frame_3d`, `select_fig5_regime1_chains`, `select_codon_motif_window`, `select_dense_rdna_window`, `render_bemisia_fig5_selection_and_sweep`, `render_bemisia_fig6_runie_pipeline_architecture`, `generate_bemisia_supplemental_alignview_snapshots`, `supervisor_figures::tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Gap Identified**:
+  1. In `generate_bemisia_supplemental_alignview_snapshots` (Supplemental Figure S2), the inline dense-rDNA window scan sliced `&ws.column_stats[start0..start0 + win]` with `interior_end = alignment_length.saturating_sub(win + margin).max(margin + 1)`, causing a deterministic index-out-of-bounds panic for every alignment shorter than 80 bp (`0..=79`), while S1 and S3 used `GeneticCodeTable::Standard1` instead of `BacterialPlastid11` on bacterial cohorts, and S3 row filtering (`ws.sequences.retain`) could empty the workspace or leave `column_stats` and consensus telemetry stale.
+  2. In `render_bemisia_fig5_selection_and_sweep`, Panel A emitted unescaped residue characters in `<text>` cells, Panel B bar labels overflowed the right border (`x = 526`) into Panel C at high $\omega_0$/$\omega_2$ and lacked non-finite guards, Panel C's Regime-1 8-model sub-card did not sort chains by BIC or fall back when `"RY3"` was absent, and Panel D's 3D projection could collapse on collinear reference vectors, bridge splines across distinct PDB chains, or clip the Heme `Cys Sγ` callout pill past Panel D's right border (`x = 1566`).
+  3. In `render_bemisia_fig6_runie_pipeline_architecture`, Box A2 hardcoded `"18S+28S rRNA: 3660 cols"` for `Nuclear Code 1` studies instead of `study.mito_aligned_cols`, Box A6 & Panel C hardcoded `calibrated_nodes.get(7)` / `"Node VIII"` (printing `0.0 Ma` for non-8-node studies), Panel B/C inflated empty popsets to `1` cohort and hardcoded `"12 coh"` / `"0.0% (B=0)"` in Chain B rows, and long Panel A/B/C strings could overflow card/column boundaries; `truncate_word_clean` also compared a UTF-8 byte offset against a character-count threshold.
+- **Implementation**:
+  - Extracted panic-free `select_dense_rdna_window` (bounds-checked across all lengths including `0..=79`) and `select_codon_motif_window`, wired `GeneticCodeTable::BacterialPlastid11` into Bacterial S1 & S3, and guarded S3 `ws.sequences.retain` against emptying the alignment while recomputing column/consensus telemetry via `recompute_telemetry_and_auto_features`.
+  - Added `build_orthonormal_frame_3d` (with deterministic orthogonal fallback on collinear/zero/non-finite vectors), `select_fig5_regime1_chains` (finite BIC sorting + fallback), XML-safe Panel A residue rendering, bounded Panel B/C bar tracks & finite guards, chain-aware finite Cα spline connectivity, clamped Heme `Cys Sγ` callout pill placement, and deduplicated Panel D template footer formatting in Figure 5.
+  - Replaced all hardcoded Figure 6 labels (`3660 cols`, `Node VIII` / `get(7)`, `12 coh`, empty-popset `1` cohort) with live `study` telemetry, formatted missing popset bootstraps as `N/A`, bounded Panel A/B/C text widths with Unicode-accurate `truncate_word_clean`, and added 4 targeted unit tests in `supervisor_figures::tests`.
+
+---
 
 ### [`v2.0.24`] — 2026-12-03 — `bio-suite-supervisor` Cross-Table Integrity Gates, Batch `--all-studies` & Benchmark-Design Auditing, `inspect` Missing-Run Guard, Strict `--design` Validation & Collision-Free Atomic Persistence (`RN-2026-059`)
 

@@ -225,11 +225,7 @@ pub fn evaluate_cohort_native(
 
     // Stage 2: 95% Causal Credible Set (CS_95) & Credible-Set Shannon Entropy (H_CS)
     let mut order: Vec<usize> = (0..m).collect();
-    order.sort_by(|&a, &b| {
-        pip1[b]
-            .partial_cmp(&pip1[a])
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    order.sort_by(|&a, &b| crate::prng_util::cmp_f64_desc_nan_last(pip1[a], pip1[b]));
 
     let mut in_cs95 = vec![false; m];
     let mut cum_pip = 0.0;
@@ -282,11 +278,7 @@ pub fn evaluate_cohort_native(
 
     let lead_idx = order[0];
     let lead_qtl_idx = (0..m)
-        .max_by(|&a, &b| {
-            pip2[a]
-                .partial_cmp(&pip2[b])
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
+        .max_by(|&a, &b| crate::prng_util::cmp_f64_asc_nan_first(pip2[a], pip2[b]))
         .unwrap_or(0);
 
     let mut top_variants: Vec<CalibratedVariantPosterior> = order

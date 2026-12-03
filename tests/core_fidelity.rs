@@ -3088,14 +3088,18 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         }
     }
 
-    // 1. Static guardrail: forbid bare `.partial_cmp(...).unwrap()` anywhere in `src/`
-    //    (prevents NaN comparison panics in `sort_by`/`max_by`/`min_by`).
+    // 1. Static repo-wide guardrail: forbid BOTH bare `.partial_cmp(...).unwrap()` AND
+    //    non-transitive `.partial_cmp(...).unwrap_or(...)` across EVERY `.rs` file in `src/`
+    //    (library modules and all `src/bin/*.rs` executables). Under Rust 1.81+, `slice::sort_by`
+    //    panics at runtime on non-transitive `NaN == x` comparators, and `min_by`/`max_by` can
+    //    silently return `NaN` over finite values. Use `prng_util::cmp_f{32,64}_*` everywhere.
     let root = repo_root();
     let mut rs_files = Vec::new();
     collect_rs(&root.join("src"), &mut rs_files);
     assert!(!rs_files.is_empty(), "Expected Rust files under src/");
 
     let mut bare_partial_cmp_unwraps = Vec::new();
+    let mut non_transitive_partial_cmps = Vec::new();
     for p in &rs_files {
         let content = fs::read_to_string(p)
             .unwrap_or_else(|e| panic!("Failed to read {}: {}", p.display(), e));
@@ -3123,6 +3127,9 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
             if tail.starts_with(".unwrap()") {
                 let line_no = content[..start].bytes().filter(|&b| b == b'\n').count() + 1;
                 bare_partial_cmp_unwraps.push(format!("{}:{}", p.display(), line_no));
+            } else if tail.starts_with(".unwrap_or(") {
+                let line_no = content[..start].bytes().filter(|&b| b == b'\n').count() + 1;
+                non_transitive_partial_cmps.push(format!("{}:{}", p.display(), line_no));
             }
             search_from = start + needle.len();
         }
@@ -3132,61 +3139,9 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         "Found bare `.partial_cmp(...).unwrap()` panic hazards in src/: {:?}",
         bare_partial_cmp_unwraps
     );
-
-    // 1b. Static guardrail: forbid non-transitive `.partial_cmp(...).unwrap_or(...)` float
-    //     ordering in all 16 hardened core RuNIE & Bio-Suite library modules (Rust 1.81+
-    //     `slice::sort_by` panics on non-transitive `NaN == x` comparators, and `min_by`/`max_by`
-    //     can silently select `NaN` over finite values). Use `crate::prng_util::cmp_f{32,64}_*`.
-    let hardened_core_modules = [
-        "src/align_viewer.rs",
-        "src/bgc_mine.rs",
-        "src/coalescent.rs",
-        "src/dag_pipelines.rs",
-        "src/empirical_inference_util.rs",
-        "src/genome_cds_extract_util.rs",
-        "src/haplotype.rs",
-        "src/mafft_native.rs",
-        "src/mcmc_skyline.rs",
-        "src/modeltest.rs",
-        "src/partitioned_modeltest.rs",
-        "src/prng_util.rs",
-        "src/profile_hmm.rs",
-        "src/runie_blastx.rs",
-        "src/supermatrix_audit_util.rs",
-        "src/supervisor_manuscript.rs",
-        "src/tree_builder.rs",
-    ];
-    let mut non_transitive_partial_cmps = Vec::new();
-    for rel in &hardened_core_modules {
-        let p = root.join(rel);
-        let content = fs::read_to_string(&p)
-            .unwrap_or_else(|e| panic!("Failed to read {}: {}", p.display(), e));
-        let needle = ".partial_cmp(";
-        let mut search_from = 0usize;
-        while let Some(rel_idx) = content[search_from..].find(needle) {
-            let start = search_from + rel_idx;
-            let mut idx = start + needle.len();
-            let bytes = content.as_bytes();
-            let mut depth = 1usize;
-            while idx < bytes.len() && depth > 0 {
-                match bytes[idx] {
-                    b'(' => depth += 1,
-                    b')' => depth -= 1,
-                    _ => {}
-                }
-                idx += 1;
-            }
-            let tail = content[idx..].trim_start();
-            if tail.starts_with(".unwrap_or(") {
-                let line_no = content[..start].bytes().filter(|&b| b == b'\n').count() + 1;
-                non_transitive_partial_cmps.push(format!("{}:{}", rel, line_no));
-            }
-            search_from = start + needle.len();
-        }
-    }
     assert!(
         non_transitive_partial_cmps.is_empty(),
-        "Found non-transitive `.partial_cmp(...).unwrap_or(...)` in hardened core modules: {:?}",
+        "Found non-transitive `.partial_cmp(...).unwrap_or(...)` float comparators in src/: {:?}",
         non_transitive_partial_cmps
     );
 
@@ -3300,6 +3255,27 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
             .is_empty()
     );
     assert!(chain_exons_and_extract_cds("", &[], "MKT", &CdsExtractionConfig::default()).is_none());
+
+    // 5. Wakefield ABF fine-mapping overflow & NaN safety (|Z| = 60 must not produce Inf/Inf = NaN)
+    assert!(compute_wakefield_fine_mapping(&[], 0.04).is_empty());
+    let extreme_gwas = vec![
+        ("rs_peak_z60".to_string(), 100usize, 1.20, 0.02),
+        ("rs_proxy_z45".to_string(), 140usize, 0.90, 0.02),
+        ("rs_corrupt_nan".to_string(), 180usize, f64::NAN, 0.05),
+    ];
+    let fine_mapped = compute_wakefield_fine_mapping(&extreme_gwas, 0.04);
+    assert_eq!(fine_mapped.len(), 3);
+    assert_eq!(fine_mapped[0].rsid, "rs_peak_z60");
+    assert!(
+        fine_mapped[0].posterior_inclusion_prob.is_finite()
+            && (fine_mapped[0].posterior_inclusion_prob - 1.0).abs() < 1e-4,
+        "Extreme GWAS peak must preserve finite PIP=1.0 via log-sum-exp, got {}",
+        fine_mapped[0].posterior_inclusion_prob
+    );
+    for member in &fine_mapped {
+        assert!(member.wakefield_abf.is_finite() && member.posterior_inclusion_prob.is_finite());
+    }
+    assert!(intersect_high_complexity_windows(&[], &[], 0.5).is_empty());
 }
 
 

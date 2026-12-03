@@ -2730,7 +2730,7 @@ fn render_bemisia_fig1_chronogram(
     card_anchors.sort_by(|a, b| {
         a.anchor_i0
             .cmp(&b.anchor_i0)
-            .then_with(|| a.anchor_ym.partial_cmp(&b.anchor_ym).unwrap_or(std::cmp::Ordering::Equal))
+            .then_with(|| crate::prng_util::cmp_f64_asc_nan_last(a.anchor_ym, b.anchor_ym))
     });
     let card_h = 54.0_f64;
     let desired_card_ys: Vec<f64> = card_anchors
@@ -2952,18 +2952,16 @@ fn render_bemisia_fig2_circular_phylogram(
         }
     }
     right_idxs.sort_by(|&a, &b| {
-        active_pills[a]
-            .amid
-            .sin()
-            .partial_cmp(&active_pills[b].amid.sin())
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_asc_nan_last(
+            active_pills[a].amid.sin(),
+            active_pills[b].amid.sin(),
+        )
     });
     left_idxs.sort_by(|&a, &b| {
-        active_pills[a]
-            .amid
-            .sin()
-            .partial_cmp(&active_pills[b].amid.sin())
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_asc_nan_last(
+            active_pills[a].amid.sin(),
+            active_pills[b].amid.sin(),
+        )
     });
     let desired_r_ys: Vec<f64> = right_idxs
         .iter()
@@ -3847,10 +3845,10 @@ fn render_bemisia_fig3_quartet_msc(
     let mut b2: Vec<f64> = study.msc_regime2_codon12.focal_branches.iter().map(|b| b.q1_main_freq).collect();
     let mut b3: Vec<f64> = study.msc_regime3_unrec4.focal_branches.iter().map(|b| b.q1_main_freq).collect();
     let mut b4: Vec<f64> = study.msc_regime4_raw0.focal_branches.iter().map(|b| b.q1_main_freq).collect();
-    b1.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    b2.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    b3.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    b4.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    b1.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    b2.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    b3.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    b4.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
 
     let n_sp = b1.len().min(b2.len()).min(b3.len()).min(b4.len());
     let mut sum_x = 0.0_f64;
@@ -4754,7 +4752,7 @@ fn render_bemisia_fig5_selection_and_sweep(
                 }
             }
 
-            z_prims.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            z_prims.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.0, b.0));
             for (_, elem) in z_prims {
                 svg.push_str(&elem);
             }

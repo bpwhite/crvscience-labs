@@ -969,27 +969,30 @@ fn main() {
     let fastest_mam = extant_mammals
         .iter()
         .max_by(|a, b| {
-            a.root_to_tip_patristic
-                .partial_cmp(&b.root_to_tip_patristic)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            bio_suite::prng_util::cmp_f64_asc_nan_first(
+                a.root_to_tip_patristic,
+                b.root_to_tip_patristic,
+            )
         })
         .copied()
         .unwrap();
     let slowest_mam = extant_mammals
         .iter()
         .min_by(|a, b| {
-            a.root_to_tip_patristic
-                .partial_cmp(&b.root_to_tip_patristic)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            bio_suite::prng_util::cmp_f64_asc_nan_last(
+                a.root_to_tip_patristic,
+                b.root_to_tip_patristic,
+            )
         })
         .copied()
         .unwrap();
     let max_term_mam = extant_mammals
         .iter()
         .max_by(|a, b| {
-            a.terminal_branch_len
-                .partial_cmp(&b.terminal_branch_len)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            bio_suite::prng_util::cmp_f64_asc_nan_first(
+                a.terminal_branch_len,
+                b.terminal_branch_len,
+            )
         })
         .copied()
         .unwrap();
@@ -997,21 +1000,22 @@ fn main() {
         .iter()
         .filter(|s| s.terminal_branch_len > 0.005)
         .min_by(|a, b| {
-            a.terminal_branch_len
-                .partial_cmp(&b.terminal_branch_len)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            bio_suite::prng_util::cmp_f64_asc_nan_last(
+                a.terminal_branch_len,
+                b.terminal_branch_len,
+            )
         })
         .copied()
         .unwrap_or(slowest_mam);
 
     let min_gc3_sp = extant_mammals
         .iter()
-        .min_by(|a, b| a.gc3_pct.partial_cmp(&b.gc3_pct).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|a, b| bio_suite::prng_util::cmp_f64_asc_nan_last(a.gc3_pct, b.gc3_pct))
         .copied()
         .unwrap();
     let max_gc3_sp = extant_mammals
         .iter()
-        .max_by(|a, b| a.gc3_pct.partial_cmp(&b.gc3_pct).unwrap_or(std::cmp::Ordering::Equal))
+        .max_by(|a, b| bio_suite::prng_util::cmp_f64_asc_nan_first(a.gc3_pct, b.gc3_pct))
         .copied()
         .unwrap();
 

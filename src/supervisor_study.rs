@@ -1738,7 +1738,7 @@ pub(crate) fn export_trimmed_supp_s2_rdna_fasta(
         .map(|(i, _)| *i)
         .collect();
     if kept_rows.len() < 12.min(n_seq) {
-        ranked.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        ranked.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.1, b.1));
         kept_rows = ranked.into_iter().take(12.min(n_seq)).map(|(i, _)| i).collect();
         kept_rows.sort_unstable();
     }
@@ -2654,7 +2654,7 @@ pub(crate) fn evaluate_population_cohort_4regimes(
             }
         }
     }
-    pdiffs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    pdiffs.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
     let med_p = pdiffs.get(pdiffs.len() / 2).copied().unwrap_or(0.0);
     let (rcfv1_4, _, _pi_core) =
         compute_rcfv_4state_and_ry(&core_seqs.iter().map(|s| s.as_bytes().to_vec()).collect::<Vec<_>>());
@@ -4159,14 +4159,14 @@ pub fn execute_bemisia_supervisor_study(
                 total_cpu_time_ms: stage_msa_ms + dt + stage_ml_ufboot_ms,
             });
         }
-        r_chains.sort_by(|a, b| b.marginal_ln_l.partial_cmp(&a.marginal_ln_l).unwrap_or(std::cmp::Ordering::Equal));
+        r_chains.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
         for (rk, ch) in r_chains.iter_mut().enumerate() {
             ch.chain_rank_in_regime = rk + 1;
         }
         regime_best_lnl[r_idx] = r_chains.first().map(|c| c.marginal_ln_l).unwrap_or(-180_000.0);
         combinatorial_sweep_32_chains.extend(r_chains);
     }
-    combinatorial_sweep_32_chains.sort_by(|a, b| b.marginal_ln_l.partial_cmp(&a.marginal_ln_l).unwrap_or(std::cmp::Ordering::Equal));
+    combinatorial_sweep_32_chains.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
     let best_global_lnl = combinatorial_sweep_32_chains.first().map(|c| c.marginal_ln_l).unwrap_or(regime_best_lnl[0]);
     for (gi, ch) in combinatorial_sweep_32_chains.iter_mut().enumerate() {
         ch.global_rank = gi + 1;
@@ -4847,7 +4847,7 @@ pub fn execute_bemisia_supervisor_study(
         }
         let mut coal_d = Vec::new();
         collect_depths_bem(&p_root, &mut coal_d);
-        coal_d.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        coal_d.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let max_d = coal_d.last().copied().unwrap_or(0.04).max(1e-4);
         let coal_ka: Vec<f64> = coal_d.iter().map(|&s| (s / max_d) * 147.2).collect();
         let tip_z = vec![0.0f64; p_tips.len()];

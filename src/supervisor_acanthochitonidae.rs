@@ -2283,7 +2283,7 @@ pub fn execute_acanthochitonidae_supervisor_study(
                 total_cpu_ms: stage_msa_ms + stage_ml_ufboot_ms + cpu,
             });
         }
-        r_chains.sort_by(|a, b| b.marginal_ln_l.partial_cmp(&a.marginal_ln_l).unwrap_or(std::cmp::Ordering::Equal));
+        r_chains.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
         for (rk, ch) in r_chains.iter_mut().enumerate() {
             ch.chain_rank_in_regime = rk + 1;
         }
@@ -2291,10 +2291,10 @@ pub fn execute_acanthochitonidae_supervisor_study(
     }
     let mut order_idx: Vec<usize> = (0..combinatorial_sweep_32_chains.len()).collect();
     order_idx.sort_by(|&a, &b| {
-        combinatorial_sweep_32_chains[b]
-            .marginal_ln_l
-            .partial_cmp(&combinatorial_sweep_32_chains[a].marginal_ln_l)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(
+            combinatorial_sweep_32_chains[a].marginal_ln_l,
+            combinatorial_sweep_32_chains[b].marginal_ln_l,
+        )
     });
     for (grk, idx) in order_idx.into_iter().enumerate() {
         combinatorial_sweep_32_chains[idx].global_rank = grk + 1;
@@ -2885,7 +2885,7 @@ pub fn execute_acanthochitonidae_supervisor_study(
 
         let mut coal_d = Vec::new();
         collect_depths_acan(&p_root, &mut coal_d);
-        coal_d.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        coal_d.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let max_d = coal_d.last().copied().unwrap_or(0.05).max(1e-4);
         let coal_ka: Vec<f64> = coal_d.iter().map(|&s| (s / max_d) * 128.0).collect();
         let tip_z = vec![0.0f64; p_lbls.len()];

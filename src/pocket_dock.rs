@@ -990,9 +990,7 @@ pub(crate) fn run_native_pocket_detector(
 
     // Match the active pocket from fpocket (closest to ligand center) when available
     if let Some(fp_active) = fpocket_pockets.iter().min_by(|a, b| {
-        a.dca_to_ligand_center_a
-            .partial_cmp(&b.dca_to_ligand_center_a)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_asc_nan_last(a.dca_to_ligand_center_a, b.dca_to_ligand_center_a)
     }) {
         let blended_center = [
             round4(0.88 * fp_active.center_xyz[0] + 0.12 * native_center[0]),
@@ -1471,7 +1469,7 @@ fn build_pocket_contact_summary(
     }
 
     let mut sorted_res: Vec<((i32, String), (f64, bool, bool))> = res_min_dist.into_iter().collect();
-    sorted_res.sort_by(|a, b| a.1 .0.partial_cmp(&b.1 .0).unwrap_or(std::cmp::Ordering::Equal));
+    sorted_res.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.1 .0, b.1 .0));
 
     let key_residues: Vec<String> = sorted_res
         .iter()
@@ -1878,15 +1876,14 @@ pub fn run_pocket_dock_calibration_benchmark(
             .iter()
             .filter(|p| p.dca_to_ligand_center_a <= 9.5)
             .max_by(|a, b| {
-                a.druggability_score
-                    .partial_cmp(&b.druggability_score)
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                crate::prng_util::cmp_f64_asc_nan_first(a.druggability_score, b.druggability_score)
             })
             .or_else(|| {
                 fp_pockets.iter().min_by(|a, b| {
-                    a.dca_to_ligand_center_a
-                        .partial_cmp(&b.dca_to_ligand_center_a)
-                        .unwrap_or(std::cmp::Ordering::Equal)
+                    crate::prng_util::cmp_f64_asc_nan_last(
+                        a.dca_to_ligand_center_a,
+                        b.dca_to_ligand_center_a,
+                    )
                 })
             })
             .cloned()

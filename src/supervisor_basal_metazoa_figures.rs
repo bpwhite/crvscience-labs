@@ -779,10 +779,10 @@ fn render_basal_fig2_quartet_msc_and_synteny(
     let mut b2: Vec<f64> = study.msc_regime2_codon12.focal_branches.iter().map(|b| b.q1_main_freq).collect();
     let mut b3: Vec<f64> = study.msc_regime3_unrec4.focal_branches.iter().map(|b| b.q1_main_freq).collect();
     let mut b4: Vec<f64> = study.msc_regime4_raw0.focal_branches.iter().map(|b| b.q1_main_freq).collect();
-    b1.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    b2.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    b3.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    b4.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    b1.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    b2.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    b3.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    b4.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
 
     let n_sp = b1.len().min(b2.len()).min(b3.len()).min(b4.len());
     for i in 0..n_sp {
@@ -1232,7 +1232,7 @@ fn render_basal_fig4_selection_sweep_and_col4_pdb(
                     ),
                 ));
             }
-            z_prims.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            z_prims.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.0, b.0));
             for (_, elem) in z_prims {
                 svg.push_str(&elem);
             }

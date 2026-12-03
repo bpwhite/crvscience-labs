@@ -245,9 +245,7 @@ pub fn jacobi_symmetric_eigen(a_in: &[f64], n: usize) -> (Vec<f64>, Vec<Vec<f64>
 
     let mut indices: Vec<usize> = (0..n).collect();
     indices.sort_by(|&i, &j| {
-        a[i * n + i]
-            .partial_cmp(&a[j * n + j])
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_asc_nan_last(a[i * n + i], a[j * n + j])
     });
 
     let mut w = Vec::with_capacity(n);

@@ -721,9 +721,7 @@ pub fn run_anopheles_global_radiation_biosuite_pipeline(
             });
         }
         reg_chains.sort_by(|a, b| {
-            b.marginal_ln_l
-                .partial_cmp(&a.marginal_ln_l)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l)
         });
         for (rank_i, ch) in reg_chains.iter_mut().enumerate() {
             ch.chain_rank_in_regime = rank_i + 1;
@@ -733,9 +731,7 @@ pub fn run_anopheles_global_radiation_biosuite_pipeline(
     }
 
     combinatorial_sweep_32_chains.sort_by(|a, b| {
-        b.marginal_ln_l
-            .partial_cmp(&a.marginal_ln_l)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l)
     });
     let global_best_lnl = combinatorial_sweep_32_chains
         .first()
@@ -1397,7 +1393,7 @@ pub fn run_anopheles_global_radiation_biosuite_pipeline(
         }
         let mut coal_subst = Vec::new();
         collect_depths_anoph(&p_root, &mut coal_subst);
-        coal_subst.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        coal_subst.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let max_subst = coal_subst.last().copied().unwrap_or(0.04).max(1e-4);
         let max_epoch_ka = epoch_templates[0].1;
         let coal_ka: Vec<f64> = coal_subst

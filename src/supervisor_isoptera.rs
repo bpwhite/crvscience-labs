@@ -144,9 +144,10 @@ pub fn execute_isoptera_supervisor_study(
             b.loci_filled
                 .cmp(&a.loci_filled)
                 .then_with(|| {
-                    b.mean_neural_confidence
-                        .partial_cmp(&a.mean_neural_confidence)
-                        .unwrap_or(std::cmp::Ordering::Equal)
+                    crate::prng_util::cmp_f64_desc_nan_last(
+                        a.mean_neural_confidence,
+                        b.mean_neural_confidence,
+                    )
                 })
                 .then_with(|| a.species_binomial.cmp(&b.species_binomial))
         });

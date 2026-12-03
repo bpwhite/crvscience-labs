@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.19` — December 2026)
+## Summary Telemetry (`v2.0.20` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **54 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-054`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **55 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-055`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,20 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.20`] — 2026-12-03 — 100% Repo-Wide NaN-Safe Float Total-Order Migration (All Remaining Library & Binary Modules), Overflow-Safe Log-Sum-Exp Wakefield ABF Fine-Mapping & Universal Static `core_fidelity` Guardrail (`RN-2026-055`)
+
+- **Entry ID**: `RN-2026-055`
+- **Affected Modules, Binaries & Tests**: `src/genome_target.rs` (`intersect_high_complexity_windows`, `compute_wakefield_fine_mapping` + 2 unit tests), `src/disease_panels.rs`, `src/nonb_dna.rs`, `src/pocket_dock.rs`, `src/anopheles_biosuite.rs`, `src/timetree_calibration.rs`, `src/chrom_condensate_calibration.rs`, `src/dca_coevo_calibration.rs`, `src/finemap_coloc_calibration.rs`, `src/kaiabc_allostery_calibration.rs`, `src/mr_twas_calibration.rs`, `src/pseudo_loss_calibration.rs`, `src/supervisor_figures.rs`, `src/supervisor_study.rs`, `src/supervisor_acanthochitonidae.rs`, `src/supervisor_basal_metazoa.rs`, `src/supervisor_basal_metazoa_figures.rs`, `src/supervisor_china_aus_pests.rs`, `src/supervisor_isoptera.rs`, `src/supervisor_nematoda.rs`, `src/supervisor_snails.rs`, `src/supervisor_us_ag_pests.rs`, `src/bin/mammalia_biosuite_audit.rs`, `src/bin/primate_biosuite_audit.rs`, `src/bin/theropoda_biosuite_audit.rs`, `src/bin/multifactorial_nx_l_3way.rs`, `src/bin/pancrustacea_3way.rs`, `src/bin/ooa_biosuite_audit.rs`, `tests/core_fidelity.rs`, `RUNIE_CHANGELOG.md`, `README.md`
+- **Gap Identified**:
+  1. While `RN-2026-049` hardened 17 core library modules against non-transitive `.partial_cmp(...).unwrap_or(Ordering::Equal)` comparators, **76 remaining sites** across 22 additional library modules (including active production engines `genome_target`, `pocket_dock`, `nonb_dna`, `disease_panels`, `supervisor_figures`, `supervisor_study`, and calibration suites) plus 6 executable binaries under `src/bin/` still used non-transitive `NaN == x` fallbacks (risking Rust 1.81+ `slice::sort_by` panics and silent `NaN` selection in `min_by`/`max_by`).
+  2. In `src/genome_target.rs`, `compute_wakefield_fine_mapping` computed `abf = log_abf.exp()` directly before dividing `abf / sum_abf`, causing extreme genome-wide significant peaks (e.g., `|Z| >= 40`, where `0.5 * r * Z^2 > 709.78`) to overflow `f64` to `Inf / Inf = NaN` posterior inclusion probabilities (`PIP`), and did not guard non-finite `beta`/`se`/`prior_variance_w` inputs or large `round4(abf)` overflow.
+- **Implementation**:
+  - Migrated all **76 remaining `.partial_cmp(...).unwrap_or(...)` sites** across all 22 library modules and 6 `src/bin/*.rs` binaries to the shared strictly transitive IEEE-754 total-order comparators in `prng_util` (`cmp_f64_asc_nan_last` for ascending sorts and `min_by`, `cmp_f64_asc_nan_first` for `max_by`, and `cmp_f64_desc_nan_last` for descending sorts), leaving **zero** `.partial_cmp` calls anywhere in `src/`.
+  - Upgraded `genome_target::compute_wakefield_fine_mapping` to log-sum-exp normalization (`(log_abf - max_log_abf).exp() / denom_shifted`) with finite guards on `beta`, `se`, `prior_variance_w`, and `abf` clamping so `|Z| = 60` GWAS peaks yield exact finite `PIP = 1.0`, plus added 2 unit tests in `genome_target::tests`.
+  - Upgraded `tests/core_fidelity.rs` (`test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety`) from its 17-file hardcoded allowlist to a **100% repo-wide static invariant** forbidding both `.partial_cmp(...).unwrap()` and `.partial_cmp(...).unwrap_or(...)` across every `.rs` file in `src/` (including `src/bin/*.rs`), and added runtime extreme-`Z` / `NaN` / empty-input assertions for `compute_wakefield_fine_mapping` and `intersect_high_complexity_windows`.
+
+---
 
 ### [`v2.0.19`] — 2026-12-03 — `align_viewer` Cross-Alphabet `RunieConservation` Fix, Mode/Palette-Aware Wrapped SVG Legends, SVG↔PNG Conservation Parity, Panic-Safe Selection Export & Hardened `runie-align-view` CLI (`RN-2026-054`)
 

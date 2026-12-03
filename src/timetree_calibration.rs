@@ -835,7 +835,7 @@ pub fn solve_native_lsd2_chronogram(
             cis.push((round4(ta), round4(ta)));
         } else {
             let mut s = boot_samples[u].clone();
-            s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            s.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
             let lo_idx = ((n_boot as f64) * 0.025).floor() as usize;
             let hi_idx = (((n_boot as f64) * 0.975).ceil() as usize).min(n_boot - 1);
             // Include calibration uncertainty envelope so 95% CI reflects both branch Poisson variance and fossil interval width

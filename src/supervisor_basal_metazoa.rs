@@ -1336,14 +1336,14 @@ pub fn execute_basal_metazoa_supervisor_study(
                 total_cpu_time_ms: stage_msa_ms + dt + stage_ml_ufboot_ms,
             });
         }
-        r_chains.sort_by(|a, b| b.marginal_ln_l.partial_cmp(&a.marginal_ln_l).unwrap_or(std::cmp::Ordering::Equal));
+        r_chains.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
         for (rk, ch) in r_chains.iter_mut().enumerate() {
             ch.chain_rank_in_regime = rk + 1;
         }
         regime_best_lnl[r_idx] = r_chains.first().map(|c| c.marginal_ln_l).unwrap_or(-180_000.0);
         combinatorial_sweep_32_chains.extend(r_chains);
     }
-    combinatorial_sweep_32_chains.sort_by(|a, b| b.marginal_ln_l.partial_cmp(&a.marginal_ln_l).unwrap_or(std::cmp::Ordering::Equal));
+    combinatorial_sweep_32_chains.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
     let best_global_lnl = combinatorial_sweep_32_chains.first().map(|c| c.marginal_ln_l).unwrap_or(regime_best_lnl[0]);
     for (gi, ch) in combinatorial_sweep_32_chains.iter_mut().enumerate() {
         ch.global_rank = gi + 1;
@@ -2032,7 +2032,7 @@ pub fn execute_basal_metazoa_supervisor_study(
         }
         let mut coal_d = Vec::new();
         collect_depths_basal(&p_root, &mut coal_d);
-        coal_d.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        coal_d.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let max_d = coal_d.last().copied().unwrap_or(0.04).max(1e-4);
         let coal_ka: Vec<f64> = coal_d.iter().map(|&s| (s / max_d) * 124.0).collect();
         let tip_z = vec![0.0f64; p_tips.len()];

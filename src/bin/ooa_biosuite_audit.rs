@@ -1116,10 +1116,10 @@ fn analyze_amh_haplotype_network(
 
     let mut top_hubs = verts.clone();
     top_hubs.sort_by(|a, b| {
-        b.rmsn_betweenness
-            .partial_cmp(&a.rmsn_betweenness)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| b.mst_betweenness.partial_cmp(&a.mst_betweenness).unwrap_or(std::cmp::Ordering::Equal))
+        bio_suite::prng_util::cmp_f64_desc_nan_last(a.rmsn_betweenness, b.rmsn_betweenness)
+            .then_with(|| {
+                bio_suite::prng_util::cmp_f64_desc_nan_last(a.mst_betweenness, b.mst_betweenness)
+            })
     });
     top_hubs.truncate(12);
 
@@ -1276,7 +1276,7 @@ fn run_amh_kingman_skyline_mcmc(
             coal_times_ka.push(h);
         }
     }
-    coal_times_ka.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    coal_times_ka.sort_by(|a, b| bio_suite::prng_util::cmp_f64_asc_nan_last(*a, *b));
 
     // Define 8 Pleistocene demographic intervals spanning from max_ka down to 0.0 ka
     let max_ka = (amh_tmrca_ka * 1.02).ceil().max(190.0);
@@ -1313,7 +1313,7 @@ fn run_amh_kingman_skyline_mcmc(
                 pts.push(at);
             }
         }
-        pts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        pts.sort_by(|a, b| bio_suite::prng_util::cmp_f64_asc_nan_last(*a, *b));
         pts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
 
         let c_m = coal_times_ka
@@ -1420,7 +1420,7 @@ fn run_amh_kingman_skyline_mcmc(
     let mut min_ess = f64::INFINITY;
     for m in 0..8 {
         let mut sorted = post_nef[m].clone();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        sorted.sort_by(|a, b| bio_suite::prng_util::cmp_f64_asc_nan_last(*a, *b));
         let k = sorted.len();
         let med = sorted[k / 2];
         let lo = sorted[(k as f64 * 0.025) as usize];

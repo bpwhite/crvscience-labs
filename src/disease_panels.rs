@@ -540,9 +540,7 @@ pub fn build_disease_genes_atlas() -> DiseaseGenesAtlasReport {
     }
 
     overlaps.sort_by(|a, b| {
-        b.jaccard_similarity
-            .partial_cmp(&a.jaccard_similarity)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(a.jaccard_similarity, b.jaccard_similarity)
             .then_with(|| b.shared_gene_count.cmp(&a.shared_gene_count))
     });
 

@@ -400,9 +400,10 @@ pub fn intersect_high_complexity_windows(
         .filter(|w| w.structural_complexity_z >= z_threshold)
         .collect();
     ranked.sort_by(|a, b| {
-        b.structural_complexity_z
-            .partial_cmp(&a.structural_complexity_z)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(
+            a.structural_complexity_z,
+            b.structural_complexity_z,
+        )
     });
 
     ranked
@@ -468,36 +469,143 @@ pub fn intersect_high_complexity_windows(
 }
 
 /// Wakefield Approximate Bayes Factor (ABF) Bayesian fine-mapping credible set calculator (`bio-suite target`).
+/// Uses log-sum-exp normalization so high-significance GWAS loci (`|Z| > 40`) never overflow to `NaN` PIPs.
 pub fn compute_wakefield_fine_mapping(
     variants: &[(String, usize, f64, f64)], // (rsid, pos, beta, se)
     prior_variance_w: f64,
 ) -> Vec<FineMappedVariantCredibleMember> {
-    let mut raw: Vec<(String, usize, f64, f64, f64, f64)> = Vec::with_capacity(variants.len());
-    for (rsid, pos, beta, se) in variants {
-        let v = se * se;
-        let z = beta / se.max(1e-9);
-        let r = prior_variance_w / (v + prior_variance_w);
-        let log_abf = 0.5 * (1.0 - r).ln() + 0.5 * r * z * z;
-        let abf = log_abf.exp();
-        raw.push((rsid.clone(), *pos, *beta, *se, z, abf));
+    if variants.is_empty() {
+        return Vec::new();
     }
-    let sum_abf: f64 = raw.iter().map(|x| x.5).sum::<f64>().max(1e-12);
+    let w = if prior_variance_w.is_finite() && prior_variance_w > 0.0 {
+        prior_variance_w
+    } else {
+        1e-9
+    };
+    let mut raw: Vec<(String, usize, f64, f64, f64, f64)> = Vec::with_capacity(variants.len());
+    let mut max_log_abf = f64::NEG_INFINITY;
+    for (rsid, pos, beta, se) in variants {
+        let beta_clean = if beta.is_finite() { *beta } else { 0.0 };
+        let se_clean = if se.is_finite() {
+            se.abs().max(1e-9)
+        } else {
+            1.0
+        };
+        let v = se_clean * se_clean;
+        let z = beta_clean / se_clean;
+        let r = w / (v + w);
+        let log_abf = 0.5 * (1.0 - r).max(1e-300).ln() + 0.5 * r * z * z;
+        if log_abf.is_finite() && log_abf > max_log_abf {
+            max_log_abf = log_abf;
+        }
+        raw.push((rsid.clone(), *pos, beta_clean, se_clean, z, log_abf));
+    }
+    let denom_shifted: f64 = raw
+        .iter()
+        .map(|x| {
+            if x.5.is_finite() && max_log_abf.is_finite() {
+                (x.5 - max_log_abf).exp()
+            } else {
+                0.0
+            }
+        })
+        .sum::<f64>()
+        .max(1e-300);
     let mut out: Vec<FineMappedVariantCredibleMember> = raw
         .into_iter()
-        .map(|(rsid, pos, beta, se, z, abf)| FineMappedVariantCredibleMember {
-            rsid,
-            position: pos,
-            beta: round4(beta),
-            se: round4(se),
-            z_score: round4(z),
-            wakefield_abf: round4(abf),
-            posterior_inclusion_prob: round4(abf / sum_abf),
+        .map(|(rsid, pos, beta, se, z, log_abf)| {
+            let abf = if log_abf.is_finite() {
+                let e = log_abf.exp();
+                if e.is_finite() {
+                    e
+                } else {
+                    f64::MAX
+                }
+            } else {
+                0.0
+            };
+            let pip = if log_abf.is_finite() && max_log_abf.is_finite() {
+                (log_abf - max_log_abf).exp() / denom_shifted
+            } else {
+                0.0
+            };
+            FineMappedVariantCredibleMember {
+                rsid,
+                position: pos,
+                beta: round4(beta),
+                se: round4(se),
+                z_score: round4(z),
+                wakefield_abf: if abf < 1e15 { round4(abf) } else { abf },
+                posterior_inclusion_prob: round4(pip),
+            }
         })
         .collect();
     out.sort_by(|a, b| {
-        b.posterior_inclusion_prob
-            .partial_cmp(&a.posterior_inclusion_prob)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(
+            a.posterior_inclusion_prob,
+            b.posterior_inclusion_prob,
+        )
+        .then_with(|| crate::prng_util::cmp_f64_desc_nan_last(a.wakefield_abf, b.wakefield_abf))
     });
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wakefield_fine_mapping_is_overflow_and_nan_safe() {
+        assert!(compute_wakefield_fine_mapping(&[], 0.04).is_empty());
+
+        // Extreme GWAS locus (|Z| = 60) where naive exp(log_abf) overflows f64 to Inf -> Inf/Inf = NaN
+        let extreme = vec![
+            ("rs_apoe_lead".to_string(), 100usize, 1.20, 0.02),
+            ("rs_apoe_proxy".to_string(), 120usize, 0.90, 0.02),
+            ("rs_nan_entry".to_string(), 200usize, f64::NAN, f64::NAN),
+        ];
+        let res = compute_wakefield_fine_mapping(&extreme, 0.04);
+        assert_eq!(res.len(), 3);
+        assert_eq!(res[0].rsid, "rs_apoe_lead");
+        assert!(res[0].posterior_inclusion_prob.is_finite());
+        assert!((res[0].posterior_inclusion_prob - 1.0).abs() < 1e-4);
+        for m in &res {
+            assert!(m.z_score.is_finite());
+            assert!(m.wakefield_abf.is_finite());
+            assert!(
+                m.posterior_inclusion_prob.is_finite()
+                    && (0.0..=1.0).contains(&m.posterior_inclusion_prob)
+            );
+        }
+    }
+
+    #[test]
+    fn intersect_high_complexity_windows_handles_nan_and_empty_inputs() {
+        let empty = intersect_high_complexity_windows(&[], &[], 0.5);
+        assert!(empty.is_empty());
+
+        let mk_win = |id: &str, start: usize, z: f64| SlidingWindowRecord {
+            window_id: id.to_string(),
+            start,
+            end: start + 100,
+            gc_percent: 55.0,
+            cpg_obs_exp: 0.8,
+            shannon_h3_bits: 5.1,
+            lz76_normalized: 0.72,
+            g4hunter_score: 1.4,
+            zdna_score: 6.0,
+            dfa_alpha: 0.6,
+            js_divergence_bg: 0.05,
+            structural_complexity_z: z,
+        };
+        let wins = vec![
+            mk_win("W_NAN", 0, f64::NAN),
+            mk_win("W_LOW", 100, 1.2),
+            mk_win("W_HIGH", 200, 3.8),
+        ];
+        let ranked = intersect_high_complexity_windows(&wins, &[], 0.5);
+        assert_eq!(ranked.len(), 2);
+        assert_eq!(ranked[0].window_id, "W_HIGH");
+        assert_eq!(ranked[1].window_id, "W_LOW");
+    }
 }

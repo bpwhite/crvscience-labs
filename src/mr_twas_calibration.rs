@@ -240,9 +240,7 @@ pub fn evaluate_mr_cohort_native(
     // Stage 3: Weighted Median Estimator (Bowden et al. 2016)
     let mut idx_order: Vec<usize> = (0..k).collect();
     idx_order.sort_by(|&a, &b| {
-        wald_ratios[a]
-            .partial_cmp(&wald_ratios[b])
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_asc_nan_last(wald_ratios[a], wald_ratios[b])
     });
     let sum_rw: f64 = ratio_weights.iter().sum::<f64>().max(1e-15);
     let norm_w: Vec<f64> = idx_order.iter().map(|&i| ratio_weights[i] / sum_rw).collect();

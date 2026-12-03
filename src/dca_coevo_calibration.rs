@@ -470,7 +470,7 @@ fn top_k_contact_precision(score_mat: &[Vec<f64>], true_contacts: &[(usize, usiz
             pairs.push(((i, j), score_mat[i][j]));
         }
     }
-    pairs.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    pairs.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.1, b.1));
     let mut hits = 0usize;
     for &((u, v), _) in pairs.iter().take(k) {
         if true_contacts

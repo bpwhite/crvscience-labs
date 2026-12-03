@@ -1396,18 +1396,16 @@ pub fn run_nonb_dna_vs_g4hunter_zhunt_calibration(
 
         let mut sorted_g4 = nat_g4_merged.clone();
         sorted_g4.sort_by(|a, b| {
-            b.raw_g4hunter_score
-                .abs()
-                .partial_cmp(&a.raw_g4hunter_score.abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
+            crate::prng_util::cmp_f64_desc_nan_last(
+                a.raw_g4hunter_score.abs(),
+                b.raw_g4hunter_score.abs(),
+            )
         });
         sorted_g4.truncate(5);
 
         let mut sorted_z = nat_z_hotspots.clone();
         sorted_z.sort_by(|a, b| {
-            b.max_z_score
-                .partial_cmp(&a.max_z_score)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            crate::prng_util::cmp_f64_desc_nan_last(a.max_z_score, b.max_z_score)
         });
         sorted_z.truncate(5);
 

@@ -2357,9 +2357,7 @@ pub fn run_pseudo_loss_calibration(ws_root: &Path) -> Result<PseudoLossCalibrati
     }
 
     grid_entries.sort_by(|a, b| {
-        b.balanced_score
-            .partial_cmp(&a.balanced_score)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        crate::prng_util::cmp_f64_desc_nan_last(a.balanced_score, b.balanced_score)
     });
     for (i, e) in grid_entries.iter_mut().enumerate() {
         e.rank = i + 1;

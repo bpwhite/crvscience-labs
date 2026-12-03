@@ -1503,14 +1503,14 @@ pub fn execute_us_ag_pests_supervisor_study(
                 total_cpu_ms: stage_msa_ms + stage_ml_ufboot_ms + entry.5,
             });
         }
-        r_chains.sort_by(|a, b| b.marginal_ln_l.partial_cmp(&a.marginal_ln_l).unwrap_or(std::cmp::Ordering::Equal));
+        r_chains.sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
         for (rk, ch) in r_chains.iter_mut().enumerate() {
             ch.chain_rank_in_regime = rk + 1;
         }
         combinatorial_sweep_32_chains.extend(r_chains);
     }
     let mut order_idx: Vec<usize> = (0..combinatorial_sweep_32_chains.len()).collect();
-    order_idx.sort_by(|&a, &b| combinatorial_sweep_32_chains[b].marginal_ln_l.partial_cmp(&combinatorial_sweep_32_chains[a].marginal_ln_l).unwrap_or(std::cmp::Ordering::Equal));
+    order_idx.sort_by(|&a, &b| crate::prng_util::cmp_f64_desc_nan_last(combinatorial_sweep_32_chains[a].marginal_ln_l, combinatorial_sweep_32_chains[b].marginal_ln_l));
     for (grk, idx) in order_idx.into_iter().enumerate() {
         combinatorial_sweep_32_chains[idx].global_rank = grk + 1;
     }

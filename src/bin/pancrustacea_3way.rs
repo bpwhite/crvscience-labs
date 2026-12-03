@@ -180,7 +180,7 @@ fn main() {
     }
 
     // Sort candidate chains by ln_l descending
-    candidate_chains.sort_by(|a, b| b.ln_l.partial_cmp(&a.ln_l).unwrap_or(std::cmp::Ordering::Equal));
+    candidate_chains.sort_by(|a, b| bio_suite::prng_util::cmp_f64_desc_nan_last(a.ln_l, b.ln_l));
     let winner = best_tree.expect("At least one candidate chain must succeed");
     let total_ms = t_total.elapsed().as_secs_f64() * 1000.0;
 

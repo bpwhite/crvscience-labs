@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.16` — December 2026)
+## Summary Telemetry (`v2.0.17` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **51 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-051`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **52 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-052`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,23 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.17`] — 2026-12-02 — 15x Gotoh DP Footprint Reduction, `O(N*L)` Algebraic MSA Telemetry, Shared `O(1)` `RefKmer9Index`, Stack-Bitset 6-mer Medoid, Sparse Parallel Center-Star Merge & Zero-Clone Flat NJ in `src/phylo.rs` (`RN-2026-052`)
+
+- **Entry ID**: `RN-2026-052`
+- **Affected Modules**: `src/phylo.rs` (`RefKmer9Index`, `DNA_2BIT_LUT`, `DNA_UPPER_2BIT_LUT`, `gotoh_affine_dp_window_ext`, `select_kmer_medoid_index`, `compute_msa_telemetry`, `merge_center_star_pairwise_alignments`, `find_best_circular_kmer_shift_indexed`, `normalize_circular_sequences`, `find_colinear_anchors_dp_indexed`, `align_partitioned_mitogenome_loci`, `gotoh_anchored_pairwise_align_indexed`, `align_sequences_center_star_gotoh`, `align_sequences_raw_unphased_gotoh`, `compute_k2p_and_tn93`, `neighbor_joining_newick`, `compute_clade_annotations`)
+- **Gap Identified**:
+  1. `gotoh_affine_dp_window_ext` allocated six full `(n+1)*(m+1)` 2D vectors (`mat_m`, `mat_d`, `mat_i` in `i32` + three separate `u8` trace matrices = 15 bytes/cell, ~2.66 MB per 420×420 window) on every inter-anchor DP call, thrashing L2 cache under Rayon concurrency.
+  2. `compute_msa_telemetry` evaluated sum-of-pairs identity via a serial `O(N^2 * L)` triple loop (34M+ iterations on 64-taxon mitogenomes), while `select_kmer_medoid_index` built heap-allocated `BTreeSet<u32>` objects per sequence and traversed both `.intersection()` and `.union()` serially for every ordered `(i, j)` pair.
+  3. `find_best_circular_kmer_shift` and `find_colinear_anchors_dp` rebuilt `BTreeMap<&[u8], Option<usize>>` indices for the same reference sequence `N - 1` times across `normalize_circular_sequences`, `align_partitioned_mitogenome_loci`, and center-star MSA runs; meanwhile `merge_center_star_pairwise_alignments` allocated `vec![vec![Vec::new(); ref_len + 1]; n]` (~1M empty `Vec` headers on 64-taxon mitogenomes) and ran serially.
+  4. `neighbor_joining_newick` reallocated a fresh `Vec<Vec<f64>>` and cloned every unchanged subtree `String` on every merge step (`O(n^3)` string copying), and `compute_clade_annotations` heap-allocated `sample_cols` per bootstrap replicate without monotonic early exit on between-clade pairs.
+- **Implementation**:
+  - Replaced the 6-matrix 2D Gotoh DP in `gotoh_affine_dp_window_ext` with L1-cache-resident `O(m)` 1D row buffers (`prev_*`/`cur_*`, `last_col_m`) and a single 1-byte/cell bit-packed traceback matrix (bits `0..1` = `M` predecessor, bit `2` = `D` extend, bit `3` = `I` extend; 15× memory reduction with bit-for-bit identical tie-breaking).
+  - Algebraically reduced `compute_msa_telemetry` from serial `O(N^2 * L)` to a single-pass Rayon-chunked `O(N * L)` column reduction (`sp_total = C(n,2) - C(c_gap,2)`, `sp_matches = sum C(c[b],2)`), and upgraded `select_kmer_medoid_index` to fixed `[u64; 64]` stack bitsets with rolling 6-mer encoding and Rayon popcount Jaccard.
+  - Added direct-addressed `RefKmer9Index` (`4^9` `u32` table shared immutably via `OnceLock` in `normalize_circular_sequences` and once per reference/partition in `align_partitioned_mitogenome_loci` and center-star aligners) with rolling 9-mer scanning, sorted unique-in-query filtering, and `u32` merge-join peptide fallback; eliminated redundant forward-strand copies in `locate_canonical_cox1_start` and `refine_local_start_boundary`.
+  - Upgraded `merge_center_star_pairwise_alignments` to sparse per-sequence `(slot, start, len)` runs over a flat byte pool with Rayon extraction/assembly, migrated `neighbor_joining_newick` to an in-place flat `n*n` distance matrix with `Option::take()` subtree moves, accelerated `compute_k2p_and_tn93` with `DNA_UPPER_2BIT_LUT` + XOR transition bit-testing, and added stack `[usize; 250]` + monotonic early-exit to `compute_clade_annotations`; added 5 targeted unit tests in `phylo::tests`.
+
+---
 
 ### [`v2.0.16`] — 2026-12-02 — Bounded Partitioned Rate Projection, Exact Discrete-Gamma4 $\alpha$ Inversion, Lossless `R2` Refit, Promoted-Topology RELL Consistency & Data-Scaled `pinv` Optimization (`RN-2026-051`)
 

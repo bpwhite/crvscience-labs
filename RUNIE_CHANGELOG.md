@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.30` — December 2026)
+## Summary Telemetry (`v2.0.31` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **65 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-065`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **66 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-066`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.31`] — 2026-12-04 — AlignView Protein-Alignment & AA-Level Variability/PI Fidelity, Frame-Synced Hit Testing, `VarOnly` Interactive Action, Standards-Compliant PDF Escaping & `--snapshot-pdf` CLI Export (`RN-2026-066`)
+
+- **Entry ID**: `RN-2026-066`
+- **Affected Modules & Docs**: `src/align_viewer.rs` (`ViewAlphabetMode::try_from_cli_arg`, `AlignmentColorScheme::try_from_cli_arg`, `recompute_telemetry_and_auto_features`, `extract_consensus_aa_window`, `aa_column_stats`, `aa_col_stat_overlay`, `clip_svg_text_chars`, `render_alignment_snapshot_svg`, `escape_pdf_literal_string`, `SoftwareFrameBuffer::encode_pdf`, `ACT_MATCH_VAR_ONLY`, `AlignmentViewerState::{set_mode,screen_col_to_1based,screen_pos_to_cell,visible_cols_count,execute_action,render_interactive_frame}`, `AlignmentViewerSnapshotReport`, `align_viewer_help_text`, `run_align_viewer_cli`, `win32_gui`, `align_viewer::tests`), `RUNIE_CHANGELOG.md`, `README.md`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`
+- **Visual Fidelity, GUI & CLI Upgrades**:
+  1. **Direct Protein-Alignment Telemetry & Rendering Fidelity**: Fixed `recompute_telemetry_and_auto_features` so protein alignments (`detected_protein_input == true`) populate 1-column-per-residue `consensus_aa` across all columns (instead of overwriting `pos+1, pos+2` in 3-column triplets) and set DNA `ti_tv_ratio = 0.0`; fixed `extract_consensus_aa_window`, `visible_cols_count`, `AminoAcidCompact` (`step=1`), `DualDnaAndAminoAcid` (rendering every protein column instead of blanking columns 2..N), SVG headers/consensus bars (`Alphabet: Protein`, `aa` units, `Protein / D6` consensus), and raster consensus rows.
+  2. **AA-Level Variability & PI Coloring Parity (`SVG <-> PNG`)**: Added `AlignmentWorkspace::aa_column_stats` and `aa_col_stat_overlay` so `HighlightVariableOnly` and `RunieConservation` evaluate amino-acid polymorphism on AA/Dual/Dayhoff-6 tracks—preventing synonymous 3rd-base DNA changes from lighting up invariant amino acids and ensuring nonsynonymous 2nd/3rd-base substitutions highlight the full codon AA block even when codon position 1 is invariant.
+  3. **Interactive GUI Coordinate Sync, `Dual` Row Height, Minimap Clamp & `VarOnly` Action**: Added `AlignmentViewerState::set_mode` (syncing `row_height_px = 30` in `DualDnaAndAminoAcid` for CLI PNG snapshots and GUI launches), extracted `screen_col_to_1based`/`screen_pos_to_cell` using `compact_codon_start_col` for Win32 click/hover accuracy across frames `+1..+3`, clamped minimap viewport lens bounds under extreme `scroll_col`, added collision-guarded SVG ruler first-ticks and adaptive-font-size SVG header scaling, and wired `ACT_MATCH_VAR_ONLY` (`VarOnly` toolbar pill, View menu, and `Key V`).
+  4. **Standards-Compliant PDF Escaping & `--snapshot-pdf` CLI Export**: Added `escape_pdf_literal_string` in `SoftwareFrameBuffer::encode_pdf` (preserving `\`, `(`, `)` as `\\`, `\(`, `\)` and stripping control chars across both `align_viewer` and `figure_generator` PDFs); added `--snapshot-pdf`/`--pdf`, strict `--mode`/`--color`/`--feature` validation, `--cache-dir` positional-argument exclusion (`Path::is_file()`), and `focal_window_bp` fallback in `run_align_viewer_cli`.
+  5. **Verification**: Added 4 targeted unit tests in `align_viewer::tests` (`test_protein_alignment_telemetry_compact_dual_svg_and_raster_fidelity`, `test_aa_level_variability_and_runie_conservation_synonymous_vs_nonsynonymous`, `test_screen_col_hit_testing_compact_frame_minimap_clamp_and_var_only_action`, `test_encode_pdf_literal_escaping_and_cli_pdf_mode_color_validation`).
 
 ### [`v2.0.30`] — 2026-12-03 — Stage 3/5 Convergence, Newick & Staged-Figure Audit Gates, `--redate` ABBA-BABA & Benchmark Path Fixes, Uniform `--strict-audit` & `audit --all-runs` (`RN-2026-065`)
 

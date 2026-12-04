@@ -181,7 +181,7 @@ The interactive Win32 GUI (`bio-suite-supervisor gui`) provides 5 specialized wo
 - **`F2` — `[F2] Super-BLAST & NCBI Audit`**:
   - Displays all flagged NCBI repository anomalies with color-coded severity badges and the full per-accession `Super-BLAST` audit table (`Tip`, `Accession`, `Taxon`, `Source`, `Length`, `Strand`, `Identity %`, `Internal Stops`, `Verdict`).
 - **`F3` — `[F3] AlignView Sequence Inspector`**:
-  - Full interactive multiple sequence alignment viewer with global locus minimap, Shannon entropy/conservation sparkline, clickable feature annotation sidebar, nucleotide/translated amino-acid color schemes, and mouse scroll-wheel horizontal panning. (For standalone keyboard-driven zoom/palette inspection, use `runie-align-view`).
+  - Full interactive multiple sequence alignment viewer (DNA/RNA and direct protein alignments) with global locus minimap, AA/DNA conservation & PI sparkline, clickable feature annotation sidebar, `VarOnly` (`Key V`) variable-site highlighting, nucleotide/translated amino-acid/Dayhoff-6/RY3 color schemes, and mouse scroll-wheel horizontal panning. (For standalone keyboard-driven inspection or headless `--snapshot-svg` / `--snapshot-png` / `--snapshot-pdf` publication exports, use `runie-align-view`).
 - **`F4` — `[F4] Chronogram, MSC & Skylines`**:
   - Left panel renders the calibrated divergence chronogram (`Node I`–`Node VII` with two-sided 95% HPD bars) and Quartet MSC `[q1/q2/q3]` support bars.
   - Right panel renders the 3 single-species NCBI `PopSet` Bayesian coalescent skyline trajectories (`RuNIE MCMC` solid curve, `*BEAST v1.10.4` dashed amber curve, and `0🧪 Uncleaned Control` crimson dotted curve).

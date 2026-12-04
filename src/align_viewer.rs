@@ -54,17 +54,25 @@ pub enum ViewAlphabetMode {
 }
 
 impl ViewAlphabetMode {
-    pub fn from_cli_arg(s: &str) -> Self {
+    pub fn try_from_cli_arg(s: &str) -> Result<Self, String> {
         match s.trim().to_ascii_lowercase().as_str() {
-            "aa" | "protein" | "amino" | "amino-overlay" => ViewAlphabetMode::AminoAcidOverlay,
+            "dna" | "rna" | "nt" | "nuc" | "nucleotide" => Ok(ViewAlphabetMode::Nucleotide),
+            "aa" | "protein" | "amino" | "amino-overlay" => Ok(ViewAlphabetMode::AminoAcidOverlay),
             "aa-compact" | "compact-aa" | "codon" | "protein-compact" => {
-                ViewAlphabetMode::AminoAcidCompact
+                Ok(ViewAlphabetMode::AminoAcidCompact)
             }
-            "dual" | "both" | "dna+aa" => ViewAlphabetMode::DualDnaAndAminoAcid,
-            "ry3" | "ry" | "purine-pyrimidine" => ViewAlphabetMode::Ry3Recoded,
-            "dayhoff6" | "dayhoff" | "d6" => ViewAlphabetMode::Dayhoff6Recoded,
-            _ => ViewAlphabetMode::Nucleotide,
+            "dual" | "both" | "dna+aa" => Ok(ViewAlphabetMode::DualDnaAndAminoAcid),
+            "ry3" | "ry" | "purine-pyrimidine" => Ok(ViewAlphabetMode::Ry3Recoded),
+            "dayhoff6" | "dayhoff" | "d6" => Ok(ViewAlphabetMode::Dayhoff6Recoded),
+            _ => Err(format!(
+                "Invalid --mode '{}': expected dna, aa, aa-compact, dual, ry3, or dayhoff6",
+                s
+            )),
         }
+    }
+
+    pub fn from_cli_arg(s: &str) -> Self {
+        Self::try_from_cli_arg(s).unwrap_or(ViewAlphabetMode::Nucleotide)
     }
 
     pub fn label(&self) -> &'static str {
@@ -95,14 +103,22 @@ pub enum AlignmentColorScheme {
 }
 
 impl AlignmentColorScheme {
-    pub fn from_cli_arg(s: &str) -> Self {
+    pub fn try_from_cli_arg(s: &str) -> Result<Self, String> {
         match s.trim().to_ascii_lowercase().as_str() {
-            "clustal" | "clustalx" => AlignmentColorScheme::ClustalX,
-            "hydro" | "hydrophobicity" | "kd" => AlignmentColorScheme::Hydrophobicity,
-            "runie" | "conservation" | "pi" => AlignmentColorScheme::RunieConservation,
-            "okabe" | "okabe-ito" | "cb" | "colorblind" => AlignmentColorScheme::OkabeItoSafe,
-            _ => AlignmentColorScheme::AliViewDefault,
+            "aliview" | "default" | "taylor" => Ok(AlignmentColorScheme::AliViewDefault),
+            "clustal" | "clustalx" => Ok(AlignmentColorScheme::ClustalX),
+            "hydro" | "hydrophobicity" | "kd" => Ok(AlignmentColorScheme::Hydrophobicity),
+            "runie" | "conservation" | "pi" => Ok(AlignmentColorScheme::RunieConservation),
+            "okabe" | "okabe-ito" | "cb" | "colorblind" => Ok(AlignmentColorScheme::OkabeItoSafe),
+            _ => Err(format!(
+                "Invalid --color '{}': expected aliview, clustalx, hydro, runie, or okabe-ito",
+                s
+            )),
         }
+    }
+
+    pub fn from_cli_arg(s: &str) -> Self {
+        Self::try_from_cli_arg(s).unwrap_or(AlignmentColorScheme::AliViewDefault)
     }
 
     pub fn label(&self) -> &'static str {
@@ -790,23 +806,29 @@ impl AlignmentWorkspace {
         }
 
         // Compute codon-level consensus AA and approximate dN/dS (omega) across triplets
-        let mut consensus_aa_bytes = Vec::with_capacity(len / 3 + 1);
-        let mut pos = frame_offset;
-        while pos + 2 < len {
-            let c1 = consensus_dna[pos];
-            let c2 = consensus_dna[pos + 1];
-            let c3 = consensus_dna[pos + 2];
-            let aa = if self.detected_protein_input {
-                c1
-            } else {
-                genetic_code.translate_codon(c1, c2, c3)
-            };
-            consensus_aa_bytes.push(aa);
+        // (or direct 1-column-per-residue consensus for protein alignments).
+        let consensus_aa_bytes = if self.detected_protein_input {
+            let mut aa_bytes = Vec::with_capacity(len);
+            for col in 0..len {
+                let aa = consensus_dna[col];
+                col_stats[col].consensus_aa = aa;
+                col_stats[col].codon_omega_estimate = 0.0;
+                aa_bytes.push(aa);
+            }
+            aa_bytes
+        } else {
+            let mut aa_bytes = Vec::with_capacity(len / 3 + 1);
+            let mut pos = frame_offset;
+            while pos + 2 < len {
+                let c1 = consensus_dna[pos];
+                let c2 = consensus_dna[pos + 1];
+                let c3 = consensus_dna[pos + 2];
+                let aa = genetic_code.translate_codon(c1, c2, c3);
+                aa_bytes.push(aa);
 
-            // Estimate nonsynonymous vs synonymous polymorphism at this codon across taxa
-            let mut syn_diffs = 0usize;
-            let mut nonsyn_diffs = 0usize;
-            if !self.detected_protein_input {
+                // Estimate nonsynonymous vs synonymous polymorphism at this codon across taxa
+                let mut syn_diffs = 0usize;
+                let mut nonsyn_diffs = 0usize;
                 for seq in &self.sequences {
                     let s1 = seq.aligned_dna[pos];
                     let s2 = seq.aligned_dna[pos + 1];
@@ -823,45 +845,50 @@ impl AlignmentWorkspace {
                         }
                     }
                 }
+                let omega = if syn_diffs == 0 && nonsyn_diffs == 0 {
+                    0.15
+                } else {
+                    ((nonsyn_diffs as f64 + 0.25) / ((syn_diffs as f64 + 0.5) * 2.8)).min(3.5)
+                };
+                for k in 0..3 {
+                    col_stats[pos + k].consensus_aa = aa;
+                    col_stats[pos + k].codon_omega_estimate = omega;
+                }
+                pos += 3;
             }
-            let omega = if syn_diffs == 0 && nonsyn_diffs == 0 {
-                0.15
-            } else {
-                ((nonsyn_diffs as f64 + 0.25) / ((syn_diffs as f64 + 0.5) * 2.8)).min(3.5)
-            };
-            for k in 0..3 {
-                col_stats[pos + k].consensus_aa = aa;
-                col_stats[pos + k].codon_omega_estimate = omega;
-            }
-            pos += 3;
-        }
+            aa_bytes
+        };
 
-        // Compute pairwise Transition / Transversion (Ti/Tv) ratio vs consensus
-        let mut transitions = 0usize;
-        let mut transversions = 0usize;
-        for col in 0..len {
-            let cb = consensus_dna[col];
-            if !matches!(cb, b'A' | b'C' | b'G' | b'T') {
-                continue;
-            }
-            for seq in &self.sequences {
-                let sb = seq.aligned_dna[col];
-                if sb == cb || !matches!(sb, b'A' | b'C' | b'G' | b'T') {
+        // Compute pairwise Transition / Transversion (Ti/Tv) ratio vs consensus (DNA/RNA only)
+        if self.detected_protein_input {
+            self.ti_tv_ratio = 0.0;
+        } else {
+            let mut transitions = 0usize;
+            let mut transversions = 0usize;
+            for col in 0..len {
+                let cb = consensus_dna[col];
+                if !matches!(cb, b'A' | b'C' | b'G' | b'T') {
                     continue;
                 }
-                let pair = (cb.min(sb), cb.max(sb));
-                if pair == (b'A', b'G') || pair == (b'C', b'T') {
-                    transitions += 1;
-                } else {
-                    transversions += 1;
+                for seq in &self.sequences {
+                    let sb = seq.aligned_dna[col];
+                    if sb == cb || !matches!(sb, b'A' | b'C' | b'G' | b'T') {
+                        continue;
+                    }
+                    let pair = (cb.min(sb), cb.max(sb));
+                    if pair == (b'A', b'G') || pair == (b'C', b'T') {
+                        transitions += 1;
+                    } else {
+                        transversions += 1;
+                    }
                 }
             }
+            self.ti_tv_ratio = if transversions > 0 {
+                transitions as f64 / transversions as f64
+            } else {
+                2.0
+            };
         }
-        self.ti_tv_ratio = if transversions > 0 {
-            transitions as f64 / transversions as f64
-        } else {
-            2.0
-        };
 
         // Recompute per-sequence GC%, gap%, RCFV, and consensus-relative terminal aDNA counts
         let mut global_counts = [0usize; 4];
@@ -1236,17 +1263,19 @@ impl AlignmentWorkspace {
         let mut out = String::new();
         let s0 = start_1based.saturating_sub(1);
         let e0 = end_1based.min(self.alignment_length);
+        let bytes = self.consensus_dna_string.as_bytes();
+        if self.detected_protein_input {
+            for &b in bytes.get(s0..e0).unwrap_or(&[]) {
+                out.push(b as char);
+            }
+            return out;
+        }
         let mut p = s0;
         while (p.saturating_sub(frame_offset)) % 3 != 0 && p < e0 {
             p += 1;
         }
-        let bytes = self.consensus_dna_string.as_bytes();
         while p + 2 < e0 {
-            let aa = if self.detected_protein_input {
-                bytes[p]
-            } else {
-                genetic_code.translate_codon(bytes[p], bytes[p + 1], bytes[p + 2])
-            };
+            let aa = genetic_code.translate_codon(bytes[p], bytes[p + 1], bytes[p + 2]);
             out.push(aa as char);
             p += 3;
         }
@@ -1427,17 +1456,18 @@ impl AlignmentWorkspace {
         removed
     }
 
-    /// Compute translated amino-acid conservation fraction and parsimony-informativeness (`>= 2`
-    /// distinct amino acids each occurring in `>= 2` sequences) at `col_idx` in the active frame.
-    pub fn aa_column_conservation(
+    /// Compute translated amino-acid `(conservation_fraction, is_variable, is_parsimony_informative)`
+    /// at `col_idx` in the active reading frame (or directly on protein columns when
+    /// `detected_protein_input` is true).
+    pub fn aa_column_stats(
         &self,
         col_idx: usize,
         genetic_code: GeneticCodeTable,
         reading_frame: usize,
-    ) -> (f64, bool) {
+    ) -> (f64, bool, bool) {
         let n = self.sequences.len();
         if n == 0 {
-            return (1.0, false);
+            return (1.0, false, false);
         }
         let mut counts = [0u16; 27];
         let mut valid = 0usize;
@@ -1453,11 +1483,24 @@ impl AlignmentWorkspace {
             }
         }
         if valid == 0 {
-            return (0.0, false);
+            return (0.0, false, false);
         }
         let max_c = counts.iter().copied().max().unwrap_or(0) as usize;
+        let distinct = counts.iter().filter(|&&c| c >= 1).count();
         let ge2 = counts.iter().filter(|&&c| c >= 2).count();
-        (max_c as f64 / n as f64, ge2 >= 2)
+        (max_c as f64 / n as f64, distinct >= 2, ge2 >= 2)
+    }
+
+    /// Compute translated amino-acid conservation fraction and parsimony-informativeness (`>= 2`
+    /// distinct amino acids each occurring in `>= 2` sequences) at `col_idx` in the active frame.
+    pub fn aa_column_conservation(
+        &self,
+        col_idx: usize,
+        genetic_code: GeneticCodeTable,
+        reading_frame: usize,
+    ) -> (f64, bool) {
+        let (cons, _, is_pi) = self.aa_column_stats(col_idx, genetic_code, reading_frame);
+        (cons, is_pi)
     }
 
     /// RuNIE Pipeline Operator: Reverse-complement all sequences in the alignment workspace
@@ -2158,6 +2201,35 @@ fn xml_escape_residue_byte(b: u8) -> String {
     }
 }
 
+/// Overlay AA-level conservation/variability/PI flags onto a column's `ColumnStats` so
+/// `RunieConservation` and `HighlightVariableOnly` reflect amino-acid polymorphism rather than
+/// single-nucleotide codon-position-0 polymorphism.
+#[inline]
+fn aa_col_stat_overlay(
+    col_stat: Option<&ColumnStats>,
+    aa_cons: f64,
+    aa_var: bool,
+    aa_pi: bool,
+) -> Option<ColumnStats> {
+    col_stat.map(|st| ColumnStats {
+        conservation_fraction: aa_cons,
+        is_variable: aa_var,
+        is_parsimony_informative: aa_pi,
+        ..st.clone()
+    })
+}
+
+/// Truncate text cleanly to `max_chars` Unicode scalar values with a trailing ellipsis if needed.
+fn clip_svg_text_chars(raw: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = raw.chars().collect();
+    if chars.len() <= max_chars || max_chars == 0 {
+        return raw.to_string();
+    }
+    let keep = max_chars.saturating_sub(1);
+    let prefix: String = chars.into_iter().take(keep).collect();
+    format!("{}…", prefix.trim_end())
+}
+
 /// Generate a publication-grade, pixel-locked SVG multiple sequence alignment snapshot
 /// (modeled on CRV Science Labs Figure 2 standards, with zero duplicate top Figure title banner
 /// and explicit `<text x="...">` coordinates on every residue cell).
@@ -2172,9 +2244,15 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
     let num_cols = (e0 - s0).max(1);
     let n_rows = ws.sequences.len().min(cfg.max_taxa_rows.max(1));
     let frame_offset = cfg.reading_frame.saturating_sub(1) % 3;
-    let compact_s0 = compact_codon_start_col(s0, frame_offset, ws.alignment_length);
+    let is_compact_codon =
+        cfg.mode == ViewAlphabetMode::AminoAcidCompact && !ws.detected_protein_input;
+    let compact_s0 = if is_compact_codon {
+        compact_codon_start_col(s0, frame_offset, ws.alignment_length)
+    } else {
+        s0
+    };
 
-    let col_w: f64 = if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
+    let col_w: f64 = if is_compact_codon {
         22.0
     } else if num_cols > 90 {
         11.0
@@ -2190,7 +2268,7 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
 
     let left_label_w = 270.0;
     let right_pad = 95.0;
-    let display_cols = if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
+    let display_cols = if is_compact_codon {
         let rem = e0.saturating_sub(compact_s0);
         (rem / 3).max(1)
     } else {
@@ -2250,28 +2328,49 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
             / stats_slice.len() as f64
             * 100.0
     };
+    let unit_lbl = if ws.detected_protein_input { "aa" } else { "bp" };
+    let title_line = format!(
+        "Panel A | {} — Focal Alignment Window ({}..{} {} of {} aligned {})",
+        ws.title, s1, e1, unit_lbl, ws.alignment_length, unit_lbl
+    );
+    let code_or_alpha_lbl = if ws.detected_protein_input {
+        "Alphabet: Protein (Amino Acid)".to_string()
+    } else {
+        format!(
+            "Genetic Code: {} (Frame +{})",
+            cfg.genetic_code.label(),
+            cfg.reading_frame
+        )
+    };
     let subtitle_suffix = if cfg.subtitle_note.trim().is_empty() {
         String::new()
     } else {
-        format!(" | {}", xml_escape(cfg.subtitle_note.trim()))
+        format!(" | {}", cfg.subtitle_note.trim())
     };
-    svg.push_str(&format!(
-        "  <text x=\"22\" y=\"25\" fill=\"#38bdf8\" font-size=\"11.5\" font-weight=\"700\">Panel A | {} — Focal Alignment Window ({}..{} bp of {} aligned bp)</text>\n",
-        xml_escape(&ws.title),
-        s1,
-        e1,
-        ws.alignment_length
-    ));
-    svg.push_str(&format!(
-        "  <text x=\"22\" y=\"41\" fill=\"#cbd5e1\" font-size=\"9.8\">View: {} | Palette: {} | Genetic Code: {} (Frame +{}) | Window Conservation: {:.1}% | Window PI Sites: {} | Global RCFV: {:.4}{}</text>\n",
-        xml_escape(cfg.mode.label()),
-        xml_escape(cfg.color_scheme.label()),
-        xml_escape(cfg.genetic_code.label()),
-        cfg.reading_frame,
+    let sub_line = format!(
+        "View: {} | Palette: {} | {} | Window Conservation: {:.1}% | Window PI Sites: {} | Global RCFV: {:.4}{}",
+        cfg.mode.label(),
+        cfg.color_scheme.label(),
+        code_or_alpha_lbl,
         win_cons,
         win_pi,
         ws.total_rcfv,
         subtitle_suffix
+    );
+    let hdr_avail_w = (svg_w - 44.0).max(240.0);
+    let title_font_sz =
+        (hdr_avail_w / (title_line.chars().count().max(1) as f64 * 0.61)).clamp(8.5, 11.5);
+    let sub_font_sz =
+        (hdr_avail_w / (sub_line.chars().count().max(1) as f64 * 0.59)).clamp(7.2, 9.8);
+    svg.push_str(&format!(
+        "  <text x=\"22\" y=\"25\" fill=\"#38bdf8\" font-size=\"{:.1}\" font-weight=\"700\">{}</text>\n",
+        title_font_sz,
+        xml_escape(&title_line)
+    ));
+    svg.push_str(&format!(
+        "  <text x=\"22\" y=\"41\" fill=\"#cbd5e1\" font-size=\"{:.1}\">{}</text>\n",
+        sub_font_sz,
+        xml_escape(&sub_line)
     ));
 
     // Feature & Annotation Track
@@ -2304,13 +2403,16 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
             feat_y + 6.0,
             (matrix_w - 4.0).max(10.0)
         ));
+        let span_lbl = if ws.detected_protein_input {
+            format!("Protein Homology Span ({}..{} aa)", s1, e1)
+        } else {
+            format!("Coding / Homology Span ({}..{} bp, Frame +{})", s1, e1, cfg.reading_frame)
+        };
         svg.push_str(&format!(
-            "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#0369a1\" font-size=\"9.5\" font-weight=\"700\">Coding / Homology Span ({}..{} bp, Frame +{})</text>\n",
+            "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#0369a1\" font-size=\"9.5\" font-weight=\"700\">{}</text>\n",
             left_label_w + 10.0,
             feat_y + 18.5,
-            s1,
-            e1,
-            cfg.reading_frame
+            xml_escape(&span_lbl)
         ));
     } else {
         let track_right = left_label_w + matrix_w;
@@ -2333,14 +2435,7 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
             ));
             let max_chars = (((fw - 8.0).max(0.0)) / 5.5).floor() as usize;
             if max_chars >= 2 {
-                let label_chars: Vec<char> = f.label.chars().collect();
-                let clipped = if label_chars.len() > max_chars {
-                    let keep = max_chars.saturating_sub(1);
-                    let prefix: String = label_chars.into_iter().take(keep).collect();
-                    format!("{}…", prefix.trim_end())
-                } else {
-                    f.label.clone()
-                };
+                let clipped = clip_svg_text_chars(&f.label, max_chars);
                 svg.push_str(&format!(
                     "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#0f172a\" font-size=\"9\" font-weight=\"700\">{}</text>\n",
                     fx + 5.0,
@@ -2351,14 +2446,15 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
         }
     }
 
-    // Conservation & Parsimony-Informative Histogram Track (AA-level in Dual/AA/Dayhoff6 modes for SVG<->PNG parity)
-    let use_aa_cons = matches!(
-        cfg.mode,
-        ViewAlphabetMode::DualDnaAndAminoAcid
-            | ViewAlphabetMode::AminoAcidOverlay
-            | ViewAlphabetMode::AminoAcidCompact
-            | ViewAlphabetMode::Dayhoff6Recoded
-    );
+    // Conservation & Parsimony-Informative Histogram Track (AA-level in Dual/AA/Dayhoff6 or Protein modes for SVG<->PNG parity)
+    let use_aa_cons = ws.detected_protein_input
+        || matches!(
+            cfg.mode,
+            ViewAlphabetMode::DualDnaAndAminoAcid
+                | ViewAlphabetMode::AminoAcidOverlay
+                | ViewAlphabetMode::AminoAcidCompact
+                | ViewAlphabetMode::Dayhoff6Recoded
+        );
     let cons_y = top_bar_h + feat_track_h;
     svg.push_str(&format!(
         "  <text x=\"18\" y=\"{:.1}\" fill=\"#334155\" font-size=\"10\" font-weight=\"700\">Conservation &amp; PI</text>\n",
@@ -2374,15 +2470,32 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
         left_label_w, cons_y + 2.0, matrix_w
     ));
 
+    // Precompute per-displayed-column AA telemetry once so Conservation Track and all Taxon rows share identical AA-level stats.
+    let disp_aa_stats: Vec<(f64, bool, bool)> = (0..display_cols)
+        .map(|d_idx| {
+            let col_idx = if is_compact_codon {
+                compact_s0 + d_idx * 3
+            } else {
+                s0 + d_idx
+            };
+            if col_idx < ws.alignment_length {
+                ws.aa_column_stats(col_idx, cfg.genetic_code, cfg.reading_frame)
+            } else {
+                (1.0, false, false)
+            }
+        })
+        .collect();
+
     for d_idx in 0..display_cols {
-        let col_idx = if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
+        let col_idx = if is_compact_codon {
             compact_s0 + d_idx * 3
         } else {
             s0 + d_idx
         };
         if let Some(st) = ws.column_stats.get(col_idx) {
             let (c_frac, is_pi) = if use_aa_cons {
-                ws.aa_column_conservation(col_idx, cfg.genetic_code, cfg.reading_frame)
+                let (aa_c, _, aa_p) = disp_aa_stats[d_idx];
+                (aa_c, aa_p)
             } else {
                 (st.conservation_fraction, st.is_parsimony_informative)
             };
@@ -2414,23 +2527,26 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
         }
     }
 
-    // Coordinate Ruler
+    // Coordinate Ruler (with collision-guarded first-column tick matching raster renderer)
     let ruler_y = top_bar_h + feat_track_h + cons_track_h;
     svg.push_str(&format!(
-        "  <text x=\"18\" y=\"{:.1}\" fill=\"#475569\" font-size=\"9.5\" font-weight=\"700\">Taxon / Specimen (GC%)</text>\n",
-        ruler_y + 15.0
+        "  <text x=\"18\" y=\"{:.1}\" fill=\"#475569\" font-size=\"9.5\" font-weight=\"700\">Taxon / Specimen ({})</text>\n",
+        ruler_y + 15.0,
+        if ws.detected_protein_input { "Gap%" } else { "GC%" }
     ));
     for d_idx in 0..display_cols {
-        let col_1based = if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
+        let col_1based = if is_compact_codon {
             compact_s0 + d_idx * 3 + 1
         } else {
             s1 + d_idx
         };
         let x_center = left_label_w + d_idx as f64 * col_w + col_w * 0.5;
-        let is_major = if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
+        let rem = col_1based % 10;
+        let next_mult_dist = if rem == 0 { 0 } else { 10 - rem };
+        let is_major = if is_compact_codon {
             d_idx % 5 == 0
         } else {
-            col_1based % 10 == 0 || d_idx == 0
+            rem == 0 || (d_idx == 0 && next_mult_dist >= 4)
         };
         if is_major {
             svg.push_str(&format!(
@@ -2446,7 +2562,7 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
                 ruler_y + 11.5,
                 col_1based
             ));
-        } else if col_1based % 5 == 0 {
+        } else if d_idx == 0 || col_1based % 5 == 0 {
             svg.push_str(&format!(
                 "  <line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"#94a3b8\" stroke-width=\"0.9\"/>\n",
                 x_center,
@@ -2485,16 +2601,21 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
             xml_escape(&short_id),
             xml_escape(&short_taxon)
         ));
+        let row_metric_pct = if ws.detected_protein_input {
+            seq.gap_percent
+        } else {
+            seq.gc_percent
+        };
         svg.push_str(&format!(
             "  <text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" fill=\"#64748b\" font-size=\"8.5\">{:.1}%</text>\n",
             left_label_w - 6.0,
             y + row_h * 0.64,
-            seq.gc_percent
+            row_metric_pct
         ));
 
         // Residue Cells
         for d_idx in 0..display_cols {
-            let col_idx = if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
+            let col_idx = if is_compact_codon {
                 compact_s0 + d_idx * 3
             } else {
                 s0 + d_idx
@@ -2506,6 +2627,9 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
             let x_center = x + col_w * 0.5;
             let col_stat = ws.column_stats.get(col_idx);
             let is_var = col_stat.map(|c| c.is_variable).unwrap_or(false);
+            let (aa_cons, aa_var, aa_pi) = disp_aa_stats[d_idx];
+            let aa_stat_opt = aa_col_stat_overlay(col_stat, aa_cons, aa_var, aa_pi);
+            let aa_stat_ref = aa_stat_opt.as_ref();
             let raw_base = seq.aligned_dna.get(col_idx).copied().unwrap_or(b'-');
             let (codon_pos, aa_byte, _) =
                 ws.codon_and_aa_at(r_idx, col_idx, cfg.genetic_code, cfg.reading_frame);
@@ -2514,20 +2638,25 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
 
             match cfg.mode {
                 ViewAlphabetMode::DualDnaAndAminoAcid => {
-                    // Top half: Nucleotide
+                    // Top half: Nucleotide (or direct Protein residue when detected_protein_input)
+                    let top_is_aa = ws.detected_protein_input;
                     let (base_bg, base_fg) = residue_cell_colors(
                         raw_base,
-                        false,
-                        ViewAlphabetMode::Nucleotide,
+                        top_is_aa,
+                        if top_is_aa {
+                            ViewAlphabetMode::AminoAcidOverlay
+                        } else {
+                            ViewAlphabetMode::Nucleotide
+                        },
                         cfg.color_scheme,
-                        col_stat,
+                        if top_is_aa { aa_stat_ref } else { col_stat },
                     );
                     let (disp_dna, bg_dna, fg_dna) = apply_consensus_match_mode(
                         raw_base,
-                        col_stat.map(|c| c.consensus_dna),
+                        col_stat.map(|c| if top_is_aa { c.consensus_aa } else { c.consensus_dna }),
                         ref_dna.get(col_idx).copied(),
                         r_idx == 0,
-                        is_var,
+                        if top_is_aa { aa_var } else { is_var },
                         cfg.match_mode,
                         base_bg,
                         base_fg,
@@ -2553,25 +2682,30 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
                     ));
 
                     // Bottom half: Translated Codon AA spanned across visible bases of the codon
-                    if codon_pos == 0 || d_idx == 0 {
-                        let span_cols = (3usize.saturating_sub(codon_pos))
-                            .min(display_cols.saturating_sub(d_idx))
-                            .min(e0.saturating_sub(col_idx))
-                            .max(1);
+                    // (or 1-column AA track per residue on protein input so every column renders).
+                    if ws.detected_protein_input || codon_pos == 0 || d_idx == 0 {
+                        let span_cols = if ws.detected_protein_input {
+                            1
+                        } else {
+                            (3usize.saturating_sub(codon_pos))
+                                .min(display_cols.saturating_sub(d_idx))
+                                .min(e0.saturating_sub(col_idx))
+                                .max(1)
+                        };
                         let block_w = (span_cols as f64 * col_w - 0.8).max(4.0);
                         let (raw_bg_aa, raw_fg_aa) = residue_cell_colors(
                             aa_byte,
                             true,
                             ViewAlphabetMode::AminoAcidOverlay,
                             cfg.color_scheme,
-                            col_stat,
+                            aa_stat_ref,
                         );
                         let (disp_aa, bg_aa, fg_aa) = apply_consensus_match_mode(
                             aa_byte,
                             col_stat.map(|c| c.consensus_aa),
                             Some(ref_aa_byte),
                             r_idx == 0,
-                            is_var,
+                            aa_var,
                             cfg.match_mode,
                             raw_bg_aa,
                             raw_fg_aa,
@@ -2586,7 +2720,7 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
                             bg_aa.1,
                             bg_aa.2
                         ));
-                        if span_cols >= 2 || codon_pos == 1 {
+                        if ws.detected_protein_input || span_cols >= 2 || codon_pos == 1 {
                             svg.push_str(&format!(
                                 "  <text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"rgb({},{},{})\" font-size=\"8.6\" font-weight=\"700\">{}</text>\n",
                                 x + block_w * 0.5,
@@ -2605,14 +2739,14 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
                         true,
                         cfg.mode,
                         cfg.color_scheme,
-                        col_stat,
+                        aa_stat_ref,
                     );
                     let (disp_aa, bg_aa, fg_aa) = apply_consensus_match_mode(
                         aa_byte,
                         col_stat.map(|c| c.consensus_aa),
                         Some(ref_aa_byte),
                         r_idx == 0,
-                        is_var,
+                        aa_var,
                         cfg.match_mode,
                         raw_bg,
                         raw_fg,
@@ -2645,14 +2779,14 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
                         true,
                         cfg.mode,
                         cfg.color_scheme,
-                        col_stat,
+                        aa_stat_ref,
                     );
                     let (disp_aa, bg_aa, fg_aa) = apply_consensus_match_mode(
                         aa_byte,
                         col_stat.map(|c| c.consensus_aa),
                         Some(ref_aa_byte),
                         r_idx == 0,
-                        is_var,
+                        aa_var,
                         cfg.match_mode,
                         raw_bg,
                         raw_fg,
@@ -2703,13 +2837,13 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
                 ViewAlphabetMode::Dayhoff6Recoded => {
                     let d6 = recode_dayhoff6(aa_byte);
                     let (raw_bg, raw_fg) =
-                        residue_cell_colors(d6, true, cfg.mode, cfg.color_scheme, col_stat);
+                        residue_cell_colors(d6, true, cfg.mode, cfg.color_scheme, aa_stat_ref);
                     let (disp_d6, bg, fg) = apply_consensus_match_mode(
                         d6,
                         col_stat.map(|c| recode_dayhoff6(c.consensus_aa)),
                         Some(recode_dayhoff6(ref_aa_byte)),
                         r_idx == 0,
-                        is_var,
+                        aa_var,
                         cfg.match_mode,
                         raw_bg,
                         raw_fg,
@@ -2768,7 +2902,9 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
         cons_row_y,
         svg_w - 20.0
     ));
-    let cons_label = if cfg.mode == ViewAlphabetMode::Nucleotide {
+    let cons_label = if ws.detected_protein_input {
+        "Majority Consensus (Protein / D6)"
+    } else if cfg.mode == ViewAlphabetMode::Nucleotide {
         "Majority Consensus (DNA / RY)"
     } else {
         "Majority Consensus (DNA / AA)"
@@ -2779,14 +2915,28 @@ pub fn render_alignment_snapshot_svg(ws: &AlignmentWorkspace, cfg: &SnapshotConf
         cons_label
     ));
     for d_idx in 0..display_cols {
-        let col_idx = if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
+        let col_idx = if is_compact_codon {
             compact_s0 + d_idx * 3
         } else {
             s0 + d_idx
         };
         if let Some(st) = ws.column_stats.get(col_idx) {
             let x_center = left_label_w + d_idx as f64 * col_w + col_w * 0.5;
-            if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
+            if ws.detected_protein_input {
+                let d6_ch = recode_dayhoff6(st.consensus_aa);
+                svg.push_str(&format!(
+                    "  <text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"#38bdf8\" font-size=\"9\" font-weight=\"700\">{}</text>\n",
+                    x_center,
+                    cons_row_y + 15.0,
+                    xml_escape_residue_byte(st.consensus_aa)
+                ));
+                svg.push_str(&format!(
+                    "  <text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"#fbbf24\" font-size=\"8.8\" font-weight=\"700\">{}</text>\n",
+                    x_center,
+                    cons_row_y + 29.0,
+                    xml_escape_residue_byte(d6_ch)
+                ));
+            } else if cfg.mode == ViewAlphabetMode::AminoAcidCompact {
                 svg.push_str(&format!(
                     "  <text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"#f8fafc\" font-size=\"10\" font-weight=\"700\">{}</text>\n",
                     x_center,
@@ -3147,22 +3297,14 @@ impl SoftwareFrameBuffer {
         let header_h = 46.0_f64;
         let avail_w = page_w - 2.0 * margin;
         let avail_h = page_h - 2.0 * margin - header_h;
-        let scale = (avail_w / w as f64).min(avail_h / h as f64);
-        let draw_w = w as f64 * scale;
-        let draw_h = h as f64 * scale;
+        let scale = (avail_w / w.max(1) as f64).min(avail_h / h.max(1) as f64);
+        let draw_w = w.max(1) as f64 * scale;
+        let draw_h = h.max(1) as f64 * scale;
         let draw_x = margin + (avail_w - draw_w) * 0.5;
         let draw_y = margin;
 
-        let clean_title: String = title
-            .chars()
-            .filter(|c| c.is_ascii() && *c != '(' && *c != ')' && *c != '\\')
-            .take(105)
-            .collect();
-        let clean_sub: String = subtitle
-            .chars()
-            .filter(|c| c.is_ascii() && *c != '(' && *c != ')' && *c != '\\')
-            .take(125)
-            .collect();
+        let clean_title = escape_pdf_literal_string(title, 105);
+        let clean_sub = escape_pdf_literal_string(subtitle, 125);
 
         let content_stream = format!(
             "q\n0.06 0.09 0.16 rg\nBT /F1 11 Tf {:.1} {:.1} Td ({}) Tj ET\n0.28 0.33 0.41 rg\nBT /F1 8.5 Tf {:.1} {:.1} Td ({}) Tj ET\n{:.2} 0 0 {:.2} {:.2} {:.2} cm\n/Im0 Do\nQ\n",
@@ -3243,6 +3385,70 @@ impl SoftwareFrameBuffer {
         );
         pdf
     }
+}
+
+/// Escape a string for safe embedding inside a PDF 1.4 Type1 Helvetica literal string `(...)`.
+/// Normalizes common Unicode punctuation, strips ASCII control bytes, and escapes `\`, `(`, `)`.
+pub fn escape_pdf_literal_string(raw: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_chars) + 8);
+    let mut emitted = 0usize;
+    for ch in raw.chars() {
+        if emitted >= max_chars {
+            break;
+        }
+        match ch {
+            '\\' => {
+                out.push_str("\\\\");
+                emitted += 1;
+            }
+            '(' => {
+                out.push_str("\\(");
+                emitted += 1;
+            }
+            ')' => {
+                out.push_str("\\)");
+                emitted += 1;
+            }
+            '\u{2014}' | '\u{2013}' | '\u{2212}' => {
+                out.push('-');
+                emitted += 1;
+            }
+            '\u{2026}' => {
+                for dot in "...".chars() {
+                    if emitted >= max_chars {
+                        break;
+                    }
+                    out.push(dot);
+                    emitted += 1;
+                }
+            }
+            '\u{00D7}' => {
+                out.push('x');
+                emitted += 1;
+            }
+            '\u{00B1}' => {
+                for c in "+/-".chars() {
+                    if emitted >= max_chars {
+                        break;
+                    }
+                    out.push(c);
+                    emitted += 1;
+                }
+            }
+            '\t' | '\n' | '\r' => {
+                if !out.ends_with(' ') {
+                    out.push(' ');
+                    emitted += 1;
+                }
+            }
+            c if c.is_ascii() && (c as u8) >= 0x20 && (c as u8) <= 0x7E => {
+                out.push(c);
+                emitted += 1;
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 fn write_png_chunk(out: &mut Vec<u8>, chunk_type: &[u8; 4], data: &[u8]) {
@@ -3374,6 +3580,7 @@ pub const ACT_COLOR_OKABE: u16 = 205;
 pub const ACT_MATCH_ALL: u16 = 301;
 pub const ACT_MATCH_DOTS_CONS: u16 = 302;
 pub const ACT_MATCH_DOTS_REF: u16 = 303;
+pub const ACT_MATCH_VAR_ONLY: u16 = 304;
 
 pub const ACT_FRAME_1: u16 = 401;
 pub const ACT_FRAME_2: u16 = 402;
@@ -3438,13 +3645,71 @@ impl AlignmentViewerState {
         }
     }
 
+    /// Set the active alphabet view mode and keep `row_height_px` synchronized
+    /// (`30 px` for `DualDnaAndAminoAcid`, `20 px` for single-track modes).
+    pub fn set_mode(&mut self, mode: ViewAlphabetMode) {
+        self.mode = mode;
+        self.row_height_px = match mode {
+            ViewAlphabetMode::DualDnaAndAminoAcid => 30,
+            _ => 20,
+        };
+    }
+
+    #[inline]
+    fn is_compact_codon_mode(&self) -> bool {
+        self.mode == ViewAlphabetMode::AminoAcidCompact && !self.workspace.detected_protein_input
+    }
+
+    /// Map a canvas x-coordinate inside the alignment matrix to its 1-based alignment column,
+    /// synchronized with `compact_codon_start_col` for `AminoAcidCompact` reading frames.
+    pub fn screen_col_to_1based(&self, mx: i32) -> Option<usize> {
+        let sidebar_w = if self.show_feature_sidebar { 245 } else { 0 };
+        let matrix_x0 = sidebar_w + 215;
+        if mx < matrix_x0 || self.workspace.alignment_length == 0 {
+            return None;
+        }
+        let d_col = ((mx - matrix_x0) / self.col_width_px.max(1)).max(0) as usize;
+        let col0 = if self.is_compact_codon_mode() {
+            let frame_offset = self.reading_frame.saturating_sub(1) % 3;
+            let start0 = compact_codon_start_col(
+                self.scroll_col,
+                frame_offset,
+                self.workspace.alignment_length,
+            );
+            start0.saturating_add(d_col.saturating_mul(3))
+        } else {
+            self.scroll_col.saturating_add(d_col)
+        };
+        if col0 < self.workspace.alignment_length {
+            Some(col0 + 1)
+        } else {
+            None
+        }
+    }
+
+    /// Map a canvas `(mx, my)` point inside the sequence matrix to `(col_1based, row_idx)`.
+    pub fn screen_pos_to_cell(&self, mx: i32, my: i32, canvas_h: i32) -> Option<(usize, usize)> {
+        let rows_y0 = 78 + 62;
+        if my < rows_y0 || my >= canvas_h - 62 {
+            return None;
+        }
+        let col_1based = self.screen_col_to_1based(mx)?;
+        let row_idx =
+            self.scroll_row + ((my - rows_y0) / self.row_height_px.max(12)).max(0) as usize;
+        if row_idx < self.workspace.sequences.len() {
+            Some((col_1based, row_idx))
+        } else {
+            None
+        }
+    }
+
     pub fn visible_cols_count(&self, canvas_w: i32) -> usize {
         let sidebar_w = if self.show_feature_sidebar { 245 } else { 0 };
         let label_w = 215;
         let matrix_w = (canvas_w - sidebar_w - label_w - 16).max(64);
         let step_px = self.col_width_px.max(1);
         let cols = (matrix_w / step_px).max(1) as usize;
-        if self.mode == ViewAlphabetMode::AminoAcidCompact {
+        if self.is_compact_codon_mode() {
             cols * 3
         } else {
             cols
@@ -3491,13 +3756,11 @@ impl AlignmentViewerState {
         }
         match action_id {
             ACT_MODE_DNA => {
-                self.mode = ViewAlphabetMode::Nucleotide;
-                self.row_height_px = 20;
+                self.set_mode(ViewAlphabetMode::Nucleotide);
                 self.status_message = "Switched to DNA / Nucleotide View (AliView 4-Base Color Mode)".to_string();
             }
             ACT_MODE_AA_OVERLAY => {
-                self.mode = ViewAlphabetMode::AminoAcidOverlay;
-                self.row_height_px = 20;
+                self.set_mode(ViewAlphabetMode::AminoAcidOverlay);
                 self.status_message = format!(
                     "Switched to Translated Amino Acid Overlay (Frame +{}, {})",
                     self.reading_frame,
@@ -3505,26 +3768,22 @@ impl AlignmentViewerState {
                 );
             }
             ACT_MODE_AA_COMPACT => {
-                self.mode = ViewAlphabetMode::AminoAcidCompact;
-                self.row_height_px = 20;
+                self.set_mode(ViewAlphabetMode::AminoAcidCompact);
                 self.status_message = format!(
                     "Switched to Compact Amino Acid View (1 Column per Codon, Frame +{})",
                     self.reading_frame
                 );
             }
             ACT_MODE_DUAL => {
-                self.mode = ViewAlphabetMode::DualDnaAndAminoAcid;
-                self.row_height_px = 30;
+                self.set_mode(ViewAlphabetMode::DualDnaAndAminoAcid);
                 self.status_message = "Switched to Dual DNA + Translated Amino Acid Split Track".to_string();
             }
             ACT_MODE_RY3 => {
-                self.mode = ViewAlphabetMode::Ry3Recoded;
-                self.row_height_px = 20;
+                self.set_mode(ViewAlphabetMode::Ry3Recoded);
                 self.status_message = "Switched to RuNIE RY3 Purine (R) / Pyrimidine (Y) Recoding View".to_string();
             }
             ACT_MODE_DAYHOFF6 => {
-                self.mode = ViewAlphabetMode::Dayhoff6Recoded;
-                self.row_height_px = 20;
+                self.set_mode(ViewAlphabetMode::Dayhoff6Recoded);
                 self.status_message = "Switched to RuNIE Dayhoff-6 Functional State Recoding View (1..6)".to_string();
             }
             ACT_COLOR_ALIVIEW => {
@@ -3564,6 +3823,14 @@ impl AlignmentViewerState {
                     ConsensusMatchMode::ShowAllCharacters
                 } else {
                     ConsensusMatchMode::DotsForReferenceTaxon
+                };
+                self.status_message = format!("Display Mode: {}", self.match_mode.label());
+            }
+            ACT_MATCH_VAR_ONLY => {
+                self.match_mode = if self.match_mode == ConsensusMatchMode::HighlightVariableOnly {
+                    ConsensusMatchMode::ShowAllCharacters
+                } else {
+                    ConsensusMatchMode::HighlightVariableOnly
                 };
                 self.status_message = format!("Display Mode: {}", self.match_mode.label());
             }
@@ -3760,11 +4027,6 @@ impl AlignmentViewerState {
             self.mode,
             ViewAlphabetMode::Nucleotide | ViewAlphabetMode::Ry3Recoded
         );
-        let has_adna_features = self
-            .workspace
-            .features
-            .iter()
-            .any(|f| f.feature_id.starts_with("ADNA-"));
         let toolbar_buttons: &[(&str, u16, bool, (u8, u8, u8))] = &[
             (
                 "DNA",
@@ -3826,6 +4088,12 @@ impl AlignmentViewerState {
                 self.match_mode == ConsensusMatchMode::DotsForConsensus,
                 (168, 85, 247),
             ),
+            (
+                "VarOnly",
+                ACT_MATCH_VAR_ONLY,
+                self.match_mode == ConsensusMatchMode::HighlightVariableOnly,
+                (239, 68, 68),
+            ),
             ("Zoom-", ACT_ZOOM_OUT, false, (148, 163, 184)),
             ("Zoom+", ACT_ZOOM_IN, false, (148, 163, 184)),
             (
@@ -3840,9 +4108,6 @@ impl AlignmentViewerState {
 
         let mut bx = 8;
         for &(label, act, is_active, accent) in toolbar_buttons {
-            if act == ACT_MASK_ADNA && !has_adna_features {
-                continue;
-            }
             let bw = (label.len() as i32) * 6 + 14;
             if bx + bw > w - 6 {
                 break;
@@ -3899,13 +4164,14 @@ impl AlignmentViewerState {
         fb.stroke_rect(map_x0, minimap_y + 5, map_w, 24, (51, 65, 85));
 
         // Draw conservation sparkline & feature blocks across the full alignment length
-        let use_aa_cons = matches!(
-            self.mode,
-            ViewAlphabetMode::DualDnaAndAminoAcid
-                | ViewAlphabetMode::AminoAcidOverlay
-                | ViewAlphabetMode::AminoAcidCompact
-                | ViewAlphabetMode::Dayhoff6Recoded
-        );
+        let use_aa_cons = self.workspace.detected_protein_input
+            || matches!(
+                self.mode,
+                ViewAlphabetMode::DualDnaAndAminoAcid
+                    | ViewAlphabetMode::AminoAcidOverlay
+                    | ViewAlphabetMode::AminoAcidCompact
+                    | ViewAlphabetMode::Dayhoff6Recoded
+            );
         for px in 0..map_w {
             let col = ((px as usize) * len) / (map_w as usize);
             if let Some(st) = self.workspace.column_stats.get(col) {
@@ -3925,12 +4191,15 @@ impl AlignmentViewerState {
                 fb.fill_rect(map_x0 + px, minimap_y + 27 - bh, 1, bh, col_rgb);
             }
         }
-        // Highlight current visible viewport lens on minimap
+        // Highlight current visible viewport lens on minimap (clamped safely inside map_x0..map_x0+map_w)
         let vis_cols = self.visible_cols_count(w);
-        let lens_x = map_x0 + ((self.scroll_col as i64 * map_w as i64) / len as i64) as i32;
-        let lens_w = (((vis_cols as i64 * map_w as i64) / len as i64) as i32)
+        let max_lens_x = map_x0 + (map_w - 8).max(0);
+        let raw_lens_x = map_x0 + ((self.scroll_col.min(len) as i64 * map_w as i64) / len as i64) as i32;
+        let lens_x = raw_lens_x.clamp(map_x0, max_lens_x);
+        let max_lens_w = (map_x0 + map_w - lens_x).max(2);
+        let lens_w = (((vis_cols.min(len) as i64 * map_w as i64) / len as i64) as i32)
             .max(8)
-            .min(map_w - (lens_x - map_x0));
+            .min(max_lens_w);
         fb.stroke_rect(lens_x, minimap_y + 4, lens_w, 26, (52, 211, 153));
         fb.stroke_rect(lens_x + 1, minimap_y + 5, (lens_w - 2).max(2), 24, (52, 211, 153));
 
@@ -4046,11 +4315,31 @@ impl AlignmentViewerState {
         let col_px = self.col_width_px.max(1);
         let num_disp_cols = (matrix_w / col_px).max(1) as usize;
         let frame_offset = self.reading_frame.saturating_sub(1) % 3;
-        let compact_scroll_col =
-            compact_codon_start_col(self.scroll_col, frame_offset, self.workspace.alignment_length);
+        let is_compact_codon = self.is_compact_codon_mode();
+        let compact_scroll_col = if is_compact_codon {
+            compact_codon_start_col(self.scroll_col, frame_offset, self.workspace.alignment_length)
+        } else {
+            self.scroll_col
+        };
+
+        // Precompute AA-level column stats once for the visible window so conservation track and rows match.
+        let disp_aa_stats: Vec<(f64, bool, bool)> = (0..num_disp_cols)
+            .map(|d_idx| {
+                let col_idx = if is_compact_codon {
+                    compact_scroll_col + d_idx * 3
+                } else {
+                    self.scroll_col + d_idx
+                };
+                if col_idx < self.workspace.alignment_length {
+                    self.workspace.aa_column_stats(col_idx, self.genetic_code, self.reading_frame)
+                } else {
+                    (1.0, false, false)
+                }
+            })
+            .collect();
 
         for d_idx in 0..num_disp_cols {
-            let col_idx = if self.mode == ViewAlphabetMode::AminoAcidCompact {
+            let col_idx = if is_compact_codon {
                 compact_scroll_col + d_idx * 3
             } else {
                 self.scroll_col + d_idx
@@ -4070,10 +4359,11 @@ impl AlignmentViewerState {
                 }
             }
 
-            // Conservation bar (AA-level in Dual DNA+AA / AA modes; DNA-level in Nucleotide / RY3 modes)
+            // Conservation bar (AA-level in Dual DNA+AA / AA / Protein modes; DNA-level in Nucleotide / RY3 modes)
             if let Some(st) = self.workspace.column_stats.get(col_idx) {
                 let (c_frac, is_pi) = if use_aa_cons {
-                    self.aa_column_conservation(col_idx)
+                    let (aa_c, _, aa_p) = disp_aa_stats[d_idx];
+                    (aa_c, aa_p)
                 } else {
                     (st.conservation_fraction, st.is_parsimony_informative)
                 };
@@ -4097,7 +4387,7 @@ impl AlignmentViewerState {
 
         // Second pass for ruler ticks & coordinate numbers so background highlights never clip multi-digit labels
         for d_idx in 0..num_disp_cols {
-            let col_idx = if self.mode == ViewAlphabetMode::AminoAcidCompact {
+            let col_idx = if is_compact_codon {
                 compact_scroll_col + d_idx * 3
             } else {
                 self.scroll_col + d_idx
@@ -4108,7 +4398,7 @@ impl AlignmentViewerState {
             let cx = matrix_x0 + (d_idx as i32) * col_px;
             let col_1based = col_idx + 1;
 
-            let tick_interval = if self.mode == ViewAlphabetMode::AminoAcidCompact {
+            let tick_interval = if is_compact_codon {
                 15
             } else if col_px >= 12 {
                 10
@@ -4119,7 +4409,7 @@ impl AlignmentViewerState {
             };
             let rem = col_1based % tick_interval;
             let next_mult_dist = if rem == 0 { 0 } else { tick_interval - rem };
-            let is_major_tick = if self.mode == ViewAlphabetMode::AminoAcidCompact {
+            let is_major_tick = if is_compact_codon {
                 d_idx == 0 || (d_idx % 5 == 0)
             } else {
                 rem == 0 || (d_idx == 0 && next_mult_dist >= 4)
@@ -4185,7 +4475,7 @@ impl AlignmentViewerState {
 
             // Draw cells across visible columns
             for d_idx in 0..num_disp_cols {
-                let col_idx = if self.mode == ViewAlphabetMode::AminoAcidCompact {
+                let col_idx = if is_compact_codon {
                     compact_scroll_col + d_idx * 3
                 } else {
                     self.scroll_col + d_idx
@@ -4196,6 +4486,9 @@ impl AlignmentViewerState {
                 let cx = matrix_x0 + (d_idx as i32) * col_px;
                 let col_stat = self.workspace.column_stats.get(col_idx);
                 let is_var = col_stat.map(|c| c.is_variable).unwrap_or(false);
+                let (aa_cons, aa_var, aa_pi) = disp_aa_stats[d_idx];
+                let aa_stat_opt = aa_col_stat_overlay(col_stat, aa_cons, aa_var, aa_pi);
+                let aa_stat_ref = aa_stat_opt.as_ref();
                 let raw_base = seq.aligned_dna.get(col_idx).copied().unwrap_or(b'-');
                 let (codon_pos, aa_byte, _) = self.workspace.codon_and_aa_at(
                     seq_idx,
@@ -4214,19 +4507,24 @@ impl AlignmentViewerState {
                     ViewAlphabetMode::DualDnaAndAminoAcid => {
                         let top_h = row_h / 2;
                         let bot_h = row_h - top_h;
+                        let top_is_aa = self.workspace.detected_protein_input;
                         let (raw_bg_dna, raw_fg_dna) = residue_cell_colors(
                             raw_base,
-                            false,
-                            ViewAlphabetMode::Nucleotide,
+                            top_is_aa,
+                            if top_is_aa {
+                                ViewAlphabetMode::AminoAcidOverlay
+                            } else {
+                                ViewAlphabetMode::Nucleotide
+                            },
                             self.color_scheme,
-                            col_stat,
+                            if top_is_aa { aa_stat_ref } else { col_stat },
                         );
                         let (disp_dna, bg_dna, fg_dna) = apply_consensus_match_mode(
                             raw_base,
-                            col_stat.map(|c| c.consensus_dna),
+                            col_stat.map(|c| if top_is_aa { c.consensus_aa } else { c.consensus_dna }),
                             ref_dna.get(col_idx).copied(),
                             seq_idx == 0,
-                            is_var,
+                            if top_is_aa { aa_var } else { is_var },
                             self.match_mode,
                             raw_bg_dna,
                             raw_fg_dna,
@@ -4242,31 +4540,40 @@ impl AlignmentViewerState {
                             );
                         }
                         // Render a unified 3-column codon block once at the first visible base of each codon
-                        if codon_pos == 0 || d_idx == 0 {
-                            let span_cols = (3usize.saturating_sub(codon_pos))
-                                .min(num_disp_cols.saturating_sub(d_idx))
-                                .min(self.workspace.alignment_length.saturating_sub(col_idx))
-                                .max(1);
+                        // (or 1-column AA cell on protein alignments so every column renders).
+                        if self.workspace.detected_protein_input || codon_pos == 0 || d_idx == 0 {
+                            let span_cols = if self.workspace.detected_protein_input {
+                                1
+                            } else {
+                                (3usize.saturating_sub(codon_pos))
+                                    .min(num_disp_cols.saturating_sub(d_idx))
+                                    .min(self.workspace.alignment_length.saturating_sub(col_idx))
+                                    .max(1)
+                            };
                             let block_w = (span_cols as i32 * col_px - 1).max(1);
                             let (raw_bg_aa, raw_fg_aa) = residue_cell_colors(
                                 aa_byte,
                                 true,
                                 ViewAlphabetMode::AminoAcidOverlay,
                                 self.color_scheme,
-                                col_stat,
+                                aa_stat_ref,
                             );
                             let (disp_aa, bg_aa, fg_aa) = apply_consensus_match_mode(
                                 aa_byte,
                                 col_stat.map(|c| c.consensus_aa),
                                 Some(ref_aa_byte),
                                 seq_idx == 0,
-                                is_var,
+                                aa_var,
                                 self.match_mode,
                                 raw_bg_aa,
                                 raw_fg_aa,
                             );
                             fb.fill_rect(cx, ry + top_h, block_w, bot_h - 1, bg_aa);
-                            if col_px >= 8 && (span_cols >= 2 || codon_pos == 1) {
+                            if col_px >= 8
+                                && (self.workspace.detected_protein_input
+                                    || span_cols >= 2
+                                    || codon_pos == 1)
+                            {
                                 fb.draw_char(
                                     cx + (block_w - 5) / 2,
                                     ry + top_h + (bot_h - 7) / 2,
@@ -4283,14 +4590,14 @@ impl AlignmentViewerState {
                             true,
                             self.mode,
                             self.color_scheme,
-                            col_stat,
+                            aa_stat_ref,
                         );
                         let (disp_aa, bg, fg) = apply_consensus_match_mode(
                             aa_byte,
                             col_stat.map(|c| c.consensus_aa),
                             Some(ref_aa_byte),
                             seq_idx == 0,
-                            is_var,
+                            aa_var,
                             self.match_mode,
                             raw_bg,
                             raw_fg,
@@ -4312,14 +4619,14 @@ impl AlignmentViewerState {
                             true,
                             self.mode,
                             self.color_scheme,
-                            col_stat,
+                            aa_stat_ref,
                         );
                         let (disp_aa, bg, fg) = apply_consensus_match_mode(
                             aa_byte,
                             col_stat.map(|c| c.consensus_aa),
                             Some(ref_aa_byte),
                             seq_idx == 0,
-                            is_var,
+                            aa_var,
                             self.match_mode,
                             raw_bg,
                             raw_fg,
@@ -4363,13 +4670,13 @@ impl AlignmentViewerState {
                     ViewAlphabetMode::Dayhoff6Recoded => {
                         let d6 = recode_dayhoff6(aa_byte);
                         let (raw_bg, raw_fg) =
-                            residue_cell_colors(d6, true, self.mode, self.color_scheme, col_stat);
+                            residue_cell_colors(d6, true, self.mode, self.color_scheme, aa_stat_ref);
                         let (disp_d6, bg, fg) = apply_consensus_match_mode(
                             d6,
                             col_stat.map(|c| recode_dayhoff6(c.consensus_aa)),
                             Some(recode_dayhoff6(ref_aa_byte)),
                             seq_idx == 0,
-                            is_var,
+                            aa_var,
                             self.match_mode,
                             raw_bg,
                             raw_fg,
@@ -4422,15 +4729,22 @@ impl AlignmentViewerState {
         let cons_y = h - status_h - consensus_bar_h;
         fb.fill_rect(main_x0, cons_y, w - main_x0, consensus_bar_h, (15, 23, 42));
         fb.fill_rect(main_x0, cons_y, w - main_x0, 1, (56, 189, 248));
+        let row1_label = if self.workspace.detected_protein_input {
+            "MAJORITY CONSENSUS (AA)"
+        } else {
+            "MAJORITY CONSENSUS (DNA)"
+        };
         fb.draw_text(
             main_x0 + 8,
             cons_y + 7,
-            "MAJORITY CONSENSUS (DNA)",
+            row1_label,
             (56, 189, 248),
             1,
             Some(label_col_w - 12),
         );
-        let row2_label = if self.mode == ViewAlphabetMode::Nucleotide {
+        let row2_label = if self.workspace.detected_protein_input {
+            "DAYHOFF-6 CONSENSUS"
+        } else if self.mode == ViewAlphabetMode::Nucleotide {
             "STEM / RY CONSENSUS"
         } else {
             "TRANSLATED CONSENSUS (AA)"
@@ -4445,7 +4759,7 @@ impl AlignmentViewerState {
         );
 
         for d_idx in 0..num_disp_cols {
-            let col_idx = if self.mode == ViewAlphabetMode::AminoAcidCompact {
+            let col_idx = if is_compact_codon {
                 compact_scroll_col + d_idx * 3
             } else {
                 self.scroll_col + d_idx
@@ -4453,32 +4767,49 @@ impl AlignmentViewerState {
             if let Some(st) = self.workspace.column_stats.get(col_idx) {
                 let cx = matrix_x0 + (d_idx as i32) * col_px;
                 if col_px >= 8 {
-                    fb.draw_char(
-                        cx + (col_px - 5) / 2,
-                        cons_y + 7,
-                        st.consensus_dna as char,
-                        (56, 189, 248),
-                        1,
-                    );
-                    if self.mode == ViewAlphabetMode::Nucleotide {
-                        let ry_ch = recode_ry3(st.consensus_dna) as char;
+                    if self.workspace.detected_protein_input {
                         fb.draw_char(
                             cx + (col_px - 5) / 2,
-                            cons_y + 19,
-                            ry_ch,
-                            (251, 191, 36),
-                            1,
-                        );
-                    } else if self.mode == ViewAlphabetMode::AminoAcidCompact
-                        || (col_idx >= frame_offset && (col_idx - frame_offset) % 3 == 1)
-                    {
-                        fb.draw_char(
-                            cx + (col_px - 5) / 2,
-                            cons_y + 19,
+                            cons_y + 7,
                             st.consensus_aa as char,
+                            (56, 189, 248),
+                            1,
+                        );
+                        fb.draw_char(
+                            cx + (col_px - 5) / 2,
+                            cons_y + 19,
+                            recode_dayhoff6(st.consensus_aa) as char,
                             (251, 191, 36),
                             1,
                         );
+                    } else {
+                        fb.draw_char(
+                            cx + (col_px - 5) / 2,
+                            cons_y + 7,
+                            st.consensus_dna as char,
+                            (56, 189, 248),
+                            1,
+                        );
+                        if self.mode == ViewAlphabetMode::Nucleotide {
+                            let ry_ch = recode_ry3(st.consensus_dna) as char;
+                            fb.draw_char(
+                                cx + (col_px - 5) / 2,
+                                cons_y + 19,
+                                ry_ch,
+                                (251, 191, 36),
+                                1,
+                            );
+                        } else if is_compact_codon
+                            || (col_idx >= frame_offset && (col_idx - frame_offset) % 3 == 1)
+                        {
+                            fb.draw_char(
+                                cx + (col_px - 5) / 2,
+                                cons_y + 19,
+                                st.consensus_aa as char,
+                                (251, 191, 36),
+                                1,
+                            );
+                        }
                     }
                 }
             }
@@ -4587,6 +4918,8 @@ pub struct AlignmentViewerSnapshotReport {
     pub detected_features: Vec<AlignmentFeatureAnnotation>,
     pub snapshot_svg_path: Option<String>,
     pub snapshot_png_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_pdf_path: Option<String>,
     pub duration_ms: u128,
 }
 
@@ -4601,6 +4934,7 @@ INPUT & COHORT OPTIONS:\n\
   -i, --input, --fasta <path>      Input alignment (FASTA, CLUSTAL, PHYLIP, or bio-suite JSON)\n\
       --cohort <name>              Built-in empirical cohort (coi-barcodes | circular-mito | chr1 | hymenoptera)\n\
       --gff, --annotations <path>  External GFF3, GTF, BED3..BED12, or JSON feature annotations\n\
+      --cache-dir <dir>            Override local NCBI Entrez cache directory\n\
       --no-auto-align              Disable automatic native alignment when input lengths differ\n\n\
 DISPLAY, TRANSLATION & FILTER OPTIONS:\n\
       --mode <mode>                dna | aa | aa-compact | dual | ry3 | dayhoff6 (default: dual)\n\
@@ -4617,6 +4951,7 @@ WINDOW & SNAPSHOT EXPORT OPTIONS:\n\
       --auto-focal [--window <bp>] Select highest-information focal window (default: 60 bp)\n\
       --snapshot-svg, --svg <path> Export pixel-locked publication SVG snapshot\n\
       --snapshot-png, --png <path> Export high-DPI raster PNG snapshot\n\
+      --snapshot-pdf, --pdf <path> Export single-page publication PDF snapshot\n\
   -o, --out, --snapshot-json <p>   Write structured JSON telemetry report\n\
       --headless / --gui           Force headless snapshot mode or open interactive Win32 GUI\n\
   -h, --help / -V, --version       Print this help message or version string and exit\n",
@@ -4684,6 +5019,7 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
                         && matches!(
                             args[*idx - 1].as_str(),
                             "--cohort"
+                                | "--cache-dir"
                                 | "--mode"
                                 | "--color"
                                 | "--palette"
@@ -4701,6 +5037,8 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
                                 | "--svg"
                                 | "--snapshot-png"
                                 | "--png"
+                                | "--snapshot-pdf"
+                                | "--pdf"
                                 | "--out"
                                 | "-o"
                                 | "--snapshot-json"
@@ -4711,7 +5049,7 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
                         && *a != "viewer"
                         && *a != "aliview"
                         && *a != "align-snapshot"
-                        && Path::new(a).exists()
+                        && Path::new(a).is_file()
                 })
                 .map(|(_, a)| a.clone())
         }
@@ -4719,12 +5057,14 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
 
     let gff_path = get_arg_any(&["--gff", "--annotations"])?.map(PathBuf::from);
     let cohort_name = explicit_cohort.unwrap_or_else(|| "coi-barcodes".to_string());
-    let mode = get_arg_any(&["--mode"])?
-        .map(|s| ViewAlphabetMode::from_cli_arg(&s))
-        .unwrap_or(ViewAlphabetMode::DualDnaAndAminoAcid);
-    let color_scheme = get_arg_any(&["--color", "--palette"])?
-        .map(|s| AlignmentColorScheme::from_cli_arg(&s))
-        .unwrap_or(AlignmentColorScheme::AliViewDefault);
+    let mode = match get_arg_any(&["--mode"])? {
+        Some(s) => ViewAlphabetMode::try_from_cli_arg(&s)?,
+        None => ViewAlphabetMode::DualDnaAndAminoAcid,
+    };
+    let color_scheme = match get_arg_any(&["--color", "--palette"])? {
+        Some(s) => AlignmentColorScheme::try_from_cli_arg(&s)?,
+        None => AlignmentColorScheme::AliViewDefault,
+    };
     let genetic_code = match get_arg_any(&["--genetic-code", "--table"])? {
         Some(raw) => match raw.trim().parse::<u8>() {
             Ok(id @ (1 | 2 | 5 | 11)) => GeneticCodeTable::from_id(id),
@@ -4813,6 +5153,7 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
     let feature_query = get_arg_any(&["--feature"])?;
     let snap_svg = get_arg_any(&["--snapshot-svg", "--svg"])?;
     let snap_png = get_arg_any(&["--snapshot-png", "--png"])?;
+    let snap_pdf = get_arg_any(&["--snapshot-pdf", "--pdf"])?;
     let snap_json = get_arg_any(&["--out", "-o", "--snapshot-json"])?;
 
     let mut workspace = if let Some(ref p_str) = input_path {
@@ -4848,6 +5189,12 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
                 || f.feature_type.to_ascii_lowercase().contains(&fq)
         }) {
             selected_range = Some((f.start_col_1based, f.end_col_1based));
+        } else {
+            return Err(format!(
+                "No annotated feature matched --feature '{}' (available features: {})",
+                feat_query,
+                workspace.features.len()
+            ));
         }
     } else if args.iter().any(|a| a == "--auto-focal") {
         selected_range = Some(workspace.select_best_focal_window(focal_window_bp));
@@ -4861,16 +5208,26 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
             || a.starts_with("--snapshot-svg=")
             || a == "--snapshot-png"
             || a.starts_with("--snapshot-png=")
+            || a == "--snapshot-pdf"
+            || a.starts_with("--snapshot-pdf=")
             || a == "--svg"
             || a.starts_with("--svg=")
             || a == "--png"
             || a.starts_with("--png=")
+            || a == "--pdf"
+            || a.starts_with("--pdf=")
     });
 
-    if is_snapshot_cmd || snap_svg.is_some() || snap_png.is_some() || snap_json.is_some() {
-        let (s1, e1) = selected_range.unwrap_or_else(|| workspace.select_best_focal_window(60));
+    if is_snapshot_cmd
+        || snap_svg.is_some()
+        || snap_png.is_some()
+        || snap_pdf.is_some()
+        || snap_json.is_some()
+    {
+        let (s1, e1) =
+            selected_range.unwrap_or_else(|| workspace.select_best_focal_window(focal_window_bp));
         let mut state = AlignmentViewerState::new(workspace.clone());
-        state.mode = mode;
+        state.set_mode(mode);
         state.color_scheme = color_scheme;
         state.match_mode = match_mode;
         state.genetic_code = genetic_code;
@@ -4883,6 +5240,42 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
             snap_svg.as_deref().map(Path::new),
             snap_png.as_deref().map(Path::new),
         )?;
+
+        let pdf_out_path = if let Some(ref pdf_p) = snap_pdf {
+            let p = PathBuf::from(pdf_p);
+            if let Some(parent) = p.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let mut snap_state = state.clone();
+            snap_state.col_width_px = 16;
+            let pdf_w = (260 + ((e1 - s1 + 1) as usize) * 16 + 260).clamp(1180, 1920);
+            let pdf_h = (220
+                + state.workspace.sequences.len().min(32) * (snap_state.row_height_px as usize))
+                .clamp(560, 1200);
+            let mut fb = SoftwareFrameBuffer::new(pdf_w, pdf_h);
+            let _ = snap_state.render_interactive_frame(&mut fb);
+            let unit_lbl = if state.workspace.detected_protein_input {
+                "aa"
+            } else {
+                "bp"
+            };
+            let pdf_title = format!(
+                "{} ({}..{} {} of {} aligned {})",
+                state.workspace.title, s1, e1, unit_lbl, state.workspace.alignment_length, unit_lbl
+            );
+            let pdf_sub = format!(
+                "View: {} | Palette: {} | {} Taxa | Global RCFV: {:.4}",
+                mode.label(),
+                color_scheme.label(),
+                state.workspace.sequences.len(),
+                state.workspace.total_rcfv
+            );
+            let pdf_bytes = fb.encode_pdf(&pdf_title, &pdf_sub);
+            fs::write(&p, pdf_bytes).map_err(|e| e.to_string())?;
+            Some(p.display().to_string())
+        } else {
+            None
+        };
 
         let s0 = s1.saturating_sub(1);
         let e0 = e1.min(state.workspace.alignment_length);
@@ -4925,6 +5318,7 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
             detected_features: state.workspace.features.clone(),
             snapshot_svg_path: Some(svg_out.display().to_string()),
             snapshot_png_path: Some(png_out.display().to_string()),
+            snapshot_pdf_path: pdf_out_path,
             duration_ms: t0.elapsed().as_millis(),
         };
 
@@ -4954,7 +5348,7 @@ pub fn run_align_viewer_cli(args: &[String], cache: &PoliteCacheManager) -> Resu
 
     // Launch Interactive Native Desktop GUI
     let mut state = AlignmentViewerState::new(workspace);
-    state.mode = mode;
+    state.set_mode(mode);
     state.color_scheme = color_scheme;
     state.match_mode = match_mode;
     state.genetic_code = genetic_code;
@@ -5252,6 +5646,7 @@ mod win32_gui {
         AppendMenuW(view_menu, MF_STRING, ACT_MATCH_ALL as usize, to_wide("Show &All Residue Characters\tKey A").as_ptr());
         AppendMenuW(view_menu, MF_STRING, ACT_MATCH_DOTS_CONS as usize, to_wide("Show &Dots (.) for Consensus Matches\tKey D").as_ptr());
         AppendMenuW(view_menu, MF_STRING, ACT_MATCH_DOTS_REF as usize, to_wide("Show Dots (.) for &Reference Taxon #1 Matches\tKey R").as_ptr());
+        AppendMenuW(view_menu, MF_STRING, ACT_MATCH_VAR_ONLY as usize, to_wide("Highlight &Variable / PI Sites Only\tKey V").as_ptr());
         AppendMenuW(view_menu, MF_SEPARATOR, 0, null());
         AppendMenuW(view_menu, MF_STRING, ACT_ZOOM_IN as usize, to_wide("Zoom &In (+)\t+").as_ptr());
         AppendMenuW(view_menu, MF_STRING, ACT_ZOOM_OUT as usize, to_wide("Zoom &Out (-)\t-").as_ptr());
@@ -5464,18 +5859,11 @@ mod win32_gui {
                     ctx.state.clamp_scroll(w, ctx.fb.height as i32);
                 } else {
                     // 3. Clicked inside alignment matrix -> start column selection
-                    let sidebar_w = if ctx.state.show_feature_sidebar { 245 } else { 0 };
-                    let matrix_x0 = sidebar_w + 215;
-                    if mx >= matrix_x0 && my >= 78 {
-                        let d_col = ((mx - matrix_x0) / ctx.state.col_width_px.max(1)).max(0) as usize;
-                        let col_1based = if ctx.state.mode == ViewAlphabetMode::AminoAcidCompact {
-                            ctx.state.scroll_col + d_col * 3 + 1
-                        } else {
-                            ctx.state.scroll_col + d_col + 1
+                    if my >= 78 {
+                        if let Some(col_1based) = ctx.state.screen_col_to_1based(mx) {
+                            ctx.state.dragging_selection_start_col = Some(col_1based);
+                            ctx.state.selected_col_range_1based = Some((col_1based, col_1based));
                         }
-                        .min(ctx.state.workspace.alignment_length.max(1));
-                        ctx.state.dragging_selection_start_col = Some(col_1based);
-                        ctx.state.selected_col_range_1based = Some((col_1based, col_1based));
                     }
                 }
 
@@ -5502,26 +5890,11 @@ mod win32_gui {
                     ctx.state.clamp_scroll(w, h);
                 }
 
-                let sidebar_w = if ctx.state.show_feature_sidebar { 245 } else { 0 };
-                let matrix_x0 = sidebar_w + 215;
-                let rows_y0 = 78 + 62;
-                if mx >= matrix_x0 && my >= rows_y0 && my < h - 62 {
-                    let d_col = ((mx - matrix_x0) / ctx.state.col_width_px.max(1)).max(0) as usize;
-                    let col_1based = if ctx.state.mode == ViewAlphabetMode::AminoAcidCompact {
-                        ctx.state.scroll_col + d_col * 3 + 1
-                    } else {
-                        ctx.state.scroll_col + d_col + 1
-                    };
-                    let row_idx =
-                        ctx.state.scroll_row + ((my - rows_y0) / ctx.state.row_height_px.max(12)).max(0) as usize;
-                    if col_1based <= ctx.state.workspace.alignment_length
-                        && row_idx < ctx.state.workspace.sequences.len()
-                    {
-                        ctx.state.hover_col_1based = Some(col_1based);
-                        ctx.state.hover_row_idx = Some(row_idx);
-                        if let Some(start_c) = ctx.state.dragging_selection_start_col {
-                            ctx.state.selected_col_range_1based = Some((start_c, col_1based));
-                        }
+                if let Some((col_1based, row_idx)) = ctx.state.screen_pos_to_cell(mx, my, h) {
+                    ctx.state.hover_col_1based = Some(col_1based);
+                    ctx.state.hover_row_idx = Some(row_idx);
+                    if let Some(start_c) = ctx.state.dragging_selection_start_col {
+                        ctx.state.selected_col_range_1based = Some((start_c, col_1based));
                     }
                 } else {
                     ctx.state.hover_col_1based = None;
@@ -5584,6 +5957,7 @@ mod win32_gui {
                     0x46 => ctx.state.execute_action(ACT_ZOOM_FOCAL_BEST, w),
                     0x44 => ctx.state.execute_action(ACT_MATCH_DOTS_CONS, w),
                     0x52 => ctx.state.execute_action(ACT_MATCH_DOTS_REF, w),
+                    0x56 => ctx.state.execute_action(ACT_MATCH_VAR_ONLY, w),
                     0x41 => ctx.state.execute_action(ACT_MATCH_ALL, w),
                     VK_OEM_PLUS | VK_ADD => ctx.state.execute_action(ACT_ZOOM_IN, w),
                     VK_OEM_MINUS | VK_SUBTRACT => ctx.state.execute_action(ACT_ZOOM_OUT, w),
@@ -6093,5 +6467,267 @@ mod tests {
         )
         .unwrap_err();
         assert!(err_reg.contains("--region"));
+    }
+
+    #[test]
+    fn test_protein_alignment_telemetry_compact_dual_svg_and_raster_fidelity() {
+        // 10-residue protein alignment (not divisible by 3) with a PI site at column 4 (F vs Y).
+        let records = vec![
+            build_fasta_record_from_header("P1|Taxon_A|Fam", "MKVFLWQRST"),
+            build_fasta_record_from_header("P2|Taxon_B|Fam", "MKVFLWQRST"),
+            build_fasta_record_from_header("P3|Taxon_C|Fam", "MKVYLWQRST"),
+            build_fasta_record_from_header("P4|Taxon_D|Fam", "MKVYLWQRST"),
+        ];
+        let ws = AlignmentWorkspace::from_fasta_records(
+            "ProteinFidelityTest",
+            "memory",
+            &records,
+            GeneticCodeTable::Standard1,
+            1,
+            false,
+        );
+        assert!(ws.detected_protein_input);
+        assert_eq!(ws.alignment_length, 10);
+        // Every column must retain its own exact consensus amino acid (never triplet-overwritten).
+        assert_eq!(ws.consensus_aa_string, "MKVYLWQRST".to_string().replace('Y', &(ws.column_stats[3].consensus_aa as char).to_string()));
+        assert_eq!(ws.consensus_aa_string.len(), 10);
+        assert_eq!(ws.column_stats[0].consensus_aa, b'M');
+        assert_eq!(ws.column_stats[1].consensus_aa, b'K');
+        assert_eq!(ws.column_stats[2].consensus_aa, b'V');
+        assert_eq!(ws.column_stats[9].consensus_aa, b'T');
+        assert_eq!(ws.ti_tv_ratio, 0.0, "Protein alignments must not report a DNA Ti/Tv ratio");
+
+        // extract_consensus_aa_window must return every amino acid in 1-based range 2..=8 (7 residues).
+        let win_aa = ws.extract_consensus_aa_window(2, 8, GeneticCodeTable::Standard1, 2);
+        assert_eq!(win_aa.len(), 7);
+        assert_eq!(&win_aa[0..2], "KV");
+        assert_eq!(&win_aa[3..7], "LWQR");
+
+        // DualDnaAndAminoAcid SVG on protein input must render all 10 columns (never blank cols 3..10),
+        // use Protein header/consensus labels, and omit DNA genetic-code/frame banners.
+        let dual_cfg = SnapshotConfig {
+            start_col_1based: 1,
+            end_col_1based: 10,
+            mode: ViewAlphabetMode::DualDnaAndAminoAcid,
+            ..SnapshotConfig::default()
+        };
+        let dual_svg = render_alignment_snapshot_svg(&ws, &dual_cfg);
+        assert!(dual_svg.contains("Alphabet: Protein (Amino Acid)"));
+        assert!(dual_svg.contains("1..10 aa of 10 aligned aa"));
+        assert!(dual_svg.contains("Majority Consensus (Protein / D6)"));
+        assert!(dual_svg.contains("Taxon / Specimen (Gap%)"));
+        // Last residue 'T' must appear in row cells and consensus bar (previously omitted on protein input).
+        assert!(dual_svg.contains(">T</text>"));
+
+        // AminoAcidCompact on protein input must display all 10 columns (step=1, not step=3).
+        let compact_cfg = SnapshotConfig {
+            start_col_1based: 1,
+            end_col_1based: 10,
+            mode: ViewAlphabetMode::AminoAcidCompact,
+            ..SnapshotConfig::default()
+        };
+        let compact_svg = render_alignment_snapshot_svg(&ws, &compact_cfg);
+        assert!(compact_svg.contains(">K</text>"));
+        assert!(compact_svg.contains(">T</text>"));
+
+        // Raster framebuffer must render protein Dual + AminoAcidCompact cleanly without panics.
+        let mut st = AlignmentViewerState::new(ws);
+        st.set_mode(ViewAlphabetMode::DualDnaAndAminoAcid);
+        assert_eq!(st.row_height_px, 30);
+        let mut fb = SoftwareFrameBuffer::new(960, 480);
+        let hits = st.render_interactive_frame(&mut fb);
+        assert!(!hits.is_empty());
+    }
+
+    #[test]
+    fn test_aa_level_variability_and_runie_conservation_synonymous_vs_nonsynonymous() {
+        // Codon 1 (cols 0..3): TTT vs TTC -> synonymous Phe (F) across all 4 taxa (DNA PI at col 2, AA invariant!).
+        // Codon 2 (cols 3..6): GAA vs GGA -> nonsynonymous Glu (E) vs Gly (G) due to col 4 (pos 1),
+        // while col 3 (pos 0) is invariant 'G' in DNA!
+        let records = vec![
+            build_fasta_record_from_header("T1|Sp_A|Fam", "TTTGAA"),
+            build_fasta_record_from_header("T2|Sp_B|Fam", "TTTGAA"),
+            build_fasta_record_from_header("T3|Sp_C|Fam", "TTCGGA"),
+            build_fasta_record_from_header("T4|Sp_D|Fam", "TTCGGA"),
+        ];
+        let ws = AlignmentWorkspace::from_fasta_records(
+            "SynVsNonsynTest",
+            "memory",
+            &records,
+            GeneticCodeTable::Standard1,
+            1,
+            false,
+        );
+
+        // Synonymous codon 1: AA conservation = 1.0, aa_var = false, aa_pi = false.
+        let (c1, v1, p1) = ws.aa_column_stats(0, GeneticCodeTable::Standard1, 1);
+        assert!((c1 - 1.0).abs() < 1e-9);
+        assert!(!v1);
+        assert!(!p1);
+
+        // Nonsynonymous codon 2 (queried at codon_pos 0, col 3 where DNA is invariant 'G'):
+        // AA conservation = 0.5, aa_var = true, aa_pi = true!
+        let (c2, v2, p2) = ws.aa_column_stats(3, GeneticCodeTable::Standard1, 1);
+        assert!((c2 - 0.5).abs() < 1e-9);
+        assert!(v2);
+        assert!(p2);
+
+        // In Dual + RunieConservation + HighlightVariableOnly, codon 1's AA block must be dimmed
+        // (rgb(30,41,59)), while codon 2's nonsynonymous variant AA block must be highlighted red
+        // (rgb(220,38,38)) and consensus AA blue (rgb(37,99,235)).
+        let cfg = SnapshotConfig {
+            start_col_1based: 1,
+            end_col_1based: 6,
+            mode: ViewAlphabetMode::DualDnaAndAminoAcid,
+            color_scheme: AlignmentColorScheme::RunieConservation,
+            match_mode: ConsensusMatchMode::HighlightVariableOnly,
+            genetic_code: GeneticCodeTable::Standard1,
+            reading_frame: 1,
+            ..SnapshotConfig::default()
+        };
+        let svg = render_alignment_snapshot_svg(&ws, &cfg);
+        assert!(
+            svg.contains("fill=\"rgb(30,41,59)\" stroke=\"#0f172a\""),
+            "Expected synonymous codon AA block to be dimmed under HighlightVariableOnly"
+        );
+        assert!(
+            svg.contains("fill=\"rgb(220,38,38)\" stroke=\"#0f172a\""),
+            "Expected nonsynonymous codon 2 variant AA block to be colored red (PI variant)"
+        );
+        assert!(
+            svg.contains("fill=\"rgb(37,99,235)\" stroke=\"#0f172a\""),
+            "Expected nonsynonymous codon 2 consensus AA block to be colored blue (PI consensus)"
+        );
+    }
+
+    #[test]
+    fn test_screen_col_hit_testing_compact_frame_minimap_clamp_and_var_only_action() {
+        let records = vec![
+            build_fasta_record_from_header("S1|Taxon_A|Fam", "AATGAAACCCGGGTTTAAACCC"),
+            build_fasta_record_from_header("S2|Taxon_B|Fam", "AATGAAACCCGGGTTCAAACCC"),
+        ];
+        let ws = AlignmentWorkspace::from_fasta_records(
+            "HitTest",
+            "memory",
+            &records,
+            GeneticCodeTable::Standard1,
+            2,
+            false,
+        );
+        let mut st = AlignmentViewerState::new(ws);
+        st.reading_frame = 2; // frame_offset = 1 -> compact_codon_start_col(0, 1, 22) == 1 (1-based col 2)
+        st.set_mode(ViewAlphabetMode::AminoAcidCompact);
+        assert_eq!(st.row_height_px, 20);
+        st.col_width_px = 14;
+        st.show_feature_sidebar = true; // matrix_x0 = 245 + 215 = 460
+
+        // d_col=0 maps to 1-based col 2 (not 1!); d_col=1 maps to col 5 (not 4!).
+        assert_eq!(st.screen_col_to_1based(460), Some(2));
+        assert_eq!(st.screen_col_to_1based(460 + 14), Some(5));
+        assert_eq!(st.screen_pos_to_cell(460 + 14, 78 + 62 + 5, 600), Some((5, 0)));
+        assert_eq!(st.screen_pos_to_cell(460 + 14, 78 + 62 + 25, 600), Some((5, 1)));
+        assert_eq!(st.screen_col_to_1based(459), None);
+
+        // ACT_MATCH_VAR_ONLY toggles HighlightVariableOnly <-> ShowAllCharacters.
+        st.execute_action(ACT_MATCH_VAR_ONLY, 1280);
+        assert_eq!(st.match_mode, ConsensusMatchMode::HighlightVariableOnly);
+        st.execute_action(ACT_MATCH_VAR_ONLY, 1280);
+        assert_eq!(st.match_mode, ConsensusMatchMode::ShowAllCharacters);
+
+        // Extreme scroll_col past alignment length must not panic or overflow minimap lens bounds.
+        st.scroll_col = 9999;
+        let mut fb = SoftwareFrameBuffer::new(800, 480);
+        let hits = st.render_interactive_frame(&mut fb);
+        assert!(hits.iter().any(|h| h.action_id == ACT_MATCH_VAR_ONLY));
+    }
+
+    #[test]
+    fn test_encode_pdf_literal_escaping_and_cli_pdf_mode_color_validation() {
+        let escaped = escape_pdf_literal_string("COX1 (Mitochondrial) — C:\\tmp\n\t±0.5…", 100);
+        assert_eq!(escaped, r"COX1 \(Mitochondrial\) - C:\\tmp +/-0.5...");
+
+        let fb = SoftwareFrameBuffer::new(120, 80);
+        let pdf = fb.encode_pdf("Panel A (COX1) — Frame +1", "R\\D (Test)\nLine2");
+        assert!(pdf.starts_with(b"%PDF-1.4\n"));
+        assert!(pdf.ends_with(b"%%EOF\n"));
+        let pdf_lossy = String::from_utf8_lossy(&pdf);
+        assert!(pdf_lossy.contains(r"(Panel A \(COX1\) - Frame +1) Tj"));
+        assert!(pdf_lossy.contains(r"(R\\D \(Test\) Line2) Tj"));
+
+        // CLI validation for invalid --mode and --color
+        let cache = PoliteCacheManager::with_dir_lazy(Path::new("cache"));
+        let err_mode = run_align_viewer_cli(
+            &["runie-align-view".into(), "--mode=bogus".into(), "--headless".into()],
+            &cache,
+        )
+        .unwrap_err();
+        assert!(err_mode.contains("--mode"));
+
+        let err_color = run_align_viewer_cli(
+            &["runie-align-view".into(), "--color=neon".into(), "--headless".into()],
+            &cache,
+        )
+        .unwrap_err();
+        assert!(err_color.contains("--color"));
+
+        // End-to-end headless SVG + PNG + PDF + JSON export into a temp directory
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "runie_align_view_pdf_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::create_dir_all(&tmp_dir);
+        let fasta_p = tmp_dir.join("sample.fasta");
+        let svg_p = tmp_dir.join("out.svg");
+        let png_p = tmp_dir.join("out.png");
+        let pdf_p = tmp_dir.join("out.pdf");
+        let json_p = tmp_dir.join("out.json");
+        fs::write(
+            &fasta_p,
+            ">S1|Taxon_A|Fam\nATGAAACCCGGGTTTAAACCCGGG\n>S2|Taxon_B|Fam\nATGAAACCCGGGTTCAAACCCGGG\n",
+        )
+        .expect("write temp fasta");
+
+        // Passing --cache-dir pointing to an existing directory must NOT hijack positional input!
+        let args = vec![
+            "runie-align-view".to_string(),
+            "--cache-dir".to_string(),
+            tmp_dir.display().to_string(),
+            fasta_p.display().to_string(),
+            "--mode=dual".to_string(),
+            "--color=runie".to_string(),
+            "--region=1:24".to_string(),
+            "--snapshot-svg".to_string(),
+            svg_p.display().to_string(),
+            "--snapshot-png".to_string(),
+            png_p.display().to_string(),
+            "--snapshot-pdf".to_string(),
+            pdf_p.display().to_string(),
+            "--out".to_string(),
+            json_p.display().to_string(),
+        ];
+        run_align_viewer_cli(&args, &cache).expect("headless CLI SVG+PNG+PDF+JSON export");
+
+        assert!(fs::read_to_string(&svg_p).unwrap().starts_with("<svg "));
+        assert!(fs::read(&png_p).unwrap().starts_with(&[137, 80, 78, 71]));
+        assert!(fs::read(&pdf_p).unwrap().starts_with(b"%PDF-1.4\n"));
+        let rep: AlignmentViewerSnapshotReport =
+            serde_json::from_str(&fs::read_to_string(&json_p).unwrap()).unwrap();
+        assert_eq!(rep.snapshot_pdf_path, Some(pdf_p.display().to_string()));
+
+        // Missing --feature query must return an explicit error instead of silently ignoring.
+        let err_feat = run_align_viewer_cli(
+            &[
+                "runie-align-view".into(),
+                "--input".into(),
+                fasta_p.display().to_string(),
+                "--feature=NON_EXISTENT_DOMAIN_XYZ".into(),
+                "--headless".into(),
+            ],
+            &cache,
+        )
+        .unwrap_err();
+        assert!(err_feat.contains("--feature"));
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

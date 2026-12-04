@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.28` — December 2026)
+## Summary Telemetry (`v2.0.29` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **63 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-063`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **64 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-064`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.29`] — 2026-12-03 — Flat Contiguous Pulley Buffers, Iterative Post-Order Felsenstein Pruning, In-Place BIONJ, Parallel Model Grids & Zero-Alloc Sparse RELL in `tree_builder` (`RN-2026-064`)
+
+- **Entry ID**: `RN-2026-064`
+- **Affected Modules & Docs**: `src/tree_builder.rs` (`mat4_inf_norm`, `transition_prob_matrix_with_norm`, `build_initial_bionj_tree`, `LEAF_CL_LUT`, `PostorderPlan`, `PreparedFelsensteinParams`, `eval_postorder_iterative`, `score_single_pattern_prepared`, `FlatCl`, `FlatScale`, `EdgeEvalContext`, `eval_edge_lnl_cached_flat`, `combine_cl_flat_into`, `propagate_cl_flat_into`, `run_inside_outside_pulley_pass`, `optimize_substitution_model_on_tree_inner`, `run_native_ml_tree_builder_fast`, `score_rell_bank_winner_counts`, `infer_native_ml_tree_with_bootstrap_inner`, `tree_builder::tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Performance & Algorithmic Upgrades**:
+  1. **Iterative Post-Order Felsenstein Kernel & Hoisted Per-Tree Constants**: Replaced recursive per-`(pattern × category)` `felsenstein_postorder` traversal with a tree-level `PostorderPlan` (`leaf_ids`, `internal_ops`) and `PreparedFelsensteinParams` (hoisting `ln(cat_w)`, `ln(pinv * pi[b])`, and `mat4_inf_norm(q)` once per tree evaluation, decoding leaf IUPAC masks via branchless 16-entry `LEAF_CL_LUT` once per pattern instead of `n_cats` times, and unrolling 4-state inner products). Shared automatically by `evaluate_tree_log_likelihood`, `evaluate_site_pattern_lnls`, `evaluate_pattern_range_weighted_lnl`, and partitioned ML callers.
+  2. **Flat Contiguous Pulley Buffers & Topology-0 Reuse**: Replaced nested `Vec<Vec<[f64; 4]>>` / `Vec<Vec<f64>>` allocations across `run_inside_outside_pulley_pass` with flat contiguous `FlatCl` / `FlatScale` buffers (`5×` fewer heap allocations, contiguous L1/L2 access), hoisted `EdgeEvalContext` once per sweep, reused already-valid `down_cl[child_id]`/`down_scale[child_id]` for Quartet Topology 0 (eliminating 1 of 6 `combine_cl` passes per internal edge), and switched post-swap / post-recursion updates to zero-allocation in-place `propagate_cl_flat_into` and `combine_cl_flat_into` via `std::mem::take`.
+  3. **In-Place Flat-Matrix `build_initial_bionj_tree`**: Replaced per-merge `vec![vec![0.0; new_m]; new_m]` nested allocations and $O(m^2)$ copies with single flat `n × n` distance/variance buffers updated in-place in $O(m)$ per step while preserving bit-for-bit identical tie-breaking order and branch lengths.
+  4. **Rayon-Parallel Stage 2/4 Model Grids & Zero-Alloc Sparse RELL**: Parallelized all independent rate-heterogeneity (`FreeRate-2`, `+I`, `+G4`, joint fine-tuning) and exchangeability (`K80`/`HKY`/`TN93`/`TIM2`/`GTR`) candidate sweeps in `optimize_substitution_model_on_tree_inner` plus the 10-point scale grid in `run_native_ml_tree_builder_fast` with deterministic index-order reduction; upgraded UFBoot2 RELL scoring to `score_rell_bank_winner_counts` using per-thread reusable scratch buffers, sparse active-pattern iteration, and `O(bank.len() * n_splits)` post-reduction split tallying instead of `O(B * n_splits)` `BTreeSet::contains` lookups.
+  5. **Verification**: Added 4 targeted unit tests in `tree_builder::tests` (`test_inplace_bionj_matches_reference_textbook_bionj`, `test_iterative_postorder_felsenstein_handles_nni_permuted_indices_and_many_cats`, `test_parallel_model_optimization_matches_sequential_bit_for_bit`, `test_sparse_rell_winner_counts_match_dense_reference_with_ties`) and updated `test_eval_edge_lnl_cached_matches_felsenstein_and_many_rate_cats`.
 
 ### [`v2.0.28`] — 2026-12-03 — Continuous Coordinate-Ascent ML Optimization, 5-Wave Hierarchical Nested Warm-Starting & Extended Yang Discrete-Gamma Domain in Native `modeltest` + `tree_builder` (`RN-2026-063`)
 

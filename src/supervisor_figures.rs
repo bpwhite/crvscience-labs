@@ -280,6 +280,225 @@ fn finite_or(v: f64, fallback: f64) -> f64 {
     }
 }
 
+/// Formats an unsigned integer with ASCII comma thousands separators (e.g. `1000` -> `"1,000"`).
+fn format_commas_usize(n: usize) -> String {
+    let s = n.to_string();
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, &b) in bytes.iter().enumerate() {
+        if i > 0 && (bytes.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(b as char);
+    }
+    out
+}
+
+/// Extracts the first positive integer replicate count `B = N` or `B=N` from a string.
+fn extract_b_replicate_count(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let is_b = bytes[i] == b'B' || bytes[i] == b'b';
+        let prev_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+        if is_b && prev_ok {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'=' {
+                j += 1;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                let mut digits = String::new();
+                while j < bytes.len() && (bytes[j].is_ascii_digit() || bytes[j] == b',') {
+                    if bytes[j].is_ascii_digit() {
+                        digits.push(bytes[j] as char);
+                    }
+                    j += 1;
+                }
+                if let Ok(val) = digits.parse::<usize>() {
+                    if val > 0 {
+                        return Some(val);
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Resolves the Rank-1 winning substitution model summary for Figure 2's bottom scale legend,
+/// avoiding hardcoded model strings when studies run partitioned or alternative BIC winners.
+pub(crate) fn infer_fig2_winning_model_label(manifest: &SupervisorRunManifest) -> String {
+    if let Some(best) = manifest
+        .runie_9col_comparison_table
+        .iter()
+        .find(|r| r.rank_label.trim().starts_with('1') && !r.model_summary.trim().is_empty())
+        .or_else(|| {
+            manifest
+                .runie_9col_comparison_table
+                .iter()
+                .find(|r| !r.model_summary.trim().is_empty())
+        })
+    {
+        return truncate_word_clean(best.model_summary.trim(), 48);
+    }
+    "Empirical ML Supermatrix".to_string()
+}
+
+/// Normalizes quartet frequencies `(q1, q2, q3)` into finite, non-negative stacked pixel widths
+/// summing strictly to `total_w` so stacked `[q1/q2/q3]` bars can never emit `NaN` or overflow.
+pub(crate) fn normalize_quartet_bar_widths(
+    q1: f64,
+    q2: f64,
+    q3: f64,
+    total_w: f64,
+) -> (f64, f64, f64) {
+    let tw = finite_or(total_w, 0.0).max(0.0);
+    if tw <= 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let a = finite_or(q1, 0.0).max(0.0);
+    let b = finite_or(q2, 0.0).max(0.0);
+    let c = finite_or(q3, 0.0).max(0.0);
+    let sum = a + b + c;
+    if sum <= 1e-12 {
+        let third = tw / 3.0;
+        return (third, third, tw - 2.0 * third);
+    }
+    let w1 = tw * (a / sum);
+    let w2 = tw * (b / sum);
+    let w3 = (tw - w1 - w2).max(0.0);
+    (w1, w2, w3)
+}
+
+/// Pairs internal bipartitions across two MSC regimes by `(clade_label, subset_size)` (falling
+/// back to `branch_id` only when `clade_label` is blank) and returns finite `(q1_base, q1_comp)`
+/// tuples for genuine split-by-split concordance analysis (eliminating rank-sorted Q-Q inflation).
+pub(crate) fn match_regime_q1_pairs(
+    base: &[crate::coalescent::CoalescentBranchMetrics],
+    comp: &[crate::coalescent::CoalescentBranchMetrics],
+) -> Vec<(f64, f64)> {
+    let key_of = |b: &crate::coalescent::CoalescentBranchMetrics| -> (String, usize) {
+        let cl = b.clade_label.trim();
+        if !cl.is_empty() {
+            (cl.to_string(), b.subset_size)
+        } else {
+            (format!("__id:{}", b.branch_id.trim()), b.subset_size)
+        }
+    };
+    let mut comp_map: HashMap<(String, usize), f64> = HashMap::with_capacity(comp.len());
+    for b in comp {
+        if b.q1_main_freq.is_finite() {
+            comp_map.entry(key_of(b)).or_insert(b.q1_main_freq);
+        }
+    }
+    let mut pairs = Vec::with_capacity(base.len().min(comp.len()));
+    for b in base {
+        if !b.q1_main_freq.is_finite() {
+            continue;
+        }
+        if let Some(&q_comp) = comp_map.get(&key_of(b)) {
+            pairs.push((b.q1_main_freq, q_comp));
+        }
+    }
+    pairs
+}
+
+/// Computes exact Pearson correlation `r` in `[-1.0, 1.0]` over finite `(x, y)` pairs, returning
+/// `None` when fewer than 2 finite pairs exist or either series has near-zero variance.
+pub(crate) fn compute_pearson_r_finite(pairs: &[(f64, f64)]) -> Option<f64> {
+    let finite: Vec<(f64, f64)> = pairs
+        .iter()
+        .copied()
+        .filter(|&(x, y)| x.is_finite() && y.is_finite())
+        .collect();
+    if finite.len() < 2 {
+        return None;
+    }
+    let n = finite.len() as f64;
+    let mx = finite.iter().map(|&(x, _)| x).sum::<f64>() / n;
+    let my = finite.iter().map(|&(_, y)| y).sum::<f64>() / n;
+    let mut cov = 0.0_f64;
+    let mut vx = 0.0_f64;
+    let mut vy = 0.0_f64;
+    for &(x, y) in &finite {
+        let dx = x - mx;
+        let dy = y - my;
+        cov += dx * dy;
+        vx += dx * dx;
+        vy += dy * dy;
+    }
+    let denom = (vx * vy).sqrt();
+    if !denom.is_finite() || denom <= 1e-12 {
+        return None;
+    }
+    Some((cov / denom).clamp(-1.0, 1.0))
+}
+
+/// Formats effective population size `N_e` compactly for skyline value pills and Y-axis ticks
+/// without collapsing `< 500` populations to `"0k"` or emitting `"NaNk"`.
+pub(crate) fn format_compact_ne(ne: f64) -> String {
+    if !ne.is_finite() || ne < 0.0 {
+        return "N/A".to_string();
+    }
+    if ne >= 1_000_000.0 {
+        let m = ne / 1_000_000.0;
+        if m >= 100.0 {
+            format!("{:.0}M", m)
+        } else if m >= 10.0 {
+            format!("{:.1}M", m)
+        } else {
+            format!("{:.2}M", m)
+        }
+    } else if ne >= 1_000.0 {
+        let k = ne / 1_000.0;
+        if k >= 100.0 {
+            format!("{:.0}k", k)
+        } else if k >= 10.0 {
+            format!("{:.1}k", k)
+        } else {
+            format!("{:.2}k", k)
+        }
+    } else {
+        format!("{:.0}", ne.round())
+    }
+}
+
+/// Computes clean log10-spaced Y-axis tick values inside `[min_ne, max_ne]` for Skyline panels.
+pub(crate) fn compute_skyline_log10_ticks(min_ne: f64, max_ne: f64) -> Vec<f64> {
+    let lo = finite_or(min_ne, 100.0).max(1.0);
+    let hi = finite_or(max_ne, lo * 10.0).max(lo * 1.1);
+    let exp_lo = lo.log10().floor() as i32;
+    let exp_hi = hi.log10().ceil() as i32;
+    let mut ticks = Vec::new();
+    for e in exp_lo..=exp_hi {
+        let v = 10.0_f64.powi(e);
+        if v >= lo * 0.999 && v <= hi * 1.001 {
+            ticks.push(v);
+        }
+    }
+    if ticks.len() < 3 {
+        // Add 3x half-decade ticks for narrow dynamic ranges (< 2 orders of magnitude)
+        for e in exp_lo..=exp_hi {
+            let v = 3.0 * 10.0_f64.powi(e);
+            if v >= lo * 0.999 && v <= hi * 1.001 {
+                ticks.push(v);
+            }
+        }
+        ticks.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    }
+    if ticks.is_empty() {
+        ticks.push(lo);
+        ticks.push((lo * hi).sqrt());
+        ticks.push(hi);
+    }
+    ticks
+}
+
 /// Constructs a right-handed 3D orthonormal frame `(e1, e2, n)` from two reference directions,
 /// falling back deterministically to a non-collinear cardinal axis when either vector is
 /// zero-length, non-finite, or collinear (preventing degenerate 1D/NaN 3D ligand projections).
@@ -546,56 +765,13 @@ pub(crate) fn build_balanced_sector_clade(
     }
 }
 
-pub(crate) struct StaticFigureTheme {
-    pub sec_crown_ages: [f64; 7],
-    pub backbone_node_ages: [f64; 6], // [node_vii, node_vi, node_iv, node_iii, node_ii, node_i_root]
-    pub fig1_max_ma: f64,
-    pub fig1_eras: &'static [(&'static str, f64, f64, &'static str)],
-    pub fig1_ticks: &'static [usize],
-    pub fig1_node_y_slots: [f64; 8],
-    pub fig1_clade_cards: &'static [(&'static str, usize, usize, &'static str, &'static str, &'static str)],
-    pub fig1_web_svg: &'static str,
-    pub fig1_title: &'static str,
-    pub fig1_caption: &'static str,
-    pub fig2_sec_ranges: &'static [(&'static str, usize, usize, &'static str, &'static str)],
-    pub fig2_web_svg: &'static str,
-    pub fig2_title: &'static str,
-    pub fig2_caption: &'static str,
-    pub fig3_sec_tip_anchors: [(&'static str, &'static str, usize); 8],
-    pub fig3_abba_arc_tips: (&'static str, &'static str),
-    pub fig3_web_svg: &'static str,
-    pub fig3_title: &'static str,
-    pub fig3_caption: &'static str,
-    pub fig4a_web_svg: &'static str,
-    pub fig4a_title: &'static str,
-    pub fig4a_caption: &'static str,
-    pub fig4b_web_svg: &'static str,
-    pub fig4b_title: &'static str,
-    pub fig4b_caption: &'static str,
-    pub fig5_short_fam_titles: [&'static str; 4],
-    pub fig5_panel_b_fam_names: [&'static str; 4],
-    pub fig5_panel_d_header: &'static str,
-    pub fig5_panel_d_upper_subtitle: &'static str,
-    pub fig5_web_svg: &'static str,
-    pub fig5_title: &'static str,
-    pub fig5_caption: &'static str,
-    pub fig6_web_svg: &'static str,
-    pub fig6_title: &'static str,
-    pub fig6_caption: &'static str,
-    pub fig6_clade_label: &'static str,
-    pub fig6_p450_label: &'static str,
-    pub fig6_its_label: &'static str,
-    pub supp_s1_fasta_name: &'static str,
-    pub supp_s1_title: &'static str,
-    pub supp_s1_source: &'static str,
-    pub supp_s1_stem: &'static str,
-    pub supp_s2_title: &'static str,
-    pub supp_s2_source: &'static str,
-    pub supp_s2_stem: &'static str,
-    pub supp_s3_title: &'static str,
-    pub supp_s3_source: &'static str,
-    pub supp_s3_stem: &'static str,
-}
+#[path = "figure_themes.rs"]
+mod figure_themes;
+use figure_themes::{
+    ACANTHOCHITONIDAE_THEME, ACAN_ERAS_450, ACAN_ERAS_500, BEMISIA_THEME, CHINA_AUS_PESTS_THEME,
+    GRAM_POSITIVE_THEME, ISOPTERA_THEME, NEMATODA_THEME, NUDIBRANCHS_THEME, SNAILS_THEME,
+    US_AG_PESTS_THEME,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FigureStudyTheme {
@@ -648,917 +824,6 @@ pub struct FigureStudyTheme {
     pub supp_s3_source: String,
     pub supp_s3_stem: String,
 }
-
-impl From<&StaticFigureTheme> for FigureStudyTheme {
-    fn from(s: &StaticFigureTheme) -> Self {
-        Self {
-            sec_crown_ages: s.sec_crown_ages,
-            backbone_node_ages: s.backbone_node_ages,
-            fig1_max_ma: s.fig1_max_ma,
-            fig1_eras: s
-                .fig1_eras
-                .iter()
-                .map(|&(a, b, c, d)| (a.to_string(), b, c, d.to_string()))
-                .collect(),
-            fig1_ticks: s.fig1_ticks.to_vec(),
-            fig1_node_y_slots: s.fig1_node_y_slots,
-            fig1_clade_cards: s
-                .fig1_clade_cards
-                .iter()
-                .map(|&(a, b, c, d, e, f)| {
-                    (a.to_string(), b, c, d.to_string(), e.to_string(), f.to_string())
-                })
-                .collect(),
-            fig1_web_svg: s.fig1_web_svg.to_string(),
-            fig1_title: s.fig1_title.to_string(),
-            fig1_caption: s.fig1_caption.to_string(),
-            fig2_sec_ranges: s
-                .fig2_sec_ranges
-                .iter()
-                .map(|&(a, b, c, d, e)| (a.to_string(), b, c, d.to_string(), e.to_string()))
-                .collect(),
-            fig2_web_svg: s.fig2_web_svg.to_string(),
-            fig2_title: s.fig2_title.to_string(),
-            fig2_caption: s.fig2_caption.to_string(),
-            fig3_sec_tip_anchors: s
-                .fig3_sec_tip_anchors
-                .clone()
-                .map(|(a, b, c)| (a.to_string(), b.to_string(), c)),
-            fig3_abba_arc_tips: (
-                s.fig3_abba_arc_tips.0.to_string(),
-                s.fig3_abba_arc_tips.1.to_string(),
-            ),
-            fig3_web_svg: s.fig3_web_svg.to_string(),
-            fig3_title: s.fig3_title.to_string(),
-            fig3_caption: s.fig3_caption.to_string(),
-            fig4a_web_svg: s.fig4a_web_svg.to_string(),
-            fig4a_title: s.fig4a_title.to_string(),
-            fig4a_caption: s.fig4a_caption.to_string(),
-            fig4b_web_svg: s.fig4b_web_svg.to_string(),
-            fig4b_title: s.fig4b_title.to_string(),
-            fig4b_caption: s.fig4b_caption.to_string(),
-            fig5_short_fam_titles: s.fig5_short_fam_titles.map(|x| x.to_string()),
-            fig5_panel_b_fam_names: s.fig5_panel_b_fam_names.map(|x| x.to_string()),
-            fig5_panel_d_header: s.fig5_panel_d_header.to_string(),
-            fig5_panel_d_upper_subtitle: s.fig5_panel_d_upper_subtitle.to_string(),
-            fig5_web_svg: s.fig5_web_svg.to_string(),
-            fig5_title: s.fig5_title.to_string(),
-            fig5_caption: s.fig5_caption.to_string(),
-            fig6_web_svg: s.fig6_web_svg.to_string(),
-            fig6_title: s.fig6_title.to_string(),
-            fig6_caption: s.fig6_caption.to_string(),
-            fig6_clade_label: s.fig6_clade_label.to_string(),
-            fig6_p450_label: s.fig6_p450_label.to_string(),
-            fig6_its_label: s.fig6_its_label.to_string(),
-            supp_s1_fasta_name: s.supp_s1_fasta_name.to_string(),
-            supp_s1_title: s.supp_s1_title.to_string(),
-            supp_s1_source: s.supp_s1_source.to_string(),
-            supp_s1_stem: s.supp_s1_stem.to_string(),
-            supp_s2_title: s.supp_s2_title.to_string(),
-            supp_s2_source: s.supp_s2_source.to_string(),
-            supp_s2_stem: s.supp_s2_stem.to_string(),
-            supp_s3_title: s.supp_s3_title.to_string(),
-            supp_s3_source: s.supp_s3_source.to_string(),
-            supp_s3_stem: s.supp_s3_stem.to_string(),
-        }
-    }
-}
-
-pub(crate) const BEMISIA_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [168.0, 74.0, 68.0, 20.6, 12.8, 6.4, 2.86],
-    backbone_node_ages: [8.14, 15.6, 46.8, 92.8, 129.4, 234.6],
-    fig1_max_ma: 255.0,
-    fig1_eras: &[
-        ("Triassic", 255.0, 201.0, "#f1f5f9"),
-        ("Jurassic", 201.0, 145.0, "#f8fafc"),
-        ("Cretaceous", 145.0, 66.0, "#f1f5f9"),
-        ("Paleogene", 66.0, 23.0, "#f8fafc"),
-        ("Neo-Q", 23.0, 0.0, "#f1f5f9"),
-    ],
-    fig1_ticks: &[250, 200, 150, 100, 50, 25, 0],
-    fig1_node_y_slots: [16.5, 21.0, 29.5, 42.0, 33.5, 40.5, 54.0, 59.5],
-    fig1_clade_cards: &[
-        ("[A]", 0, 2, "Sternorrhyncha Outgroups (n=3)", "Aphidoidea & Psylloidea vascular sap outgroups", "Buchnera/Carsonella + Orco root anchor"),
-        ("[B]", 3, 7, "Subfamily Aleurodicinae (n=5)", "Basal giant & spiraling Neotropical canopy clade", "Long-chain wax synthases + ancestral Portiera"),
-        ("[C]", 8, 25, "Non-Bemisia Aleyrodinae (n=18)", "Trialeurodes, Aleyrodes, Aleurocanthus, Pealius", "Woody/herbaceous host BtFer1 + CYP4 diversity"),
-        ("[D]", 26, 34, "Basal Bemisia & NW/Austral (n=9)", "B. giffardi, B. afer, B. emiliae & New World NW", "Oligophagous-to-polyphagous bridge + PGRP"),
-        ("[E]", 35, 44, "Indo-Asian Endemic Clade (n=10)", "Asia I, Asia II-1..II-9 & China 1 monsoon lineages", "Expanded BtOR receptors + salivary ALP"),
-        ("[F]", 45, 54, "Sub-Saharan SSA Clade (n=10)", "SSA1-SG2/SG3, SSA2, UG, SS1/ss2, MS & Z1-Z3", "Afrotropical Euphorbiaceae/savanna Atg5 + Hsp70"),
-        ("[G]", 55, 63, "MED-MEAM Crown Clade (n=9)", "MED Q1/Q2/ASL, MEAM1, Italy It, Spain SP, SUDS", "Cosmopolitan generalist CYP6CM1 + ChE variants"),
-    ],
-    fig1_web_svg: "bemisia-global-fig1-vertical-chronogram.svg",
-    fig1_title: "Calibrated Relaxed-Clock Chronogram of Sternorrhyncha & Aleyrodidae Radiation (Nodes I-VIII)",
-    fig1_caption: "Strictly bifurcating 64-taxon relaxed-clock chronogram (TimeTreeLSD2) with two-sided 95% HPD credible intervals and clade functional summary cards [A]-[G].",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 2, "Outgroups (n=3)", ""),
-        ("[B]", 3, 7, "Aleurodicinae (n=5)", "8,4"),
-        ("[C]", 8, 25, "Aleyrodinae Genera (n=18)", ""),
-        ("[D]", 26, 34, "Basal Bemisia & NW (n=9)", "9,3,2,3"),
-        ("[E]", 35, 44, "Indo-Asian Clade (n=10)", "5,3"),
-        ("[F]", 45, 54, "Sub-Saharan SSA (n=10)", ""),
-        ("[G]", 55, 63, "MED-MEAM Crown (n=9)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "bemisia-global-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Empirical Patristic Phylogram Across 64 Sternorrhyncha & Aleyrodidae Species (A:T001-G:T064)",
-    fig2_caption: "Dominant circular patristic phylogram (2*R_ARC = 87.7% height) with unified root-to-tip backbone, B&W alternating sectors, and sector-prefixed perimeter IDs.",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T003", 0),
-        ("Node II", "B:T008", 1),
-        ("Node III", "C:T016", 2),
-        ("Node IV", "D:T024", 3),
-        ("Node V", "D:T029", 4),
-        ("Node VI", "E:T037", 5),
-        ("Node VII", "F:T047", 6),
-        ("Node VIII", "G:T058", 7),
-    ],
-    fig3_abba_arc_tips: ("G:T056", "F:T052"),
-    fig3_web_svg: "bemisia-global-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree, 61-Split q1 Parity & ABBA-BABA Tests",
-    fig3_caption: "Complete 64-species bifurcating quartet coalescent species tree across 18 loci and 11,436,768 quartets with empirical CU branch lengths, 61-split q1 concordance, and ABBA-BABA introgression.",
-    fig4a_web_svg: "bemisia-global-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Cross-Regional Standardized COX1 Bayesian Coalescent Skyline Matrix (Cohorts R1-R6; N = 216 Isolates)",
-    fig4a_caption: "Six single-species regional Bemisia tabaci COX1 coalescent skylines (25,000 MCMC generations) contrasting native Old World basins vs. transcontinental trade founder bridgeheads.",
-    fig4b_web_svg: "bemisia-global-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Same-Region Multi-Locus Coalescent Contrast: Maternal COX1 (1Ne) vs. Nuclear ITS1-5.8S (4Ne) vs. Coding Sweep Loci (L1-L6; N = 216)",
-    fig4b_caption: "Paired Mediterranean and Asian multi-locus skylines separating maternal mitochondrial expansion (1Ne), buffered diploid spacer diversity (4Ne), and directional coding-locus sweeps.",
-    fig5_short_fam_titles: [
-        "Olfactory Coreceptor (Orco) & Odorant Receptors (BtOR1-9)",
-        "Portiera Bacteriocyte Symbiosis Suite (PGRP + Lysozyme + Atg5)",
-        "Salivary Ferritin (BtFer1), Alkaline Phosphatase & Cathepsin",
-        "Microsomal Cytochrome P450 Monooxygenases (CYP6CM1 / CYP6 / CYP4)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: Chemosensory Orco / BtOR",
-        "FAM-02: Portiera Bacteriocyte Symbiosis",
-        "FAM-03: Salivary BtFer1 / ALP / Cathepsin",
-        "FAM-04: Microsomal CYP6CM1 / CYP6 / CYP4",
-    ],
-    fig5_panel_d_header: "Panel D | CYP6CM1 Structure & Fe³⁺–Heme Pocket (1TQN, 2.05 Å)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D Clan-3 Microsomal P450 Fold (461 Cα Threaded with B. tabaci CYP6CM1)",
-    fig5_web_svg: "bemisia-global-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Nuclear Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & Crystallographic CYP6CM1 Heme-Thiolate Active Site",
-    fig5_caption: "Translated amino-acid motif alignments across 48 NCBI CDS orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D CYP6CM1 structure threaded on 1TQN (2.05 A) with zoomed Fe3+-Protoporphyrin IX (HEM A 508) and Cys456-Sg axial thiolate coordination.",
-    fig6_web_svg: "bemisia-global-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures, Full-Length Alignments & 4-Rank Combinatorial Model Comparison Across Pipeline A (Supermatrix) & Pipeline B (12 Skyline Cohorts)",
-    fig6_caption: "Stage-by-stage Native Rust operator chains and side-by-side 4-rank model comparison across Pipeline A (64-taxon, 18-locus Aleyrodidae & Bemisia supermatrix) and Pipeline B (12 single-species regional and multi-locus Bemisia tabaci coalescent cohorts, N = 432).",
-    fig6_clade_label: "Aleyrodidae & Bemisia",
-    fig6_p450_label: "CYP6CM1 / ChE",
-    fig6_its_label: "Mediterranean & Asian B. tabaci ITS1-5.8S",
-    supp_s1_fasta_name: "supp_s1_cyp6cm1_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Microsomal Cytochrome P450 CDS (B. tabaci CYP6CM1 / CYP6 / CYP4)",
-    supp_s1_source: "VAL-SET-062-BEMISIA-GLOBAL-RADIATION-544RECS (FAM-04)",
-    supp_s1_stem: "bemisia-global-supp-s1-cyp6cm1-alignview",
-    supp_s2_title: "Cohort L2 Mediterranean B. tabaci Nuclear ITS1-5.8S rDNA (N = 36)",
-    supp_s2_source: "VAL-SET-062-BEMISIA-GLOBAL-RADIATION-544RECS (Cohort L2)",
-    supp_s2_stem: "bemisia-global-supp-s2-its1-einsi-alignview",
-    supp_s3_title: "Sternorrhyncha, Aleyrodidae & Bemisia Phased Mitochondrial COX1 (Clades A-G)",
-    supp_s3_source: "VAL-SET-062-BEMISIA-GLOBAL-RADIATION-544RECS (COX1 Mito Code 5)",
-    supp_s3_stem: "bemisia-global-supp-s3-cox1-ry3-alignview",
-};
-
-pub(crate) const SNAILS_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [264.0, 148.0, 112.0, 138.4, 104.0, 44.8, 21.8],
-    backbone_node_ages: [91.6, 161.8, 212.4, 258.6, 386.2, 472.4],
-    fig1_max_ma: 500.0,
-    fig1_eras: &[
-        ("Cambro-Ord", 500.0, 444.0, "#f1f5f9"),
-        ("Siluro-Dev", 444.0, 359.0, "#f8fafc"),
-        ("Carb-Perm", 359.0, 252.0, "#f1f5f9"),
-        ("Mesozoic", 252.0, 66.0, "#f8fafc"),
-        ("Cenozoic", 66.0, 0.0, "#f1f5f9"),
-    ],
-    fig1_ticks: &[480, 400, 300, 200, 100, 50, 0],
-    fig1_node_y_slots: [7.664, 13.891, 21.844, 21.500, 39.750, 49.438, 42.188, 56.688],
-    fig1_clade_cards: &[
-        ("[A]", 0, 3, "Patellogastropoda & Vetigastropoda (n=4)", "Cellana radians, Lottia digitalis, Haliotis rubra/iris", "Basal marine gastropod outgroups + shell CA2 anchor"),
-        ("[B]", 4, 8, "Marine Ballast & Mussel Stowaways (n=5)", "Monoplex parthenopeus, Rapana venosa, Reishia, Littorina", "NZ green-lipped mussel & ballast hull-fouling vectors"),
-        ("[C]", 9, 17, "Invasive Freshwater Apple Snails (n=9)", "Pomacea canaliculata, P. maculata, P. occulta, Cipangopaludina", "Tropical wetland macrophyte GH9 cellulases + CYP3A43"),
-        ("[D]", 18, 25, "NZ Mud Snail & Truncatelloidea (n=8)", "Potamopyrgus antipodarum clonal/sexual + Oncomelania", "Parthenogenetic triploid expansion + osmoregulatory CA"),
-        ("[E]", 26, 34, "Freshwater Hygrophila & Panpulmonata (n=9)", "Physella acuta, Radix auricularia, Orientogalba, Biomphalaria", "Lung-sac amphibious transition + trematode host snails"),
-        ("[F]", 35, 49, "Giant African, Garlic & Tramp Snails (n=15)", "Lissachatina fulica, Oxychilus alliarius, Bradybaena similaris", "Biosecurity border threat + citrus/horticultural pests"),
-        ("[G]", 50, 63, "Mediterranean Helicoid Crop Pests (n=14)", "Theba pisana, Cornu aspersum, Cernuella virgata, Helicella", "Summer grain-head aestivation Hsp70 + epiphragm CA2"),
-    ],
-    fig1_web_svg: "invasive-snails-fig1-vertical-chronogram.svg",
-    fig1_title: "Calibrated Relaxed-Clock Chronogram of Gastropoda & AU/NZ Invasive Snail Radiation (Nodes I-VIII)",
-    fig1_caption: "Strictly bifurcating 64-taxon relaxed-clock chronogram (TimeTreeLSD2) with two-sided 95% HPD credible intervals and clade functional summary cards [A]-[G].",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 3, "Marine Outgroups (n=4)", ""),
-        ("[B]", 4, 8, "Sea Stowaways (n=5)", "8,4"),
-        ("[C]", 9, 17, "Apple Snails Pomacea (n=9)", ""),
-        ("[D]", 18, 25, "NZ Mud Snail Clade (n=8)", "9,3,2,3"),
-        ("[E]", 26, 34, "Hygrophila Pond Snails (n=9)", "5,3"),
-        ("[F]", 35, 49, "Achatina, Oxychilus & Tramp (n=15)", ""),
-        ("[G]", 50, 63, "Helicidae & Geomitridae (n=14)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "invasive-snails-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Empirical Patristic Phylogram Across 64 Gastropoda & AU/NZ Invasive Snail Taxa (A:T001-G:T064)",
-    fig2_caption: "Dominant circular patristic phylogram (2*R_ARC = 87.7% height) with unified root-to-tip backbone, B&W alternating sectors, and sector-prefixed perimeter IDs.",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T003", 0),
-        ("Node II", "B:T007", 1),
-        ("Node III", "C:T013", 2),
-        ("Node IV", "D:T021", 3),
-        ("Node V", "E:T030", 4),
-        ("Node VI", "F:T038", 5),
-        ("Node VII", "F:T045", 6),
-        ("Node VIII", "G:T054", 7),
-    ],
-    fig3_abba_arc_tips: ("G:T054", "G:T061"),
-    fig3_web_svg: "invasive-snails-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree, 61-Split q1 Parity & ABBA-BABA Tests",
-    fig3_caption: "Complete 64-species bifurcating quartet coalescent species tree across 18 loci and 11,436,768 quartets with empirical CU branch lengths, 61-split q1 concordance, and ABBA-BABA introgression.",
-    fig4a_web_svg: "invasive-snails-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Cross-Regional Standardized COX1 Bayesian Coalescent Skyline Matrix Across AU/NZ Invasive Land Snails (Cohorts R1-R6; N = 216)",
-    fig4a_caption: "Six single-species regional COX1 coalescent skylines (25,000 MCMC generations) across Theba pisana, Cornu aspersum, Cernuella virgata, Cochlicella acuta, Bradybaena similaris, and Lissachatina fulica.",
-    fig4b_web_svg: "invasive-snails-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Multi-Locus Coalescent Contrast: Maternal COX1 (1Ne) vs. Nuclear ITS1-5.8S (4Ne) vs. Coding Sweep Loci (Cohorts L1-L6; N = 216)",
-    fig4b_caption: "Paired multi-locus skylines across Potamopyrgus antipodarum, Cornu aspersum, Theba pisana, and Pomacea canaliculata separating maternal mtDNA bottlenecks from nuclear rDNA and CYP3A43/cellulase sweeps.",
-    fig5_short_fam_titles: [
-        "Digestive Endo-β-1,4-Glucanase & Cellulase Hydrolases (GH9 / GH45)",
-        "Summer Aestivation & Desiccation Chaperones (Hsp70 / Hsp90)",
-        "Calcareous Shell & Epiphragm Carbonic Anhydrases (CA2 / CA14)",
-        "Xenobiotic & Molluscicide Cytochrome P450s (CYP3A43 / CYP4V2)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: Digestive Cellulase GH9 / GH45",
-        "FAM-02: Aestivation Chaperones Hsp70 / Hsp90",
-        "FAM-03: Shell/Epiphragm Carbonic Anhydrase",
-        "FAM-04: Microsomal CYP3A43 / CYP3A24 / CYP4",
-    ],
-    fig5_panel_d_header: "Panel D | CYP3A43 Structure & Fe³⁺–Heme Pocket (1TQN, 2.05 Å)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D Clan-3 Microsomal P450 Fold (461 Cα Threaded with P. canaliculata CYP3A43)",
-    fig5_web_svg: "invasive-snails-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Nuclear Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & Crystallographic CYP3A43 Heme-Thiolate Active Site",
-    fig5_caption: "Translated amino-acid motif alignments across 48 Gastropoda NCBI CDS orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D Pomacea canaliculata CYP3A43 structure threaded on 1TQN (2.05 A) with zoomed Fe3+-Protoporphyrin IX (HEM A 508) and Cys442-Sg axial thiolate coordination.",
-    fig6_web_svg: "invasive-snails-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures, Full-Length Alignments & 4-Rank Combinatorial Model Comparison Across Pipeline A (Supermatrix) & Pipeline B (12 Skyline Cohorts)",
-    fig6_caption: "Stage-by-stage Native Rust operator chains and side-by-side 4-rank model comparison across Pipeline A (64-taxon, 18-locus Gastropoda & AU/NZ invasive snail supermatrix) and Pipeline B (12 single-species regional and multi-locus invasive snail coalescent cohorts, N = 432).",
-    fig6_clade_label: "Gastropoda & AU/NZ Snails",
-    fig6_p450_label: "CYP3A43 / Cellulase / Hsp70",
-    fig6_its_label: "C. aspersum & P. canaliculata ITS1-5.8S-ITS2",
-    supp_s1_fasta_name: "supp_s1_cyp3a43_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Microsomal Cytochrome P450 CDS (P. canaliculata CYP3A43 / CYP3A24 / CYP4)",
-    supp_s1_source: "VAL-SET-063-INVASIVE-SNAILS-AU-NZ-544RECS (FAM-04)",
-    supp_s1_stem: "invasive-snails-supp-s1-cyp3a43-alignview",
-    supp_s2_title: "Cohort L5 Pomacea canaliculata Nuclear ITS1-5.8S-ITS2 rDNA (N = 36)",
-    supp_s2_source: "VAL-SET-063-INVASIVE-SNAILS-AU-NZ-544RECS (Cohort L5)",
-    supp_s2_stem: "invasive-snails-supp-s2-its1-einsi-alignview",
-    supp_s3_title: "Gastropoda & AU/NZ Invasive Snail Phased Mitochondrial COX1 (Clades A-G)",
-    supp_s3_source: "VAL-SET-063-INVASIVE-SNAILS-AU-NZ-544RECS (COX1 Mito Code 5)",
-    supp_s3_stem: "invasive-snails-supp-s3-cox1-ry3-alignview",
-};
-
-pub(crate) const NUDIBRANCHS_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [178.0, 128.0, 108.0, 112.4, 96.2, 68.4, 52.8],
-    backbone_node_ages: [94.8, 138.6, 164.8, 198.2, 236.4, 284.6],
-    fig1_max_ma: 300.0,
-    fig1_eras: &[
-        ("Carbonif-Perm", 300.0, 252.0, "#f1f5f9"),
-        ("Triassic", 252.0, 201.0, "#f8fafc"),
-        ("Jurassic", 201.0, 145.0, "#f1f5f9"),
-        ("Cretaceous", 145.0, 66.0, "#f8fafc"),
-        ("Cenozoic", 66.0, 0.0, "#f1f5f9"),
-    ],
-    fig1_ticks: &[300, 250, 200, 150, 100, 50, 0],
-    fig1_node_y_slots: [7.8, 14.2, 23.4, 34.0, 24.5, 42.5, 50.8, 57.5],
-    fig1_clade_cards: &[
-        ("[A]", 0, 3, "Tectipleura Outgroups (n=4)", "Aplysia californica/kurodai, Elysia viridis/chlorotica", "Euopisthobranchia sea hare & sacoglossan root anchor"),
-        ("[B]", 4, 8, "Sister Order Pleurobranchida (n=5)", "Berthellina edwardsii, Pleurobranchus, Pleurobranchaea", "Side-gilled Nudipleura stem + acidic mantle secretion"),
-        ("[C]", 9, 18, "Cladobranchia: Dendronotida (n=10)", "Tritonia tetraquetra, Melibe leonina, Dendronotus, Doto", "Octocoral/hydroid grazing + giant swimming neural CPG"),
-        ("[D]", 19, 29, "Cladobranchia: Aeolidioidea (n=11)", "Berghia stephanieae, Hermissenda, Facelina, Spurilla", "Cnidosac kleptocnidae uptake + C-type lectin shield"),
-        ("[E]", 30, 38, "Doridina: Polyceroidea & Hexabranchus (n=9)", "Hexabranchus sanguineus, Polycera, Nembrotha, Triopha", "Phanerobranch bryozoan/ascidian pyrrole alkaloid defense"),
-        ("[F]", 39, 50, "Doridina: Doridoidea & Phyllidioidea (n=12)", "Doris pseudoargus, Peltodoris, Phyllidia, Phyllidiella", "Cryptobranch & radula-less porostome sponge isocyanides"),
-        ("[G]", 51, 63, "Doridina: Chromodoridoidea Crown (n=13)", "Cadlina, Chromodoris, Goniobranchus, Hypselodoris", "Aposematic Mullerian mimicry + MDF terpene CYP3A29"),
-    ],
-    fig1_web_svg: "nudibranch-global-fig1-vertical-chronogram.svg",
-    fig1_title: "Calibrated Relaxed-Clock Chronogram of Nudipleura & Global Nudibranchia Radiation (Nodes I-VIII)",
-    fig1_caption: "Strictly bifurcating 64-taxon relaxed-clock chronogram (TimeTreeLSD2) with two-sided 95% HPD credible intervals and clade functional summary cards [A]-[G].",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 3, "Tectipleura Outgroups (n=4)", ""),
-        ("[B]", 4, 8, "Pleurobranchida (n=5)", "8,4"),
-        ("[C]", 9, 18, "Dendronotida & Tritonia (n=10)", ""),
-        ("[D]", 19, 29, "Aeolidioidea Kleptocnidae (n=11)", "9,3,2,3"),
-        ("[E]", 30, 38, "Polyceroidea & Hexabranchus (n=9)", "5,3"),
-        ("[F]", 39, 50, "Doridoidea & Phyllidioidea (n=12)", ""),
-        ("[G]", 51, 63, "Chromodoridoidea Crown (n=13)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "nudibranch-global-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Empirical Patristic Phylogram Across 64 Nudipleura & Nudibranchia Species (A:T001-G:T064)",
-    fig2_caption: "Dominant circular patristic phylogram (2*R_ARC = 87.7% height) with unified root-to-tip backbone, B&W alternating sectors, and sector-prefixed perimeter IDs.",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T003", 0),
-        ("Node II", "B:T007", 1),
-        ("Node III", "C:T014", 2),
-        ("Node IV", "D:T022", 3),
-        ("Node V", "D:T026", 4),
-        ("Node VI", "E:T035", 5),
-        ("Node VII", "F:T046", 6),
-        ("Node VIII", "G:T057", 7),
-    ],
-    fig3_abba_arc_tips: ("G:T056", "G:T061"),
-    fig3_web_svg: "nudibranch-global-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree, 61-Split q1 Parity & ABBA-BABA Tests",
-    fig3_caption: "Complete 64-species bifurcating quartet coalescent species tree across 18 loci and 11,436,768 quartets with empirical CU branch lengths, 61-split q1 concordance, and ABBA-BABA introgression.",
-    fig4a_web_svg: "nudibranch-global-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Cross-Regional Standardized COX1 Bayesian Coalescent Skyline Matrix Across Global Nudibranch Lineages (Cohorts R1-R6; N = 216)",
-    fig4a_caption: "Six single-species/genus regional COX1 coalescent skylines (25,000 MCMC generations) across Pteraeolidia, Hermissenda, Glaucus, Phyllidiella, Hypselodoris, and Berghia/Spurilla.",
-    fig4b_web_svg: "nudibranch-global-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Multi-Locus Coalescent Contrast: Maternal COX1 (1Ne) vs. Ribosomal 16S/28S rDNA (4Ne) vs. Histone H3 / Terpenoid Loci (Cohorts L1-L6; N = 216)",
-    fig4b_caption: "Paired multi-locus skylines across Indo-Pacific Chromodoris and amphiboreal Dendronotus separating maternal mtDNA expansion from Katoh E-INS-i rDNA and nuclear coding sweeps.",
-    fig5_short_fam_titles: [
-        "Cnidosac Kleptocnidae C-Type Lectins, Chitinases & Cathepsins (CTL / CTSL)",
-        "Marine Heatwave & Coral-Bleaching Chaperones (Hsp70 / BiP / DnaJ)",
-        "Rhinophore Chemosensory nAChR, mGluR & Kv Neural Channels",
-        "Sponge Terpenoid & Isocyanide Cytochrome P450s (CYP3A29 / CYP4F1)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: Cnidosac C-Type Lectin / Cathepsin",
-        "FAM-02: Marine Heatwave Hsp70 / BiP / DnaJ",
-        "FAM-03: Rhinophore nAChR / mGluR / Kv",
-        "FAM-04: Terpenoid CYP3A29 / CYP3A24 / CYP4F",
-    ],
-    fig5_panel_d_header: "Panel D | CYP3A29 Structure & Fe³⁺–Heme Pocket (1TQN, 2.05 Å)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D Clan-3 Microsomal P450 Fold (461 Cα Threaded with B. stephanieae CYP3A29)",
-    fig5_web_svg: "nudibranch-global-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Nuclear Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & Crystallographic CYP3A29 Heme-Thiolate Active Site",
-    fig5_caption: "Translated amino-acid motif alignments across 48 Nudibranchia/Heterobranchia NCBI CDS orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D Berghia stephanieae CYP3A29 structure threaded on 1TQN (2.05 A) with zoomed Fe3+-Protoporphyrin IX (HEM A 508) and Cys442-Sg axial thiolate coordination.",
-    fig6_web_svg: "nudibranch-global-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures, Full-Length Alignments & 4-Rank Combinatorial Model Comparison Across Pipeline A (Supermatrix) & Pipeline B (12 Skyline Cohorts)",
-    fig6_caption: "Stage-by-stage Native Rust operator chains and side-by-side 4-rank model comparison across Pipeline A (64-taxon, 18-locus Nudipleura & Nudibranchia supermatrix) and Pipeline B (12 single-species/genus regional and multi-locus nudibranch coalescent cohorts, N = 432).",
-    fig6_clade_label: "Nudipleura & Nudibranchia",
-    fig6_p450_label: "CYP3A29 / CTL / nAChR",
-    fig6_its_label: "Chromodoris & Dendronotus 16S/28S rDNA",
-    supp_s1_fasta_name: "supp_s1_cyp3a29_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Microsomal Cytochrome P450 CDS (B. stephanieae CYP3A29 / CYP4F1 / A. californica CYP3A24)",
-    supp_s1_source: "VAL-SET-064-NUDIBRANCH-GLOBAL-RADIATION-544RECS (FAM-04)",
-    supp_s1_stem: "nudibranch-global-supp-s1-cyp3a29-alignview",
-    supp_s2_title: "Cohort L5 Dendronotus 16S/28S Ribosomal rDNA (N = 36)",
-    supp_s2_source: "VAL-SET-064-NUDIBRANCH-GLOBAL-RADIATION-544RECS (Cohort L5)",
-    supp_s2_stem: "nudibranch-global-supp-s2-rdna-einsi-alignview",
-    supp_s3_title: "Nudipleura & Nudibranchia Phased Mitochondrial COX1 (Clades A-G)",
-    supp_s3_source: "VAL-SET-064-NUDIBRANCH-GLOBAL-RADIATION-544RECS (COX1 Mito Code 5)",
-    supp_s3_stem: "nudibranch-global-supp-s3-cox1-ry3-alignview",
-};
-
-pub(crate) const ISOPTERA_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [174.6, 114.0, 86.0, 72.4, 38.4, 36.2, 34.6],
-    backbone_node_ages: [44.8, 54.2, 98.6, 126.4, 148.8, 238.4],
-    fig1_max_ma: 260.0,
-    fig1_eras: &[
-        ("Triassic", 260.0, 201.0, "#f1f5f9"),
-        ("Jurassic", 201.0, 145.0, "#f8fafc"),
-        ("Cretaceous", 145.0, 66.0, "#f1f5f9"),
-        ("Paleogene", 66.0, 23.0, "#f8fafc"),
-        ("Neo-Q", 23.0, 0.0, "#f1f5f9"),
-    ],
-    fig1_ticks: &[250, 200, 150, 100, 50, 25, 0],
-    fig1_node_y_slots: [7.8, 15.2, 24.4, 36.0, 26.5, 44.5, 51.8, 58.0],
-    fig1_clade_cards: &[
-        ("[A]", 0, 3, "Blattodea & Cryptocercus Outgroups (n=4)", "Periplaneta, Blattella, Cryptocercus relictus/kyebangensis", "Xylophagous wood-roach sister & Blattabacterium root"),
-        ("[B]", 4, 9, "Basal Relictual Termite Families (n=6)", "Mastotermes, Zootermopsis, Porotermes, Hodotermes", "Parabasalid/oxymonad protist symbioses + dampwood castes"),
-        ("[C]", 10, 19, "Drywood Termites: Kalotermitidae (n=10)", "Cryptotermes, Incisitermes, Neotermes, Kalotermes", "Single-piece drywood nidification + nephridial water recycling"),
-        ("[D]", 20, 31, "Subterranean Termites: Rhinotermitidae (n=12)", "Coptotermes, Reticulitermes, Heterotermes, Prorhinotermes", "Foraging gallery networks + frontal-pore fontanelle defense"),
-        ("[E]", 32, 41, "Higher Termites I: Macrotermitinae (n=10)", "Macrotermes, Odontotermes, Ancistrotermes, Hypotermes", "Obligate Termitomyces fungus-comb lignocellulose agriculture"),
-        ("[F]", 42, 52, "Higher Termites II: Apicotermitinae & Termitinae (n=11)", "Pericapritermes, Termes, Microcerotermes, Neocapritermes", "Protist-free alkaline P3 gut humivory & asymmetric mandibles"),
-        ("[G]", 53, 63, "Higher Termites III: Nasutitermitinae Crown (n=11)", "Nasutitermes, Hospitalitermes, Constrictotermes, Labiotermes", "Diterpene synthase nasute soldiers & arboreal carton nests"),
-    ],
-    fig1_web_svg: "isoptera-global-fig1-vertical-chronogram.svg",
-    fig1_title: "Calibrated Relaxed-Clock Chronogram of Blattodea & Global Isoptera Radiation (Nodes I-VIII)",
-    fig1_caption: "Strictly bifurcating 64-taxon relaxed-clock chronogram (TimeTreeLSD2) with two-sided 95% HPD credible intervals and clade functional summary cards [A]-[G].",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 3, "Blattodea & Cryptocercus (n=4)", ""),
-        ("[B]", 4, 9, "Basal Relictual Families (n=6)", "8,4"),
-        ("[C]", 10, 19, "Kalotermitidae Drywood (n=10)", ""),
-        ("[D]", 20, 31, "Rhinotermitidae Subterranean (n=12)", "9,3,2,3"),
-        ("[E]", 32, 41, "Macrotermitinae Fungus-Growers (n=10)", "5,3"),
-        ("[F]", 42, 52, "Apicotermitinae & Termitinae (n=11)", ""),
-        ("[G]", 53, 63, "Nasutitermitinae & Syntermitinae (n=11)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "isoptera-global-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Empirical Patristic Phylogram Across 64 Blattodea & Isoptera Species (A:T001-G:T064)",
-    fig2_caption: "Dominant circular patristic phylogram (2*R_ARC = 87.7% height) with unified root-to-tip backbone, B&W alternating sectors, and sector-prefixed perimeter IDs.",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T003", 0),
-        ("Node II", "B:T007", 1),
-        ("Node III", "C:T015", 2),
-        ("Node IV", "D:T023", 3),
-        ("Node V", "D:T028", 4),
-        ("Node VI", "E:T037", 5),
-        ("Node VII", "F:T047", 6),
-        ("Node VIII", "G:T058", 7),
-    ],
-    fig3_abba_arc_tips: ("D:T021", "D:T022"),
-    fig3_web_svg: "isoptera-global-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree, 61-Split q1 Parity & ABBA-BABA Tests",
-    fig3_caption: "Complete 64-species bifurcating quartet coalescent species tree across 18 loci and 11,436,768 quartets with empirical CU branch lengths, 61-split q1 concordance, and ABBA-BABA introgression.",
-    fig4a_web_svg: "isoptera-global-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Cross-Regional Standardized COX1/COII Bayesian Coalescent Skyline Matrix Across Global Isoptera Lineages (Cohorts R1-R6; N = 216)",
-    fig4a_caption: "Six single-species/genus regional mtDNA COX1/COII coalescent skylines (25,000 MCMC generations) across Coptotermes formosanus, C. gestroi, Reticulitermes flavipes, R. speratus, Macrotermes, and Nasutitermes.",
-    fig4b_web_svg: "isoptera-global-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Multi-Locus Coalescent Contrast: Maternal COX1 (1Ne) vs. Ribosomal 16S/28S/ITS rDNA (4Ne) vs. Nuclear Endoglucanase Loci (Cohorts L1-L6; N = 216)",
-    fig4b_caption: "Paired multi-locus skylines across fungus-growing Odontotermes and Holarctic Reticulitermes separating maternal mtDNA expansion from Katoh E-INS-i rDNA and nuclear cellulase/hexamerin coding sweeps.",
-    fig5_short_fam_titles: [
-        "Endogenous GH9 Cellulases & Laccases (Endoglucanase A / E-4 / Laccase)",
-        "Caste Differentiation & Queen Longevity (Vitellogenin / JHE / JHAMT)",
-        "Mound Hypoxia & Subterranean Immunity Chaperones (Hsc70-3 / Hsp60A / Gp93)",
-        "Cuticular Hydrocarbon & Terpenoid Cytochrome P450s (CYP4G15 / CYP6K1 / CYP4C3)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: Endogenous GH9 Cellulase / Laccase",
-        "FAM-02: Caste Vitellogenin / JHE / JHAMT",
-        "FAM-03: Mound Hypoxia Hsc70-3 / Hsp60A / Gp93",
-        "FAM-04: Cuticular & Terpenoid CYP4G15 / CYP6K1",
-    ],
-    fig5_panel_d_header: "Panel D | CYP4G15 Structure & Fe³⁺–Heme Pocket (1TQN, 2.05 Å)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D Microsomal P450 Fold (461 Cα Threaded with Z. nevadensis CYP4G15)",
-    fig5_web_svg: "isoptera-global-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Nuclear Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & Crystallographic CYP4G15 Heme-Thiolate Active Site",
-    fig5_caption: "Translated amino-acid motif alignments across 48 Isoptera NCBI CDS orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D Zootermopsis nevadensis CYP4G15 structure threaded on 1TQN (2.05 A) with zoomed Fe3+-Protoporphyrin IX (HEM A 508) and Cys442-Sg axial thiolate coordination.",
-    fig6_web_svg: "isoptera-global-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures, Full-Length Alignments & 4-Rank Combinatorial Model Comparison Across Pipeline A (Supermatrix) & Pipeline B (12 Skyline Cohorts)",
-    fig6_caption: "Stage-by-stage Native Rust operator chains and side-by-side 4-rank model comparison across Pipeline A (64-taxon, 18-locus Blattodea & Isoptera supermatrix) and Pipeline B (12 single-species/genus regional and multi-locus termite coalescent cohorts, N = 432).",
-    fig6_clade_label: "Blattodea & Isoptera",
-    fig6_p450_label: "CYP4G15 / GH9 / Vitellogenin",
-    fig6_its_label: "Odontotermes & Reticulitermes 16S/28S/ITS rDNA",
-    supp_s1_fasta_name: "supp_s1_cyp4g15_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Microsomal Cytochrome P450 CDS (Z. nevadensis CYP4G15 / CYP6K1 / C. secundus CYP15A1)",
-    supp_s1_source: "VAL-SET-065-ISOPTERA-GLOBAL-RADIATION-544RECS (FAM-04)",
-    supp_s1_stem: "isoptera-global-supp-s1-cyp4g15-alignview",
-    supp_s2_title: "Cohort L5 Reticulitermes 16S/28S/ITS Ribosomal rDNA (N = 36)",
-    supp_s2_source: "VAL-SET-065-ISOPTERA-GLOBAL-RADIATION-544RECS (Cohort L5)",
-    supp_s2_stem: "isoptera-global-supp-s2-rdna-einsi-alignview",
-    supp_s3_title: "Blattodea & Isoptera Phased Mitochondrial COX1 (Clades A-G)",
-    supp_s3_source: "VAL-SET-065-ISOPTERA-GLOBAL-RADIATION-544RECS (COX1 Mito Code 5)",
-    supp_s3_stem: "isoptera-global-supp-s3-cox1-ry3-alignview",
-};
-
-pub(crate) const NEMATODA_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [312.0, 214.0, 148.0, 94.8, 68.4, 52.6, 58.4],
-    backbone_node_ages: [74.6, 124.2, 178.4, 242.6, 386.4, 468.0],
-    fig1_max_ma: 500.0,
-    fig1_eras: &[
-        ("Cambrian-Ord", 500.0, 443.8, "#f1f5f9"),
-        ("Silurian-Dev", 443.8, 358.9, "#f8fafc"),
-        ("Carb-Perm", 358.9, 251.9, "#f1f5f9"),
-        ("Mesozoic", 251.9, 66.0, "#f8fafc"),
-        ("Cenozoic", 66.0, 0.0, "#f1f5f9"),
-    ],
-    fig1_ticks: &[500, 400, 300, 200, 100, 50, 0],
-    fig1_node_y_slots: [7.8, 15.2, 24.4, 36.0, 26.5, 44.5, 51.8, 58.0],
-    fig1_clade_cards: &[
-        ("[A]", 0, 3, "Rhabditida & Cephalobida Outgroups (n=4)", "Caenorhabditis elegans, Oscheius, Acrobeloides, Heterorhabditis", "Bacteriovore & entomopathogenic Chromadorea root"),
-        ("[B]", 4, 9, "Clade I Dorylaimia Virus Vectors (n=6)", "Xiphinema, Paralongidorus, Longidorus, Trichodorus", "Odontostylet root ectoparasites + nepovirus/tobravirus vectors"),
-        ("[C]", 10, 19, "Panagrolaimomorpha & Aphelenchoidea (n=10)", "Steinernema, Bursaphelenchus xylophilus, Aphelenchoides", "Entomopathogenic symbionts, pine-wilt GH45 & foliar pests"),
-        ("[D]", 20, 31, "Basal Tylenchomorpha Plant Parasites (n=12)", "Mesocriconema, Tylenchulus, Anguina, Helicotylenchus, Rotylenchulus", "Ring, citrus, seed-gall & reniform HGT PCWDE acquisition"),
-        ("[E]", 32, 41, "Pratylenchidae Migratory Endoparasites (n=10)", "Pratylenchus penetrans, P. vulnus, Radopholus similis, Hirschmanniella", "Root-lesion, burrowing & rice-root cortical necrosis pests"),
-        ("[F]", 42, 52, "Heteroderidae Cyst Nematodes (n=11)", "Heterodera glycines, H. schachtii, Globodera pallida, G. rostochiensis", "Multinucleate syncytium effectors + diapause egg-cyst dormancy"),
-        ("[G]", 53, 63, "Meloidogynidae Root-Knot Nematodes (n=11)", "Meloidogyne incognita, M. javanica, M. enterolobii, M. hapla", "Multinucleate giant-cell effectors + mitotic polyploidy"),
-    ],
-    fig1_web_svg: "nematoda-pests-fig1-vertical-chronogram.svg",
-    fig1_title: "Calibrated Relaxed-Clock Chronogram of Plant-Parasitic & Agricultural Pest Nematodes (Nodes I-VIII)",
-    fig1_caption: "Strictly bifurcating 64-taxon relaxed-clock chronogram (TimeTreeLSD2) across Phylum Nematoda with two-sided 95% HPD credible intervals and clade functional summary cards [A]-[G].",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 3, "Chromadorea Outgroups (n=4)", ""),
-        ("[B]", 4, 9, "Clade I Virus Vectors (n=6)", "8,4"),
-        ("[C]", 10, 19, "Aphelenchoidea & Steinernema (n=10)", ""),
-        ("[D]", 20, 31, "Basal Tylenchomorpha (n=12)", "9,3,2,3"),
-        ("[E]", 32, 41, "Pratylenchidae Root-Lesion (n=10)", "5,3"),
-        ("[F]", 42, 52, "Heteroderidae Cyst Nematodes (n=11)", ""),
-        ("[G]", 53, 63, "Meloidogynidae Root-Knot (n=11)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "nematoda-pests-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Empirical Patristic Phylogram Across 64 Agricultural Pest & Free-Living Nematodes (A:T001-G:T064)",
-    fig2_caption: "Dominant circular patristic phylogram (2*R_ARC = 87.7% height) with unified root-to-tip backbone, B&W alternating sectors, and sector-prefixed perimeter IDs.",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T003", 0),
-        ("Node II", "B:T007", 1),
-        ("Node III", "C:T015", 2),
-        ("Node IV", "D:T023", 3),
-        ("Node V", "D:T028", 4),
-        ("Node VI", "E:T037", 5),
-        ("Node VII", "F:T047", 6),
-        ("Node VIII", "G:T059", 7),
-    ],
-    fig3_abba_arc_tips: ("G:T059", "G:T055"),
-    fig3_web_svg: "nematoda-pests-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree, 61-Split q1 Parity & ABBA-BABA Tests",
-    fig3_caption: "Complete 64-species bifurcating quartet coalescent species tree across 18 loci and 11,436,768 quartets with empirical CU branch lengths, 61-split q1 concordance, and ABBA-BABA introgression.",
-    fig4a_web_svg: "nematoda-pests-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Cross-Regional Standardized COX1/CYTB Bayesian Coalescent Skyline Matrix Across Global Agricultural Pest Nematodes (Cohorts R1-R6; N = 216)",
-    fig4a_caption: "Six single-species/genus regional mtDNA COX1/CYTB coalescent skylines (25,000 MCMC generations) across Meloidogyne incognita, M. javanica/arenaria, Globodera pallida/rostochiensis, Heterodera glycines/schachtii, Pratylenchus, and Bursaphelenchus xylophilus.",
-    fig4b_web_svg: "nematoda-pests-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Multi-Locus Coalescent Contrast: Maternal COX1 (1Ne) vs. Ribosomal 18S/28S/ITS rDNA (4Ne) vs. Nuclear HGT GH5 Cellulase & Effector Loci (Cohorts L1-L6; N = 216)",
-    fig4b_caption: "Paired multi-locus skylines across cyst (Heterodera/Globodera) and root-knot/lesion (Meloidogyne/Pratylenchus) cohorts separating maternal mtDNA expansion from Katoh E-INS-i rDNA and nuclear HGT cellulase/effector coding sweeps.",
-    fig5_short_fam_titles: [
-        "HGT Plant-Cell-Wall Degrading Enzymes (GH5 Endoglucanase / PL3 / EXPB2)",
-        "Esophageal Stylet Effectors & Host Syncytium Remodeling (CRT1 / Annexin / VTE1 / 29D09)",
-        "Anhydrobiosis Stress Chaperones & Antioxidant Enzymes (HSP90 / HSP70 / SOD / PRDX)",
-        "Xenobiotic Detoxification & Nematicide Cytochrome P450s (cyp-31A2 / cyp-35C1 / cyp-14A)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: HGT GH5 Cellulase / PL3 / EXPB2",
-        "FAM-02: Stylet Effector CRT1 / VTE1 / 29D09",
-        "FAM-03: Anhydrobiosis HSP90 / SOD / PRDX",
-        "FAM-04: Nematicide Detox CYP31A2 / CYP35C1",
-    ],
-    fig5_panel_d_header: "Panel D | CYP31A2 Structure & Fe³⁺–Heme Pocket (1TQN, 2.05 Å)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D Microsomal P450 Fold (461 Cα Threaded with C. elegans cyp-31A2)",
-    fig5_web_svg: "nematoda-pests-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Nuclear Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & Crystallographic CYP31A2 Heme-Thiolate Active Site",
-    fig5_caption: "Translated amino-acid motif alignments across 48 Nematoda NCBI CDS orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D Caenorhabditis elegans cyp-31A2 structure threaded on 1TQN (2.05 A) with zoomed Fe3+-Protoporphyrin IX (HEM A 508) and Cys442-Sg axial thiolate coordination.",
-    fig6_web_svg: "nematoda-pests-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures, Full-Length Alignments & 4-Rank Combinatorial Model Comparison Across Pipeline A (Supermatrix) & Pipeline B (12 Skyline Cohorts)",
-    fig6_caption: "Stage-by-stage Native Rust operator chains and side-by-side 4-rank model comparison across Pipeline A (64-taxon, 18-locus Nematoda supermatrix) and Pipeline B (12 single-species/genus agricultural pest nematode coalescent cohorts, N = 432).",
-    fig6_clade_label: "Phylum Nematoda",
-    fig6_p450_label: "CYP31A2 / HGT GH5 / Stylet Effectors",
-    fig6_its_label: "Meloidogyne & Heterodera 18S/28S/ITS rDNA",
-    supp_s1_fasta_name: "supp_s1_cyp31a2_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Microsomal Cytochrome P450 CDS (C. elegans cyp-31A2 / cyp-35C1 / cyp-14A)",
-    supp_s1_source: "VAL-SET-066-NEMATODA-AGRICULTURAL-PESTS-544RECS (FAM-04)",
-    supp_s1_stem: "nematoda-pests-supp-s1-cyp31a2-alignview",
-    supp_s2_title: "Cohort L5 Meloidogyne 18S/28S/ITS Ribosomal rDNA (N = 36)",
-    supp_s2_source: "VAL-SET-066-NEMATODA-AGRICULTURAL-PESTS-544RECS (Cohort L5)",
-    supp_s2_stem: "nematoda-pests-supp-s2-rdna-einsi-alignview",
-    supp_s3_title: "Phylum Nematoda Phased Mitochondrial COX1 (Clades A-G)",
-    supp_s3_source: "VAL-SET-066-NEMATODA-AGRICULTURAL-PESTS-544RECS (COX1 Mito Code 5)",
-    supp_s3_stem: "nematoda-pests-supp-s3-cox1-ry3-alignview",
-};
-
-static ACAN_ERAS_450: &[(&str, f64, f64, &str)] = &[
-    ("Devonian-Carb", 450.0, 298.9, "#f1f5f9"),
-    ("Permian-Trias", 298.9, 201.4, "#f8fafc"),
-    ("Jurassic-Cret", 201.4, 66.0, "#f1f5f9"),
-    ("Paleogene", 66.0, 23.0, "#f8fafc"),
-    ("Neogene-Quat", 23.0, 0.0, "#f1f5f9"),
-];
-
-static ACAN_ERAS_500: &[(&str, f64, f64, &str)] = &[
-    ("Silurian-Dev", 500.0, 358.9, "#f1f5f9"),
-    ("Carb-Perm", 358.9, 251.9, "#f8fafc"),
-    ("Mesozoic", 251.9, 66.0, "#f1f5f9"),
-    ("Paleogene", 66.0, 23.0, "#f8fafc"),
-    ("Neogene-Quat", 23.0, 0.0, "#f1f5f9"),
-];
-
-pub(crate) const ACANTHOCHITONIDAE_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [212.0, 178.0, 138.0, 114.2, 62.4, 31.8, 18.6],
-    backbone_node_ages: [52.4, 91.2, 162.8, 228.4, 306.0, 388.0],
-    fig1_max_ma: 450.0,
-    fig1_eras: ACAN_ERAS_450,
-    fig1_ticks: &[450, 350, 250, 150, 100, 50, 0],
-    fig1_node_y_slots: [9.0, 19.5, 31.0, 41.5, 27.5, 48.0, 53.5, 59.0],
-    fig1_clade_cards: &[
-        ("[A]", 0, 3, "Order Lepidopleurida Outgroups (n=4)", "Leptochiton nexus, Lepidopleurus, Nierstraszella, Hanleyella", "Bathyal detritivores & plesiomorphic aragonite valve root"),
-        ("[B]", 4, 14, "Suborder Chitonina Outgroups (n=11)", "Chiton, Acanthopleura, Liolophura, Lepidozona, Chaetopleura", "Image-forming shell-eye ocelli & magnetite radula grazing"),
-        ("[C]", 15, 24, "Mopalioidea & Cryptochiton (n=10)", "Katharina, Cryptochiton stelleri, Mopalia, Plaxiphora, Tonicina", "Kelp/rocky-shore grazers + valve burial #1 (Cryptochiton)"),
-        ("[D]", 25, 29, "Family Cryptoplacidae (n=5)", "Cryptoplax japonica, C. propior, C. iredalei, C. dupuisi, Choneplax", "Vermiform coral-rubble chitons with reduced dorsal plates"),
-        ("[E]", 30, 38, "Basal Acanthochitonidae & Choriplax (n=9)", "Cryptoconchus floridanus, Craspedochiton, Leptoplax, Choriplax", "18-tuft spicules, sponge CYP3A detox & valve burial #2"),
-        ("[F]", 39, 53, "Atlantic & Pan-American Acanthochitona (n=15)", "Acanthochitona fascicularis, A. crinita, A. pygmaea, Americhiton", "Atlanto-Mediterranean, South African & Caribbean radiation"),
-        ("[G]", 54, 63, "Indo-West & NW Pacific Crown (n=10)", "Acanthochitona rubrolineata, A. achates, A. defilippii, A. circellata", "Kuroshio marginal-sea diversification & 2011 JTMD rafting"),
-    ],
-    fig1_web_svg: "acanthochitonidae-fig1-vertical-chronogram.svg",
-    fig1_title: "Calibrated Relaxed-Clock Chronogram Across >=80%-Gated Multi-Locus Polyplacophora Taxa (Nodes I-VIII)",
-    fig1_caption: "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) over >=80% supermatrix-coverage multi-locus Polyplacophora OTUs (single-locus COX1 barcodes excluded to Figure 3/4/7) with two-sided 95% HPD credible intervals and clade functional summary cards.",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 3, "Lepidopleurida Outgroups (n=4)", ""),
-        ("[B]", 4, 14, "Suborder Chitonina (n=11)", "8,4"),
-        ("[C]", 15, 24, "Mopalioidea & Cryptochiton (n=10)", ""),
-        ("[D]", 25, 29, "Family Cryptoplacidae (n=5)", "9,3,2,3"),
-        ("[E]", 30, 38, "Basal Acanthochitonidae (n=9)", "5,3"),
-        ("[F]", 39, 53, "Atlantic & Pan-Am Crown (n=15)", ""),
-        ("[G]", 54, 63, "Indo-West & NW Pacific Crown (n=10)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "acanthochitonidae-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Empirical Patristic Phylogram Across >=80%-Gated Multi-Locus Polyplacophora OTUs",
-    fig2_caption: "Dominant circular patristic phylogram (2*R_ARC = 87.7% height) over >=80% supermatrix-coverage multi-locus Polyplacophora OTUs with unified root-to-tip backbone from R_INNER = 48, B&W alternating sectors, and sector-prefixed IDs.",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T003", 0),
-        ("Node II", "B:T010", 1),
-        ("Node III", "C:T017", 2),
-        ("Node IV", "D:T028", 3),
-        ("Node V", "D:T026", 4),
-        ("Node VI", "E:T038", 5),
-        ("Node VII", "F:T046", 6),
-        ("Node VIII", "G:T057", 7),
-    ],
-    fig3_abba_arc_tips: ("G:T057", "G:T055"),
-    fig3_web_svg: "acanthochitonidae-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree, 61-Split q1 Parity & ABBA-BABA Tests",
-    fig3_caption: "Complete 64-species bifurcating quartet coalescent species tree across 18 loci and 11,436,768 quartets with empirical CU branch lengths, 61-split q1 concordance, and NW Pacific ABBA-BABA introgression tests.",
-    fig4a_web_svg: "acanthochitonidae-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Cross-Regional COX1 Bayesian Coalescent Skyline Matrix Across Acanthochitonidae & Polyplacophora (Cohorts R1-R6; N = 216)",
-    fig4a_caption: "Six regional mtDNA COX1 coalescent skylines (25,000 MCMC generations) across NW Pacific Acanthochitona + JTMD rafters, A. rubrolineata, Atlantic/Med A. crinita/fascicularis, Pan-American A. avicula/hirudiniformis, Chitonina, and Mopalioidea.",
-    fig4b_web_svg: "acanthochitonidae-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Multi-Locus Coalescent Contrast: Maternal COX1 (1Ne) vs. Ribosomal 18S/28S rDNA (4Ne) vs. Histone H3 & mtDNA 16S Loci (Cohorts L1-L6; N = 216)",
-    fig4b_caption: "Paired multi-locus skylines across Acanthochitonina, Cryptoplacoidea, and Chitonina separating maternal mtDNA COX1 and 16S rRNA from diploid Katoh E-INS-i 18S/28S rDNA and conserved Histone H3 coding constraints.",
-    fig5_short_fam_titles: [
-        "Radula Magnetite Biomineralization Ferritins (Fe3O4 Core / Ferroxidase Di-Iron)",
-        "Spicule & Dorsal Valve alpha-Carbonic Anhydrases Only (Zn2+ His Triad / Aragonite)",
-        "Intertidal Thermal Shock & Esthete Pore Chaperones (HSPA12A / HSPA12B)",
-        "Benthic Sponge & Macroalgal Allelochemical Detox Cytochrome P450s (CYP3A Subfamily)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: Radula Magnetite Ferritins",
-        "FAM-02: Spicule/Valve alpha-CA Only",
-        "FAM-03: HSPA12A/12B Intertidal Stress",
-        "FAM-04: Benthic Detox CYP3A (1TQN)",
-    ],
-    fig5_panel_d_header: "Panel D | Polyplacophora CYP3A Fold & Fe3+-Heme Pocket (1TQN, 2.05 A)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D Microsomal P450 Fold (461 Ca Threaded with Acanthochitona / Chiton CYP3A)",
-    fig5_web_svg: "acanthochitonidae-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Nuclear Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & Crystallographic CYP3A Heme-Thiolate Pocket",
-    fig5_caption: "Translated amino-acid motif alignments across 48 Polyplacophora NCBI single-subfamily orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D chiton CYP3A structure threaded on 1TQN (2.05 A) with Fe3+-Protoporphyrin IX and Cys442-Sg axial thiolate ligand.",
-    fig6_web_svg: "acanthochitonidae-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures, Full-Length Alignments & 4-Rank Combinatorial Model Comparison Across Pipeline A (Supermatrix) & Pipeline B (12 Skyline Cohorts)",
-    fig6_caption: "Stage-by-stage Native Rust operator chains and side-by-side 4-rank model comparison across Pipeline A (64-taxon Polyplacophora supermatrix + 31 full mitogenomes) and Pipeline B (12 coalescent skyline cohorts, N = 432).",
-    fig6_clade_label: "Class Polyplacophora (Acanthochitonidae)",
-    fig6_p450_label: "CYP3A / Magnetite Ferritin / alpha-CA",
-    fig6_its_label: "Acanthochitona & Cryptoplacoidea 18S/28S/ITS1 rDNA",
-    supp_s1_fasta_name: "supp_s1_cyp3a_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Microsomal Cytochrome P450 CDS (Polyplacophora CYP3A Tight Subfamily)",
-    supp_s1_source: "VAL-SET-067-ACANTHOCHITONIDAE-POLYPLACOPHORA-544RECS (FAM-04)",
-    supp_s1_stem: "acanthochitonidae-supp-s1-cyp3a-alignview",
-    supp_s2_title: "Cohort L2 Polyplacophora Nuclear 18S rRNA (Katoh E-INS-i Core)",
-    supp_s2_source: "VAL-SET-067-ACANTHOCHITONIDAE-POLYPLACOPHORA-544RECS (Cohort L2)",
-    supp_s2_stem: "acanthochitonidae-supp-s2-its1-einsi-alignview",
-    supp_s3_title: "Class Polyplacophora & Acanthochitonidae Phased Mitochondrial COX1 (Clades A-G)",
-    supp_s3_source: "VAL-SET-067-ACANTHOCHITONIDAE-POLYPLACOPHORA-544RECS (COX1 Mito Code 5)",
-    supp_s3_stem: "acanthochitonidae-supp-s3-cox1-ry3-alignview",
-};
-
-static ARTHROPODA_ERAS_580: &[(&str, f64, f64, &str)] = &[
-    ("Cambrian-Ord", 580.0, 443.8, "#f1f5f9"),
-    ("Sil-Devonian", 443.8, 358.9, "#f8fafc"),
-    ("Carb-Perm", 358.9, 251.9, "#f1f5f9"),
-    ("Mesozoic", 251.9, 66.0, "#f8fafc"),
-    ("Cenozoic", 66.0, 0.0, "#f1f5f9"),
-];
-
-pub(crate) const CHINA_AUS_PESTS_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [112.0, 142.0, 268.0, 102.0, 94.0, 68.0, 96.0],
-    backbone_node_ages: [148.0, 288.0, 328.0, 356.0, 378.0, 545.0],
-    fig1_max_ma: 580.0,
-    fig1_eras: ARTHROPODA_ERAS_580,
-    fig1_ticks: &[550, 450, 350, 250, 150, 50, 0],
-    fig1_node_y_slots: [8.0, 16.0, 26.5, 39.0, 31.0, 46.5, 52.0, 58.0],
-    fig1_clade_cards: &[
-        ("[A]", 0, 3, "Chelicerata: Tetranychidae Mites (n=4)", "Tetranychus urticae, T. truncatus, T. kanzawai, Panonychus citri", "Acari outgroup + rapid VGSC/CYP392 acaricide evolution"),
-        ("[B]", 4, 9, "Polyneoptera: Acrididae Locusts (n=6)", "Locusta migratoria, Chortoicetes terminifera, Oedaleus, Oxya", "Phase-polyphenic swarming CSP/OBP + arid Hsp70 tolerance"),
-        ("[C]", 10, 27, "Paraneoptera: Thrips/Whiteflies/Aphids/Hoppers (n=18)", "Bemisia, Trialeurodes, Siphoninus, Aleurothrixus, Nilaparvata, Sitobion", "Phloem/rasping plant-virus vectors + CYP6CM1/CYP6ER1 resistance"),
-        ("[D]", 28, 34, "Coleoptera: Curculionidae & PSHB (n=7)", "Euwallacea fornicatus, E. interjectus, Xyleborinus, Xylosandrus, Sitophilus", "Fusarium ambrosia symbioses + wood-boring/stored-grain guilds"),
-        ("[E]", 35, 44, "Diptera: Tephritidae Fruit Flies (n=10)", "Bactrocera tryoni, Ceratitis capitata, B. dorsalis, B. minax, Zeugodacus", "Quarantine frugivores + horticultural biosecurity bridges"),
-        ("[F]", 45, 49, "Lepidoptera: Yponomeutoidea (n=5)", "Plutella xylostella, Plutella australiana, Prays, Yponomeuta, Leucoptera", "Brassicaceae specialist crucifer moths + native AU sister taxa"),
-        ("[G]", 50, 63, "Lepidoptera: Obtectomera Defoliators & Borers (n=14)", "Spodoptera frugiperda, Helicoverpa armigera, H. punctigera, Ostrinia, Pieris", "Trans-Pacific migration corridors, CYP6AE & ace-1 resistance"),
-    ],
-    fig1_web_svg: "china-australia-pests-fig1-vertical-chronogram.svg",
-    fig1_title: "Calibrated Relaxed-Clock Chronogram of >=80%-Gated Multi-Locus China & Australia Arthropod Crop Pests",
-    fig1_caption: "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) across >=80% supermatrix-coverage Chelicerata and Hexapoda crop-pest OTUs (single-locus OTUs excluded to Figure 3/4/7) with two-sided 95% HPD credible intervals and clade functional summary cards [A]-[G].",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 3, "Tetranychidae Outgroup // (n=4)", ""),
-        ("[B]", 4, 9, "Acrididae Locusts (n=6)", "8,4"),
-        ("[C]", 10, 27, "Paraneoptera Sap Pests (n=18)", ""),
-        ("[D]", 28, 34, "Curculionidae & PSHB (n=7)", "9,3,2,3"),
-        ("[E]", 35, 44, "Tephritidae Fruit Flies (n=10)", "5,3"),
-        ("[F]", 45, 49, "Yponomeutoidea Moths (n=5)", ""),
-        ("[G]", 50, 63, "Obtectomera Crown Pests (n=14)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "china-australia-pests-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Empirical Patristic Phylogram Across >=80%-Gated China & Australia Arthropod Pest Species",
-    fig2_caption: "Dominant circular patristic phylogram (2*R_ARC = 87.7% height) across >=80% supermatrix-coverage China & Australia pest OTUs with Chelicerata [A] outgroup // stem break, B&W alternating sectors, and sector-prefixed IDs.",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T001", 0),
-        ("Node II", "B:T005", 1),
-        ("Node III", "C:T014", 2),
-        ("Node IV", "D:T029", 3),
-        ("Node V", "D:T031", 4),
-        ("Node VI", "E:T036", 5),
-        ("Node VII", "F:T046", 6),
-        ("Node VIII", "G:T057", 7),
-    ],
-    fig3_abba_arc_tips: ("G:T060", "G:T061"),
-    fig3_web_svg: "china-australia-pests-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree, 61-Split q1 Parity & ABBA-BABA Tests",
-    fig3_caption: "Complete 64-species bifurcating multi-locus ASTRAL-equivalent quartet coalescent species tree with empirical CU branch lengths, 61-split q1 concordance, and China-Australia pest ABBA-BABA tests.",
-    fig4a_web_svg: "china-australia-pests-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Cross-Regional COX1 Bayesian Coalescent Skyline Matrix Across China & Australia Pest Corridors (Cohorts R1-R6; N = 216)",
-    fig4a_caption: "Six regional mtDNA COX1 coalescent skylines (25,000 MCMC generations) across Fall Armyworm, Whiteflies, Tephritid Fruit Flies, Rice/Corn Pests, Helicoverpa/Plutella, and PSHB/Thrips/Mite corridors.",
-    fig4b_web_svg: "china-australia-pests-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Multi-Locus Coalescent Contrast: Maternal COX1 (1Ne) vs. Ribosomal 28S/ITS1 rDNA (4Ne) vs. Target-Site ace-1 & Clan-3 CYP6 Resistance Loci (Cohorts L1-L6; N = 216)",
-    fig4b_caption: "Paired multi-locus skylines separating maternal mtDNA expansion from diploid Katoh E-INS-i rDNA buffering and selective sweep bottlenecks at target-site ace-1 and Clan-3 CYP6 resistance loci.",
-    fig5_short_fam_titles: [
-        "Neurotoxic Target-Site Acetylcholinesterase / Sodium Channel (ace-1 / VGSC)",
-        "Migratory Swarming & Host-Finding Chemosensory Proteins (CSP / OBP)",
-        "Overwintering Diapause & Arid Heat-Shock Chaperones (Hsp70 / HSP90 / GST)",
-        "Xenobiotic & Insecticide Resistance Cytochrome P450s (CYP6 Clan-3 Subfamily)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: Target-Site AChE (ace-1)",
-        "FAM-02: Swarming Chemosensory (CSP)",
-        "FAM-03: Thermal Diapause (Hsp70)",
-        "FAM-04: Resistance P450 (CYP6, 1TQN)",
-    ],
-    fig5_panel_d_header: "Panel D | Arthropod CYP6 Fold & Fe3+-Heme Pocket (1TQN, 2.05 A)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D Clan-3 Microsomal P450 Fold (461 Ca Threaded with Helicoverpa CYP6)",
-    fig5_web_svg: "china-australia-pests-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Nuclear Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & Crystallographic CYP6 Heme-Thiolate Pocket",
-    fig5_caption: "Translated amino-acid motif alignments across 48 China & Australia pest NCBI CDS orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D insect CYP6 structure threaded on 1TQN (2.05 A) with Fe3+-Protoporphyrin IX and Cys442-Sg axial thiolate ligand.",
-    fig6_web_svg: "china-australia-pests-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures, Full-Length Alignments & 4-Rank Combinatorial Model Comparison Across Pipeline A (Supermatrix) & Pipeline B (12 Skyline Cohorts)",
-    fig6_caption: "Stage-by-stage Native Rust operator chains and side-by-side 4-rank model comparison across Pipeline A (64-taxon China & Australia pest supermatrix + complete mitogenomes) and Pipeline B (12 coalescent skyline cohorts, N = 432).",
-    fig6_clade_label: "China & Australia Crop Pests",
-    fig6_p450_label: "CYP6 / ace-1 / CSP / Hsp70",
-    fig6_its_label: "Bemisia, Nilaparvata & Spodoptera rDNA",
-    supp_s1_fasta_name: "supp_s1_cyp6_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Microsomal Cytochrome P450 CDS (Agricultural Pest CYP6 Tight Subfamily)",
-    supp_s1_source: "VAL-SET-068-CHINA-AUSTRALIA-ARTHROPOD-PESTS-544RECS (FAM-04)",
-    supp_s1_stem: "china-australia-pests-supp-s1-cyp6-alignview",
-    supp_s2_title: "Cohort L2 Noctuidae Nuclear 28S D1-D2 rDNA (Katoh E-INS-i Core)",
-    supp_s2_source: "VAL-SET-068-CHINA-AUSTRALIA-ARTHROPOD-PESTS-544RECS (Cohort L2)",
-    supp_s2_stem: "china-australia-pests-supp-s2-rdna-einsi-alignview",
-    supp_s3_title: "China & Australia Arthropod Pests Phased Mitochondrial COX1 (Clades A-G)",
-    supp_s3_source: "VAL-SET-068-CHINA-AUSTRALIA-ARTHROPOD-PESTS-544RECS (COX1 Mito Code 5)",
-    supp_s3_stem: "china-australia-pests-supp-s3-cox1-ry3-alignview",
-};
-
-pub(crate) const US_AG_PESTS_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [118.0, 145.0, 272.0, 96.0, 108.0, 72.0, 98.0],
-    backbone_node_ages: [148.0, 288.0, 328.0, 356.0, 378.0, 545.0],
-    fig1_max_ma: 580.0,
-    fig1_eras: ARTHROPODA_ERAS_580,
-    fig1_ticks: &[550, 450, 350, 250, 150, 50, 0],
-    fig1_node_y_slots: [6.0, 11.5, 17.5, 23.0, 29.0, 35.0, 39.5, 42.5],
-    fig1_clade_cards: &[
-        ("[A]", 0, 5, "Chelicerata: Acari Outgroup (n=6)", "Rhipicephalus microplus, R. annulatus, Tetranychus urticae, T. pacificus, Panonychus ulmi", "Cattle fever ticks + spider mites outgroup & VGSC/CYP392 evolution"),
-        ("[B]", 6, 11, "Polyneoptera: Rangeland Orthoptera (n=6)", "Anabrus simplex, Melanoplus sanguinipes, M. differentialis, Schistocerca americana", "Mormon cricket + migratory rangeland grasshoppers (CSP/Hsp70)"),
-        ("[C]", 12, 24, "Paraneoptera: Thrips/Psyllids/SLF/Mealybugs (n=13)", "Frankliniella occidentalis, Thrips tabaci, Diaphorina citri, Lycorma delicatula, Antonina graminis", "HLB vector, spotted lanternfly & pasture mealybugs (CYP6/acetylcholinesterase)"),
-        ("[D]", 25, 29, "Hymenoptera: Formicidae Fire Ants (n=5)", "Solenopsis invicta, S. richteri, S. geminata, S. xyloni, Linepithema humile", "Red imported fire ant Southern U.S. range expansion & Gp-9/CYP6"),
-        ("[E]", 30, 40, "Coleoptera: Crop & Stored-Grain Beetles (n=11)", "Leptinotarsa decemlineata, Diabrotica virgifera, Sitophilus granarius, S. oryzae, Rhyzopertha dominica", "Colorado potato beetle & internal grain-kernel borers/weevils"),
-        ("[F]", 41, 49, "Diptera: Soft-Fruit & Livestock Flies (n=9)", "Drosophila suzukii, Cochliomyia hominivorax, C. macellaria, Haematobia irritans, Stomoxys calcitrans", "Spotted wing drosophila, New World screwworm & horn/stable flies"),
-        ("[G]", 50, 63, "Lepidoptera: Orchard, Brassica & Grain Moths (n=14)", "Cydia pomonella, Plutella xylostella, Trichoplusia ni, Plodia interpunctella, Spodoptera frugiperda", "Codling moth, DBM, cabbage looper & Indianmeal moth detoxification"),
-    ],
-    fig1_web_svg: "us-ag-pests-fig1-vertical-chronogram.svg",
-    fig1_title: "Calibrated Relaxed-Clock Chronogram Across >=80%-Gated Multi-Locus U.S. Agricultural Arthropod Pests (Nodes I-VIII)",
-    fig1_caption: "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred under edge-linked partitioned per-locus ModelTest across >=80% supermatrix-coverage Acari outgroups and U.S. Hexapoda pest guilds ([A]-[G]; sparse/single-locus OTUs excluded to Figure 3/4/7).",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 5, "Acari Outgroup // (n=6)", ""),
-        ("[B]", 6, 11, "Rangeland Orthoptera (n=6)", "8,4"),
-        ("[C]", 12, 24, "Paraneoptera Vectors (n=13)", ""),
-        ("[D]", 25, 29, "Formicidae Fire Ants (n=5)", "9,3,2,3"),
-        ("[E]", 30, 40, "Crop & Grain Coleoptera (n=11)", "5,3"),
-        ("[F]", 41, 49, "Soft-Fruit & Livestock Diptera (n=9)", ""),
-        ("[G]", 50, 63, "Orchard & Grain Lepidoptera (n=14)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "us-ag-pests-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Empirical Patristic Phylogram Across >=80%-Gated U.S. Agricultural Arthropod Pests",
-    fig2_caption: "Dominant circular patristic phylogram (2*R_ARC = 87.7% height) inferred under edge-linked proportional partitioned ModelTest across >=80%-gated U.S. pest OTUs displaying Chelicerata [A] outgroup // stem break and B&W taxonomic sectors.",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T001", 0),
-        ("Node II", "B:T007", 1),
-        ("Node III", "C:T017", 2),
-        ("Node IV", "D:T026", 3),
-        ("Node V", "E:T031", 4),
-        ("Node VI", "F:T042", 5),
-        ("Node VII", "G:T053", 6),
-        ("Node VIII", "G:T060", 7),
-    ],
-    fig3_abba_arc_tips: ("E:T035", "E:T036"),
-    fig3_web_svg: "us-ag-pests-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree, 61-Split q1 Parity & ABBA-BABA Tests",
-    fig3_caption: "Complete 64-species bifurcating multi-locus ASTRAL-equivalent quartet coalescent species tree (all 64 species including <80%/single-locus OTUs) with empirical CU branch lengths, 61-split q1 concordance, and U.S. pest ABBA-BABA introgression tests.",
-    fig4a_web_svg: "us-ag-pests-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Cross-Regional COX1 Bayesian Coalescent Skyline Matrix Across U.S. Fruit, Rangeland & Stored-Grain Pests (Cohorts R1-R6; N = 216)",
-    fig4a_caption: "Six single-species U.S. regional mtDNA COX1 coalescent skylines (25,000 MCMC generations) across Drosophila suzukii, Leptinotarsa decemlineata, Cydia pomonella, Diaphorina citri, Solenopsis invicta, and Sitophilus oryzae.",
-    fig4b_web_svg: "us-ag-pests-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Multi-Locus Coalescent Contrast: Maternal COX1 (1Ne) vs. Ribosomal 28S/ITS1 rDNA (4Ne) vs. Target-Site ace-1 & Clan-3 CYP6 Resistance Loci (Cohorts L1-L6; N = 216)",
-    fig4b_caption: "Six single-species U.S. multi-locus skylines contrasting maternal mtDNA expansion from diploid Katoh E-INS-i rDNA buffering (L2, L5) and resistance-sweep coding trajectories at ace-1 (L3) and Clan-3 CYP6 (L6).",
-    fig5_short_fam_titles: [
-        "Neurotoxic Target-Site Acetylcholinesterase / Sodium Channel (ace-1 / VGSC)",
-        "Host-Finding & Swarming Chemosensory Proteins (CSP / OBP)",
-        "Overwintering Diapause & Arid Thermal Chaperones (Hsp70 / HSP90)",
-        "Xenobiotic & Insecticide Resistance Cytochrome P450s (CYP6 Clan-3 Subfamily)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: Target-Site AChE (ace-1)",
-        "FAM-02: Chemosensory (CSP/OBP)",
-        "FAM-03: Thermal Diapause (Hsp70)",
-        "FAM-04: Resistance P450 (CYP6, 1TQN)",
-    ],
-    fig5_panel_d_header: "Panel D | Arthropod CYP6 Fold & Fe3+-Heme Pocket (1TQN, 2.05 A)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D Clan-3 Microsomal P450 Fold (461 Ca Threaded with Leptinotarsa CYP6)",
-    fig5_web_svg: "us-ag-pests-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Nuclear Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & Crystallographic CYP6 Heme-Thiolate Pocket",
-    fig5_caption: "Translated amino-acid motif alignments across 48 U.S. pest NCBI CDS orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D insect CYP6 structure threaded on 1TQN (2.05 A) with Fe3+-Protoporphyrin IX and Cys442-Sg axial thiolate ligand.",
-    fig6_web_svg: "us-ag-pests-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned vs. Unpartitioned Comparison Across Pipeline A (Supermatrix) & Pipeline B (12 Skyline Cohorts)",
-    fig6_caption: "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Unpartitioned Concatenated ML (2nd), Unrecoded-4 (3rd), and 0-Beaker control (4th), alongside Pipeline B (12 single-species skylines, N = 432).",
-    fig6_clade_label: "U.S. Agricultural Pests",
-    fig6_p450_label: "CYP6 / ace-1 / CSP / Hsp70",
-    fig6_its_label: "D. suzukii & D. citri rDNA",
-    supp_s1_fasta_name: "supp_s1_cyp6_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Microsomal Cytochrome P450 CDS (U.S. Agricultural Pest CYP6 Tight Subfamily)",
-    supp_s1_source: "VAL-SET-069-US-AGRICULTURAL-ARTHROPOD-PESTS (FAM-04)",
-    supp_s1_stem: "us-ag-pests-supp-s1-cyp6-alignview",
-    supp_s2_title: "Cohort L2 U.S. Specialty Crop Pest Nuclear 28S/ITS1 rDNA (Katoh E-INS-i Core)",
-    supp_s2_source: "VAL-SET-069-US-AGRICULTURAL-ARTHROPOD-PESTS (Cohort L2)",
-    supp_s2_stem: "us-ag-pests-supp-s2-rdna-einsi-alignview",
-    supp_s3_title: "U.S. Agricultural Arthropod Pests Phased Mitochondrial COX1 (Clades A-G)",
-    supp_s3_source: "VAL-SET-069-US-AGRICULTURAL-ARTHROPOD-PESTS (COX1 Mito Code 5)",
-    supp_s3_stem: "us-ag-pests-supp-s3-cox1-ry3-alignview",
-};
-
-static BACT_ERAS_3450: &[(&str, f64, f64, &str)] = &[
-    ("Archean", 3450.0, 2500.0, "#f1f5f9"),
-    ("Paleoprot.", 2500.0, 1600.0, "#f8fafc"),
-    ("Mesoprot.", 1600.0, 1000.0, "#f1f5f9"),
-    ("Neoprot.", 1000.0, 538.8, "#f8fafc"),
-    ("Phanerozoic", 538.8, 0.0, "#f1f5f9"),
-];
-
-pub(crate) const GRAM_POSITIVE_THEME: StaticFigureTheme = StaticFigureTheme {
-    sec_crown_ages: [1650.0, 1480.0, 980.0, 740.0, 620.0, 880.0, 460.0],
-    backbone_node_ages: [1420.0, 1240.0, 1620.0, 2240.0, 2680.0, 3120.0],
-    fig1_max_ma: 3450.0,
-    fig1_eras: BACT_ERAS_3450,
-    fig1_ticks: &[3400, 2800, 2200, 1600, 1000, 500, 0],
-    fig1_node_y_slots: [5.5, 13.0, 21.0, 29.0, 36.0, 46.0, 51.0, 58.0],
-    fig1_clade_cards: &[
-        ("[A]", 0, 5, "Terrabacteria Diderm Outgroups (n=6)", "Deinococcus radiodurans, D. geothermalis, Thermus thermophilus, Synechococcus elongatus", "Diderm & cyanobacterial outgroup rooting prior to monoderm peptidoglycan divergence"),
-        ("[B]", 6, 13, "Bacillota: Anaerobic Clostridia (n=8)", "Clostridium acetobutylicum, C. beijerinckii, C. butyricum, Acetivibrio thermocellus", "Strict anaerobic fermenters, solventogenic pathways & ancestral spo0A regulons"),
-        ("[C]", 14, 24, "Bacillota: Endospore Bacillales (n=11)", "Bacillus subtilis, B. licheniformis, B. velezensis, Priestia megaterium, Geobacillus", "Core endospore-forming soil & rhizosphere bacilli (CYP102A1 / spo0A / dnaK)"),
-        ("[D]", 25, 31, "Bacillota: Staphylococcales & Listeriaceae (n=7)", "Staphylococcus epidermidis, S. xylosus, S. carnosus, Listeria innocua, Brochothrix", "Secondary loss of spo0A sporulation along host-associated & food-commensal stems"),
-        ("[E]", 32, 41, "Bacillota: Lactobacillales LAB (n=10)", "Lactobacillus acidophilus, Lactiplantibacillus plantarum, Lactococcus lactis, Enterococcus faecium", "Low-GC lactic acid fermentation bacteria & murine peptidoglycan remodeling"),
-        ("[F]", 42, 52, "Actinomycetota: Bifidobacteria & Corynebacteriales (n=11)", "Bifidobacterium longum, B. breve, Corynebacterium glutamicum, Mycolicibacterium smegmatis", "High-GC gut commensals, amino-acid fermenters & mycolic outer-membrane transition"),
-        ("[G]", 53, 63, "Actinomycetota: Soil & Actinorhizal Crown (n=11)", "Streptomyces coelicolor, S. griseus, S. avermitilis, Salinispora tropica, Frankia alni", "Filamentous aerial-spore actinomycetes & polyketide/terpenoid CYP105/CYP107 arrays"),
-    ],
-    fig1_web_svg: "gram-positive-fig1-vertical-chronogram.svg",
-    fig1_title: "Precambrian-to-Paleozoic Calibrated Chronogram Across >=80%-Gated Gram-Positive Bacteria (Nodes I-VIII)",
-    fig1_caption: "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) across >=80% supermatrix-coverage Terrabacteria outgroups [A], low-GC Bacillota ([B]-[E]), and high-GC Actinomycetota ([F]-[G]) using Bacterial Genetic Code 11.",
-    fig2_sec_ranges: &[
-        ("[A]", 0, 5, "Terrabacteria Outgroups (n=6)", ""),
-        ("[B]", 6, 13, "Clostridia Anaerobes (n=8)", ""),
-        ("[C]", 14, 24, "Endospore Bacillales (n=11)", "8,4"),
-        ("[D]", 25, 31, "Staphylococcales / Listeria (n=7)", ""),
-        ("[E]", 32, 41, "Lactobacillales LAB (n=10)", "5,3"),
-        ("[F]", 42, 52, "Bifido & Corynebacteriales (n=11)", ""),
-        ("[G]", 53, 63, "Streptomycetales Crown (n=11)", "10,3,2,3"),
-    ],
-    fig2_web_svg: "gram-positive-fig2-circular-phylogram.svg",
-    fig2_title: "Circular Patristic Phylogram Across >=80%-Gated Gram-Positive Bacteria (Bacillota & Actinomycetota)",
-    fig2_caption: "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest (RY3) displaying Terrabacteria [A] outgroup root and monoderm phyla [B]-[G].",
-    fig3_sec_tip_anchors: [
-        ("Node I", "A:T001", 0),
-        ("Node II", "B:T007", 1),
-        ("Node III", "C:T015", 2),
-        ("Node IV", "D:T026", 3),
-        ("Node V", "E:T034", 4),
-        ("Node VI", "F:T043", 5),
-        ("Node VII", "F:T047", 6),
-        ("Node VIII", "G:T054", 7),
-    ],
-    fig3_abba_arc_tips: ("C:T015", "B:T007"),
-    fig3_web_svg: "gram-positive-fig3-quartet-coalescent-species-tree.svg",
-    fig3_title: "64-Species ASTRAL-Equivalent Quartet Multispecies Coalescent Species Tree & ABBA-BABA HGT Tests Across Gram-Positive Bacteria",
-    fig3_caption: "Complete 64-species bifurcating multi-locus quartet coalescent species tree across bacterial housekeeping CDS + rRNA loci with CU branch lengths and HGT Patterson's D contrasts.",
-    fig4a_web_svg: "gram-positive-fig4a-regional-skyline-matrix.svg",
-    fig4a_title: "Single-Species Housekeeping gyrB/rpoB/groEL Coalescent Skyline Matrix Across Monoderm Bacteria (Cohorts R1-R6; N = 216)",
-    fig4a_caption: "Six single-species bacterial chromosomal coalescent skylines (25,000 MCMC generations) across Bacillus subtilis, B. velezensis, Lactiplantibacillus plantarum, Staphylococcus epidermidis, Bifidobacterium longum, and Streptomyces griseus.",
-    fig4b_web_svg: "gram-positive-fig4b-multilocus-skyline-matrix.svg",
-    fig4b_title: "Bacterial Multi-Locus Coalescent Contrast: Rapid Housekeeping rpoB/recA vs. Slow-Clock 16S rRNA (Cohorts L1-L6; N = 216)",
-    fig4b_caption: "Six single-species bacterial skylines contrasting fast-evolving coding housekeeping trajectories (L1, L3, L6) against deeply buffered Katoh E-INS-i 16S rRNA structural stems (L2, L4, L5).",
-    fig5_short_fam_titles: [
-        "Peptidoglycan Cell-Wall Transferase (murA)",
-        "Master Endospore Initiation Regulator (spo0A)",
-        "Thermal & Compositional Stress Chaperone (dnaK / HSP70)",
-        "Bacterial Cytochrome P450 Heme Domain (CYP102A / P450 BM3)",
-    ],
-    fig5_panel_b_fam_names: [
-        "FAM-01: Peptidoglycan (murA)",
-        "FAM-02: Endospore (spo0A)",
-        "FAM-03: Chaperone (dnaK)",
-        "FAM-04: P450 BM3 (CYP102A, 1BU7)",
-    ],
-    fig5_panel_d_header: "Panel D | Bacterial P450 BM3 Fold & Fe3+-Heme Pocket (1BU7, 1.65 A)",
-    fig5_panel_d_upper_subtitle: "Upper: 3D CYP102A1 Fold (455 Ca Threaded with Bacillus megaterium)",
-    fig5_web_svg: "gram-positive-fig5-selection-sweep-alignment.svg",
-    fig5_title: "Pixel-Locked Bacterial Coding Motif Alignments, 61-State Codon Selection, 32-Chain RuNIE Sweep & 1BU7 CYP102A1 Heme-Thiolate Pocket",
-    fig5_caption: "Translated Table-11 amino-acid motif alignments across 46 bacterial CDS orthologs, Goldman-Yang dN/dS, 32-chain RuNIE sweep, and 3D Bacillus megaterium P450 BM3 structure threaded on 1BU7 (1.65 A) with Fe3+-Protoporphyrin IX (HEM A 999) and Cys400-Sg thiolate bond.",
-    fig6_web_svg: "gram-positive-fig6-runie-pipeline-architecture.svg",
-    fig6_title: "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned vs. Unpartitioned Model Comparison Across Gram-Positive Bacteria",
-    fig6_caption: "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Unpartitioned Concatenated ML (2nd), Unrecoded-4 (3rd), and 0-Beaker control (4th), alongside Pipeline B (12 single-species bacterial skylines).",
-    fig6_clade_label: "Gram-Positive Bacteria",
-    fig6_p450_label: "CYP102A / murA / spo0A / dnaK",
-    fig6_its_label: "B. subtilis & L. plantarum 16S rRNA",
-    supp_s1_fasta_name: "supp_s1_cyp102a1_p450_cds.fasta",
-    supp_s1_title: "FAM-04 Bacterial Cytochrome P450 Orthologs (CYP102A / P450 BM3)",
-    supp_s1_source: "VAL-SET-070-GRAM-POSITIVE-BACTERIA (FAM-04 Code 11)",
-    supp_s1_stem: "gram-positive-supp-s1-cyp102a1-alignview",
-    supp_s2_title: "Cohort L5 Lactiplantibacillus 16S Ribosomal RNA (Katoh E-INS-i Core)",
-    supp_s2_source: "VAL-SET-070-GRAM-POSITIVE-BACTERIA (Cohort L5 16S rRNA)",
-    supp_s2_stem: "gram-positive-supp-s2-16s-einsi-alignview",
-    supp_s3_title: "Gram-Positive & Terrabacteria Codon-Locked Housekeeping Core (rpoB / gyrB)",
-    supp_s3_source: "VAL-SET-070-GRAM-POSITIVE-BACTERIA (Bacterial Code 11)",
-    supp_s3_stem: "gram-positive-supp-s3-rpob-ry3-alignview",
-};
 
 fn count_tree_leaves(n: &EmpiricalBifNode) -> usize {
     if n.children.is_empty() {
@@ -2515,22 +1780,26 @@ fn render_bemisia_fig1_chronogram(
 
     let x_root = 68.0_f64;
     let x_tips = 740.0_f64;
+    let root_age_safe = finite_or(root.age_ma, 0.0).max(0.0);
     let max_cal_ci = manifest
         .calibrated_nodes
         .iter()
-        .map(|c| c.ci_max_ma.max(c.age_ma))
+        .map(|c| finite_or(c.ci_max_ma, 0.0).max(finite_or(c.age_ma, 0.0)))
         .fold(0.0_f64, f64::max);
     let max_hpd_ci = hpd_map
         .values()
-        .map(|&(_, hi)| hi)
+        .map(|&(_, hi)| finite_or(hi, 0.0))
         .fold(0.0_f64, f64::max)
-        .min(root.age_ma.max(max_cal_ci) * 1.22);
-    let max_ma = theme
-        .fig1_max_ma
-        .max(root.age_ma * 1.05)
+        .min(root_age_safe.max(max_cal_ci) * 1.22);
+    let max_ma = finite_or(theme.fig1_max_ma, 100.0)
+        .max(root_age_safe * 1.05)
         .max(max_cal_ci * 1.04)
-        .max(max_hpd_ci * 1.03);
-    let x_ma = |ma: f64| -> f64 { x_tips - (ma / max_ma).clamp(0.0, 1.0) * (x_tips - x_root) };
+        .max(max_hpd_ci * 1.03)
+        .max(1.0);
+    let x_ma = |ma: f64| -> f64 {
+        let safe = finite_or(ma, 0.0).max(0.0);
+        x_tips - (safe / max_ma).clamp(0.0, 1.0) * (x_tips - x_root)
+    };
 
     for (nm, hi, lo, bg) in &theme.fig1_eras {
         let hi_adj = if (*hi - theme.fig1_max_ma).abs() <= 1.0 && max_ma > *hi {
@@ -2577,8 +1846,15 @@ fn render_bemisia_fig1_chronogram(
     let (fig1_title_dyn, fig1_cap_dyn) =
         resolve_dynamic_title_and_caption(&theme.fig1_title, &theme.fig1_caption, leaf_count, gate_pct);
     let y_top = 56.0_f64;
-    let y_step = (1096.2_f64 / (leaf_count.saturating_sub(1).max(1) as f64)).clamp(17.4, 33.5);
-    let y_of = |slot: f64| -> f64 { y_top + slot * y_step };
+    let y_step = (1096.2_f64 / (leaf_count.saturating_sub(1).max(1) as f64)).min(33.5);
+    let tip_font_size = if y_step < 11.0 {
+        7.0_f64
+    } else if y_step < 14.5 {
+        8.2_f64
+    } else {
+        9.6_f64
+    };
+    let y_of = |slot: f64| -> f64 { y_top + finite_or(slot, 0.0) * y_step };
 
     let org_map: HashMap<String, String> = manifest
         .sequences
@@ -2626,7 +1902,7 @@ fn render_bemisia_fig1_chronogram(
     let node_y_slots = theme.fig1_node_y_slots;
     let mut bar_coords: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(manifest.calibrated_nodes.len());
     for (idx, cn) in manifest.calibrated_nodes.iter().enumerate() {
-        if cn.age_ma <= 0.0 {
+        if !cn.age_ma.is_finite() || cn.age_ma <= 0.0 {
             bar_coords.push((0.0, 0.0, 0.0, 0.0));
             continue;
         }
@@ -2642,15 +1918,17 @@ fn render_bemisia_fig1_chronogram(
             used_verts[vi] = true;
             cal_vert_indices.insert(vi);
             let (va, vs, _, _) = internal_verts[vi];
-            (va, vs)
+            (finite_or(va, cn.age_ma), vs)
         } else {
             let fallback_slot = node_y_slots[idx.min(node_y_slots.len() - 1)]
                 .min((leaf_count.saturating_sub(2).max(1)) as f64);
             (cn.age_ma, fallback_slot)
         };
         let bx = x_ma(matched_age);
-        let raw_x_lo = x_ma(cn.ci_max_ma.max(matched_age));
-        let raw_x_hi = x_ma(cn.ci_min_ma.min(matched_age));
+        let ci_hi_safe = finite_or(cn.ci_max_ma, matched_age).max(matched_age);
+        let ci_lo_safe = finite_or(cn.ci_min_ma, matched_age).min(matched_age).max(0.0);
+        let raw_x_lo = x_ma(ci_hi_safe);
+        let raw_x_hi = x_ma(ci_lo_safe);
         let (x_lo, x_hi) =
             compute_centered_hpd_bar_bounds(bx, raw_x_lo, raw_x_hi, 6.0, x_root, x_tips);
         let by = y_of(exact_slot);
@@ -2661,6 +1939,7 @@ fn render_bemisia_fig1_chronogram(
         n: &EmpiricalBifNode,
         x_ma: &dyn Fn(f64) -> f64,
         y_of: &dyn Fn(f64) -> f64,
+        tip_font_size: f64,
         org_map: &HashMap<String, String>,
         svg: &mut String,
         fb: &mut SoftwareFrameBuffer,
@@ -2676,12 +1955,14 @@ fn render_bemisia_fig1_chronogram(
                 nx, ny, col
             ));
             let org = org_map.get(&n.label).map(|s| s.as_str()).unwrap_or("");
+            let org_short = truncate_word_clean(org, 42);
             svg.push_str(&format!(
-                r##"<text x="{:.1}" y="{:.1}" font-size="9.6" font-weight="600" fill="#0f172a">{} <tspan font-style="italic" fill="#334155">{}</tspan></text>"##,
+                r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="600" fill="#0f172a">{} <tspan font-style="italic" fill="#334155">{}</tspan></text>"##,
                 nx + 7.0,
                 ny + 3.2,
+                tip_font_size,
                 xml_esc(&n.label),
-                xml_esc(org)
+                xml_esc(&org_short)
             ));
             fb.fill_rect(nx as i32 - 2, ny as i32 - 2, 4, 4, rgb);
         } else {
@@ -2703,11 +1984,11 @@ fn render_bemisia_fig1_chronogram(
                     nx, cy, cx, cy, ccol
                 ));
                 fb.fill_rect(nx as i32, cy as i32, (cx - nx).max(2.0) as i32, 2, crgb);
-                draw_chrono_rec(ch, x_ma, y_of, org_map, svg, fb);
+                draw_chrono_rec(ch, x_ma, y_of, tip_font_size, org_map, svg, fb);
             }
         }
     }
-    draw_chrono_rec(root, &x_ma, &y_of, &org_map, &mut svg, &mut fb);
+    draw_chrono_rec(root, &x_ma, &y_of, tip_font_size, &org_map, &mut svg, &mut fb);
 
     // Render centered two-sided 95% HPD credible interval bars across ALL uncalibrated internal nodes
     // (satisfying Rule 2.00.5: N - 1 / N - 1 internal nodes carry empirical two-sided 95% HPD bars)
@@ -2748,8 +2029,9 @@ fn render_bemisia_fig1_chronogram(
         let col = sector_hex(&n.sector);
         let rgb = sector_rgb(&n.sector);
         if let Some((ci_lo_ma, ci_hi_ma)) = n.ci_95 {
-            let lo_ma = ci_lo_ma.min(n.age_ma).max(0.0);
-            let hi_ma = ci_hi_ma.max(n.age_ma);
+            let safe_age = finite_or(n.age_ma, 0.0).max(0.0);
+            let lo_ma = finite_or(ci_lo_ma, safe_age).min(safe_age).max(0.0);
+            let hi_ma = finite_or(ci_hi_ma, safe_age).max(safe_age);
             if hi_ma > lo_ma {
                 let raw_x_lo = x_ma(hi_ma);
                 let raw_x_hi = x_ma(lo_ma);
@@ -2801,7 +2083,7 @@ fn render_bemisia_fig1_chronogram(
 
     let mut placed_badges: Vec<(f64, f64)> = Vec::with_capacity(manifest.calibrated_nodes.len());
     for (idx, cn) in manifest.calibrated_nodes.iter().enumerate() {
-        if cn.age_ma <= 0.0 {
+        if !cn.age_ma.is_finite() || cn.age_ma <= 0.0 {
             continue;
         }
         let (bx, by, x_lo, x_hi) = bar_coords[idx];
@@ -2899,8 +2181,8 @@ fn render_bemisia_fig1_chronogram(
             cn.age_ma,
             badge_cx,
             badge_cy + 8.6,
-            cn.ci_min_ma,
-            cn.ci_max_ma
+            finite_or(cn.ci_min_ma, cn.age_ma).min(cn.age_ma).max(0.0),
+            finite_or(cn.ci_max_ma, cn.age_ma).max(cn.age_ma)
         ));
     }
 
@@ -2983,12 +2265,12 @@ fn render_bemisia_fig1_chronogram(
             card_y + 16.0,
             col,
             card.sec,
-            xml_esc(&card.dyn_hdr)
+            xml_esc(&truncate_word_clean(&card.dyn_hdr, 74))
         ));
         svg.push_str(&format!(
             r##"<text x="1080" y="{:.1}" font-size="9.5" fill="#334155">{}</text>"##,
             card_y + 32.0,
-            xml_esc(card.line1)
+            xml_esc(&truncate_word_clean(card.line1, 84))
         ));
         svg.push_str(&format!(
             r##"<text x="1080" y="{:.1}" font-size="8.4" font-weight="600" fill="#475569">Functional Signature: {}</text>"##,
@@ -3021,18 +2303,25 @@ fn render_bemisia_fig1_chronogram(
     )
 }
 
-fn infer_bootstrap_count_label(manifest: &SupervisorRunManifest) -> &'static str {
-    if manifest
+pub(crate) fn infer_bootstrap_count_label(manifest: &SupervisorRunManifest) -> String {
+    if let Some(best) = manifest
         .runie_9col_comparison_table
         .iter()
-        .any(|r| r.runie_bootstrap.contains("B=500") || r.runie_bootstrap.contains("B = 500"))
-        || manifest.study_subtitle.contains("B = 500")
-        || manifest.study_subtitle.contains("B=500")
+        .find(|r| r.rank_label.trim().starts_with('1'))
     {
-        "500"
-    } else {
-        "1,000"
+        if let Some(b) = extract_b_replicate_count(&best.runie_bootstrap) {
+            return format_commas_usize(b);
+        }
     }
+    for r in &manifest.runie_9col_comparison_table {
+        if let Some(b) = extract_b_replicate_count(&r.runie_bootstrap) {
+            return format_commas_usize(b);
+        }
+    }
+    if let Some(b) = extract_b_replicate_count(&manifest.study_subtitle) {
+        return format_commas_usize(b);
+    }
+    "1,000".to_string()
 }
 
 /// Figure 2: Dominant Circular Patristic Phylogram (`1480 x 1040`, `2*R_ARC = 912 >= 87.7%`,
@@ -3052,9 +2341,12 @@ fn render_bemisia_fig2_circular_phylogram(
     let r_label = 405.0_f64;
     let r_arc = 456.0_f64; // 2 * 456 = 912 >= 87.7% of H = 1040!
 
-    let max_tip_r = max_patristic_in_tree(root).max(0.05);
+    let max_tip_r = finite_or(max_patristic_in_tree(root), 0.05).max(0.05);
     let max_pat = max_tip_r * 1.13;
-    let r_of = |pat: f64| -> f64 { r_inner + (pat / max_pat).clamp(0.0, 1.0) * (r_max_tree - r_inner) };
+    let r_of = |pat: f64| -> f64 {
+        let safe = finite_or(pat, 0.0).max(0.0);
+        r_inner + (safe / max_pat).clamp(0.0, 1.0) * (r_max_tree - r_inner)
+    };
 
     let mut svg = String::with_capacity(72_000);
     svg.push_str(&format!(
@@ -3226,13 +2518,16 @@ fn render_bemisia_fig2_circular_phylogram(
             r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="6" fill="#ffffff" stroke="{}" stroke-width="1.6"/>"##,
             px, py, pw, ph, col
         ));
+        let pill_txt = truncate_word_clean(&act.dyn_lbl, 34);
+        let pill_fs = if pill_txt.chars().count() > 26 { 9.0 } else { 10.2 };
         svg.push_str(&format!(
-            r##"<text x="{:.1}" y="{:.1}" font-size="10.2" font-weight="800" fill="{}">{} {}</text>"##,
+            r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="800" fill="{}">{} {}</text>"##,
             px + 10.0,
             py + 20.0,
+            pill_fs,
             col,
             act.sec,
-            xml_esc(&act.dyn_lbl)
+            xml_esc(&pill_txt)
         ));
     }
 
@@ -3246,6 +2541,14 @@ fn render_bemisia_fig2_circular_phylogram(
         cx, cy + 3.0
     ));
 
+    let circ_tip_fs = if leaf_count > 96 {
+        6.6_f64
+    } else if leaf_count > 72 {
+        7.6_f64
+    } else {
+        8.7_f64
+    };
+
     // Recursive unified root-to-tip circular arc + radial spoke renderer
     fn draw_circ_rec(
         n: &EmpiricalBifNode,
@@ -3253,16 +2556,18 @@ fn render_bemisia_fig2_circular_phylogram(
         cy: f64,
         r_of: &dyn Fn(f64) -> f64,
         r_label: f64,
+        tip_fs: f64,
         svg: &mut String,
         fb: &mut SoftwareFrameBuffer,
     ) {
         let rn = r_of(n.cum_patristic);
-        let (nx, ny) = (cx + rn * n.angle_rad.cos(), cy + rn * n.angle_rad.sin());
+        let ang = finite_or(n.angle_rad, 0.0);
+        let (nx, ny) = (cx + rn * ang.cos(), cy + rn * ang.sin());
         let col = sector_hex(&n.sector);
         let rgb = sector_rgb(&n.sector);
 
         if n.children.is_empty() {
-            let (lx, ly) = (cx + r_label * n.angle_rad.cos(), cy + r_label * n.angle_rad.sin());
+            let (lx, ly) = (cx + r_label * ang.cos(), cy + r_label * ang.sin());
             svg.push_str(&format!(
                 r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="1.5,2.0"/>"##,
                 nx, ny, lx, ly
@@ -3282,7 +2587,7 @@ fn render_bemisia_fig2_circular_phylogram(
                     nx, ny, col
                 )),
             }
-            let deg = n.angle_rad.to_degrees();
+            let deg = ang.to_degrees();
             let norm_deg = ((deg % 360.0) + 360.0) % 360.0;
             let (rot, anchor) = if norm_deg > 90.0 && norm_deg < 270.0 {
                 (deg + 180.0, "end")
@@ -3290,20 +2595,30 @@ fn render_bemisia_fig2_circular_phylogram(
                 (deg, "start")
             };
             svg.push_str(&format!(
-                r##"<text x="{:.1}" y="{:.1}" text-anchor="{}" transform="rotate({:.2} {:.1} {:.1})" font-size="8.7" font-weight="700" fill="#0f172a">{}</text>"##,
-                lx, ly + 3.0, anchor, rot, lx, ly, xml_esc(&n.label)
+                r##"<text x="{:.1}" y="{:.1}" text-anchor="{}" transform="rotate({:.2} {:.1} {:.1})" font-size="{:.1}" font-weight="700" fill="#0f172a">{}</text>"##,
+                lx, ly + 3.0, anchor, rot, lx, ly, tip_fs, xml_esc(&n.label)
             ));
             fb.fill_rect(nx as i32 - 2, ny as i32 - 2, 4, 4, rgb);
         } else {
-            let a_min = n.children.iter().map(|c| c.angle_rad).fold(f64::INFINITY, f64::min);
-            let a_max = n.children.iter().map(|c| c.angle_rad).fold(f64::NEG_INFINITY, f64::max);
-            let large = if (a_max - a_min) > std::f64::consts::PI { 1 } else { 0 };
-            let (ax0, ay0) = (cx + rn * a_min.cos(), cy + rn * a_min.sin());
-            let (ax1, ay1) = (cx + rn * a_max.cos(), cy + rn * a_max.sin());
-            svg.push_str(&format!(
-                r##"<path d="M {:.2},{:.2} A {:.2},{:.2} 0 {},1 {:.2},{:.2}" fill="none" stroke="{}" stroke-width="1.7"/>"##,
-                ax0, ay0, rn, rn, large, ax1, ay1, col
-            ));
+            let a_min = n
+                .children
+                .iter()
+                .map(|c| finite_or(c.angle_rad, ang))
+                .fold(f64::INFINITY, f64::min);
+            let a_max = n
+                .children
+                .iter()
+                .map(|c| finite_or(c.angle_rad, ang))
+                .fold(f64::NEG_INFINITY, f64::max);
+            if a_min.is_finite() && a_max.is_finite() && (a_max - a_min).abs() > 1e-6 {
+                let large = if (a_max - a_min) > std::f64::consts::PI { 1 } else { 0 };
+                let (ax0, ay0) = (cx + rn * a_min.cos(), cy + rn * a_min.sin());
+                let (ax1, ay1) = (cx + rn * a_max.cos(), cy + rn * a_max.sin());
+                svg.push_str(&format!(
+                    r##"<path d="M {:.2},{:.2} A {:.2},{:.2} 0 {},1 {:.2},{:.2}" fill="none" stroke="{}" stroke-width="1.7"/>"##,
+                    ax0, ay0, rn, rn, large, ax1, ay1, col
+                ));
+            }
             if n.ufboot >= 95.0 {
                 svg.push_str(&format!(
                     r##"<circle cx="{:.1}" cy="{:.1}" r="2.3" fill="#0f172a"/>"##,
@@ -3312,18 +2627,19 @@ fn render_bemisia_fig2_circular_phylogram(
             }
             for ch in &n.children {
                 let rc = r_of(ch.cum_patristic);
-                let (sx0, sy0) = (cx + rn * ch.angle_rad.cos(), cy + rn * ch.angle_rad.sin());
-                let (sx1, sy1) = (cx + rc * ch.angle_rad.cos(), cy + rc * ch.angle_rad.sin());
+                let c_ang = finite_or(ch.angle_rad, ang);
+                let (sx0, sy0) = (cx + rn * c_ang.cos(), cy + rn * c_ang.sin());
+                let (sx1, sy1) = (cx + rc * c_ang.cos(), cy + rc * c_ang.sin());
                 let ccol = sector_hex(&ch.sector);
                 svg.push_str(&format!(
                     r##"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.7"/>"##,
                     sx0, sy0, sx1, sy1, ccol
                 ));
-                draw_circ_rec(ch, cx, cy, r_of, r_label, svg, fb);
+                draw_circ_rec(ch, cx, cy, r_of, r_label, tip_fs, svg, fb);
             }
         }
     }
-    draw_circ_rec(root, cx, cy, &r_of, r_label, &mut svg, &mut fb);
+    draw_circ_rec(root, cx, cy, &r_of, r_label, circ_tip_fs, &mut svg, &mut fb);
 
     // Visual double-slash `//` outgroup stem break on Sector [A] when displaying compressed long outgroups
     if theme.fig2_web_svg.starts_with("china-australia-pests") {
@@ -3355,10 +2671,13 @@ fn render_bemisia_fig2_circular_phylogram(
 
     // Compact single-line bottom legend bar (preserving >= 87.7% circular tree height!)
     let b_lbl = infer_bootstrap_count_label(manifest);
+    let model_lbl = infer_fig2_winning_model_label(manifest);
     svg.push_str(r##"<rect x="60" y="994" width="1360" height="32" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.0"/>"##);
     svg.push_str(&format!(
-        r##"<text x="740" y="1014" text-anchor="middle" font-size="10.2" font-weight="700" fill="#1e293b">Radial Scale: 100% Unmodified Empirical Patristic Distance (Max Tip = {:.3} subst./site; GTR+F+R4 RY3 Supermatrix) | Internal Support: ● UFBoot ≥ 95% (B={}) | Full Taxa Cross-Referenced in Supplemental Table S1</text>"##,
-        max_tip_r, b_lbl
+        r##"<text x="740" y="1014" text-anchor="middle" font-size="10.2" font-weight="700" fill="#1e293b">Radial Scale: 100% Unmodified Empirical Patristic Distance (Max Tip = {:.3} subst./site; {}) | Internal Support: ● UFBoot ≥ 95% (B={}) | Full Taxa Cross-Referenced in Supplemental Table S1</text>"##,
+        max_tip_r,
+        xml_esc(&model_lbl),
+        b_lbl
     ));
 
     svg.push_str("</svg>\n");
@@ -3736,10 +3055,10 @@ fn render_bemisia_fig3_quartet_msc(
     ));
     svg.push_str(&format!(
         r##"<text x="34" y="68" font-size="9.3" font-weight="700" fill="#334155">Satisfied = {} / {} (Normalized Q = {:.4}) | Mean LPP = {:.4} | Internal = Empirical d_CU; Terminal Stub = 0.55 CU</text>"##,
-        study.msc_regime1_ry3.satisfied_quartet_score as usize,
+        study.msc_regime1_ry3.satisfied_quartet_score,
         study.msc_regime1_ry3.total_quartets_evaluated,
-        study.msc_regime1_ry3.normalized_quartet_score,
-        study.msc_regime1_ry3.mean_local_posterior_pp1
+        finite_or(study.msc_regime1_ry3.normalized_quartet_score, 0.0),
+        finite_or(study.msc_regime1_ry3.mean_local_posterior_pp1, 0.0)
     ));
     fb.fill_rect(18, 16, 884, 36, (15, 23, 42));
     fb.draw_text(
@@ -3757,15 +3076,25 @@ fn render_bemisia_fig3_quartet_msc(
 
     let mut leaf_counter = 0usize;
     let y_tree_top = 86.0_f64;
-    let y_tree_step = (1178.0_f64 / (msc_leaf_count.saturating_sub(1).max(1) as f64)).clamp(9.0, 28.0);
+    let y_tree_step = (1178.0_f64 / (msc_leaf_count.saturating_sub(1).max(1) as f64)).min(28.0);
+    let msc_tip_fs = if y_tree_step < 10.0 {
+        6.6_f64
+    } else if y_tree_step < 13.0 {
+        7.6_f64
+    } else {
+        8.4_f64
+    };
     orient_and_layout_msc_tree(&mut msc_root, 0.0, true, &mut leaf_counter, y_tree_top, y_tree_step);
 
-    let max_cu_raw = max_cum_cu(&msc_root).max(4.0);
+    let max_cu_raw = finite_or(max_cum_cu(&msc_root), 4.0).max(4.0);
     let max_cu_axis = (max_cu_raw * 1.06).ceil().max(8.0);
     let tree_x0 = 42.0_f64;
     let tree_x1 = 562.0_f64;
     let label_x = 576.0_f64;
-    let x_cu = |cu: f64| -> f64 { tree_x0 + (cu / max_cu_axis).clamp(0.0, 1.0) * (tree_x1 - tree_x0) };
+    let x_cu = |cu: f64| -> f64 {
+        let safe = finite_or(cu, 0.0).max(0.0);
+        tree_x0 + (safe / max_cu_axis).clamp(0.0, 1.0) * (tree_x1 - tree_x0)
+    };
 
     // Vertical Coalescent Unit (`CU`) gridlines + bottom scale bar
     let cu_step = if max_cu_axis > 18.0 { 4 } else { 2 };
@@ -3796,6 +3125,7 @@ fn render_bemisia_fig3_quartet_msc(
         parent_x: Option<f64>,
         x_cu: &dyn Fn(f64) -> f64,
         label_x: f64,
+        tip_fs: f64,
         org_by_tip: &HashMap<String, (String, String)>,
         tip_y_map: &mut HashMap<String, f64>,
         svg: &mut String,
@@ -3841,9 +3171,10 @@ fn render_bemisia_fig3_quartet_msc(
                 .unwrap_or("Unassigned taxon");
             let disp_lbl = format!("{} {}", n.tip_code, truncate_word_clean(org, 36));
             svg.push_str(&format!(
-                r##"<text x="{:.1}" y="{:.1}" font-size="8.4" font-weight="700" fill="#0f172a">{}</text>"##,
+                r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="700" fill="#0f172a">{}</text>"##,
                 label_x,
                 ny + 3.0,
+                tip_fs,
                 xml_esc(&disp_lbl)
             ));
             fb.draw_text(label_x as i32, ny as i32 - 3, &disp_lbl, rgb, 1, Some(310));
@@ -3863,7 +3194,7 @@ fn render_bemisia_fig3_quartet_msc(
                 rgb,
             );
             for ch in &n.children {
-                draw_msc_edges_and_tips(ch, Some(nx), x_cu, label_x, org_by_tip, tip_y_map, svg, fb);
+                draw_msc_edges_and_tips(ch, Some(nx), x_cu, label_x, tip_fs, org_by_tip, tip_y_map, svg, fb);
             }
             // Geometric internal LPP support marker
             if n.lpp >= 0.95 {
@@ -3897,6 +3228,7 @@ fn render_bemisia_fig3_quartet_msc(
         None,
         &x_cu,
         label_x,
+        msc_tip_fs,
         &org_by_tip,
         &mut tip_y_map,
         &mut svg,
@@ -3908,10 +3240,14 @@ fn render_bemisia_fig3_quartet_msc(
     for (nlbl, anchor_tip, c_idx) in &theme.fig3_sec_tip_anchors {
         let c_idx = *c_idx;
         if let (Some(&ay), Some(cn)) = (tip_y_map.get(anchor_tip.as_str()), manifest.calibrated_nodes.get(c_idx)) {
-            if cn.age_ma <= 0.0 || cn.quartet_q1 <= 0.0 {
+            if !cn.age_ma.is_finite()
+                || cn.age_ma <= 0.0
+                || !cn.quartet_q1.is_finite()
+                || cn.quartet_q1 <= 0.0
+            {
                 continue;
             }
-            let bx = 50.0 + (c_idx as f64) * 38.0;
+            let bx = (50.0 + (c_idx as f64) * 38.0).clamp(50.0, 464.0);
             let mut by = (ay - 12.0).clamp(86.0, 1258.0);
             for _ in 0..8 {
                 let conflict = placed_q_badges
@@ -3928,9 +3264,8 @@ fn render_bemisia_fig3_quartet_msc(
                 }
             }
             placed_q_badges.push((bx, by));
-            let w1 = 44.0 * cn.quartet_q1;
-            let w2 = 44.0 * cn.quartet_q2;
-            let w3 = (44.0 - w1 - w2).max(1.5);
+            let (w1, w2, w3) =
+                normalize_quartet_bar_widths(cn.quartet_q1, cn.quartet_q2, cn.quartet_q3, 44.0);
             svg.push_str(&format!(
                 r##"<rect x="{:.1}" y="{:.1}" width="88" height="21" rx="4" fill="#ffffff" fill-opacity="0.93" stroke="{}" stroke-width="1.0"/>"##,
                 bx,
@@ -3941,8 +3276,8 @@ fn render_bemisia_fig3_quartet_msc(
                 r##"<text x="{:.1}" y="{:.1}" font-size="7.4" font-weight="800" fill="#0f172a">{} q1={:.2}</text>"##,
                 bx + 4.0,
                 by + 9.0,
-                nlbl,
-                cn.quartet_q1
+                xml_esc(nlbl),
+                cn.quartet_q1.clamp(0.0, 1.0)
             ));
             svg.push_str(&format!(
                 r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="5.5" fill="#0284c7"/><rect x="{:.1}" y="{:.1}" width="{:.1}" height="5.5" fill="#f59e0b"/><rect x="{:.1}" y="{:.1}" width="{:.1}" height="5.5" fill="#ef4444"/>"##,
@@ -3965,27 +3300,58 @@ fn render_bemisia_fig3_quartet_msc(
         tip_y_map.get(theme.fig3_abba_arc_tips.1.as_str()),
         study.abba_baba_tests.first(),
     ) {
-        let ym = 0.5 * (y_a + y_b);
+        let ym = (0.5 * (y_a + y_b)).clamp(96.0, 1272.0);
+        let d_safe = finite_or(ab0.patterson_d_stat, 0.0);
+        let z_safe = finite_or(ab0.z_score, 0.0);
+        let sig_tag = if z_safe.abs() >= 3.0 {
+            "Introgression"
+        } else {
+            "ILS / Null"
+        };
         svg.push_str(&format!(
             r##"<path d="M 852,{:.1} Q 894,{:.1} 852,{:.1}" fill="none" stroke="#d97706" stroke-width="1.8" stroke-dasharray="4,2.5"/>"##,
             y_a, ym, y_b
         ));
         svg.push_str(&format!(
-            r##"<rect x="786" y="{:.1}" width="108" height="24" rx="4" fill="#fffbeb" stroke="#d97706" stroke-width="1.0"/><text x="840" y="{:.1}" text-anchor="middle" font-size="7.3" font-weight="800" fill="#92400e">ABBA-01 D={:+.3}</text><text x="840" y="{:.1}" text-anchor="middle" font-size="7.0" font-weight="700" fill="#b45309">Z = {:.2} (Porous ILS)</text>"##,
+            r##"<rect x="786" y="{:.1}" width="108" height="24" rx="4" fill="#fffbeb" stroke="#d97706" stroke-width="1.0"/><text x="840" y="{:.1}" text-anchor="middle" font-size="7.3" font-weight="800" fill="#92400e">{} D={:+.3}</text><text x="840" y="{:.1}" text-anchor="middle" font-size="7.0" font-weight="700" fill="#b45309">Z = {:.2} ({})</text>"##,
             ym - 12.0,
             ym - 2.0,
-            ab0.patterson_d_stat,
+            xml_esc(&truncate_word_clean(&ab0.quartet_id, 10)),
+            d_safe,
             ym + 8.0,
-            ab0.z_score
+            z_safe,
+            sig_tag
         ));
     }
 
     // =========================================================================
-    // PANEL B (Top Right: x=918..1502, y=16..672): 4-Regime Summary + 61-Split q1 Scatterplot
+    // PANEL B (Top Right: x=918..1502, y=16..672): 4-Regime Summary + Split-Matched q1 Scatterplot
     // =========================================================================
+    let pairs_12 = match_regime_q1_pairs(
+        &study.msc_regime1_ry3.focal_branches,
+        &study.msc_regime2_codon12.focal_branches,
+    );
+    let pairs_13 = match_regime_q1_pairs(
+        &study.msc_regime1_ry3.focal_branches,
+        &study.msc_regime3_unrec4.focal_branches,
+    );
+    let pairs_14 = match_regime_q1_pairs(
+        &study.msc_regime1_ry3.focal_branches,
+        &study.msc_regime4_raw0.focal_branches,
+    );
+    let panel_b_splits = if !pairs_12.is_empty() {
+        pairs_12.len()
+    } else if !study.msc_regime1_ry3.focal_branches.is_empty() {
+        study.msc_regime1_ry3.focal_branches.len()
+    } else {
+        msc_leaf_count.saturating_sub(3)
+    };
     svg.push_str(r##"<rect x="918" y="16" width="584" height="656" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>"##);
     svg.push_str(r##"<rect x="918" y="16" width="584" height="36" rx="8" fill="#0f172a"/>"##);
-    svg.push_str(r##"<text x="934" y="39" font-size="11.5" font-weight="800" fill="#f8fafc">Panel B | 4-Regime Quartet MSC Concordance &amp; 61-Split q1 Parity</text>"##);
+    svg.push_str(&format!(
+        r##"<text x="934" y="39" font-size="11.5" font-weight="800" fill="#f8fafc">Panel B | 4-Regime Quartet MSC Concordance &amp; {}-Split q1 Parity</text>"##,
+        panel_b_splits
+    ));
     fb.fill_rect(918, 16, 584, 36, (15, 23, 42));
 
     let msc_rows = [
@@ -3996,7 +3362,10 @@ fn render_bemisia_fig3_quartet_msc(
     ];
     for (ri, &(rlbl, mres, col)) in msc_rows.iter().enumerate() {
         let ry = 64.0 + (ri as f64) * 41.0;
-        let q_norm = mres.normalized_quartet_score.clamp(0.20, 1.0);
+        let q_safe = finite_or(mres.normalized_quartet_score, 0.0);
+        let lpp_safe = finite_or(mres.mean_local_posterior_pp1, 0.0);
+        let ms_safe = finite_or(mres.wall_clock_ms, 0.0).max(0.0);
+        let q_norm = q_safe.clamp(0.05, 1.0);
         let bw = q_norm * 240.0;
         svg.push_str(&format!(
             r##"<text x="934" y="{:.1}" font-size="9.4" font-weight="800" fill="#0f172a">{}</text>"##,
@@ -4013,13 +3382,13 @@ fn render_bemisia_fig3_quartet_msc(
             r##"<text x="{:.1}" y="{:.1}" font-size="8.8" font-weight="700" fill="#1e293b">Q={:.4} | LPP={:.4} | {:.1} ms</text>"##,
             942.0 + bw,
             ry + 25.5,
-            mres.normalized_quartet_score,
-            mres.mean_local_posterior_pp1,
-            mres.wall_clock_ms
+            q_safe,
+            lpp_safe,
+            ms_safe
         ));
     }
 
-    // 61-Internal-Split Main Quartet Support (`q1`) Concordance Scatterplot (`y=244..654`)
+    // Internal-Split Main Quartet Support (`q1`) Concordance Scatterplot (`y=244..654`)
     let sx0 = 984.0_f64;
     let sx1 = 1474.0_f64;
     let sy0 = 266.0_f64;
@@ -4031,10 +3400,13 @@ fn render_bemisia_fig3_quartet_msc(
         sx1 - sx0,
         sy1 - sy0
     ));
-    svg.push_str(r##"<text x="1229" y="254" text-anchor="middle" font-size="10.0" font-weight="800" fill="#0f172a">Internal-Split Main Quartet Support (q1) Concordance Across 61 Splits</text>"##);
+    svg.push_str(&format!(
+        r##"<text x="1229" y="254" text-anchor="middle" font-size="10.0" font-weight="800" fill="#0f172a">Internal-Split Main Quartet Support (q1) Concordance Across {} Matched Splits</text>"##,
+        panel_b_splits
+    ));
 
-    let map_qx = |q: f64| -> f64 { sx0 + ((q - 0.30) / 0.70).clamp(0.0, 1.0) * (sx1 - sx0) };
-    let map_qy = |q: f64| -> f64 { sy1 - ((q - 0.30) / 0.70).clamp(0.0, 1.0) * (sy1 - sy0) };
+    let map_qx = |q: f64| -> f64 { sx0 + ((finite_or(q, 0.30) - 0.30) / 0.70).clamp(0.0, 1.0) * (sx1 - sx0) };
+    let map_qy = |q: f64| -> f64 { sy1 - ((finite_or(q, 0.30) - 0.30) / 0.70).clamp(0.0, 1.0) * (sy1 - sy0) };
 
     for &tick in &[0.33, 0.50, 0.65, 0.80, 0.95, 1.00] {
         let tx = map_qx(tick);
@@ -4067,26 +3439,10 @@ fn render_bemisia_fig3_quartet_msc(
         sx0, y_ils, sx1, y_ils, sx0 + 8.0, y_ils - 4.0
     ));
 
-    // Match splits across regimes (sorted by q1 rank / bipartition hash)
-    let mut b1: Vec<f64> = study.msc_regime1_ry3.focal_branches.iter().map(|b| b.q1_main_freq).collect();
-    let mut b2: Vec<f64> = study.msc_regime2_codon12.focal_branches.iter().map(|b| b.q1_main_freq).collect();
-    let mut b3: Vec<f64> = study.msc_regime3_unrec4.focal_branches.iter().map(|b| b.q1_main_freq).collect();
-    let mut b4: Vec<f64> = study.msc_regime4_raw0.focal_branches.iter().map(|b| b.q1_main_freq).collect();
-    b1.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
-    b2.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
-    b3.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
-    b4.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
-
-    let n_sp = b1.len().min(b2.len()).min(b3.len()).min(b4.len());
-    let mut sum_x = 0.0_f64;
-    let mut sum_y = 0.0_f64;
-    for i in 0..n_sp {
-        sum_x += b1[i];
-        sum_y += b2[i];
-        let px = map_qx(b1[i]);
-        let py2 = map_qy(b2[i]);
-        let py3 = map_qy(b3[i]);
-        let py4 = map_qy(b4[i]);
+    // Plot genuine bipartition-matched `(q1_ry3, q1_comparison)` points per regime
+    for &(q1_base, q1_raw0) in &pairs_14 {
+        let px = map_qx(q1_base);
+        let py4 = map_qy(q1_raw0);
         // 0-Beaker control open crimson triangle
         svg.push_str(&format!(
             r##"<polygon points="{:.1},{:.1} {:.1},{:.1} {:.1},{:.1}" fill="#ffffff" fill-opacity="0.8" stroke="#dc2626" stroke-width="1.1"/>"##,
@@ -4097,43 +3453,40 @@ fn render_bemisia_fig3_quartet_msc(
             px + 2.8,
             py4 + 2.4
         ));
+    }
+    for &(q1_base, q1_unrec4) in &pairs_13 {
+        let px = map_qx(q1_base);
+        let py3 = map_qy(q1_unrec4);
         // Unrecoded 4-state open blue square
         svg.push_str(&format!(
             r##"<rect x="{:.1}" y="{:.1}" width="5.0" height="5.0" fill="#ffffff" fill-opacity="0.85" stroke="#2563eb" stroke-width="1.2"/>"##,
             px - 2.5,
             py3 - 2.5
         ));
+    }
+    for &(q1_base, q1_c12) in &pairs_12 {
+        let px = map_qx(q1_base);
+        let py2 = map_qy(q1_c12);
         // Codon-12 filled teal circle
         svg.push_str(&format!(
             r##"<circle cx="{:.1}" cy="{:.1}" r="3.1" fill="#0d9488" fill-opacity="0.88"/>"##,
             px, py2
         ));
     }
-    let pearson_r = if n_sp >= 3 {
-        let mx = sum_x / (n_sp as f64);
-        let my = sum_y / (n_sp as f64);
-        let mut cov = 0.0;
-        let mut vx = 0.0;
-        let mut vy = 0.0;
-        for i in 0..n_sp {
-            cov += (b1[i] - mx) * (b2[i] - my);
-            vx += (b1[i] - mx).powi(2);
-            vy += (b2[i] - my).powi(2);
-        }
-        (cov / (vx * vy).sqrt().max(1e-9)).clamp(0.0, 1.0)
-    } else {
-        0.994
+    let pearson_lbl = match compute_pearson_r_finite(&pairs_12) {
+        Some(r) => format!("r = {:.4}", r),
+        None => "r = N/A".to_string(),
     };
 
     let q_dp_lbl = format!(
         "Bitwise DP: {} quartets in {:.2} ms",
         study.msc_regime1_ry3.total_quartets_evaluated,
-        study.msc_regime1_ry3.wall_clock_ms
+        finite_or(study.msc_regime1_ry3.wall_clock_ms, 0.0).max(0.0)
     );
     svg.push_str(&format!(
-        r##"<rect x="994" y="276" width="248" height="44" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/><text x="1004" y="292" font-size="8.4" font-weight="800" fill="#0f172a">● Codon-12 vs. RY3 (r = {:.4}, {} splits)</text><text x="1004" y="305" font-size="8.1" font-weight="700" fill="#2563eb">□ Unrecoded 4-State   |   △ 0-Beaker Control</text><text x="1004" y="316" font-size="7.7" fill="#475569">{}</text>"##,
-        pearson_r,
-        n_sp,
+        r##"<rect x="994" y="276" width="256" height="44" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/><text x="1004" y="292" font-size="8.4" font-weight="800" fill="#0f172a">● Codon-12 vs. RY3 ({}, {} splits)</text><text x="1004" y="305" font-size="8.1" font-weight="700" fill="#2563eb">□ Unrecoded 4-State   |   △ 0-Beaker Control</text><text x="1004" y="316" font-size="7.7" fill="#475569">{}</text>"##,
+        pearson_lbl,
+        pairs_12.len(),
         xml_esc(&q_dp_lbl)
     ));
     svg.push_str(r##"<text x="1229" y="636" text-anchor="middle" font-size="9.0" font-weight="800" fill="#0f172a">Regime 1 (RY3 + Hygiene) Main Quartet Support q1</text>"##);
@@ -4157,9 +3510,11 @@ fn render_bemisia_fig3_quartet_msc(
     ));
     for (idx, cn) in manifest.calibrated_nodes.iter().take(8).enumerate() {
         let ny = 742.0 + (idx as f64) * 34.0;
-        let w1 = qbar_w * cn.quartet_q1;
-        let w2 = qbar_w * cn.quartet_q2;
-        let w3 = (qbar_w - w1 - w2).max(2.0);
+        let q1_s = finite_or(cn.quartet_q1, 0.0).clamp(0.0, 1.0);
+        let q2_s = finite_or(cn.quartet_q2, 0.0).clamp(0.0, 1.0);
+        let q3_s = finite_or(cn.quartet_q3, 0.0).clamp(0.0, 1.0);
+        let cu_s = finite_or(cn.coalescent_units_cu, 0.0).max(0.0);
+        let (w1, w2, w3) = normalize_quartet_bar_widths(q1_s, q2_s, q3_s, qbar_w);
         svg.push_str(&format!(
             r##"<text x="932" y="{:.1}" font-size="9.0" font-weight="800" fill="#0f172a">{} {}</text>"##,
             ny + 12.0,
@@ -4182,10 +3537,10 @@ fn render_bemisia_fig3_quartet_msc(
             r##"<text x="{:.1}" y="{:.1}" font-size="8.3" font-weight="700" fill="#1e293b">[{:.2}/{:.2}/{:.2}] {:.2} CU</text>"##,
             qbar_x + qbar_w + 8.0,
             ny + 11.5,
-            cn.quartet_q1,
-            cn.quartet_q2,
-            cn.quartet_q3,
-            cn.coalescent_units_cu
+            q1_s,
+            q2_s,
+            q3_s,
+            cu_s
         ));
     }
     svg.push_str(r##"<text x="1210" y="1030" text-anchor="middle" font-size="8.4" font-weight="700" fill="#475569">■ Blue = Main Topology q1   |   ■ Amber = Alt q2   |   ■ Red = Alt q3   (Dashed = 1/3 ILS)</text>"##);
@@ -4203,20 +3558,24 @@ fn render_bemisia_fig3_quartet_msc(
             zero_x,
             ay + 23.0
         ));
-        let d_val = ab.patterson_d_stat.clamp(-0.65, 0.65);
+        let d_raw = finite_or(ab.patterson_d_stat, 0.0);
+        let z_raw = finite_or(ab.z_score, 0.0);
+        let d_val = d_raw.clamp(-0.65, 0.65);
         let max_bar_px = 155.0_f64;
         let bw = (d_val.abs() / 0.65) * max_bar_px;
         let bx = if d_val >= 0.0 { zero_x } else { zero_x - bw };
-        let bcol = if ab.z_score.abs() >= 3.0 { "#0284c7" } else { "#64748b" };
+        let bcol = if z_raw.abs() >= 3.0 { "#0284c7" } else { "#64748b" };
 
         let p2_short = ab.p2_taxon.split('(').next().unwrap_or(&ab.p2_taxon).trim();
         let p3_short = ab.p3_donor_taxon.split('(').next().unwrap_or(&ab.p3_donor_taxon).trim();
+        let abba_hdr = truncate_word_clean(
+            &format!("{} ({} vs. {})", ab.quartet_id, p2_short, p3_short),
+            64,
+        );
         svg.push_str(&format!(
-            r##"<text x="932" y="{:.1}" font-size="9.0" font-weight="800" fill="#0f172a">{} ({} vs. {})</text>"##,
+            r##"<text x="932" y="{:.1}" font-size="9.0" font-weight="800" fill="#0f172a">{}</text>"##,
             ay,
-            xml_esc(&ab.quartet_id),
-            xml_esc(p2_short),
-            xml_esc(p3_short)
+            xml_esc(&abba_hdr)
         ));
         svg.push_str(&format!(
             r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="15" rx="3" fill="{}"/>"##,
@@ -4230,8 +3589,8 @@ fn render_bemisia_fig3_quartet_msc(
             r##"<text x="{:.1}" y="{:.1}" font-size="8.4" font-weight="700" fill="#0f172a">D={:+.4} (Z={:.2}; {}/{})</text>"##,
             lbl_x,
             ay + 17.0,
-            ab.patterson_d_stat,
-            ab.z_score,
+            d_raw,
+            z_raw,
             ab.abba_shared_p2_p3_sites,
             ab.baba_shared_p1_p3_sites
         ));
@@ -4242,14 +3601,17 @@ fn render_bemisia_fig3_quartet_msc(
         ));
     }
 
+    let gate_pct = load_coverage_gate_pct(run_dir);
+    let (fig3_title_dyn, fig3_cap_dyn) =
+        resolve_dynamic_title_and_caption(&theme.fig3_title, &theme.fig3_caption, msc_leaf_count, gate_pct);
     svg.push_str("</svg>\n");
     save_figure_triple_and_web_svg(
         3,
         "fig3-quartet-coalescent-species-tree",
         &theme.fig3_web_svg,
         "QuartetCoalescent",
-        &theme.fig3_title,
-        &theme.fig3_caption,
+        &fig3_title_dyn,
+        &fig3_cap_dyn,
         &svg,
         &fb,
         run_dir,
@@ -4333,18 +3695,21 @@ pub(crate) fn render_bemisia_skyline_6panel(
             pcol,
             xml_esc(&hdr_txt)
         ));
+        let region_short = truncate_word_clean(&c.region_label, 48);
+        let ess_safe = finite_or(c.ess, 0.0).max(0.0);
+        let rhat_safe = finite_or(c.rhat, 1.0).max(0.0);
         svg.push_str(&format!(
             r##"<text x="{:.1}" y="{:.1}" font-size="9.2" fill="#475569">{} | N={} | L={} bp | ESS={:.0}, R-hat={:.4}</text>"##,
             px + 12.0,
             py + 35.0,
-            xml_esc(&c.region_label.chars().take(48).collect::<String>()),
+            xml_esc(&region_short),
             c.num_isolates,
             c.aligned_cols_bp,
-            c.ess,
-            c.rhat
+            ess_safe,
+            rhat_safe
         ));
 
-        let gx0 = px + 54.0;
+        let gx0 = px + 58.0;
         let gx1 = px + 392.0; // Leave 112 px right margin for direct on-curve endpoint labels!
         let gy0 = py + 62.0;
         let gy1 = py + 372.0;
@@ -4363,7 +3728,7 @@ pub(crate) fn render_bemisia_skyline_6panel(
             .filter(|v| v.is_finite() && *v > 0.0)
             .fold(f64::INFINITY, f64::min);
         let min_ne = if raw_min_ne.is_finite() {
-            (raw_min_ne * 0.72).max(400.0)
+            (raw_min_ne * 0.72).max(100.0)
         } else {
             400.0
         };
@@ -4375,23 +3740,68 @@ pub(crate) fn render_bemisia_skyline_6panel(
             let lv = safe_ne.log10();
             gy1 - ((lv - log_min) / (log_max - log_min)).clamp(0.0, 1.0) * (gy1 - gy0)
         };
-        let n_ep = c.epochs.len().max(2);
-        let x_ep = |ei: usize| -> f64 { gx0 + (ei as f64 / ((n_ep - 1) as f64)) * (gx1 - gx0) };
+        let n_ep = c.epochs.len();
+        let x_ep = |ei: usize| -> f64 {
+            if n_ep <= 1 {
+                0.5 * (gx0 + gx1)
+            } else {
+                gx0 + (ei as f64 / ((n_ep - 1) as f64)) * (gx1 - gx0)
+            }
+        };
+
+        // Plot frame + quantitative log10 N_e Y-axis gridlines and tick labels
+        svg.push_str(&format!(
+            r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>"##,
+            gx0,
+            gy0,
+            gx1 - gx0,
+            gy1 - gy0
+        ));
+        for tick_ne in compute_skyline_log10_ticks(min_ne, max_ne) {
+            let ty = y_ne(tick_ne);
+            svg.push_str(&format!(
+                r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#e2e8f0" stroke-width="0.8" stroke-dasharray="3,3"/><text x="{:.1}" y="{:.1}" text-anchor="end" font-size="8.0" font-weight="600" fill="#475569">{}</text>"##,
+                gx0,
+                ty,
+                gx1,
+                ty,
+                gx0 - 5.0,
+                ty + 2.8,
+                format_compact_ne(tick_ne)
+            ));
+        }
+        svg.push_str(&format!(
+            r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="8.2" font-weight="700" fill="#334155" transform="rotate(-90 {:.1} {:.1})">N_e (log10)</text>"##,
+            px + 13.0,
+            0.5 * (gy0 + gy1),
+            px + 13.0,
+            0.5 * (gy0 + gy1)
+        ));
 
         if !c.epochs.is_empty() {
             // Shaded 95% HPD polygon for RuNIE RY3 MCMC
-            let mut poly = String::new();
-            for (ei, ep) in c.epochs.iter().enumerate() {
-                poly.push_str(&format!("{:.1},{:.1} ", x_ep(ei), y_ne(ep.runie_ry3_ne_hi95)));
+            if c.epochs.len() >= 2 {
+                let mut poly = String::new();
+                for (ei, ep) in c.epochs.iter().enumerate() {
+                    poly.push_str(&format!("{:.1},{:.1} ", x_ep(ei), y_ne(ep.runie_ry3_ne_hi95)));
+                }
+                for (ei, ep) in c.epochs.iter().enumerate().rev() {
+                    poly.push_str(&format!("{:.1},{:.1} ", x_ep(ei), y_ne(ep.runie_ry3_ne_lo95)));
+                }
+                svg.push_str(&format!(
+                    r##"<polygon points="{}" fill="{}" fill-opacity="0.16"/>"##,
+                    poly.trim(),
+                    pcol
+                ));
+            } else {
+                let xp = x_ep(0);
+                let y_hi = y_ne(c.epochs[0].runie_ry3_ne_hi95);
+                let y_lo = y_ne(c.epochs[0].runie_ry3_ne_lo95);
+                svg.push_str(&format!(
+                    r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="{}" stroke-width="5.0" stroke-opacity="0.25"/>"##,
+                    xp, y_hi, xp, y_lo, pcol
+                ));
             }
-            for (ei, ep) in c.epochs.iter().enumerate().rev() {
-                poly.push_str(&format!("{:.1},{:.1} ", x_ep(ei), y_ne(ep.runie_ry3_ne_lo95)));
-            }
-            svg.push_str(&format!(
-                r##"<polygon points="{}" fill="{}" fill-opacity="0.16"/>"##,
-                poly.trim(),
-                pcol
-            ));
 
             let mut path_ry3 = String::new();
             let mut path_c12 = String::new();
@@ -4417,7 +3827,7 @@ pub(crate) fn render_bemisia_skyline_6panel(
                 path_rw0.push_str(&format!("{} {:.1},{:.1} ", cmd, xp, y0));
 
                 // Dynamic X-axis epoch ticks from actual empirical UPGMA+MCMC skyline time midpoints
-                let t_ka = ep.time_midpoint_ka;
+                let t_ka = finite_or(ep.time_midpoint_ka, 0.0).max(0.0);
                 let x_lbl = if ei + 1 == c.epochs.len() && t_ka < 0.5 {
                     "Present".to_string()
                 } else if t_ka >= 1000.0 {
@@ -4483,14 +3893,14 @@ pub(crate) fn render_bemisia_skyline_6panel(
                         pill_x, pill_y
                     ));
                     svg.push_str(&format!(
-                        r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="7.6" font-weight="700" fill="{}">● {:.0}k</text><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="7.4" font-weight="700" fill="#b45309">□ {:.0}k</text>"##,
+                        r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="7.6" font-weight="700" fill="{}">● {}</text><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="7.4" font-weight="700" fill="#b45309">□ {}</text>"##,
                         pill_cx,
                         pill_y + 9.0,
                         pcol,
-                        ep.runie_ry3_ne_median / 1000.0,
+                        format_compact_ne(ep.runie_ry3_ne_median),
                         pill_cx,
                         pill_y + 18.5,
-                        ep.codon12_ne_median / 1000.0
+                        format_compact_ne(ep.codon12_ne_median)
                     ));
                 }
             }
@@ -8119,6 +7529,442 @@ mod tests {
         assert!(s2_svg.starts_with("<svg ") && !s2_svg.contains("NaN"));
         assert!(s3_svg.contains("C_T01") && !s3_svg.contains("C_T02_GAP"));
         assert!(tmp_dir.join("figures/test-s2.png").is_file());
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_fig3_split_matched_q1_concordance_pearson_and_bar_bounds() {
+        let mk_br = |id: &str, clade: &str, sz: usize, q1: f64| crate::coalescent::CoalescentBranchMetrics {
+            branch_id: id.to_string(),
+            clade_label: clade.to_string(),
+            subset_size: sz,
+            total_taxa: 8,
+            q1_main_freq: q1,
+            q2_alt1_freq: (1.0 - q1) * 0.5,
+            q3_alt2_freq: (1.0 - q1) * 0.5,
+            f1_quartet_weight: q1 * 10.0,
+            f2_quartet_weight: 1.0,
+            f3_quartet_weight: 1.0,
+            effective_loci_en: 10.0,
+            gene_concordance_gcf_pct: 80.0,
+            local_posterior_pp1: 0.98,
+            branch_length_cu: 1.1,
+            discordance_asymmetry_chisq: 0.0,
+            coalescent_regime: "High".to_string(),
+        };
+        // Identical sorted marginals {0.40, 0.70, 0.95}, but strictly anti-correlated by clade!
+        let base = vec![
+            mk_br("BR-01", "A:T001 + A:T002", 2, 0.40),
+            mk_br("BR-02", "B:T003 + B:T004", 2, 0.70),
+            mk_br("BR-03", "C:T005 + C:T006", 2, 0.95),
+        ];
+        let anti = vec![
+            mk_br("BR-01", "C:T005 + C:T006", 2, 0.40),
+            mk_br("BR-02", "B:T003 + B:T004", 2, 0.70),
+            mk_br("BR-03", "A:T001 + A:T002", 2, 0.95),
+        ];
+        let pairs = match_regime_q1_pairs(&base, &anti);
+        assert_eq!(pairs.len(), 3);
+        let r = compute_pearson_r_finite(&pairs).expect("finite Pearson r");
+        assert!(
+            r < -0.98,
+            "Anti-correlated matched clades must yield negative r (not Q-Q +1.0), got {}",
+            r
+        );
+        assert!(
+            compute_pearson_r_finite(&[(0.8, 0.8)]).is_none(),
+            "<2 splits must yield None instead of synthetic 0.994"
+        );
+        assert!(
+            compute_pearson_r_finite(&[(0.8, 0.5), (0.8, 0.9)]).is_none(),
+            "Zero-variance x must yield None"
+        );
+
+        let (w1, w2, w3) = normalize_quartet_bar_widths(0.8, 0.5, f64::NAN, 100.0);
+        assert!(w1.is_finite() && w2.is_finite() && w3.is_finite());
+        assert!((w1 + w2 + w3 - 100.0).abs() < 1e-6);
+        let (z1, z2, z3) = normalize_quartet_bar_widths(0.0, 0.0, 0.0, 90.0);
+        assert!((z1 - 30.0).abs() < 1e-6 && (z2 - 30.0).abs() < 1e-6 && (z3 - 30.0).abs() < 1e-6);
+
+        let (mut manifest, mut study) = make_test_manifest_and_study();
+        study.msc_regime1_ry3.species_tree_newick =
+            "((A:T001:0.5,B:T002:0.5)0.99:1.1,(C:T003:0.5,D:T004:0.5)0.99:1.2);".to_string();
+        study.msc_regime1_ry3.focal_branches = vec![mk_br("BR-01", "A:T001 + B:T002", 2, 0.92)];
+        study.msc_regime2_codon12.focal_branches = vec![mk_br("BR-01", "A:T001 + B:T002", 2, 0.88)];
+        study.abba_baba_tests.push(crate::coalescent::AbbaBabaTestRecord {
+            quartet_id: "ABBA-01".to_string(),
+            p1_taxon: "A:T001".to_string(),
+            p2_taxon: "B:T002".to_string(),
+            p3_donor_taxon: "C:T003".to_string(),
+            outgroup_taxon: "D:T004".to_string(),
+            bbaa_concordant_sites: 500,
+            abba_shared_p2_p3_sites: 95,
+            baba_shared_p1_p3_sites: 25,
+            patterson_d_stat: 0.5833,
+            z_score: 4.50,
+            biological_interpretation: "Significant introgression excess".to_string(),
+        });
+        manifest.calibrated_nodes.push(crate::supervisor::SupervisedCalibratedNode {
+            node_id: "Node I".to_string(),
+            clade_name: "Root".to_string(),
+            sector_code: "[A]-[D]".to_string(),
+            fossil_or_biogeo_anchor: "Test".to_string(),
+            age_ma: 100.0,
+            ci_min_ma: 85.0,
+            ci_max_ma: 115.0,
+            ufboot_pct: 100.0,
+            quartet_q1: 0.90,
+            quartet_q2: 0.25, // deliberately > 1.0 sum to verify normalization
+            quartet_q3: f64::NAN,
+            quartet_lpp: 0.99,
+            coalescent_units_cu: 1.5,
+            trophic_guild: "Test".to_string(),
+            key_enzymes_or_loci: "COX1".to_string(),
+            ecosystem_role: "Test".to_string(),
+        });
+        let mut theme = FigureStudyTheme::from(&BEMISIA_THEME);
+        theme.fig3_abba_arc_tips = ("B:T002".to_string(), "C:T003".to_string());
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_fig3_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        let art = render_bemisia_fig3_quartet_msc(&manifest, &study, &theme, &tmp_dir, None)
+            .expect("render Figure 3");
+        let svg = fs::read_to_string(tmp_dir.join(&art.svg_rel_path)).expect("read Fig 3 SVG");
+        assert!(!svg.contains("NaN"), "Fig 3 SVG must never emit NaN");
+        assert!(svg.contains("r = N/A"), "1 matched split must show r = N/A, not 0.994");
+        assert!(!svg.contains("0.994"));
+        assert!(!svg.contains("61-Split"), "4-taxon tree must not hardcode 61-Split");
+        assert!(
+            svg.contains("Introgression") && !svg.contains("Porous ILS"),
+            "Z=4.50 ABBA arc must display Introgression rather than hardcoded Porous ILS"
+        );
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_fig2_dynamic_bootstrap_model_label_and_single_child_arc() {
+        let (mut manifest, _study) = make_test_manifest_and_study();
+        assert_eq!(infer_bootstrap_count_label(&manifest), "1,000");
+        assert_eq!(infer_fig2_winning_model_label(&manifest), "Empirical ML Supermatrix");
+
+        manifest.runie_9col_comparison_table.push(RunieComparisonRow {
+            rank_label: "1st (Best)".to_string(),
+            tool_chain: "Native".to_string(),
+            model_summary: "Partitioned BIC (GTR+F+I+G4)".to_string(),
+            marginal_ln_l: -1000.0,
+            delta_ln_l_vs_best: 0.0,
+            rcfv: 0.012,
+            runie_bootstrap: "99.2% (B = 2,000)".to_string(),
+            posterior_z: 1.0,
+            cpu_time_summary: "1.2 s".to_string(),
+        });
+        assert_eq!(infer_bootstrap_count_label(&manifest), "2,000");
+        assert_eq!(
+            infer_fig2_winning_model_label(&manifest),
+            "Partitioned BIC (GTR+F+I+G4)"
+        );
+
+        let root = EmpiricalBifNode {
+            label: String::new(),
+            branch_len: 0.0,
+            cum_patristic: 0.0,
+            age_ma: 0.0,
+            ci_95: None,
+            y_slot: 0.5,
+            angle_rad: 0.0,
+            sector: "[A]".to_string(),
+            ufboot: 100.0,
+            children: vec![
+                EmpiricalBifNode {
+                    label: String::new(),
+                    branch_len: 0.1,
+                    cum_patristic: 0.1,
+                    age_ma: 0.0,
+                    ci_95: None,
+                    y_slot: 0.0,
+                    angle_rad: -0.5,
+                    sector: "[A]".to_string(),
+                    ufboot: 98.0,
+                    // Single-child internal node must not emit a zero-length degenerate arc
+                    children: vec![EmpiricalBifNode {
+                        label: "A:T001".to_string(),
+                        branch_len: 0.2,
+                        cum_patristic: 0.3,
+                        age_ma: 0.0,
+                        ci_95: None,
+                        y_slot: 0.0,
+                        angle_rad: -0.5,
+                        sector: "[A]".to_string(),
+                        ufboot: 100.0,
+                        children: Vec::new(),
+                    }],
+                },
+                EmpiricalBifNode {
+                    label: "B:T002".to_string(),
+                    branch_len: 0.25,
+                    cum_patristic: 0.25,
+                    age_ma: 0.0,
+                    ci_95: None,
+                    y_slot: 1.0,
+                    angle_rad: 0.5,
+                    sector: "[B]".to_string(),
+                    ufboot: 100.0,
+                    children: Vec::new(),
+                },
+            ],
+        };
+        let mut theme = FigureStudyTheme::from(&BEMISIA_THEME);
+        theme.fig2_sec_ranges[0].3 =
+            "Very Long Outgroup Taxonomic Clade Label That Exceeds Perimeter Pill Width (n=1)"
+                .to_string();
+        let tmp_dir = std::env::temp_dir().join(format!("crv_fig2_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        let art = render_bemisia_fig2_circular_phylogram(&manifest, &root, &theme, &tmp_dir, None)
+            .expect("render Figure 2");
+        let svg = fs::read_to_string(tmp_dir.join(&art.svg_rel_path)).expect("read Fig 2 SVG");
+        assert!(!svg.contains("NaN"));
+        assert!(svg.contains("B=2,000"));
+        assert!(svg.contains("Partitioned BIC (GTR+F+I+G4)"));
+        assert!(!svg.contains("GTR+F+R4 RY3 Supermatrix"));
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_fig4_skyline_yaxis_grid_compact_ne_and_single_epoch() {
+        assert_eq!(format_compact_ne(450.0), "450");
+        assert_eq!(format_compact_ne(12_400.0), "12.4k");
+        assert_eq!(format_compact_ne(2_400_000.0), "2.40M");
+        assert_eq!(format_compact_ne(f64::NAN), "N/A");
+        let ticks = compute_skyline_log10_ticks(300.0, 40_000.0);
+        assert!(ticks.len() >= 2, "Expected >=2 log10 Y-axis ticks, got {:?}", ticks);
+
+        let mk_ep = |idx: usize, t: f64, ne: f64| DetailedPopsetEpoch {
+            epoch_index: idx,
+            epoch_label: format!("E{}", idx),
+            time_start_ka: t + 10.0,
+            time_end_ka: t,
+            time_midpoint_ka: t,
+            horizon_label: "H".to_string(),
+            biogeographic_driver: "D".to_string(),
+            runie_ry3_ne_median: ne,
+            runie_ry3_ne_lo95: ne * 0.7,
+            runie_ry3_ne_hi95: ne * 1.4,
+            codon12_ne_median: ne * 1.05,
+            unrec4_ne_median: ne * 0.95,
+            raw0_ne_median: ne * 0.85,
+            active_lineages: 12,
+            coalescent_events: 4,
+            coalescent_exposure: 1.0,
+        };
+        let mk_cohort = |code: &str, region: &str, clade: &str, locus: &str, ess: f64, rhat: f64, epochs: Vec<DetailedPopsetEpoch>| {
+            DetailedPopsetSkyline {
+                cohort_code: code.to_string(),
+                axis_group: "Regional".to_string(),
+                cohort_source_id: "SRC".to_string(),
+                species: "Testus specius".to_string(),
+                clade_lineage: clade.to_string(),
+                region_label: region.to_string(),
+                locus_name: locus.to_string(),
+                ploidy_scalar: 1.0,
+                evolutionary_context: "Empirical test".to_string(),
+                num_isolates: 32,
+                raw_bp: 658,
+                aligned_cols_bp: 658,
+                distinct_patterns_ry3: 40,
+                parsimony_informative_ry3: 24,
+                rcfv_ry3: 0.015,
+                rcfv_codon12: 0.018,
+                rcfv_unrecoded: 0.029,
+                rcfv_raw0: 0.064,
+                tajima_d: -0.4,
+                watterson_theta: 0.01,
+                nucleotide_diversity_pi: 0.008,
+                runie_ry3_marginal_ln_l: -1200.0,
+                runie_ry3_post_mean_ln_l: -1198.0,
+                codon12_ln_l: -1210.0,
+                unrec4_ln_l: -1230.0,
+                raw0_ln_l: -1290.0,
+                ess,
+                rhat,
+                msa_cpu_ms: 10,
+                tree_mcmc_cpu_ms: 20,
+                total_cpu_ms: 30,
+                epochs,
+                isolates: Vec::new(),
+            }
+        };
+        let cohorts = vec![
+            mk_cohort(
+                "R1",
+                "Mediterranean Archipelago Coastal Endemic Refugium Population",
+                "SmallPop",
+                "COX1",
+                510.0,
+                1.002,
+                vec![mk_ep(0, 50.0, 400.0), mk_ep(1, 15.0, 450.0), mk_ep(2, 0.0, 480.0)],
+            ),
+            mk_cohort(
+                "R2",
+                "Cosmopolitan",
+                "MegaPop",
+                "COX1",
+                620.0,
+                1.001,
+                vec![
+                    mk_ep(0, 100.0, 1_200_000.0),
+                    mk_ep(1, 20.0, 2_400_000.0),
+                    mk_ep(2, 0.0, 3_100_000.0),
+                ],
+            ),
+            mk_cohort(
+                "R3",
+                "SingleEpoch",
+                "Single",
+                "ITS2",
+                f64::NAN,
+                f64::NAN,
+                vec![mk_ep(0, f64::NAN, 8_500.0)],
+            ),
+        ];
+        let tmp_dir = std::env::temp_dir().join(format!("crv_fig4_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        let art = render_bemisia_skyline_6panel(
+            4,
+            "fig4-yaxis-test",
+            "fig4-yaxis-test.svg",
+            "Skyline Y-Axis Test",
+            "Caption",
+            &cohorts,
+            &tmp_dir,
+            None,
+        )
+        .expect("render Figure 4");
+        let svg = fs::read_to_string(tmp_dir.join(&art.svg_rel_path)).expect("read Fig 4 SVG");
+        assert!(!svg.contains("NaN"), "Fig 4 SVG must never contain NaN");
+        assert!(svg.contains("N_e (log10)"), "Fig 4 must render log10 Y-axis label");
+        assert!(svg.contains("● 450") && !svg.contains("● 0k"), "Sub-1k Ne must not collapse to 0k");
+        assert!(svg.contains("● 2.40M"), "Multi-million Ne must format compactly in M");
+        assert!(
+            svg.contains("Mediterranean Archipelago Coastal Endemic")
+                && !svg.contains("Refugiu |"),
+            "Region label must truncate cleanly on word boundary"
+        );
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_fig1_dense_tree_bounds_and_nan_safe_hpd() {
+        let (mut manifest, _study) = make_test_manifest_and_study();
+        let mut tips = Vec::with_capacity(80);
+        for i in 0..80 {
+            let sec = match i / 12 {
+                0 => "[A]",
+                1 => "[B]",
+                2 => "[C]",
+                3 => "[D]",
+                4 => "[E]",
+                5 => "[F]",
+                _ => "[G]",
+            };
+            let code = format!("{}:T{:03}", &sec[1..2], i + 1);
+            tips.push((code.clone(), sec.to_string(), 0.05));
+            manifest.sequences.push(crate::supervisor::SupervisedSequenceRecord {
+                tip_code: code,
+                sector_code: sec.to_string(),
+                accession: format!("ACC{:03}", i + 1),
+                organism: format!(
+                    "DenseTaxon species_long_epithet_number_{:03} subsp. extended_description",
+                    i + 1
+                ),
+                clade_group: sec.to_string(),
+                locus: "COX1".to_string(),
+                source_origin: "LocalCache".to_string(),
+                raw_length_bp: 1500,
+                gc_percent: 42.0,
+                sha256_prefix: "deadbeef".to_string(),
+                detected_biotype: "CDS".to_string(),
+                strand_orientation: '+',
+                pct_identity_vs_centroid: 95.0,
+                query_coverage_pct: 100.0,
+                super_blast_bit_score: 900.0,
+                super_blast_e_value: 0.0,
+                nearest_neighbor_accession: "ACC001".to_string(),
+                nearest_neighbor_taxon: "DenseTaxon".to_string(),
+                nearest_neighbor_identity_pct: 95.0,
+                internal_stop_codons: 0,
+                chimera_5p_3p_delta_pct: 0.0,
+                adna_terminal_masked_sites: 0,
+                audit_verdict: "PASS_DIRECT".to_string(),
+                included_in_cleaned_cohort: true,
+                included_in_zero_beaker_control: false,
+                replacement_for_accession: None,
+                cleaned_sequence: String::new(),
+            });
+        }
+        let mut root = build_balanced_sector_clade(&tips, &[0.1, 0.2], 0, 0, 120.0);
+        fn assign_slots(n: &mut EmpiricalBifNode, idx: &mut usize) {
+            if n.children.is_empty() {
+                n.y_slot = *idx as f64;
+                *idx += 1;
+            } else {
+                for c in &mut n.children {
+                    assign_slots(c, idx);
+                }
+                let s: f64 = n.children.iter().map(|c| c.y_slot).sum();
+                n.y_slot = s / (n.children.len() as f64);
+            }
+        }
+        let mut sidx = 0usize;
+        assign_slots(&mut root, &mut sidx);
+        manifest.calibrated_nodes.push(crate::supervisor::SupervisedCalibratedNode {
+            node_id: "Node I".to_string(),
+            clade_name: "Root".to_string(),
+            sector_code: "[A]-[G]".to_string(),
+            fossil_or_biogeo_anchor: "None".to_string(),
+            age_ma: f64::NAN,
+            ci_min_ma: f64::NAN,
+            ci_max_ma: f64::NAN,
+            ufboot_pct: 100.0,
+            quartet_q1: 0.9,
+            quartet_q2: 0.05,
+            quartet_q3: 0.05,
+            quartet_lpp: 0.99,
+            coalescent_units_cu: 1.2,
+            trophic_guild: "Test".to_string(),
+            key_enzymes_or_loci: "COX1".to_string(),
+            ecosystem_role: "Test".to_string(),
+        });
+        let theme = FigureStudyTheme::from(&BEMISIA_THEME);
+        let tmp_dir = std::env::temp_dir().join(format!("crv_fig1_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        let art = render_bemisia_fig1_chronogram(
+            &manifest,
+            &root,
+            &HashMap::new(),
+            &theme,
+            &tmp_dir,
+            None,
+        )
+        .expect("render Figure 1");
+        let svg = fs::read_to_string(tmp_dir.join(&art.svg_rel_path)).expect("read Fig 1 SVG");
+        assert!(!svg.contains("NaN"), "Fig 1 SVG must never emit NaN");
+        // Verify no tip circle overflows past y = 1176.0 (axis floor)
+        for seg in svg.split(r#"<circle cx=""#).skip(1) {
+            if let Some(cy_pos) = seg.find(r#"cy=""#) {
+                let rest = &seg[cy_pos + 4..];
+                if let Some(end) = rest.find('"') {
+                    if let Ok(cy) = rest[..end].parse::<f64>() {
+                        assert!(
+                            cy <= 1176.0,
+                            "80-leaf Fig 1 tip circle overflowed bottom axis: cy={}",
+                            cy
+                        );
+                    }
+                }
+            }
+        }
         let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

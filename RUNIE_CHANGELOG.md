@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.36` — December 2026)
+## Summary Telemetry (`v2.0.37` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **71 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-071`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **72 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-072`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,18 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.37`] — 2026-12-04 — Split-Matched Quartet MSC `q1` Concordance, Log10 Skyline Y-Axis Gridlines, Dynamic Figure 2 Bootstrap/Model Telemetry, Dense-Tree Bounds Safety & `figure_themes.rs` Modularization (`RN-2026-072`)
+
+- **Entry ID**: `RN-2026-072`
+- **Affected Modules & Docs**: `src/supervisor_figures.rs` (`render_bemisia_fig1_chronogram`, `infer_bootstrap_count_label`, `infer_fig2_winning_model_label`, `render_bemisia_fig2_circular_phylogram`, `normalize_quartet_bar_widths`, `match_regime_q1_pairs`, `compute_pearson_r_finite`, `render_bemisia_fig3_quartet_msc`, `format_compact_ne`, `compute_skyline_log10_ticks`, `render_bemisia_skyline_6panel`, `supervisor_figures::tests`), `src/figure_themes.rs`, `RUNIE_CHANGELOG.md`, `README.md`
+- **Why**: `src/supervisor_figures.rs` had reached `374.5 KB` (`97.5%` of the `384 KB` GitHub Blackbird Code Search ceiling), Figure 3 Panel B independently rank-sorted `q1` arrays (inflating concordance into a Q-Q plot with a synthetic `0.994` fallback and hardcoded `61-Split` / `Porous ILS` labels), Figure 2 hardcoded `GTR+F+R4 RY3 Supermatrix` and only recognized `B=500` vs. `1,000`, Figure 4 lacked log10 `N_e` Y-axis gridlines/ticks and collapsed `< 500` `N_e` pills to `0k`, and dense (`> 64`-leaf) trees in Figures 1 and 3 could overflow their bottom axes due to fixed minimum `y_step` clamps.
+- **Native Rust Implementation**:
+  - **Blackbird Cap Relief (`src/figure_themes.rs`)**: Extracted the 9 legacy Preprint 23–31 `StaticFigureTheme` presets into a private sibling submodule `src/figure_themes.rs` (`~76 KB`), reducing `src/supervisor_figures.rs` below `330 KB` while preserving all public APIs and the 17-file `supervisor_*.rs` freeze.
+  - **Figure 3 Quartet MSC & ABBA–BABA Fidelity**: Added `match_regime_q1_pairs` (matching bipartitions across regimes by `(clade_label, subset_size)` with blank-label `branch_id` fallback) and `compute_pearson_r_finite` (exact `r` in `[-1.0, 1.0]` or `"r = N/A"`, eliminating Q-Q inflation and the synthetic `0.994` fallback); added `normalize_quartet_bar_widths` across Panel A and Panel C stacked `[q1/q2/q3]` bars; replaced hardcoded `61-Split` and `Porous ILS` labels with dynamic matched split counts and `|Z| >= 3.0` (`Introgression` vs. `ILS / Null`); applied `resolve_dynamic_title_and_caption` and finite guards throughout.
+  - **Figure 4 Coalescent Skyline Y-Axis & Compact `N_e`**: Added plot frames, `compute_skyline_log10_ticks` horizontal gridlines, and rotated `N_e (log10)` Y-axis labels; added `format_compact_ne` (preventing `0k`/`NaNk` pills on sub-1k, multi-million, or non-finite values); replaced raw `.chars().take(48)` region clipping with `truncate_word_clean`; hardened single-epoch and `NaN` time/ESS/R-hat rendering.
+  - **Figures 1 & 2 Dense-Tree & Dynamic Metadata Hygiene**: Removed bottom-overflowing `y_step` lower clamps in Figures 1 and 3 with adaptive dense-tree tip font scaling; added finite age/HPD/patristic guards, `truncate_word_clean` bounds on tip/card/pill labels, single-child arc guards in Figure 2, dynamic `B = N` replicate parsing in `infer_bootstrap_count_label`, and Rank-1 winning model display via `infer_fig2_winning_model_label`.
+- **Verification**: Added 4 targeted unit tests in `supervisor_figures::tests` (`test_fig3_split_matched_q1_concordance_pearson_and_bar_bounds`, `test_fig2_dynamic_bootstrap_model_label_and_single_child_arc`, `test_fig4_skyline_yaxis_grid_compact_ne_and_single_epoch`, `test_fig1_dense_tree_bounds_and_nan_safe_hpd`) and passed `cargo check --all-targets` (0 errors, 0 warnings), `cargo test --lib supervisor_figures`, and `cargo test --test core_fidelity`.
 
 ### [`v2.0.36`] — 2026-12-04 — Idempotent Post-`--rebootstrap` 32-Chain Sweep Reconciliation, 5 Cross-Table/Stage-4 Audit Gates (`T2A_NEGATIVE_AGE`, `T3C_DELTA_LNL_MISMATCH`, `T3C_T3A_LNL_MISMATCH`, `T3D_DELTA_MISMATCH`, `S4_INVALID_PDB_METRICS`), Pre-Flight `--strict-audit` Run Gating, Resilient Batch Audits & `--bootstrap` CLI Support (`RN-2026-071`)
 

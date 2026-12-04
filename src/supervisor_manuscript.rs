@@ -2033,7 +2033,20 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
             });
             continue;
         }
-        if cn.age_ma <= 0.0 {
+        if cn.age_ma < 0.0 {
+            calibrated_nodes_checked += 1;
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T2A_NEGATIVE_AGE".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Table 2A / Figure 1".to_string(),
+                message: format!(
+                    "{} ({}) has negative calibrated age ({:.2} Ma).",
+                    cn.node_id, cn.clade_name, cn.age_ma
+                ),
+            });
+            continue;
+        }
+        if cn.age_ma == 0.0 {
             continue;
         }
         calibrated_nodes_checked += 1;
@@ -2374,6 +2387,44 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                     ),
                 });
             }
+            if let Some(best_t3a) = manifest.runie_9col_comparison_table.first() {
+                if best_t3a.marginal_ln_l.is_finite() && (r1_lnl - best_t3a.marginal_ln_l).abs() > 0.5
+                {
+                    issues.push(ManuscriptTableAuditIssue {
+                        code: "T3C_T3A_LNL_MISMATCH".to_string(),
+                        severity: AuditSeverity::Warning,
+                        table_or_gate: "Table 3C / Table 3A Sync".to_string(),
+                        message: format!(
+                            "Table 3C rank-1 ln L ({:.2}) diverges from Table 3A rank-1 ln L ({:.2}).",
+                            r1_lnl, best_t3a.marginal_ln_l
+                        ),
+                    });
+                }
+            }
+        }
+        if max_finite_lnl.is_finite() {
+            let mut delta_mismatch_chains = 0usize;
+            for ch in &report.combinatorial_sweep_32_chains {
+                if ch.marginal_ln_l.is_finite() {
+                    let expected_delta = ch.marginal_ln_l - max_finite_lnl;
+                    if !ch.delta_ln_l_vs_best.is_finite()
+                        || (ch.delta_ln_l_vs_best - expected_delta).abs() > 0.05
+                    {
+                        delta_mismatch_chains += 1;
+                    }
+                }
+            }
+            if delta_mismatch_chains > 0 {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "T3C_DELTA_LNL_MISMATCH".to_string(),
+                    severity: AuditSeverity::Warning,
+                    table_or_gate: "Table 3C".to_string(),
+                    message: format!(
+                        "{} chain(s) in combinatorial_sweep_32_chains have delta_ln_l_vs_best inconsistent with marginal_ln_l - max_ln_l ({:.2}).",
+                        delta_mismatch_chains, max_finite_lnl
+                    ),
+                });
+            }
         }
         if (prob_sum - 1.0).abs() > 0.02 {
             issues.push(ManuscriptTableAuditIssue {
@@ -2531,6 +2582,32 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 message: "Partitioned UFBoot2 reports estimator_self_consistent == false.".to_string(),
             });
         }
+        if pr.partitioned_ln_l.is_finite()
+            && pr.unpartitioned_ln_l.is_finite()
+            && pr.partitioned_bic.is_finite()
+            && pr.unpartitioned_bic.is_finite()
+        {
+            let expected_d_lnl = pr.partitioned_ln_l - pr.unpartitioned_ln_l;
+            let expected_d_bic = pr.partitioned_bic - pr.unpartitioned_bic;
+            if !pr.delta_ln_l_partitioned_minus_unpartitioned.is_finite()
+                || (pr.delta_ln_l_partitioned_minus_unpartitioned - expected_d_lnl).abs() > 0.5
+                || !pr.delta_bic_partitioned_minus_unpartitioned.is_finite()
+                || (pr.delta_bic_partitioned_minus_unpartitioned - expected_d_bic).abs() > 0.5
+            {
+                issues.push(ManuscriptTableAuditIssue {
+                    code: "T3D_DELTA_MISMATCH".to_string(),
+                    severity: AuditSeverity::Warning,
+                    table_or_gate: "Table 3D".to_string(),
+                    message: format!(
+                        "Table 3D reported deltas (dlnL={:.2}, dBIC={:.2}) diverge from partitioned - unpartitioned (dlnL={:.2}, dBIC={:.2}).",
+                        pr.delta_ln_l_partitioned_minus_unpartitioned,
+                        pr.delta_bic_partitioned_minus_unpartitioned,
+                        expected_d_lnl,
+                        expected_d_bic
+                    ),
+                });
+            }
+        }
         if pr.partitioned_bootstrap.b_replicates < 500 {
             issues.push(ManuscriptTableAuditIssue {
                 code: "T3D_LOW_BOOTSTRAP_REPLICATES".to_string(),
@@ -2566,6 +2643,28 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 message: format!(
                     "Functional family {} ({}) has zero codons or non-finite/out-of-range Goldman-Yang M0/M2a parameters.",
                     fam.family_code, fam.family_title
+                ),
+            });
+        }
+    }
+    for pdb in &manifest.pdb_structures {
+        let bad_pdb = pdb.num_residues == 0
+            || !pdb.kabsch_rmsd_angstrom.is_finite()
+            || pdb.kabsch_rmsd_angstrom < 0.0
+            || !pdb.tm_score.is_finite()
+            || pdb.tm_score <= 0.0
+            || pdb.tm_score > 1.0 + 1e-6;
+        if bad_pdb {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "S4_INVALID_PDB_METRICS".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Stage 4 / Figure 5D PDB".to_string(),
+                message: format!(
+                    "PDB homology structure '{}' ({}) has zero residues, invalid Kabsch RMSD ({:.3} A), or out-of-range TM-score ({:.4}).",
+                    pdb.structure_id,
+                    pdb.template_pdb_code,
+                    pdb.kabsch_rmsd_angstrom,
+                    pdb.tm_score
                 ),
             });
         }
@@ -3400,24 +3499,39 @@ fn clean_clade_name_for_prose(raw: &str) -> String {
         .to_string()
 }
 
-/// Generic JSON-driven manuscript, telemetry, LaTeX, and strictly staged bundle exporter
-/// for any `DeclarativeStudyConfig` (`--study-config <path.json>`). Preserves Hold Gate by
-/// writing only to `labs/preprints/.staged/` and `labs/articles/.staged/`.
-fn format_utc_month_day_year() -> String {
+fn utc_ymd_hms_now() -> (i64, u32, u32, u64, u64, u64) {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
+        .map(|d| d.as_secs())
         .unwrap_or(0);
-    let z = secs.div_euclid(86_400) + 719_468;
+    let sec_of_day = secs % 86_400;
+    let hh = sec_of_day / 3600;
+    let mm = (sec_of_day % 3600) / 60;
+    let ss = sec_of_day % 60;
+    let z = (secs as i64).div_euclid(86_400) + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097;
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let y = yoe + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = mp + if mp < 10 { 3 } else { -9 };
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = (mp + if mp < 10 { 3 } else { -9 }) as u32;
     let yr = y + i64::from(m <= 2);
+    (yr, m, d, hh, mm, ss)
+}
+
+/// Returns the current UTC wall-clock timestamp formatted as RFC 3339 / ISO 8601 (`YYYY-MM-DDTHH:MM:SSZ`).
+pub(crate) fn format_utc_iso8601_now() -> String {
+    let (yr, m, d, hh, mm, ss) = utc_ymd_hms_now();
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", yr, m, d, hh, mm, ss)
+}
+
+/// Generic JSON-driven manuscript, telemetry, LaTeX, and strictly staged bundle exporter
+/// for any `DeclarativeStudyConfig` (`--study-config <path.json>`). Preserves Hold Gate by
+/// writing only to `labs/preprints/.staged/` and `labs/articles/.staged/`.
+fn format_utc_month_day_year() -> String {
+    let (yr, m, d, _, _, _) = utc_ymd_hms_now();
     let months = [
         "January",
         "February",
@@ -3433,7 +3547,7 @@ fn format_utc_month_day_year() -> String {
         "December",
     ];
     let m_name = months
-        .get((m - 1).clamp(0, 11) as usize)
+        .get((m.saturating_sub(1) as usize).min(11))
         .copied()
         .unwrap_or("January");
     format!("{} {}, {}", m_name, d, yr)
@@ -6421,5 +6535,60 @@ mod tests {
             cfg_bad.issues.iter().map(|i| i.code.as_str()).collect();
         assert!(cfg_codes.contains("CFG_INVALID_SKYLINE_PARAMS"));
         assert!(cfg_codes.contains("CFG_INVALID_REFERENCE_URL"));
+    }
+
+    #[test]
+    fn audit_catches_negative_age_t3c_t3d_deltas_pdb_metrics_and_formats_utc_iso8601() {
+        let ts = format_utc_iso8601_now();
+        assert_eq!(ts.len(), 20, "ISO-8601 UTC timestamp must be 20 chars: {}", ts);
+        assert!(ts.ends_with('Z') && ts.as_bytes()[4] == b'-' && ts.as_bytes()[10] == b'T');
+
+        let (mut report, mut manifest) = make_clean_fixtures();
+        let mut part = make_clean_partitioned_result();
+
+        // 1. Negative calibrated age must be flagged as T2A_NEGATIVE_AGE (not silently skipped)
+        report.calibrated_nodes[0].age_ma = -5.2;
+        // 2. Table 3C stale delta_ln_l_vs_best + Table 3C vs Table 3A rank-1 divergence
+        report.combinatorial_sweep_32_chains[1].delta_ln_l_vs_best = -12.0; // expected -50.0
+        manifest.runie_9col_comparison_table[0].marginal_ln_l = -9_920.0; // diverges from T3C -10000
+        // 3. Table 3D reported delta_ln_l/delta_bic inconsistent with partitioned - unpartitioned
+        part.delta_ln_l_partitioned_minus_unpartitioned = 12.0; // expected 180.0
+        // 4. Invalid Stage 4 PDB metrics (TM-score > 1.0 and negative RMSD)
+        manifest.pdb_structures.push(crate::supervisor::SupervisedPdbStructure {
+            structure_id: "PDB-BAD".to_string(),
+            target_protein: "TestEnzyme".to_string(),
+            template_pdb_code: "1ABC".to_string(),
+            organism: "Test species".to_string(),
+            num_residues: 120,
+            kabsch_rmsd_angstrom: -0.4,
+            tm_score: 1.35,
+            pocket_center_xyz: (0.0, 0.0, 0.0),
+            pocket_radius_angstrom: 8.0,
+            pocket_volume_a3: 400.0,
+            docking_affinity_kcal_mol: -7.5,
+            catalytic_residues: Vec::new(),
+            pdb_file_rel_path: "pdb/test.pdb".to_string(),
+            atoms: Vec::new(),
+            het_atoms: Vec::new(),
+            proximal_cys_sg: None,
+        });
+
+        let bad = audit_manuscript_tables_and_gates_with_partitioned(
+            &report,
+            &manifest,
+            Some(&part),
+        );
+        assert!(!bad.passed);
+        let codes: std::collections::HashSet<&str> =
+            bad.issues.iter().map(|i| i.code.as_str()).collect();
+        for expected in [
+            "T2A_NEGATIVE_AGE",
+            "T3C_DELTA_LNL_MISMATCH",
+            "T3C_T3A_LNL_MISMATCH",
+            "T3D_DELTA_MISMATCH",
+            "S4_INVALID_PDB_METRICS",
+        ] {
+            assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
+        }
     }
 }

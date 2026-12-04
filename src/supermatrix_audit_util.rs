@@ -8508,12 +8508,7 @@ pub fn execute_declarative_study(
             total_records_on_disk, st3.part_res.n_partitions, b_replicates
         ),
         taxonomic_scope: cfg.taxonomic_scope.clone(),
-        created_timestamp_utc: format!(
-            "2026-11-23T{:02}:{:02}:{:02}Z",
-            ((std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) / 3600) % 24),
-            ((std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) / 60) % 60),
-            (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) % 60),
-        ),
+        created_timestamp_utc: crate::supervisor_manuscript::format_utc_iso8601_now(),
         model_design: ModelDesignMode::BioSuiteNativeOnly,
         model_design_label: ModelDesignMode::BioSuiteNativeOnly.label().to_string(),
         input_source_summary: format!(
@@ -8681,12 +8676,26 @@ pub fn reconcile_sweep_32_partitioned_winner(
         .filter(|c| c.regime_id.contains("Unpartitioned"))
         .map(|c| c.marginal_ln_l)
         .fold(f64::NEG_INFINITY, f64::max);
-    // Only adjust if Regime 1 (`Partitioned-RY3`) was previously scored with unpartitioned likelihood
-    if best_r0.is_finite() && (best_r0 - part_res.partitioned_ln_l).abs() > 25.0 && best_r0 <= best_r1 + 5.0 {
+    // Reconcile both:
+    // (A) initial unpartitioned -> partitioned upgrade (adds `extra_k`), and
+    // (B) post-`--rebootstrap` partitioned lnL drift (re-syncs without double-adding `extra_k`).
+    let is_initial_upgrade = best_r0.is_finite()
+        && part_res.partitioned_ln_l.is_finite()
+        && (best_r0 - part_res.partitioned_ln_l).abs() > 25.0
+        && best_r0 <= best_r1 + 5.0;
+    let is_post_rebootstrap_resync = best_r0.is_finite()
+        && part_res.partitioned_ln_l.is_finite()
+        && best_r0 > best_r1 + 5.0
+        && (best_r0 - part_res.partitioned_ln_l).abs() > 0.5;
+    if is_initial_upgrade || is_post_rebootstrap_resync {
         let shift = part_res.partitioned_ln_l - best_r0;
-        let extra_k = part_res
-            .partitioned_free_params_k
-            .saturating_sub(part_res.unpartitioned_free_params_k);
+        let extra_k = if is_initial_upgrade {
+            part_res
+                .partitioned_free_params_k
+                .saturating_sub(part_res.unpartitioned_free_params_k)
+        } else {
+            0
+        };
         let n_ln_eff = (report.supermatrix_aligned_cols.max(2) as f64).ln();
         let mut r1_k_by_model: HashMap<String, usize> = HashMap::with_capacity(8);
         let mut new_r1_best = f64::NEG_INFINITY;
@@ -8702,19 +8711,29 @@ pub fn reconcile_sweep_32_partitioned_winner(
                 }
             }
         }
-        if new_r1_best.is_finite() {
+        let global_best_lnl = report
+            .combinatorial_sweep_32_chains
+            .iter()
+            .map(|c| c.marginal_ln_l)
+            .filter(|v| v.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max);
+        if global_best_lnl.is_finite() {
             for ch in &mut report.combinatorial_sweep_32_chains {
-                if ch.regime_id.contains("Partitioned") && !ch.regime_id.contains("Unpartitioned") {
-                    ch.delta_ln_l_vs_best = round4(ch.marginal_ln_l - new_r1_best);
+                if ch.marginal_ln_l.is_finite() {
+                    ch.delta_ln_l_vs_best = round4(ch.marginal_ln_l - global_best_lnl);
                 }
             }
+        }
+        if new_r1_best.is_finite() {
             report.regime1_ry3_marginal_ln_l = new_r1_best;
             if let Some(r0) = manifest.runie_9col_comparison_table.get_mut(0) {
                 r0.marginal_ln_l = new_r1_best;
                 r0.delta_ln_l_vs_best = 0.0;
             }
             for row in manifest.runie_9col_comparison_table.iter_mut().skip(1) {
-                row.delta_ln_l_vs_best = round4(row.marginal_ln_l - new_r1_best);
+                if row.marginal_ln_l.is_finite() {
+                    row.delta_ln_l_vs_best = round4(row.marginal_ln_l - new_r1_best);
+                }
             }
         }
         let fallback_k = part_res.partitioned_free_params_k.max(extra_k + 1);
@@ -8740,16 +8759,13 @@ pub fn reconcile_sweep_32_partitioned_winner(
         }
         report
             .combinatorial_sweep_32_chains
-            .sort_by(|a, b| b.marginal_ln_l.total_cmp(&a.marginal_ln_l));
+            .sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
+        let mut per_regime_rank: HashMap<String, usize> = HashMap::with_capacity(4);
         for (grk, ch) in report.combinatorial_sweep_32_chains.iter_mut().enumerate() {
             ch.global_rank = grk + 1;
-        }
-        let mut r1_rank = 0usize;
-        for ch in &mut report.combinatorial_sweep_32_chains {
-            if ch.regime_id.contains("Partitioned") && !ch.regime_id.contains("Unpartitioned") {
-                r1_rank += 1;
-                ch.chain_rank_in_regime = r1_rank;
-            }
+            let entry = per_regime_rank.entry(ch.regime_id.clone()).or_insert(0);
+            *entry += 1;
+            ch.chain_rank_in_regime = *entry;
         }
     }
 }

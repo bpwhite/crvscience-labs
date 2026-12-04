@@ -98,9 +98,9 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 | :--- | :--- | :--- |
 | `run` / `audit` / `list` / `inspect` / `figures` / `gui` | Primary supervisor mode (`audit` validates `--study-config` JSON and/or existing run tables, coverage, monophyly, and Figure 7 gates offline; plus `supermatrix-viz` for Preprint 28–31 diagnostics) | `run` |
 | `--study-config <path>` (`--study`, `--config`) | Path to a declarative study JSON config (`benchmarks/studies/*.json`; `figures` and `audit` auto-load embedded `run_dir/study-config.json` when omitted) | `None` |
-| `--all-studies` / `--studies-dir <dir>` | Batch pre-flight audit of every `*.json` declarative study config (and its referenced `CladeBenchmark` JSON & clade-family wiring) under `benchmarks/studies/` or `<dir>` | `false` |
-| `--all-runs` | Batch audit of every multi-compartment managed run under `--runs-dir` (tables, MCMC/skyline convergence, Newick syntax, staged figure SVGs & embedded `study-config.json`) | `false` |
-| `--strict-audit` | Fail `figures`/`run` with exit code 1 (listing failing error codes) on `manuscript_table_audit` errors, and fail `audit` on any warning or error | `false` |
+| `--all-studies` / `--studies-dir <dir>` | Batch pre-flight audit of every `*.json` declarative study config (and its referenced `CladeBenchmark` JSON & clade-family wiring) under `benchmarks/studies/` or `<dir>`; malformed JSONs are recorded as `CFG_LOAD_ERROR` without aborting remaining studies | `false` |
+| `--all-runs` | Batch audit of every multi-compartment managed run under `--runs-dir` (tables, MCMC/skyline convergence, Newick syntax, PDB metrics, staged figure SVGs & embedded `study-config.json`); malformed run JSONs are recorded as `RUN_LOAD_ERROR` without aborting remaining runs | `false` |
+| `--strict-audit` | Fail `run --study-config` pre-flight on config errors, fail `figures`/`run` with exit code 1 (listing failing error codes) on `manuscript_table_audit` errors, and fail `audit` on any warning or error | `false` |
 | `--json` | Emit machine-readable JSON output for `audit`, `list`, or `inspect` | `false` |
 | `-h`, `--help` / `-V`, `--version` | Print CLI usage help or version string and exit cleanly | `false` |
 | `--run-id <id>` (`--id`) | Unique identifier for the managed run directory (`runs/<run-id>/`) | Derived from preset or `runie-3way-multifactorial-anopheles-mosquitos` |
@@ -111,6 +111,7 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 | `--runs-dir <dir>` (`--out-dir`) | Root directory storing managed run units | `runs` |
 | `--cache-dir <dir>` | Override local NCBI Entrez cache directory (precedence: `--cache-dir` > `BIO_SUITE_CACHE_DIR` > workspace `cache/`) | `cache` |
 | `--generations <N>` (`-g`) | MCMC generations (`-g`) for Bayesian coalescent skylines | `10000` (`25000` for `basal-metazoa-05` and Preprint 23–31 presets) |
+| `--bootstrap <B>` (`-b`) | UFBoot2 bootstrap replicates (`> 0`) for ML inference and `figures --rebootstrap` | `500` |
 | `--no-loopback` | Disable autonomous replacement pull during `Super-BLAST` hygiene | Loop-back enabled |
 | `--no-haplotype-clusters` | Disable haplotype cluster computation | Enabled where supported |
 | `--no-figures` | Skip `.svg`/`.png`/`.pdf` figure & LaTeX manuscript generation | Enabled |

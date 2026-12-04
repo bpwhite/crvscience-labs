@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.35` — December 2026)
+## Summary Telemetry (`v2.0.36` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **70 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-070`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **71 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-071`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,15 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.36`] — 2026-12-04 — Idempotent Post-`--rebootstrap` 32-Chain Sweep Reconciliation, 5 Cross-Table/Stage-4 Audit Gates (`T2A_NEGATIVE_AGE`, `T3C_DELTA_LNL_MISMATCH`, `T3C_T3A_LNL_MISMATCH`, `T3D_DELTA_MISMATCH`, `S4_INVALID_PDB_METRICS`), Pre-Flight `--strict-audit` Run Gating, Resilient Batch Audits & `--bootstrap` CLI Support (`RN-2026-071`)
+
+- **Entry ID**: `RN-2026-071`
+- **Affected Modules & Docs**: `src/supermatrix_audit_util.rs` (`reconcile_sweep_32_partitioned_winner`, `execute_declarative_study`), `src/supervisor_manuscript.rs` (`utc_ymd_hms_now`, `format_utc_iso8601_now`, `format_utc_month_day_year`, `audit_manuscript_tables_and_gates_with_run_artifacts`, `supervisor_manuscript::tests`), `src/supervisor.rs` (`run_autonomous_supervisor`, `print_supervisor_help`, `run_supervisor_cli`, `supervisor::cli_tests`), `RUNIE_CHANGELOG.md`, `README.md`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`
+- **Supervisor Orchestration, Gating & Table Audit Upgrades**:
+  1. **Idempotent 32-Chain Sweep Reconciliation Across All Regimes (`src/supermatrix_audit_util.rs::reconcile_sweep_32_partitioned_winner`)**: Distinguished initial unpartitioned-to-partitioned upgrade (`best_r0 <= best_r1 + 5.0`, shifting `ln L` and adding `extra_k`) from post-`--rebootstrap` partitioned re-synchronization (`best_r0 > best_r1 + 5.0` with `|best_r0 - partitioned_ln_l| > 0.5`, shifting `ln L` and recomputing AIC/BIC without double-adding `extra_k`); recomputed `delta_ln_l_vs_best` across all 32 chains relative to the global best finite `marginal_ln_l`, sorted via `prng_util::cmp_f64_desc_nan_last`, and assigned exact per-regime `chain_rank_in_regime = 1..` across every `regime_id`.
+  2. **Five New Table/Stage-4 Audit Gates & Real UTC Timestamps (`src/supervisor_manuscript.rs`)**: Added `T2A_NEGATIVE_AGE` (Error: catches strictly negative calibrated ages instead of silently skipping `age_ma <= 0.0`), `T3C_DELTA_LNL_MISMATCH` (Warning: detects stale per-chain `delta_ln_l_vs_best` in Table 3C), `T3C_T3A_LNL_MISMATCH` (Warning: verifies Table 3C rank-1 vs. Table 3A rank-1 `ln L` agreement), `T3D_DELTA_MISMATCH` (Warning: checks reported Table 3D `delta_ln_l` and `delta_bic` against exact `partitioned - unpartitioned` differences), and `S4_INVALID_PDB_METRICS` (Error: validates `num_residues > 0`, finite non-negative Kabsch RMSD, and `tm_score` in `(0, 1]` across `manifest.pdb_structures`); promoted `utc_ymd_hms_now` / `format_utc_iso8601_now` to replace hardcoded November 2026 run timestamps in `supermatrix_audit_util.rs` and `supervisor.rs`.
+  3. **Pre-Flight `--strict-audit` Run Gate, Resilient Batch Audits, Atomic Declarative Artifacts & `--bootstrap` Flag (`src/supervisor.rs`)**: Added fail-fast pre-flight `audit_declarative_study_config_with_workspace` error gating before launching `run_autonomous_supervisor` when `run --study-config ... --strict-audit` is passed; upgraded `audit --all-studies` and `audit --all-runs` to record malformed/unreadable JSON files as structured `CFG_LOAD_ERROR` / `RUN_LOAD_ERROR` failures without aborting the remaining batch scan; persisted embedded `study-config.json`, `multi-compartment-report.json`, and pre-manuscript `run-manifest.json` atomically via `write_text_atomic`; added `--bootstrap` / `-b <B>` CLI parsing wired into `spec.bootstrap_replicates` and `--rebootstrap`; and added 3 targeted unit tests across `supervisor_manuscript::tests` and `supervisor::cli_tests`.
 
 ### [`v2.0.35`] — 2026-12-04 — `Super-BLAST` Compact Banded DP, Monomorphized Biotype Inner Loops, Flat Deterministic Seed Diagonal Finder, Active 2-Bit Barcode K-mer Prefiltering, $O(L)$ Self-Alignment & `rayon::join` Dual-Strand/Half Parallelism (`RN-2026-070`)
 

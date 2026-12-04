@@ -53,32 +53,33 @@ fn rewrite_path(token: &str) -> String {
 /// `\\server\share\...`, `file:///...`, `/Users/...`, `/home/...`, `/root/...`, `/mnt/<drive>/...`)
 /// in free text, such as captured stdout/stderr of external tools.
 pub fn redact_local_paths(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < chars.len() {
+        let (byte_idx, ch) = chars[i];
         let at_boundary =
-            i == 0 || !is_path_char(chars[i - 1]) || matches!(chars[i - 1], '=' | ':');
+            i == 0 || !is_path_char(chars[i - 1].1) || matches!(chars[i - 1].1, '=' | ':');
         // Drive letters can follow progress counters directly ("…8C:\Users"), so only a preceding
         // letter (as in "http:") rules a Windows path out.
-        let windows_abs = (i == 0 || !chars[i - 1].is_ascii_alphabetic())
+        let windows_abs = (i == 0 || !chars[i - 1].1.is_ascii_alphabetic())
             && i + 2 < chars.len()
-            && chars[i].is_ascii_alphabetic()
-            && chars[i + 1] == ':'
-            && (chars[i + 2] == '\\' || chars[i + 2] == '/');
+            && ch.is_ascii_alphabetic()
+            && chars[i + 1].1 == ':'
+            && (chars[i + 2].1 == '\\' || chars[i + 2].1 == '/');
         let windows_ext = at_boundary
             && i + 4 < chars.len()
-            && chars[i] == '\\'
-            && chars[i + 1] == '\\'
-            && matches!(chars[i + 2], '?' | '.')
-            && (chars[i + 3] == '\\' || chars[i + 3] == '/');
+            && ch == '\\'
+            && chars[i + 1].1 == '\\'
+            && matches!(chars[i + 2].1, '?' | '.')
+            && (chars[i + 3].1 == '\\' || chars[i + 3].1 == '/');
         let windows_unc = at_boundary
             && i + 3 < chars.len()
-            && chars[i] == '\\'
-            && chars[i + 1] == '\\'
-            && chars[i + 2].is_ascii_alphanumeric();
-        let tail = if matches!(chars[i], '/' | 'f' | 'F') {
-            Some(&text[char_offset(&chars, i)..])
+            && ch == '\\'
+            && chars[i + 1].1 == '\\'
+            && chars[i + 2].1.is_ascii_alphanumeric();
+        let tail = if matches!(ch, '/' | 'f' | 'F') {
+            Some(&text[byte_idx..])
         } else {
             None
         };
@@ -101,11 +102,12 @@ pub fn redact_local_paths(text: &str) -> String {
                         && t.as_bytes()[6] == b'/')
             });
         if file_uri {
-            let start = i;
-            while i < chars.len() && is_path_char(chars[i]) {
+            let start_byte = byte_idx;
+            while i < chars.len() && is_path_char(chars[i].1) {
                 i += 1;
             }
-            let token: String = chars[start..i].iter().collect();
+            let end_byte = chars.get(i).map(|&(b, _)| b).unwrap_or(text.len());
+            let token = &text[start_byte..end_byte];
             let without_scheme = &token[7..];
             let path_part = if without_scheme.len() >= 10
                 && without_scheme.as_bytes()[..10].eq_ignore_ascii_case(b"localhost/")
@@ -118,22 +120,18 @@ pub fn redact_local_paths(text: &str) -> String {
             continue;
         }
         if windows_abs || windows_ext || windows_unc || unix_home {
-            let start = i;
-            while i < chars.len() && is_path_char(chars[i]) {
+            let start_byte = byte_idx;
+            while i < chars.len() && is_path_char(chars[i].1) {
                 i += 1;
             }
-            let token: String = chars[start..i].iter().collect();
-            out.push_str(&rewrite_path(&token));
+            let end_byte = chars.get(i).map(|&(b, _)| b).unwrap_or(text.len());
+            out.push_str(&rewrite_path(&text[start_byte..end_byte]));
             continue;
         }
-        out.push(chars[i]);
+        out.push(ch);
         i += 1;
     }
     out
-}
-
-fn char_offset(chars: &[char], idx: usize) -> usize {
-    chars[..idx].iter().map(|c| c.len_utf8()).sum()
 }
 
 /// Classification for terms found in downloaded FASTA/GenBank headers or metadata logs.
@@ -174,7 +172,7 @@ fn has_sensitive_cred_marker(lower: &str) -> bool {
 /// (e.g. `{"api_key":"secret"}` -> `{"api_key":"[redacted-cred]"}`) while preserving
 /// valid JSON structure and surrounding punctuation.
 fn redact_compact_json_secrets(tok: &str) -> Option<String> {
-    const JSON_KEYS: [&str; 10] = [
+    const JSON_KEYS: [&str; 15] = [
         "\"api_key\":",
         "\"apikey\":",
         "\"x-api-key\":",
@@ -182,9 +180,14 @@ fn redact_compact_json_secrets(tok: &str) -> Option<String> {
         "\"access_token\":",
         "\"auth_token\":",
         "\"password\":",
+        "\"passwd\":",
         "\"secret\":",
         "\"client_secret\":",
+        "\"private_key\":",
+        "\"email\":",
         "\"authorization\":",
+        "\"cookie\":",
+        "\"set-cookie\":",
     ];
     let lower = tok.to_ascii_lowercase();
     if !JSON_KEYS.iter().any(|k| lower.contains(k)) {
@@ -229,6 +232,63 @@ fn redact_compact_json_secrets(tok: &str) -> Option<String> {
         i += ch.len_utf8();
     }
     changed.then_some(out)
+}
+
+fn is_url_with_scheme(lower: &str) -> bool {
+    lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("ftp://")
+        || lower.starts_with("sftp://")
+}
+
+fn redact_url_core(url: &str) -> String {
+    let url_lower = url.to_ascii_lowercase();
+    if let Some(q_idx) = url_lower.find(".fcgi?") {
+        return format!("{}?...[query-redacted]", &url[..q_idx + 5]);
+    }
+    let scheme_end = url.find("://").map(|p| p + 3).unwrap_or(0);
+    let after_scheme = &url[scheme_end..];
+    let auth_end = after_scheme.find(['/', '?', '#']).unwrap_or(after_scheme.len());
+    let authority = &after_scheme[..auth_end];
+    let rest = &after_scheme[auth_end..];
+
+    let sanitized_authority = if let Some(at_idx) = authority.rfind('@') {
+        format!("[redacted-cred]@{}", &authority[at_idx + 1..])
+    } else {
+        authority.to_string()
+    };
+
+    let sanitized_rest = if let Some(q_idx) = rest.find('?') {
+        let query_lower = rest[q_idx + 1..].to_ascii_lowercase();
+        if has_sensitive_cred_marker(&query_lower) || rest[q_idx + 1..].contains('@') {
+            format!("{}?...[query-redacted]", &rest[..q_idx])
+        } else {
+            rest.to_string()
+        }
+    } else {
+        rest.to_string()
+    };
+
+    format!("{}{}{}", &url[..scheme_end], sanitized_authority, sanitized_rest)
+}
+
+fn is_non_secret_cookie_attribute(tok: &str) -> bool {
+    let clean = tok
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | ';' | ',' | ')' | ']' | '}'))
+        .to_ascii_lowercase();
+    let key = clean.split_once('=').map(|(k, _)| k).unwrap_or(clean.as_str());
+    matches!(
+        key,
+        "path"
+            | "domain"
+            | "max-age"
+            | "expires"
+            | "samesite"
+            | "httponly"
+            | "secure"
+            | "partitioned"
+            | "priority"
+    )
 }
 
 fn looks_like_email_address(tok: &str) -> bool {
@@ -277,49 +337,35 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
     let suffix = &tok[core_end..];
 
     let core_lower = core.to_ascii_lowercase();
-    let redacted_core = if let Some(q_idx) = core_lower.find(".fcgi?") {
-        format!("{}?...[query-redacted]", &core[..q_idx + 5])
-    } else if core_lower.starts_with("http://")
-        || core_lower.starts_with("https://")
-        || core_lower.starts_with("ftp://")
-        || core_lower.starts_with("sftp://")
-    {
-        // Redact basic-auth userinfo (`scheme://user:pass@host`) and sensitive query parameters.
-        let scheme_end = core.find("://").map(|p| p + 3).unwrap_or(0);
-        let after_scheme = &core[scheme_end..];
-        let auth_end = after_scheme.find(['/', '?', '#']).unwrap_or(after_scheme.len());
-        let authority = &after_scheme[..auth_end];
-        let rest = &after_scheme[auth_end..];
-
-        let sanitized_authority = if let Some(at_idx) = authority.rfind('@') {
-            format!("[redacted-cred]@{}", &authority[at_idx + 1..])
-        } else {
-            authority.to_string()
-        };
-
-        let sanitized_rest = if let Some(q_idx) = rest.find('?') {
-            let query_lower = rest[q_idx + 1..].to_ascii_lowercase();
-            if has_sensitive_cred_marker(&query_lower) || rest[q_idx + 1..].contains('@') {
-                format!("{}?...[query-redacted]", &rest[..q_idx])
+    let redacted_core = if is_url_with_scheme(&core_lower) || core_lower.find(".fcgi?").is_some() {
+        if is_url_with_scheme(&core_lower) {
+            redact_url_core(core)
+        } else if let Some((k, v)) = core.split_once('=') {
+            let v_lower = v.to_ascii_lowercase();
+            if is_url_with_scheme(&v_lower) || v_lower.contains(".fcgi?") {
+                format!("{}={}", k, redact_url_core(v))
             } else {
-                rest.to_string()
+                redact_url_core(core)
             }
         } else {
-            rest.to_string()
-        };
-
-        format!("{}{}{}", &core[..scheme_end], sanitized_authority, sanitized_rest)
+            redact_url_core(core)
+        }
+    } else if let Some((k, v)) = core.split_once('=') {
+        let v_lower = v.to_ascii_lowercase();
+        if is_url_with_scheme(&v_lower) {
+            format!("{}={}", k, redact_url_core(v))
+        } else if has_sensitive_cred_marker(&core_lower) {
+            "[redacted-cred]".to_string()
+        } else if looks_like_email_address(v) {
+            format!("{}=[redacted-cred]", k)
+        } else {
+            core.to_string()
+        }
     } else if has_sensitive_cred_marker(&core_lower) || looks_like_email_address(core) {
         if core_lower.starts_with("mailto:") && looks_like_email_address(core) {
             "mailto:[redacted-cred]".to_string()
         } else {
             "[redacted-cred]".to_string()
-        }
-    } else if let Some((k, v)) = core.split_once('=') {
-        if looks_like_email_address(v) {
-            format!("{}=[redacted-cred]", k)
-        } else {
-            core.to_string()
         }
     } else if let Some((k, v)) = core.split_once(':') {
         let k_lower = k.to_ascii_lowercase();
@@ -352,14 +398,16 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
 }
 
 /// Redact query-string credentials (`api_key=`, `token=`, `password=`, `secret=`, `email=`, `%40`),
-/// URL userinfo (`https://user:pass@host`), bare/`mailto:` email addresses, compact JSON secret
-/// fields, and `Authorization` / `Proxy-Authorization` / `Bearer` / `Basic` / `X-API-Key` /
-/// `X-Auth-Token` / `Cookie` auth tokens from log lines while preserving whitespace and punctuation.
+/// URL userinfo (`https://user:pass@host`, including `key=https://user:pass@host`), bare/`mailto:`
+/// email addresses, compact or pretty-printed JSON secret fields, and `Authorization` /
+/// `Proxy-Authorization` / `Bearer` / `Basic` / `X-API-Key` / `X-Auth-Token` / `Cookie` /
+/// `Set-Cookie` auth tokens from log lines while preserving whitespace and punctuation.
 pub fn redact_url_credentials(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let bytes = text.as_bytes();
     let mut i = 0usize;
     let mut redact_next_auth_value = false;
+    let mut in_cookie_header = false;
 
     while i < bytes.len() {
         if bytes[i].is_ascii_whitespace() {
@@ -367,6 +415,7 @@ pub fn redact_url_credentials(text: &str) -> String {
             while i < bytes.len() && bytes[i].is_ascii_whitespace() {
                 if bytes[i] == b'\n' || bytes[i] == b'\r' {
                     redact_next_auth_value = false;
+                    in_cookie_header = false;
                 }
                 i += 1;
             }
@@ -384,11 +433,21 @@ pub fn redact_url_credentials(text: &str) -> String {
         });
         if redact_next_auth_value {
             // Preserve `Bearer` / `Basic` scheme keywords after `Authorization:` and redact the token that follows.
-            if trimmed.eq_ignore_ascii_case("bearer") || trimmed.eq_ignore_ascii_case("basic") {
+            if !in_cookie_header
+                && (trimmed.eq_ignore_ascii_case("bearer") || trimmed.eq_ignore_ascii_case("basic"))
+            {
                 out.push_str(tok);
                 continue;
             }
-            redact_next_auth_value = false;
+            let continues_cookie = in_cookie_header && tok.ends_with(';');
+            if in_cookie_header && is_non_secret_cookie_attribute(tok) {
+                redact_next_auth_value = continues_cookie;
+                in_cookie_header = continues_cookie;
+                out.push_str(tok);
+                continue;
+            }
+            redact_next_auth_value = continues_cookie;
+            in_cookie_header = continues_cookie;
             let lead_len = tok
                 .bytes()
                 .take_while(|b| matches!(b, b'"' | b'\'' | b'(' | b'[' | b'{' | b'<'))
@@ -411,7 +470,7 @@ pub fn redact_url_credentials(text: &str) -> String {
             continue;
         }
 
-        if trimmed.eq_ignore_ascii_case("bearer")
+        let is_header_key = trimmed.eq_ignore_ascii_case("bearer")
             || trimmed.eq_ignore_ascii_case("basic")
             || trimmed.eq_ignore_ascii_case("authorization")
             || trimmed.eq_ignore_ascii_case("proxy-authorization")
@@ -419,10 +478,27 @@ pub fn redact_url_credentials(text: &str) -> String {
             || trimmed.eq_ignore_ascii_case("x-auth-token")
             || trimmed.eq_ignore_ascii_case("api-key")
             || trimmed.eq_ignore_ascii_case("cookie")
-            || trimmed.eq_ignore_ascii_case("set-cookie")
-        {
+            || trimmed.eq_ignore_ascii_case("set-cookie");
+        let is_colon_secret_key = tok.ends_with(':')
+            && matches!(
+                trimmed.to_ascii_lowercase().as_str(),
+                "api_key"
+                    | "apikey"
+                    | "password"
+                    | "passwd"
+                    | "secret"
+                    | "client_secret"
+                    | "private_key"
+                    | "token"
+                    | "access_token"
+                    | "auth_token"
+                    | "email"
+            );
+        if is_header_key || is_colon_secret_key {
             out.push_str(tok);
             redact_next_auth_value = true;
+            in_cookie_header =
+                trimmed.eq_ignore_ascii_case("cookie") || trimmed.eq_ignore_ascii_case("set-cookie");
             continue;
         }
 
@@ -433,6 +509,7 @@ pub fn redact_url_credentials(text: &str) -> String {
             {
                 out.push_str(tok);
                 redact_next_auth_value = true;
+                in_cookie_header = false;
                 continue;
             }
         }
@@ -774,6 +851,26 @@ mod tests {
         assert_eq!(
             redact_telemetry_line(r"HTTP error for C:\Users\bob\crvscience-labs\cache\a.fa at https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&api_key=XYZ: 429"),
             "HTTP error for cache/a.fa at https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?...[query-redacted]: 429"
+        );
+        // Embedded key=URL with userinfo and sensitive query params
+        assert_eq!(
+            redact_url_credentials("proxy=https://alice:s3cr3t@proxy.local:8080/api endpoint=https://api.ncbi.nlm.nih.gov/v2?api_key=XYZ123"),
+            "proxy=https://[redacted-cred]@proxy.local:8080/api endpoint=https://api.ncbi.nlm.nih.gov/v2?...[query-redacted]"
+        );
+        // Pretty-printed / spaced JSON secret fields
+        assert_eq!(
+            redact_url_credentials("{\n  \"api_key\": \"ncbi-live-999\",\n  \"password\": \"hunter2\",\n  \"private_key\": \"pem-secret\",\n  \"ok\": true\n}"),
+            "{\n  \"api_key\": \"[redacted-cred]\",\n  \"password\": \"[redacted-cred]\",\n  \"private_key\": \"[redacted-cred]\",\n  \"ok\": true\n}"
+        );
+        // Multi-pair Cookie & Set-Cookie headers preserve non-secret attributes
+        assert_eq!(
+            redact_url_credentials("Cookie: sid=xyz999; csrftoken=abc123\nSet-Cookie: session=tok456; Path=/; HttpOnly; Secure"),
+            "Cookie: [redacted-cred]; [redacted-cred]\nSet-Cookie: [redacted-cred]; Path=/; HttpOnly; Secure"
+        );
+        // Multi-byte UTF-8 prefix before Unix home path in linear O(N) redact_local_paths
+        assert_eq!(
+            redact_local_paths("α—Å/β /home/alice/crvscience-labs/runs/r.json"),
+            "α—Å/β runs/r.json"
         );
     }
 

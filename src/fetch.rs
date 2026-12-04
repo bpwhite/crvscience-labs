@@ -67,6 +67,39 @@ pub(crate) fn is_retryable_http_status(code: u16) -> bool {
     matches!(code, 408 | 429) || code >= 500
 }
 
+/// Parse an integer-seconds HTTP `Retry-After` header (clamped to `[1, 15]` seconds so polite
+/// clients respect NCBI rate-limit backoff without hanging indefinitely).
+pub(crate) fn parse_retry_after_secs(header: Option<&str>) -> Option<u64> {
+    let raw = header?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let secs = raw.parse::<u64>().ok()?;
+    Some(secs.clamp(1, 15))
+}
+
+/// Compute the backoff delay before retry `attempt` (`attempt >= 1`), honoring an HTTP
+/// `Retry-After` header when present and falling back to capped exponential backoff (`1500 ms`, `3000 ms`, ...).
+pub(crate) fn retry_delay_for_attempt(attempt: u32, retry_after_header: Option<&str>) -> Duration {
+    let base_ms = 750u64.saturating_mul(1u64 << attempt.min(4));
+    let header_ms = parse_retry_after_secs(retry_after_header)
+        .map(|s| s.saturating_mul(1000))
+        .unwrap_or(0);
+    Duration::from_millis(base_ms.max(header_ms))
+}
+
+/// Build the canonical cache key string from a validated accession and optional 1-based slice.
+pub(crate) fn canonical_accession_spec(
+    acc: &str,
+    seq_start: Option<usize>,
+    seq_stop: Option<usize>,
+) -> String {
+    match (seq_start, seq_stop) {
+        (Some(s), Some(e)) => format!("{}:{}-{}", acc, s, e),
+        _ => acc.to_string(),
+    }
+}
+
 const NCBI_EUTILS_BASE: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 const MIN_REQUEST_INTERVAL_MS: u64 = 400; // <= 2.5 req/sec polite limit (NCBI limit is 3 req/sec without key)
 const MIN_REQUEST_INTERVAL_WITH_KEY_MS: u64 = 125; // <= 8 req/sec polite limit (NCBI limit is 10 req/sec with key)
@@ -230,6 +263,37 @@ impl PoliteCacheManager {
         }
     }
 
+    /// Parse a `--cache-dir <dir>` or `--cache-dir=<dir>` CLI override shared across `bio-suite`,
+    /// `bio-suite-supervisor`, and `runie-align-view`. Stops at `--` and returns `Err` when the
+    /// flag is present without a value (or immediately followed by another option).
+    pub fn parse_cli_cache_dir_override(args: &[String]) -> Result<Option<PathBuf>, String> {
+        let mut i = 0usize;
+        while i < args.len() {
+            let a = args[i].as_str();
+            if a == "--" {
+                break;
+            }
+            if a == "--cache-dir" {
+                match args.get(i + 1) {
+                    Some(v) if !v.is_empty() && !v.starts_with('-') => {
+                        return Ok(Some(PathBuf::from(v)));
+                    }
+                    _ => {
+                        return Err("Option '--cache-dir' requires a directory path".to_string());
+                    }
+                }
+            }
+            if let Some(v) = a.strip_prefix("--cache-dir=") {
+                if v.is_empty() {
+                    return Err("Option '--cache-dir' requires a non-empty directory path".to_string());
+                }
+                return Ok(Some(PathBuf::from(v)));
+            }
+            i += 1;
+        }
+        Ok(None)
+    }
+
     /// Resolve the canonical cache directory path following the shared CLI precedence:
     /// explicit `--cache-dir` override > non-empty `BIO_SUITE_CACHE_DIR` env var >
     /// `crvscience-labs/cache` (when invoked from the workspace root) > `cache`.
@@ -311,19 +375,20 @@ impl PoliteCacheManager {
     ) -> Result<FastaRecord, String> {
         // Parse & validate "ACCESSION:START-STOP" or plain "ACCESSION" before touching disk or network.
         let (acc, seq_start, seq_stop) = parse_accession_spec(accession_spec)?;
+        let canonical_spec = canonical_accession_spec(acc, seq_start, seq_stop);
         let min_expected_len = match (seq_start, seq_stop) {
             (Some(s), Some(e)) => e.saturating_sub(s).saturating_add(1).min(100),
             _ => 100,
         };
 
-        let cache_file = self.cache_key_path(accession_spec, "fasta");
+        let cache_file = self.cache_key_path(&canonical_spec, "fasta");
         if cache_file.exists() {
             if let Ok(raw) = fs::read_to_string(&cache_file) {
                 if let Some((desc, seq)) = parse_single_fasta(&raw) {
                     if !seq.is_empty() {
                         return Ok(FastaRecord {
-                            id: accession_spec.to_string(),
-                            accession: accession_spec.to_string(),
+                            id: canonical_spec.clone(),
+                            accession: canonical_spec,
                             taxon: taxon.to_string(),
                             common_name: common_name.to_string(),
                             family: family.to_string(),
@@ -354,11 +419,14 @@ impl PoliteCacheManager {
             url.push_str(&format!("&api_key={}", key));
         }
 
-        // Retry with exponential backoff on transient 408/429/5xx or transport errors; fail fast on 4xx.
+        // Retry with exponential backoff (honoring Retry-After) on transient 408/429/5xx or transport errors; fail fast on 4xx.
         let mut last_err = String::new();
-        for attempt in 0..3 {
+        let mut pending_retry_after: Option<String> = None;
+        for attempt in 0u32..3 {
             if attempt > 0 {
-                thread::sleep(Duration::from_millis(750 * (1 << attempt)));
+                let delay = retry_delay_for_attempt(attempt, pending_retry_after.as_deref());
+                pending_retry_after = None;
+                thread::sleep(delay);
             }
             match ureq::get(&url)
                 .set(
@@ -378,8 +446,8 @@ impl PoliteCacheManager {
                             if seq.len() >= min_expected_len {
                                 let _ = write_file_atomic(&cache_file, &body);
                                 return Ok(FastaRecord {
-                                    id: accession_spec.to_string(),
-                                    accession: accession_spec.to_string(),
+                                    id: canonical_spec.clone(),
+                                    accession: canonical_spec,
                                     taxon: taxon.to_string(),
                                     common_name: common_name.to_string(),
                                     family: family.to_string(),
@@ -390,21 +458,22 @@ impl PoliteCacheManager {
                                 });
                             }
                         }
-                        last_err = format!("Empty or invalid FASTA body for {}", accession_spec);
+                        last_err = format!("Empty or invalid FASTA body for {}", canonical_spec);
                     }
                     Err(e) => {
-                        last_err = format_sanitized_fetch_error(accession_spec, &e.to_string());
+                        last_err = format_sanitized_fetch_error(&canonical_spec, &e.to_string());
                     }
                 },
                 Err(ureq::Error::Status(code, resp)) => {
+                    pending_retry_after = resp.header("Retry-After").map(|s| s.to_string());
                     let detail = format!("status code {} ({})", code, resp.status_text());
-                    last_err = format_sanitized_fetch_error(accession_spec, &detail);
+                    last_err = format_sanitized_fetch_error(&canonical_spec, &detail);
                     if !is_retryable_http_status(code) {
                         break;
                     }
                 }
                 Err(e) => {
-                    last_err = format_sanitized_fetch_error(accession_spec, &e.to_string());
+                    last_err = format_sanitized_fetch_error(&canonical_spec, &e.to_string());
                 }
             }
         }
@@ -637,13 +706,14 @@ pub fn parse_accession_spec(spec: &str) -> Result<(&str, Option<usize>, Option<u
         None => (trimmed, None),
     };
     if acc.is_empty()
+        || !acc.as_bytes()[0].is_ascii_alphanumeric()
         || acc.contains("..")
         || !acc
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
     {
         return Err(format!(
-            "Invalid NCBI accession '{}': expected non-empty [A-Za-z0-9._-] token without whitespace or query characters",
+            "Invalid NCBI accession '{}': expected non-empty [A-Za-z0-9][A-Za-z0-9._-]* token without whitespace or query characters",
             spec
         ));
     }
@@ -846,6 +916,73 @@ mod fasta_parser_tests {
         assert!(parse_accession_spec("NC_003427.1:abc-8028").is_err());
         assert!(parse_accession_spec("NC_003427.1&api_key=leak").is_err());
         assert!(parse_accession_spec("../NC_003427.1").is_err());
+        assert!(parse_accession_spec("-NC_003427.1").is_err());
+        assert_eq!(
+            canonical_accession_spec("NC_003427.1", Some(6484), Some(8028)),
+            "NC_003427.1:6484-8028"
+        );
+        assert_eq!(
+            canonical_accession_spec("NC_003427.1", None, None),
+            "NC_003427.1"
+        );
+    }
+
+    #[test]
+    fn parses_cli_cache_dir_override_and_honors_retry_after_header() {
+        let sv = |xs: &[&str]| -> Vec<String> { xs.iter().map(|s| (*s).to_string()).collect() };
+        assert_eq!(
+            PoliteCacheManager::parse_cli_cache_dir_override(&sv(&[
+                "bio-suite-supervisor",
+                "run",
+                "--cache-dir",
+                "custom_cache"
+            ])),
+            Ok(Some(PathBuf::from("custom_cache")))
+        );
+        assert_eq!(
+            PoliteCacheManager::parse_cli_cache_dir_override(&sv(&[
+                "runie-align-view",
+                "--cache-dir=alt/cache"
+            ])),
+            Ok(Some(PathBuf::from("alt/cache")))
+        );
+        assert_eq!(
+            PoliteCacheManager::parse_cli_cache_dir_override(&sv(&[
+                "bio-suite",
+                "fetch",
+                "--",
+                "--cache-dir",
+                "not_a_flag"
+            ])),
+            Ok(None)
+        );
+        assert!(PoliteCacheManager::parse_cli_cache_dir_override(&sv(&[
+            "bio-suite-supervisor",
+            "--cache-dir"
+        ]))
+        .is_err());
+        assert!(PoliteCacheManager::parse_cli_cache_dir_override(&sv(&[
+            "bio-suite-supervisor",
+            "--cache-dir="
+        ]))
+        .is_err());
+        assert!(PoliteCacheManager::parse_cli_cache_dir_override(&sv(&[
+            "bio-suite-supervisor",
+            "--cache-dir",
+            "--preset",
+            "anopheles-3way"
+        ]))
+        .is_err());
+
+        assert_eq!(parse_retry_after_secs(None), None);
+        assert_eq!(parse_retry_after_secs(Some(" 4 ")), Some(4));
+        assert_eq!(parse_retry_after_secs(Some("0")), Some(1));
+        assert_eq!(parse_retry_after_secs(Some("999")), Some(15));
+        assert_eq!(parse_retry_after_secs(Some("Wed, 21 Oct 2026 07:28:00 GMT")), None);
+        assert_eq!(retry_delay_for_attempt(1, None), Duration::from_millis(1500));
+        assert_eq!(retry_delay_for_attempt(2, None), Duration::from_millis(3000));
+        assert_eq!(retry_delay_for_attempt(1, Some("5")), Duration::from_millis(5000));
+        assert_eq!(retry_delay_for_attempt(2, Some("1")), Duration::from_millis(3000));
     }
 
     #[test]

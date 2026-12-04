@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.32` — December 2026)
+## Summary Telemetry (`v2.0.33` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **67 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-067`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **68 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-068`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,16 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.33`] — 2026-12-04 — Linear-Time Privacy Redaction (`key=URL`, Spaced JSON & Multi-Pair `Cookie`), Shared `--cache-dir` Validation & RFC `Retry-After` Backoff, Unified Alias/`--`/`agent` CLI Ergonomics, and Permanent Exact-Case 6-Doc Link Parity (`RN-2026-068`)
+
+- **Entry ID**: `RN-2026-068`
+- **Affected Modules, Binaries & Docs**: `src/privacy.rs` (`redact_local_paths`, `redact_compact_json_secrets`, `redact_url_core`, `is_non_secret_cookie_attribute`, `redact_single_url_or_cred_token`, `redact_url_credentials`, `privacy::tests`), `src/fetch.rs` (`parse_retry_after_secs`, `retry_delay_for_attempt`, `canonical_accession_spec`, `PoliteCacheManager::{parse_cli_cache_dir_override,fetch_ncbi_fasta_slice}`, `parse_accession_spec`, `fasta_parser_tests`), `src/bin/bio_suite_supervisor.rs`, `src/bin/runie_align_view.rs`, `src/main.rs` (`cli_flag_value`, `extract_agent_workflow_arg`, `resolve_help_target`, `parse_mafft_native_strategy_arg`, `parse_mafft_native_args`, `canonical_command_for_alias`, `resolve_cache_manager`, `cli_tests`), `README.md`, `RUNIE_CHANGELOG.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`
+- **CLI Ergonomics, Privacy & Documentation Upgrades**:
+  1. **Header & Telemetry Privacy Hardening (`src/privacy.rs`)**: Replaced quadratic `char_offset` scanning in `redact_local_paths` with strictly linear $O(N)$ `char_indices()` tracking; added `redact_url_core` so embedded `key=https://user:pass@host?api_key=...` tokens redact userinfo and sensitive queries without leaking credentials or erasing the key prefix; expanded `redact_compact_json_secrets` and `redact_url_credentials` to cover pretty-printed/spaced JSON secret fields (`"api_key": "..."`, `"password": "..."`, `"private_key": "..."`, `"token": "..."`, `"email": "..."`) and multi-pair `Cookie:` / `Set-Cookie:` headers (preserving non-secret `Path`/`HttpOnly`/`Secure` attributes).
+  2. **Shared `--cache-dir` Parsing, Canonical Cache Keys & RFC `Retry-After` Politeness (`src/fetch.rs` + standalone binaries)**: Promoted `PoliteCacheManager::parse_cli_cache_dir_override` (honoring `--` and returning explicit exit-2 argument errors on missing/empty values or flag-as-value) and deduplicated `bio-suite`, `bio-suite-supervisor`, and `runie-align-view` onto it; canonicalized validated `accession_spec` cache keys (`canonical_accession_spec`) and rejected leading-hyphen accessions in `parse_accession_spec`; added `parse_retry_after_secs` / `retry_delay_for_attempt` (`[1, 15] s` cap) so `429`/`503` responses honor NCBI `Retry-After` headers.
+  3. **Unified `bio-suite` CLI Ergonomics (`src/main.rs`)**: Made `cli_flag_value` and `resolve_help_target` honor POSIX `--` end-of-options; fixed `agent`/`pipeline` positional workflow extraction (`extract_agent_workflow_arg`) so leading flags (`bio-suite agent --out r.json modeltest` and `bio-suite agent --cache-dir cache modeltest --help`) work cleanly; added strict `mafft-native --strategy` validation (`parse_mafft_native_strategy_arg`), `canonical_command_for_alias` across all supported workflow aliases for `help`/`--help`, and `redact_telemetry_line` scrubbing on unknown command/help-topic stderr messages.
+  4. **Exact-Case 6-Doc Sync**: Fixed the 4 case-mismatched relative markdown links in `README.md` and `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md` (and their generator templates in `deploy-tools/publish-discovery.js::syncLabsReadmeSummaries` so future syncs preserve exact casing), updated `README.md` (`v2.0.33`, `RN-2026-001..068`, `src/privacy.rs`) and `docs/SUPERVISOR_AND_GUI_GUIDE.md` (`--cache-dir <dir>`), and expanded unit tests across `privacy::tests`, `fetch::fasta_parser_tests`, and `main::cli_tests`.
 
 ### [`v2.0.32`] — 2026-12-04 — Workspace-Wide UTF-8-Safe PDB/Prefix Slicing, Elimination of All `.to_str().unwrap()` Path Panics, `kaiabc` Div-By-Zero & Empty `BarcodeBlastDatabase` Fixes, and Static `core_fidelity` Guardrails (`RN-2026-067`)
 

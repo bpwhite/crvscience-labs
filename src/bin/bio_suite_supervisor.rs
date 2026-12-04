@@ -8,22 +8,6 @@
 use bio_suite::fetch::PoliteCacheManager;
 use bio_suite::supervisor::run_supervisor_cli;
 use std::env;
-use std::path::PathBuf;
-
-fn cli_cache_dir_override(args: &[String]) -> Option<PathBuf> {
-    for (i, a) in args.iter().enumerate() {
-        if a == "--cache-dir" {
-            if let Some(v) = args.get(i + 1).filter(|s| !s.is_empty() && !s.starts_with('-')) {
-                return Some(PathBuf::from(v));
-            }
-        } else if let Some(v) = a.strip_prefix("--cache-dir=") {
-            if !v.is_empty() {
-                return Some(PathBuf::from(v));
-            }
-        }
-    }
-    None
-}
 
 fn main() {
     let _ = rayon::ThreadPoolBuilder::new()
@@ -37,7 +21,16 @@ fn main() {
             let quiet_banner = args
                 .iter()
                 .any(|a| matches!(a.as_str(), "-h" | "--help" | "-V" | "--version" | "--json"));
-            let cli_override = cli_cache_dir_override(&args);
+            let cli_override = match PoliteCacheManager::parse_cli_cache_dir_override(&args) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!(
+                        "[bio-suite-supervisor] Argument error: {}",
+                        bio_suite::privacy::redact_telemetry_line(&e)
+                    );
+                    std::process::exit(2);
+                }
+            };
             let cache_dir = PoliteCacheManager::resolve_default_cache_dir(cli_override.as_deref());
             let cache = PoliteCacheManager::with_dir_lazy(cache_dir);
             if !quiet_banner {

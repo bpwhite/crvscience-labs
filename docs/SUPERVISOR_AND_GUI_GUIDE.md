@@ -109,6 +109,7 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 | `--accessions <A,B,C>` | Comma-separated NCBI Entrez accession list | Empty (uses preset) |
 | `--fasta <path>` (`--input`) | Path to an input FASTA sequence file | `None` |
 | `--runs-dir <dir>` (`--out-dir`) | Root directory storing managed run units | `runs` |
+| `--cache-dir <dir>` | Override local NCBI Entrez cache directory (precedence: `--cache-dir` > `BIO_SUITE_CACHE_DIR` > workspace `cache/`) | `cache` |
 | `--generations <N>` (`-g`) | MCMC generations (`-g`) for Bayesian coalescent skylines | `10000` (`25000` for `basal-metazoa-05` and Preprint 23–31 presets) |
 | `--no-loopback` | Disable autonomous replacement pull during `Super-BLAST` hygiene | Loop-back enabled |
 | `--no-haplotype-clusters` | Disable haplotype cluster computation | Enabled where supported |

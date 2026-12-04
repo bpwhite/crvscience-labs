@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Language: Rust](https://img.shields.io/badge/Language-Rust%202021-orange.svg)](https://www.rust-lang.org/)
-[![Engine: RuNIE v2.0.32 (candle-core + rayon)](https://img.shields.io/badge/Inference-RuNIE%20v2.0.32%20GA--MCMC%20%2B%20ModelTest-8a2be2.svg)](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)
+[![Engine: RuNIE v2.0.33 (candle-core + rayon)](https://img.shields.io/badge/Inference-RuNIE%20v2.0.33%20GA--MCMC%20%2B%20ModelTest-8a2be2.svg)](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)
 [![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23969275.svg)](https://doi.org/10.5281/zenodo.23969275)
 [![Figshare DOI](https://img.shields.io/badge/Figshare%20DOI-10.6084%2Fm9.figshare.34919469-f472b6.svg)](https://doi.org/10.6084/m9.figshare.34919469)
 [![Portal: crvscience.com/labs](https://img.shields.io/badge/Portal-crvscience.com%2Flabs-00bcd4.svg)](https://crvscience.com/labs)
@@ -16,11 +16,11 @@ Every module runs in native multi-threaded Rust out of the box while offering he
 <!-- AUTO-FRONTPAGE-STATUS:START -->
 | Subsystem | Live Count & Version | Summary & Documentation |
 | :--- | :--- | :--- |
-| **Native Rust Engines (`bio-suite`)** | **`38` Validated Tools (`23.19×` Speedup)** | ✅ **Validated**: Head-to-head calibrated against `MAFFT`, `jModelTest`, `IQ-TREE 2`, `PAML`, `ASTRAL`, `BEAST`, `HMMER3`, `ViennaRNA`, `AMRFinderPlus`, `GECCO`, `MACSE`, `SciPy`, and `Biopython` $\rightarrow$ [**Tool Benchmark Matrix**](docs/tool_benchmark_matrix.md) |
-| **`RuNIE` Bayesian Pipeline Synthesizer** | **`v2.0.12` (Stage 4 `ModelTest` + 3-Way Engine)** | ✅ **Validated**: 4-Chain Parallel-Tempering GA-MCMC DAG synthesizer (`candle-core` + `rayon`), Stage 4 `ModelTest` (`BIC`/`AICc`/`RCFV <= 0.050`) gate, 3-Way Native/External/Hybrid execution & `RuNIE Pipeline Flowchart` $\rightarrow$ [**RuNIE Architecture**](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md) & [**Changelog**](runie_changelog.md) |
+| **Native Rust Engines (`bio-suite`)** | **`38` Validated Tools (`23.19×` Speedup)** | ✅ **Validated**: Head-to-head calibrated against `MAFFT`, `jModelTest`, `IQ-TREE 2`, `PAML`, `ASTRAL`, `BEAST`, `HMMER3`, `ViennaRNA`, `AMRFinderPlus`, `GECCO`, `MACSE`, `SciPy`, and `Biopython` $\rightarrow$ [**Tool Benchmark Matrix**](docs/TOOL_BENCHMARK_MATRIX.md) |
+| **`RuNIE` Bayesian Pipeline Synthesizer** | **`v2.0.12` (Stage 4 `ModelTest` + 3-Way Engine)** | ✅ **Validated**: 4-Chain Parallel-Tempering GA-MCMC DAG synthesizer (`candle-core` + `rayon`), Stage 4 `ModelTest` (`BIC`/`AICc`/`RCFV <= 0.050`) gate, 3-Way Native/External/Hybrid execution & `RuNIE Pipeline Flowchart` $\rightarrow$ [**RuNIE Architecture**](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md) & [**Changelog**](RUNIE_CHANGELOG.md) |
 | **Empirically Verified Preprints** | **`36` Preprints (`PREPRINT-01`–`PREPRINT-36`, `v2.0.12`)** | ✅ **Validated**: Cached NCBI RefSeq/GenBank sequence syntheses with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors $\rightarrow$ [**Verified Preprints Portal**](https://crvscience.com/labs#preprints) |
 | **Lab Discoveries Directory** | **`97` Total** (`36` Preprints · `35` Tool Cal. · `0` Pipeline Benchmarks) | Full index of empirical preprints, head-to-head tool calibrations, and multi-stage `RuNIE` pipeline benchmarks $\rightarrow$ [**Discoveries & Validation Scope**](docs/DISCOVERIES_AND_CRITICAL_REPORTS.md) |
-| **Curated Validation Datasets** | **`74` Datasets (`VAL-SET-001`–`VAL-SET-074`)** | Replicated Development + Untouched Reserve cohorts + `55` logged `0🧪` negative controls $\rightarrow$ [**Validation & Calibration Process**](docs/validation_and_calibration_process.md) |
+| **Curated Validation Datasets** | **`74` Datasets (`VAL-SET-001`–`VAL-SET-074`)** | Replicated Development + Untouched Reserve cohorts + `55` logged `0🧪` negative controls $\rightarrow$ [**Validation & Calibration Process**](docs/VALIDATION_AND_CALIBRATION_PROCESS.md) |
 <!-- AUTO-FRONTPAGE-STATUS:END -->
 
 ---
@@ -34,7 +34,7 @@ To keep this front page concise, detailed mathematical formulations, validation 
 3. **[`docs/TOOL_BENCHMARK_MATRIX.md`](docs/TOOL_BENCHMARK_MATRIX.md)** — Complete **38-Tool Head-to-Head Comparison Table** (Native Rust vs. `MAFFT`, `IQ-TREE 2`, `PAML`, `BEAST`, `DIAMOND`, `HMMER3`, `ViennaRNA`, `US-align`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`, plus `bio-suite-supervisor` and `runie-blastx-cds`) and the active validation queue.
 4. **[`docs/DISCOVERIES_AND_CRITICAL_REPORTS.md`](docs/DISCOVERIES_AND_CRITICAL_REPORTS.md)** — Auto-synced index of all **36 Empirically Verified Preprints**, Lab Discoveries (`#1`–`#151`; `97` public discoveries cataloged), and dataset provenance mappings.
 5. **[`docs/SUPERVISOR_AND_GUI_GUIDE.md`](docs/SUPERVISOR_AND_GUI_GUIDE.md)** — Guide to the autonomous **`bio-suite-supervisor`** study orchestrator, `Super-BLAST` self-healing loop-back engine, and 5-tab native Win32 desktop GUI (`bio-suite-supervisor gui` & `runie-align-view`).
-6. **[`RUNIE_CHANGELOG.md`](RUNIE_CHANGELOG.md)** — Chronological engineering log of every calibration gap identified, native Rust fix implemented, and multi-stage `DAG` integrated (`RN-2026-001` through `RN-2026-067`).
+6. **[`RUNIE_CHANGELOG.md`](RUNIE_CHANGELOG.md)** — Chronological engineering log of every calibration gap identified, native Rust fix implemented, and multi-stage `DAG` integrated (`RN-2026-001` through `RN-2026-068`).
 
 ---
 
@@ -147,7 +147,7 @@ cargo build --release
 crvscience-labs/
 ├── Cargo.toml                            # Rust crate manifest (candle-core, candle-nn, rayon, serde)
 ├── README.md                             # High-level overview, quick-start examples & repo layout
-├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..063)
+├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..068)
 ├── docs/                                 # Detailed technical & validation documentation
 │   ├── RUNIE_ARCHITECTURE_AND_STUDIES.md # Candle tensor GA-MCMC math, Step-Up loop & 36 Verified Preprints
 │   ├── VALIDATION_AND_CALIBRATION_PROCESS.md # 3-Tier system, 0🧪–5🧪 gate, Blinded SHA-256 audit & VAL-SET-001..075
@@ -157,7 +157,7 @@ crvscience-labs/
 ├── src/
 │   ├── main.rs                           # CLI entry point & subcommand dispatcher
 │   ├── lib.rs                            # Library module exports
-│   ├── runie.rs                          # RuNIE v2.0.28: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
+│   ├── runie.rs                          # RuNIE v2.0.33: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
 │   ├── runie_tools.rs                    # Synthesized & calibrated native Rust domain operators
 │   ├── runie_blastx.rs                   # Tool #38 (`runie-blastx-cds`): Native 6-frame Murphy-10 spaced-seed blastx vs. DIAMOND
 │   ├── genome_cds_extract_util.rs        # Spliced-exon DP chainer, canonical splice refiner & unannotated genome CDS rescue
@@ -203,7 +203,8 @@ crvscience-labs/
 │   ├── pocket_dock.rs                    # Alpha-sphere druggability & SE(3) docking vs. fpocket & AutoDock Vina
 │   ├── pangenome.rs                      # rGFA pangenome graph & superbubble SV vs. minigraph & gfatools
 │   ├── amr_hgt.rs & bgc_mine.rs          # Hierarchical AMR/HGT & Pfam BGC caller vs. AMRFinderPlus & GECCO
-│   ├── fetch.rs                          # Polite NCBI Entrez fetcher & SHA-256 local cache
+│   ├── fetch.rs                          # Polite NCBI Entrez fetcher, shared --cache-dir & SHA-256 local cache
+│   ├── privacy.rs                        # Local path, URL/JSON/Cookie credential & FASTA header redaction hygiene
 │   ├── disease_panels.rs                 # 32-panel (630-gene) human disease & pharmacogenomic catalog
 │   ├── sweep.rs                          # Cross-kingdom calibration sweep & 0🧪–5🧪 scoring gates
 │   └── bin/                              # Dedicated 3-way RuNIE & clade phylogenomic audit binaries

@@ -117,11 +117,15 @@ fn is_known_short_flag(tok: &str) -> bool {
 }
 
 /// Extract a CLI flag value supporting both `--flag value` and `--flag=value` forms.
-/// Returns `Err` if a flag is present without a following value (or immediately followed by another flag).
+/// Stops parsing options at `--` and returns `Err` if a flag is present without a following
+/// value (or immediately followed by another flag).
 fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, String> {
     let mut i = 0usize;
     while i < args.len() {
         let arg = &args[i];
+        if arg == "--" {
+            break;
+        }
         for &flag in flags {
             if arg == flag {
                 match args.get(i + 1) {
@@ -200,6 +204,30 @@ fn extract_first_positional_arg<'a>(args: &'a [String], value_flags: &[&str]) ->
     None
 }
 
+const AGENT_VALUE_FLAGS: &[&str] = &[
+    "--out",
+    "-o",
+    "--cache-dir",
+    "--aligner",
+    "--modeltest",
+    "--work-dir",
+    "--generations",
+    "-g",
+    "--burnin-pct",
+    "--burnin",
+    "--input",
+    "-i",
+    "--strategy",
+    "--mode",
+    "--maxiterate",
+];
+
+/// Extract the workflow name passed to `bio-suite agent <workflow>` or `bio-suite pipeline <workflow>`,
+/// allowing global or workflow flags to precede the workflow name.
+fn extract_agent_workflow_arg<'a>(args: &'a [String]) -> Option<&'a str> {
+    extract_first_positional_arg(args, AGENT_VALUE_FLAGS)
+}
+
 /// Detect whether `args` requests top-level help (`Some(None)`) or subcommand-specific help
 /// (`Some(Some(topic))`), supporting both `bio-suite <cmd> --help` and `bio-suite help <cmd>`.
 fn resolve_help_target<'a>(args: &'a [String]) -> Option<Option<&'a str>> {
@@ -227,14 +255,14 @@ fn resolve_help_target<'a>(args: &'a [String]) -> Option<Option<&'a str>> {
             | "viewer"
             | "aliview"
             | "align-snapshot"
-    ) && args.iter().skip(2).any(|a| a == "--help" || a == "-h")
+    ) && args
+        .iter()
+        .skip(2)
+        .take_while(|a| a.as_str() != "--")
+        .any(|a| a == "--help" || a == "-h")
     {
         if matches!(cmd, "agent" | "pipeline") {
-            if let Some(wf) = args
-                .get(2)
-                .map(|s| s.as_str())
-                .filter(|t| !t.is_empty() && !t.starts_with('-'))
-            {
+            if let Some(wf) = extract_agent_workflow_arg(args) {
                 return Some(Some(wf));
             }
         }
@@ -412,9 +440,24 @@ struct MafftNativeCliOpts {
     max_iter: Option<usize>,
 }
 
+fn parse_mafft_native_strategy_arg(raw: &str) -> Result<String, String> {
+    let norm = raw.trim().to_ascii_lowercase();
+    match norm.as_str() {
+        "auto" | "linsi" | "l-ins-i" | "localpair" | "einsi" | "e-ins-i" | "genafpair"
+        | "qinsi" | "q-ins-i" | "fftnsi" | "fft-ns-i" | "fftns2" | "fft-ns-2" => Ok(norm),
+        _ => Err(format!(
+            "Unsupported --strategy '{}': expected auto | linsi | einsi | qinsi | fftnsi",
+            raw
+        )),
+    }
+}
+
 fn parse_mafft_native_args(args: &[String]) -> Result<MafftNativeCliOpts, String> {
     let input_fasta = cli_flag_value(args, &["--input", "-i"])?;
-    let strategy = cli_flag_value(args, &["--strategy", "--mode"])?;
+    let strategy = match cli_flag_value(args, &["--strategy", "--mode"])? {
+        None => None,
+        Some(raw) => Some(parse_mafft_native_strategy_arg(&raw)?),
+    };
     let max_iter = cli_flag_parse_usize(args, &["--maxiterate"])?;
     if max_iter == Some(0) {
         return Err("Option '--maxiterate' must be >= 1".to_string());
@@ -740,6 +783,106 @@ const CANONICAL_COMMANDS: &[&str] = &[
     "version",
     "help",
 ];
+
+/// Map any supported top-level workflow or CLI alias to its canonical command name so
+/// `bio-suite help <alias>` and `bio-suite <alias> --help` never reject valid aliases.
+fn canonical_command_for_alias(cmd: &str) -> Option<&'static str> {
+    if let Some(&exact) = CANONICAL_COMMANDS.iter().find(|&&c| c == cmd) {
+        return Some(exact);
+    }
+    match cmd {
+        "bio-suite-supervisor" => Some("supervisor"),
+        "suite-gui" => Some("gui"),
+        "viewer" | "aliview" => Some("align-view"),
+        "genome-cds-extract" => Some("extract-cds"),
+        "pipeline-inference" | "runie-sweep" | "infer-pipelines" => Some("runie"),
+        "coi-barcode-cluster" | "chr1-section-a" | "chr1-unbiased-scan" | "chr1-cds-complexity" => {
+            Some("agent")
+        }
+        "heimdall-tier1" | "asgard-explore" => Some("asgard-tier1"),
+        "heimdall-tier2" | "asgard-blind-validate" => Some("asgard-tier2"),
+        "heimdall-tier3" | "asgard-synthesis" => Some("asgard-tier3"),
+        "giant-virus-tier1" | "ncldv-explore" => Some("ncldv-tier1"),
+        "giant-virus-tier2" | "ncldv-blind-validate" => Some("ncldv-tier2"),
+        "giant-virus-tier3" | "ncldv-synthesis" => Some("ncldv-tier3"),
+        "alphaproteo-tier1" | "mito-explore" => Some("mito-tier1"),
+        "alphaproteo-tier2" | "mito-blind-validate" => Some("mito-tier2"),
+        "alphaproteo-tier3" | "mito-synthesis" => Some("mito-tier3"),
+        "runie-mafft-linsi" | "its-align" => Some("mafft-native"),
+        "msa-calibration" | "linsi-compare" => Some("align-compare"),
+        "modeltest-calibration" | "phylo-2x2-compare" | "phylo-factorial" => Some("modeltest-compare"),
+        "tree-calibration" | "iqtree-compare" => Some("tree-compare"),
+        "astral-compare" | "coalescent-calibration" => Some("coalescent-compare"),
+        "codeml-compare" | "paml-compare" | "selection-calibration" => Some("selection-compare"),
+        "diamond-compare" | "orthology-calibration" => Some("orthology-compare"),
+        "minimap2-compare" | "synteny-calibration" => Some("synteny-compare"),
+        "prodigal-compare" | "gene-calibration" => Some("gene-compare"),
+        "hmmer-compare" | "hmm-calibration" => Some("hmm-compare"),
+        "g4hunter-compare" | "zhunt-compare" | "nonb-dna-calibration" => Some("nonb-dna-compare"),
+        "viennarna-compare" | "rnafold-compare" | "rna-fold-calibration" => Some("rna-fold-compare"),
+        "na-3d-sweep" | "na3d-compare" | "na-structure-sweep" => Some("na-1d2d3d-compare"),
+        "vina-compare" | "fpocket-compare" | "docking-calibration" => Some("pocket-dock-compare"),
+        "minigraph-compare" | "gfatools-compare" | "pangenome-calibration" => {
+            Some("pangenome-compare")
+        }
+        "amrfinder-compare" | "amr-hgt-compare" | "amr-calibration" => Some("amr-compare"),
+        "gecco-compare" | "bgc-calibration" | "bgc-calibrate" | "bgc-round2" | "bgc-round3"
+        | "bgc-round4" => Some("bgc-compare"),
+        "pseudo-loss-compare" | "macse-compare" | "pseudo-loss-calibration" => Some("relax-compare"),
+        "mk-morpho-compare" | "mk-calibration" | "morpho-compare" => Some("mk-compare"),
+        "kaiabc-compare" | "allostery-compare" | "gnm-compare" => Some("anm-compare"),
+        "supermatrix-compare" | "dayhoff6-compare" | "rp16-calibration" => Some("rp16-compare"),
+        "mrna-compare" | "codon-opt" => Some("codon-opt-compare"),
+        "spidroin-compare" | "silk-compare" | "repeat-motif" => Some("repeat-motif-compare"),
+        "motif-rmsd-compare" | "scaffold-rmsd-compare" | "kabsch-compare" => {
+            Some("kabsch-tm-compare")
+        }
+        "coevo-compare" | "mfdca-compare" | "potts-compare" => Some("dca-compare"),
+        "haplo-compare"
+        | "msn-compare"
+        | "fst-compare"
+        | "popgen-tier2-validate"
+        | "haplomap-tier2"
+        | "popgen-plos-validate"
+        | "popgen-tier2-deep-sweep"
+        | "haplomap-deep-sweep"
+        | "tier2-bayesian-sweep"
+        | "popgen-tier2-blind-validate"
+        | "haplomap-blind-validate"
+        | "tier2-blind-validate"
+        | "popgen-tier3-synthesis"
+        | "haplomap-tier3"
+        | "tier3-popgen-synthesis" => Some("popgen-compare"),
+        "chrom-laplacian-compare" | "tad-compare" | "condensate-compare" => Some("chrom-compare"),
+        "somatic-compare" | "nnls-compare" | "chronos-compare" => Some("clonal-compare"),
+        "coloc-compare" | "abf-compare" | "finemap-calibration" => Some("finemap-compare"),
+        "mr-twas-compare" | "egger-compare" | "mr-calibration" => Some("mr-compare"),
+        "splicing-compare" | "crispr-compare" | "bagel-compare" | "splicing-calibration" => {
+            Some("splicing-crispr-compare")
+        }
+        "kmer-complexity-compare" | "dfa-compare" | "lz76-compare" | "complexity-calibration" => {
+            Some("complexity-compare")
+        }
+        "super-blast-compare" | "super-blast-calibration" | "barcode-blast" | "jit-blast" => {
+            Some("super-blast")
+        }
+        "cds-extract-calibration" | "runie-blastx-compare" => Some("blastx-compare"),
+        "timetree-calibration" | "lsd2-compare" | "chronogram-compare" => Some("timetree-compare"),
+        "runie-mcmc" | "mcmc-compare" | "beast-compare" => Some("mcmc-skyline"),
+        "coleoptera-skyline" => Some("coleoptera-function-skyline"),
+        "primate-skyline" => Some("primate-function-skyline"),
+        "rodent-skyline" => Some("rodent-function-skyline"),
+        "rhinolophus-skyline" | "rhinolophus-astral-skyline" => {
+            Some("rhinolophidae-asia-astral-skyline")
+        }
+        "anopheles-biosuite" | "anopheles-skyline" => Some("anopheles-global-radiation"),
+        "disease-genes" => Some("disease-atlas"),
+        "apoe-sweep" | "avian-sweep" | "htt-somatic-repeat" | "htt-expansion"
+        | "huntington-repeat" => Some("sweep"),
+        "list-commands" => Some("commands"),
+        _ => None,
+    }
+}
 
 fn levenshtein_distance(a: &str, b: &str) -> usize {
     let a_chars: Vec<char> = a.chars().collect();
@@ -1897,7 +2040,7 @@ fn dispatch_pipeline(
         _ => {
             eprintln!(
                 "[bio-suite] Unknown pipeline workflow: '{}'.",
-                workflow
+                bio_suite::privacy::redact_telemetry_line(workflow)
             );
             if let Some(suggestion) = suggest_closest_command(workflow) {
                 eprintln!("[bio-suite] Did you mean '{}'?", suggestion);
@@ -1909,7 +2052,7 @@ fn dispatch_pipeline(
 }
 
 fn resolve_cache_manager(args: &[String]) -> Result<PoliteCacheManager, String> {
-    let cli_override = cli_flag_value(args, &["--cache-dir"])?.map(PathBuf::from);
+    let cli_override = PoliteCacheManager::parse_cli_cache_dir_override(args)?;
     let dir = PoliteCacheManager::resolve_default_cache_dir(cli_override.as_deref());
     Ok(PoliteCacheManager::with_dir_lazy(dir))
 }
@@ -1928,15 +2071,22 @@ fn main() {
             Some(topic) => {
                 if let Some(help_text) = subcommand_help_text(topic) {
                     println!("{}", help_text);
-                } else if CANONICAL_COMMANDS.contains(&topic) {
-                    println!(
-                        "Usage: bio-suite {} [--cache-dir <dir>] [--out <json>]\n\
-                         \n\
-                         Run `bio-suite --help` for global options or `bio-suite commands` for all workflows.",
-                        topic
-                    );
+                } else if let Some(canonical) = canonical_command_for_alias(topic) {
+                    if let Some(help_text) = subcommand_help_text(canonical) {
+                        println!("{}", help_text);
+                    } else {
+                        println!(
+                            "Usage: bio-suite {} [--cache-dir <dir>] [--out <json>]\n\
+                             \n\
+                             Run `bio-suite --help` for global options or `bio-suite commands` for all workflows.",
+                            topic
+                        );
+                    }
                 } else {
-                    eprintln!("[bio-suite] Unknown help topic: '{}'.", topic);
+                    eprintln!(
+                        "[bio-suite] Unknown help topic: '{}'.",
+                        bio_suite::privacy::redact_telemetry_line(topic)
+                    );
                     if let Some(suggestion) = suggest_closest_command(topic) {
                         eprintln!("[bio-suite] Did you mean '{}'?", suggestion);
                     }
@@ -2078,10 +2228,7 @@ fn main() {
             }
         }
         "agent" | "pipeline" => {
-            let workflow = args
-                .get(2)
-                .map(|s| s.as_str())
-                .unwrap_or("coi-barcode-cluster");
+            let workflow = extract_agent_workflow_arg(&args).unwrap_or("coi-barcode-cluster");
             dispatch_pipeline(workflow, &args, &cache, out_file.as_ref(), aligner_mode);
         }
         "hgt-scan" | "bgc-mine" | "pseudo-loss" | "pan-cryptic" | "co-evo"
@@ -2206,7 +2353,10 @@ fn main() {
             }
         }
         unknown => {
-            eprintln!("[bio-suite] Unknown command: '{}'.", unknown);
+            eprintln!(
+                "[bio-suite] Unknown command: '{}'.",
+                bio_suite::privacy::redact_telemetry_line(unknown)
+            );
             if let Some(suggestion) = suggest_closest_command(unknown) {
                 eprintln!("[bio-suite] Did you mean '{}'?", suggestion);
             }
@@ -2219,12 +2369,12 @@ fn main() {
 #[cfg(test)]
 mod cli_tests {
     use super::{
-        build_commands_catalog_json, cli_flag_value, extract_first_positional_arg,
-        levenshtein_distance, parse_aligner_mode_arg, parse_extract_cds_args,
-        parse_mafft_native_args, parse_mcmc_skyline_args,
-        parse_mcmc_skyline_args_with_default_gens, parse_modeltest_mode_arg,
-        parse_seqnet_runie_args, resolve_help_target, subcommand_help_text,
-        suggest_closest_command, CANONICAL_COMMANDS,
+        build_commands_catalog_json, canonical_command_for_alias, cli_flag_value,
+        extract_agent_workflow_arg, extract_first_positional_arg, levenshtein_distance,
+        parse_aligner_mode_arg, parse_extract_cds_args, parse_mafft_native_args,
+        parse_mcmc_skyline_args, parse_mcmc_skyline_args_with_default_gens,
+        parse_modeltest_mode_arg, parse_seqnet_runie_args, resolve_help_target,
+        subcommand_help_text, suggest_closest_command, CANONICAL_COMMANDS,
     };
     use bio_suite::modeltest::ModelTestMode;
     use bio_suite::phylo::AlignerMode;
@@ -2498,5 +2648,68 @@ mod cli_tests {
             bio_suite::genome_target::BIO_SUITE_TOOL_REGISTRY.len()
         );
         assert!(catalog.tool_registry_count > 0);
+    }
+
+    #[test]
+    fn honors_double_dash_validates_mafft_strategy_and_resolves_agent_and_alias_help() {
+        let after_dd = sv(&["bio-suite", "bgc-detect", "--", "--out", "not_a_flag.fa"]);
+        assert_eq!(cli_flag_value(&after_dd, &["--out", "-o"]), Ok(None));
+
+        let agent_leading_flags = sv(&[
+            "bio-suite",
+            "agent",
+            "--out",
+            "runs/mt.json",
+            "--cache-dir",
+            "cache",
+            "modeltest",
+        ]);
+        assert_eq!(extract_agent_workflow_arg(&agent_leading_flags), Some("modeltest"));
+
+        let agent_help_leading = sv(&[
+            "bio-suite",
+            "agent",
+            "--cache-dir",
+            "cache",
+            "modeltest",
+            "--help",
+        ]);
+        assert_eq!(resolve_help_target(&agent_help_leading), Some(Some("modeltest")));
+
+        let help_after_dd = sv(&["bio-suite", "bgc-detect", "--", "--help"]);
+        assert_eq!(resolve_help_target(&help_after_dd), None);
+
+        assert!(parse_mafft_native_args(&sv(&[
+            "bio-suite",
+            "mafft-native",
+            "--strategy=fft-ns-i",
+        ]))
+        .is_ok());
+        assert!(parse_mafft_native_args(&sv(&[
+            "bio-suite",
+            "mafft-native",
+            "--strategy=bogus-mode",
+        ]))
+        .is_err());
+
+        for (alias, expected) in [
+            ("iqtree-compare", "tree-compare"),
+            ("astral-compare", "coalescent-compare"),
+            ("paml-compare", "selection-compare"),
+            ("phylo-2x2-compare", "modeltest-compare"),
+            ("popgen-tier3-synthesis", "popgen-compare"),
+            ("bgc-round4", "bgc-compare"),
+            ("coi-barcode-cluster", "agent"),
+            ("htt-somatic-repeat", "sweep"),
+        ] {
+            assert_eq!(
+                canonical_command_for_alias(alias),
+                Some(expected),
+                "alias '{}' should map to '{}'",
+                alias,
+                expected
+            );
+        }
+        assert_eq!(canonical_command_for_alias("totally-unknown-cmd"), None);
     }
 }

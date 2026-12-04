@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.34` — December 2026)
+## Summary Telemetry (`v2.0.35` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **69 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-069`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **70 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-070`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.35`] — 2026-12-04 — `Super-BLAST` Compact Banded DP, Monomorphized Biotype Inner Loops, Flat Deterministic Seed Diagonal Finder, Active 2-Bit Barcode K-mer Prefiltering, $O(L)$ Self-Alignment & `rayon::join` Dual-Strand/Half Parallelism (`RN-2026-070`)
+
+- **Entry ID**: `RN-2026-070`
+- **Affected Modules & Docs**: `src/super_blast.rs` (`detect_sequence_biotype`, `compute_dust_low_complexity_fraction`, `BLOSUM62_MATRIX`, `DNA_2BIT_LUT`, `find_best_seed_diagonal`, `fill_gotoh_row`, `smith_waterman_gotoh_strand`, `super_blast_pair_prepared`, `validate_sequences_for_msa`, `exact_self_bit_score`, `compute_symmetric_pairwise_matrix`, `BarcodeBlastDatabase::{compile,prefilter_candidate_indices,classify_barcode}`, `jit_blast_genome`, `super_blast::tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Rayon Parallelism & Algorithmic Speedups**:
+  1. **Compact Banded Traceback & Monomorphized Biotype Gotoh Inner Loops (`src/super_blast.rs::smith_waterman_gotoh_strand`, `fill_gotoh_row`)**: Scoped DP row buffers (`h_row`, `e_row`, `f_row`) to the active target span `t_sub` and shrank banded traceback storage from $O(m \cdot n)$ to exact $O(m \cdot \text{band\_width})$ (`row_j_start`/`row_j_end` bounds-checked traceback, cutting long-contig memory 25×–125×); promoted `BLOSUM62_MATRIX` to a module constant and dispatched pre-normalized `DNA/RNA`, row-hoisted `Protein` (`BLOSUM62_MATRIX[ia]`), and `Other` scoring through a monomorphized `#[inline(always)]` `fill_gotoh_row` helper with zero per-cell biotype branching or case folding.
+  2. **Deterministic Short-Sequence Flat Seed Diagonal Finder (`find_best_seed_diagonal`)**: Replaced `HashMap<&[u8], Vec<usize>>` over the target sequence and `HashMap<isize, usize>` diagonal voting with a flat open-addressed linked-chain table indexing the shorter sequence (`keys`, `heads`, `next_pos`), O(1) rolling `u64` $k$-mer packing, repeat-chain capping (`MAX_CHAIN_HITS = 64`), and a flat `Vec<u32>` diagonal-bucket histogram for L1/L2 cache locality and 100% deterministic diagonal selection.
+  3. **Zero-Allocation Stack Biotype & DUST Entropy (`detect_sequence_biotype`, `compute_dust_low_complexity_fraction`)**: Replaced per-sequence `HashMap<char, usize>` and dual string scanning with a single-pass `[usize; 256]` stack histogram (with rare non-ASCII fallback) and replaced per-window `HashMap<&[u8], usize>` allocations in `compute_dust_low_complexity_fraction` with stack-sorted `[u16; 32]` 2-mer packing and `[u8; 256]` byte-safe counts.
+  4. **Active 2-Bit Rolling `BarcodeBlastDatabase` K-mer Prefiltering & Pre-Cleaned Buffers (`BarcodeBlastDatabase::{compile,prefilter_candidate_indices,classify_barcode}`)**: Upgraded `compile()` to $O(L)$ rolling 2-bit `DNA_2BIT_LUT` indexing with parallel pre-cleaned reference buffers (`cleaned_entries`) and cached `total_db_len`, and wired `kmer_index` into `classify_barcode()` for databases with `> 24` entries (selecting top-32 hit candidates plus up to 8 cross-species hits to preserve exact intra-/interspecific barcoding-gap accuracy, with automatic exhaustive fallback on divergent queries).
+  5. **$O(L)$ Exact Self-Alignment, Dual-Strand/Chimera-Half `rayon::join` & Zero-Reclean JIT Search**: Added `exact_self_bit_score` to eliminate $N$ redundant $O(L^2)$ self-DP pairs in `compute_symmetric_pairwise_matrix` (evaluating only strictly upper-triangle `i < j` pairs); parallelized `+`/`-` strands via `rayon::join` in `super_blast_pair_prepared` (for `m * n >= 16_384`), reused precomputed reverse complements and parallelized 5'/3' chimera checks in `validate_sequences_for_msa`, eliminated redundant contig re-cleaning in `jit_blast_genome`, and added 4 targeted unit tests in `super_blast::tests` (9 total tests passing alongside `VAL-SET-022` Biopython/SciPy calibration).
 
 ### [`v2.0.34`] — 2026-12-04 — Geyer IMS ESS & Vehtari Folded Split-$\hat{R}$, Exact Chen-Shao 95% HPD Intervals, Detailed-Balance Reflecting MCMC Proposals, Coalescent Exposure Tail/Zero-Age Fixes, and Cancellation-Free Short-Branch TN93 Pruning (`RN-2026-069`)
 

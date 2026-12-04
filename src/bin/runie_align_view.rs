@@ -8,18 +8,26 @@ use bio_suite::fetch::PoliteCacheManager;
 use std::env;
 use std::path::PathBuf;
 
+fn cli_cache_dir_override(args: &[String]) -> Option<PathBuf> {
+    for (i, a) in args.iter().enumerate() {
+        if a == "--cache-dir" {
+            if let Some(v) = args.get(i + 1).filter(|s| !s.is_empty() && !s.starts_with('-')) {
+                return Some(PathBuf::from(v));
+            }
+        } else if let Some(v) = a.strip_prefix("--cache-dir=") {
+            if !v.is_empty() {
+                return Some(PathBuf::from(v));
+            }
+        }
+    }
+    None
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
-    let cache_dir = env::var("BIO_SUITE_CACHE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            if PathBuf::from("cache").exists() {
-                PathBuf::from("cache")
-            } else {
-                PathBuf::from("crvscience-labs/cache")
-            }
-        });
-    let cache = PoliteCacheManager::new(&cache_dir);
+    let cli_override = cli_cache_dir_override(&args);
+    let cache_dir = PoliteCacheManager::resolve_default_cache_dir(cli_override.as_deref());
+    let cache = PoliteCacheManager::with_dir_lazy(&cache_dir);
 
     if let Err(e) = run_align_viewer_cli(&args, &cache) {
         eprintln!(

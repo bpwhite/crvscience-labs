@@ -13,32 +13,132 @@ use crate::db::SequenceRecord;
 const ESEARCH_URL: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi";
 const EFETCH_URL: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi";
 
-/// Strips verbose Entrez URL query parameters, `api_key`, and contact `email` / `%40`
-/// strings from transient HTTP/network error messages before logging to stderr.
-fn sanitize_entrez_err(err: &anyhow::Error) -> String {
-    let raw = format!("{:#}", err);
-    let mut out = String::with_capacity(raw.len().min(240));
+/// Truncates `s` to at most `max_bytes` on a valid UTF-8 character boundary.
+fn truncate_utf8_safe(s: &mut String, max_bytes: usize) {
+    if s.len() <= max_bytes {
+        return;
+    }
+    let mut cut = max_bytes;
+    while cut > 0 && !s.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    s.truncate(cut);
+}
+
+/// Strips verbose Entrez URL query parameters, credentials (`api_key`, `token`, `password`,
+/// `secret`, `email`, `%40`, URL userinfo, auth headers), and local filesystem paths from
+/// transient HTTP/network error messages before logging to stderr.
+fn sanitize_entrez_err_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(264));
+    let mut redact_next_auth = false;
     for tok in raw.split_whitespace() {
         if !out.is_empty() {
             out.push(' ');
         }
-        if let Some(fcgi_idx) = tok.find(".fcgi?") {
+        let trimmed = tok.trim_matches(|c: char| {
+            matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | '{' | '}' | ':' | ',' | ';')
+        });
+        if redact_next_auth {
+            if trimmed.eq_ignore_ascii_case("bearer") || trimmed.eq_ignore_ascii_case("basic") {
+                out.push_str(tok);
+                continue;
+            }
+            redact_next_auth = false;
+            out.push_str("[redacted-cred]");
+            continue;
+        }
+        if trimmed.eq_ignore_ascii_case("authorization")
+            || trimmed.eq_ignore_ascii_case("proxy-authorization")
+            || trimmed.eq_ignore_ascii_case("x-api-key")
+            || trimmed.eq_ignore_ascii_case("api-key")
+            || trimmed.eq_ignore_ascii_case("bearer")
+            || trimmed.eq_ignore_ascii_case("basic")
+        {
+            out.push_str(tok);
+            redact_next_auth = true;
+            continue;
+        }
+        let lower = tok.to_ascii_lowercase();
+        if let Some(fcgi_idx) = lower.find(".fcgi?") {
             out.push_str(&tok[..fcgi_idx + 5]);
             out.push_str("?...[query-redacted]");
             if tok.ends_with(':') {
                 out.push(':');
             }
-        } else if tok.contains("api_key=") || tok.contains("email=") || tok.contains("%40") {
+        } else if lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with("ftp://")
+            || lower.starts_with("sftp://")
+        {
+            let scheme_end = tok.find("://").map(|p| p + 3).unwrap_or(0);
+            let after = &tok[scheme_end..];
+            let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
+            let authority = &after[..auth_end];
+            let rest = &after[auth_end..];
+            out.push_str(&tok[..scheme_end]);
+            if let Some(at_idx) = authority.rfind('@') {
+                out.push_str("[redacted-cred]@");
+                out.push_str(&authority[at_idx + 1..]);
+            } else {
+                out.push_str(authority);
+            }
+            if let Some(q_idx) = rest.find('?') {
+                let q_low = rest[q_idx + 1..].to_ascii_lowercase();
+                if q_low.contains("api_key=")
+                    || q_low.contains("apikey=")
+                    || q_low.contains("email=")
+                    || q_low.contains("token=")
+                    || q_low.contains("password=")
+                    || q_low.contains("secret=")
+                    || q_low.contains("%40")
+                    || q_low.contains('@')
+                {
+                    out.push_str(&rest[..q_idx]);
+                    out.push_str("?...[query-redacted]");
+                } else {
+                    out.push_str(rest);
+                }
+            } else {
+                out.push_str(rest);
+            }
+        } else if lower.contains("api_key=")
+            || lower.contains("apikey=")
+            || lower.contains("email=")
+            || lower.contains("token=")
+            || lower.contains("password=")
+            || lower.contains("secret=")
+            || lower.contains("%40")
+            || (trimmed.contains('@') && trimmed.contains('.') && !trimmed.contains("://"))
+        {
             out.push_str("[redacted-param]");
+        } else if (trimmed.len() >= 3
+            && trimmed.as_bytes()[0].is_ascii_alphabetic()
+            && trimmed.as_bytes()[1] == b':'
+            && matches!(trimmed.as_bytes()[2], b'\\' | b'/'))
+            || trimmed.starts_with("/Users/")
+            || trimmed.starts_with("/home/")
+            || trimmed.starts_with("/root/")
+            || trimmed.starts_with(r"\\")
+        {
+            let leaf = trimmed
+                .split(['\\', '/'])
+                .filter(|p| !p.is_empty())
+                .next_back()
+                .unwrap_or("[redacted-path]");
+            out.push_str(leaf);
         } else {
             out.push_str(tok);
         }
     }
     if out.len() > 260 {
-        out.truncate(257);
+        truncate_utf8_safe(&mut out, 257);
         out.push_str("...");
     }
     out
+}
+
+fn sanitize_entrez_err(err: &anyhow::Error) -> String {
+    sanitize_entrez_err_str(&format!("{:#}", err))
 }
 
 /// Computes nucleotide composition statistics `(gc_fraction, ambig_fraction, shannon_entropy)`.
@@ -1155,4 +1255,29 @@ pub fn generate_coleoptera_benchmark_cohort(
     }
 
     records
+}
+
+#[cfg(test)]
+mod entrez_tests {
+    use super::sanitize_entrez_err_str;
+
+    #[test]
+    fn sanitizes_entrez_errors_utf8_safely_and_redacts_secrets_and_paths() {
+        let msg = sanitize_entrez_err_str(
+            r"GET https://user:pw@eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&API_KEY=SECRET99&email=labs%40crvscience.com: Authorization: Bearer jwt-token-123 X-API-Key: k999 from C:\Users\alice\crvscience-labs\cache\a.xml",
+        );
+        assert!(msg.contains("efetch.fcgi?...[query-redacted]:"));
+        assert!(!msg.contains("SECRET99"));
+        assert!(!msg.contains("jwt-token-123"));
+        assert!(!msg.contains("k999"));
+        assert!(!msg.contains("alice"));
+        assert!(msg.contains("a.xml"));
+
+        // Ensure multi-byte UTF-8 characters spanning byte 257 never panic on truncation.
+        let mut long_utf8 = "x".repeat(256);
+        long_utf8.push_str("—αβγ—tail-text");
+        let trunc = sanitize_entrez_err_str(&long_utf8);
+        assert!(trunc.ends_with("..."));
+        assert!(trunc.len() <= 260);
+    }
 }

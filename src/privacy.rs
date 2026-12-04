@@ -28,7 +28,11 @@ pub fn web_root_dir() -> PathBuf {
 const REPO_MARKERS: [&str; 2] = ["crvscience-web", "crvscience-labs"];
 
 fn is_path_char(c: char) -> bool {
-    !(c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '<' | '>' | '|' | '(' | ')' | ',' | ';'))
+    !(c.is_whitespace()
+        || matches!(
+            c,
+            '"' | '\'' | '`' | '<' | '>' | '|' | '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';'
+        ))
 }
 
 /// Rewrite one absolute path token: repo-relative when it sits inside the repository,
@@ -147,14 +151,18 @@ pub struct MetadataContextFlag {
 }
 
 fn has_sensitive_cred_marker(lower: &str) -> bool {
-    const MARKERS: [&str; 10] = [
+    const MARKERS: [&str; 14] = [
         "api_key=",
         "apikey=",
+        "x-api-key=",
         "token=",
         "access_token=",
+        "auth_token=",
         "password=",
         "passwd=",
         "secret=",
+        "client_secret=",
+        "private_key=",
         "email=",
         "auth=",
         "%40",
@@ -162,8 +170,74 @@ fn has_sensitive_cred_marker(lower: &str) -> bool {
     MARKERS.iter().any(|m| lower.contains(m))
 }
 
+/// Redact compact JSON string values for sensitive credential keys in place
+/// (e.g. `{"api_key":"secret"}` -> `{"api_key":"[redacted-cred]"}`) while preserving
+/// valid JSON structure and surrounding punctuation.
+fn redact_compact_json_secrets(tok: &str) -> Option<String> {
+    const JSON_KEYS: [&str; 10] = [
+        "\"api_key\":",
+        "\"apikey\":",
+        "\"x-api-key\":",
+        "\"token\":",
+        "\"access_token\":",
+        "\"auth_token\":",
+        "\"password\":",
+        "\"secret\":",
+        "\"client_secret\":",
+        "\"authorization\":",
+    ];
+    let lower = tok.to_ascii_lowercase();
+    if !JSON_KEYS.iter().any(|k| lower.contains(k)) {
+        return None;
+    }
+    let bytes = tok.as_bytes();
+    let mut out = String::with_capacity(tok.len());
+    let mut i = 0usize;
+    let mut changed = false;
+    while i < bytes.len() {
+        if let Some(key) = JSON_KEYS
+            .iter()
+            .copied()
+            .find(|k| lower[i..].starts_with(k))
+        {
+            out.push_str(&tok[i..i + key.len()]);
+            i += key.len();
+            if i < bytes.len() && bytes[i] == b'"' {
+                out.push('"');
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                        i += 2;
+                        continue;
+                    }
+                    if bytes[i] == b'"' {
+                        break;
+                    }
+                    i += 1;
+                }
+                out.push_str("[redacted-cred]");
+                if i < bytes.len() && bytes[i] == b'"' {
+                    out.push('"');
+                    i += 1;
+                }
+                changed = true;
+                continue;
+            }
+        }
+        let ch = tok[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    changed.then_some(out)
+}
+
 fn looks_like_email_address(tok: &str) -> bool {
-    let Some((local, domain)) = tok.split_once('@') else {
+    let candidate = if tok.len() >= 7 && tok.as_bytes()[..7].eq_ignore_ascii_case(b"mailto:") {
+        &tok[7..]
+    } else {
+        tok
+    };
+    let Some((local, domain)) = candidate.split_once('@') else {
         return false;
     };
     !local.is_empty()
@@ -180,14 +254,22 @@ fn looks_like_email_address(tok: &str) -> bool {
 }
 
 fn redact_single_url_or_cred_token(tok: &str) -> String {
+    if let Some(json_redacted) = redact_compact_json_secrets(tok) {
+        return json_redacted;
+    }
     let lead_len = tok
         .bytes()
-        .take_while(|b| matches!(b, b'"' | b'\'' | b'(' | b'[' | b'<' | b'`'))
+        .take_while(|b| matches!(b, b'"' | b'\'' | b'(' | b'[' | b'{' | b'<' | b'`'))
         .count();
     let trail_len = tok[lead_len..]
         .bytes()
         .rev()
-        .take_while(|b| matches!(b, b'"' | b'\'' | b')' | b']' | b'>' | b'`' | b',' | b';' | b':'))
+        .take_while(|b| {
+            matches!(
+                b,
+                b'"' | b'\'' | b')' | b']' | b'}' | b'>' | b'`' | b',' | b';' | b':'
+            )
+        })
         .count();
     let core_end = tok.len().saturating_sub(trail_len);
     let prefix = &tok[..lead_len];
@@ -228,7 +310,11 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
 
         format!("{}{}{}", &core[..scheme_end], sanitized_authority, sanitized_rest)
     } else if has_sensitive_cred_marker(&core_lower) || looks_like_email_address(core) {
-        "[redacted-cred]".to_string()
+        if core_lower.starts_with("mailto:") && looks_like_email_address(core) {
+            "mailto:[redacted-cred]".to_string()
+        } else {
+            "[redacted-cred]".to_string()
+        }
     } else if let Some((k, v)) = core.split_once('=') {
         if looks_like_email_address(v) {
             format!("{}=[redacted-cred]", k)
@@ -237,12 +323,21 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
         }
     } else if let Some((k, v)) = core.split_once(':') {
         let k_lower = k.to_ascii_lowercase();
+        let k_clean = k_lower.trim_matches(|c: char| matches!(c, '"' | '\''));
         if !v.is_empty()
             && matches!(
-                k_lower.as_str(),
-                "x-api-key" | "api-key" | "authorization" | "bearer" | "basic"
+                k_clean,
+                "x-api-key"
+                    | "api-key"
+                    | "x-auth-token"
+                    | "authorization"
+                    | "proxy-authorization"
+                    | "cookie"
+                    | "set-cookie"
+                    | "bearer"
+                    | "basic"
             )
-            && !(k_lower == "authorization"
+            && !(matches!(k_clean, "authorization" | "proxy-authorization")
                 && (v.eq_ignore_ascii_case("bearer") || v.eq_ignore_ascii_case("basic")))
         {
             format!("{}:[redacted-cred]", k)
@@ -257,8 +352,9 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
 }
 
 /// Redact query-string credentials (`api_key=`, `token=`, `password=`, `secret=`, `email=`, `%40`),
-/// URL userinfo (`https://user:pass@host`), bare email addresses, and `Authorization` / `Bearer` /
-/// `Basic` / `X-API-Key` auth tokens from log lines while preserving whitespace and punctuation.
+/// URL userinfo (`https://user:pass@host`), bare/`mailto:` email addresses, compact JSON secret
+/// fields, and `Authorization` / `Proxy-Authorization` / `Bearer` / `Basic` / `X-API-Key` /
+/// `X-Auth-Token` / `Cookie` auth tokens from log lines while preserving whitespace and punctuation.
 pub fn redact_url_credentials(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let bytes = text.as_bytes();
@@ -283,7 +379,9 @@ pub fn redact_url_credentials(text: &str) -> String {
             i += 1;
         }
         let tok = &text[start..i];
-        let trimmed = tok.trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ':'));
+        let trimmed = tok.trim_matches(|c: char| {
+            matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | '{' | '}' | ':')
+        });
         if redact_next_auth_value {
             // Preserve `Bearer` / `Basic` scheme keywords after `Authorization:` and redact the token that follows.
             if trimmed.eq_ignore_ascii_case("bearer") || trimmed.eq_ignore_ascii_case("basic") {
@@ -291,12 +389,23 @@ pub fn redact_url_credentials(text: &str) -> String {
                 continue;
             }
             redact_next_auth_value = false;
-            let trail_len = tok
+            let lead_len = tok
+                .bytes()
+                .take_while(|b| matches!(b, b'"' | b'\'' | b'(' | b'[' | b'{' | b'<'))
+                .count();
+            let trail_len = tok[lead_len..]
                 .bytes()
                 .rev()
-                .take_while(|b| matches!(b, b'"' | b'\'' | b')' | b']' | b'>' | b',' | b';'))
+                .take_while(|b| {
+                    matches!(
+                        b,
+                        b'"' | b'\'' | b')' | b']' | b'}' | b'>' | b',' | b';'
+                    )
+                })
                 .count();
+            let prefix = &tok[..lead_len];
             let suffix = &tok[tok.len().saturating_sub(trail_len)..];
+            out.push_str(prefix);
             out.push_str("[redacted-cred]");
             out.push_str(suffix);
             continue;
@@ -305,8 +414,12 @@ pub fn redact_url_credentials(text: &str) -> String {
         if trimmed.eq_ignore_ascii_case("bearer")
             || trimmed.eq_ignore_ascii_case("basic")
             || trimmed.eq_ignore_ascii_case("authorization")
+            || trimmed.eq_ignore_ascii_case("proxy-authorization")
             || trimmed.eq_ignore_ascii_case("x-api-key")
+            || trimmed.eq_ignore_ascii_case("x-auth-token")
             || trimmed.eq_ignore_ascii_case("api-key")
+            || trimmed.eq_ignore_ascii_case("cookie")
+            || trimmed.eq_ignore_ascii_case("set-cookie")
         {
             out.push_str(tok);
             redact_next_auth_value = true;
@@ -314,7 +427,8 @@ pub fn redact_url_credentials(text: &str) -> String {
         }
 
         if let Some((k, v)) = trimmed.split_once(':') {
-            if k.eq_ignore_ascii_case("authorization")
+            if (k.eq_ignore_ascii_case("authorization")
+                || k.eq_ignore_ascii_case("proxy-authorization"))
                 && (v.eq_ignore_ascii_case("bearer") || v.eq_ignore_ascii_case("basic"))
             {
                 out.push_str(tok);
@@ -617,6 +731,10 @@ mod tests {
             redact_local_paths("root=/root/crvscience-labs/cache/a.fa json=\"C:\\\\Users\\\\alice\\\\crvscience-labs\\\\runs\\\\x.json\""),
             "root=cache/a.fa json=\"runs/x.json\""
         );
+        assert_eq!(
+            redact_local_paths("paths=[/home/alice/crvscience-labs/runs/r.json] obj={/Users/alice/tmp/a.fa} ext=[\\\\?\\C:\\Users\\alice\\crvscience-labs\\cache\\b.fa]"),
+            "paths=[runs/r.json] obj={a.fa} ext=[cache/b.fa]"
+        );
     }
 
     #[test]
@@ -644,6 +762,10 @@ mod tests {
         assert_eq!(
             redact_url_credentials("raw Authorization: my-raw-secret-token ok"),
             "raw Authorization: [redacted-cred] ok"
+        );
+        assert_eq!(
+            redact_url_credentials("quoted X-API-Key: \"quoted-key-1\" Proxy-Authorization: Basic dXNlcjpwdw== Cookie: sid=xyz999 mailto:ops@crvscience.com json={\"api_key\":\"jsonsecret\",\"ok\":1}"),
+            "quoted X-API-Key: \"[redacted-cred]\" Proxy-Authorization: Basic [redacted-cred] Cookie: [redacted-cred] mailto:[redacted-cred] json={\"api_key\":\"[redacted-cred]\",\"ok\":1}"
         );
         assert_eq!(
             redact_url_credentials("contact=labs@crvscience.com or labs@crvscience.com ok"),

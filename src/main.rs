@@ -48,7 +48,6 @@ use bio_suite::synteny::run_synteny_native_vs_minimap2_calibration;
 use bio_suite::tree_builder::run_tree_builder_native_vs_iqtree_calibration;
 use serde::Serialize;
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 fn emit_json_output<T: Serialize>(report: &T, duration_ms: u128, out_file: Option<&String>) {
@@ -57,19 +56,7 @@ fn emit_json_output<T: Serialize>(report: &T, duration_ms: u128, out_file: Optio
         Err(e) => fail_with_redacted_error("[bio-suite] Error: failed to serialize pipeline report", e),
     };
     if let Some(path) = out_file {
-        if let Some(parent) = PathBuf::from(path).parent() {
-            if !parent.as_os_str().is_empty() {
-                if let Err(e) = fs::create_dir_all(parent) {
-                    eprintln!(
-                        "[bio-suite] Error: failed to create output directory for {}: {}",
-                        bio_suite::privacy::redact_local_paths(path),
-                        bio_suite::privacy::redact_telemetry_line(&e.to_string())
-                    );
-                    std::process::exit(1);
-                }
-            }
-        }
-        if let Err(e) = fs::write(path, &json) {
+        if let Err(e) = bio_suite::fetch::write_file_atomic(Path::new(path), &json) {
             eprintln!(
                 "[bio-suite] Error: failed to write output file {}: {}",
                 bio_suite::privacy::redact_local_paths(path),
@@ -190,6 +177,29 @@ fn parse_modeltest_mode_arg(raw: &str) -> Result<ModelTestMode, String> {
     }
 }
 
+/// Extract the first positional argument after the subcommand (`args[2..]`), skipping known
+/// flags and their space-separated values so flags may appear either before or after positional
+/// operands (e.g., `bio-suite bgc-detect --out report.json genome.fasta`).
+fn extract_first_positional_arg<'a>(args: &'a [String], value_flags: &[&str]) -> Option<&'a str> {
+    let mut i = 2usize;
+    while i < args.len() {
+        let tok = args[i].as_str();
+        if tok == "--" {
+            return args.get(i + 1).map(|s| s.as_str());
+        }
+        if value_flags.contains(&tok) {
+            i += 2;
+            continue;
+        }
+        if tok.starts_with('-') {
+            i += 1;
+            continue;
+        }
+        return Some(tok);
+    }
+    None
+}
+
 /// Detect whether `args` requests top-level help (`Some(None)`) or subcommand-specific help
 /// (`Some(Some(topic))`), supporting both `bio-suite <cmd> --help` and `bio-suite help <cmd>`.
 fn resolve_help_target<'a>(args: &'a [String]) -> Option<Option<&'a str>> {
@@ -207,8 +217,17 @@ fn resolve_help_target<'a>(args: &'a [String]) -> Option<Option<&'a str>> {
             .filter(|t| !t.is_empty() && !t.starts_with('-'));
         return Some(topic);
     }
-    if !matches!(cmd, "supervisor" | "bio-suite-supervisor" | "gui" | "suite-gui")
-        && args.iter().skip(2).any(|a| a == "--help" || a == "-h")
+    if !matches!(
+        cmd,
+        "supervisor"
+            | "bio-suite-supervisor"
+            | "gui"
+            | "suite-gui"
+            | "align-view"
+            | "viewer"
+            | "aliview"
+            | "align-snapshot"
+    ) && args.iter().skip(2).any(|a| a == "--help" || a == "-h")
     {
         if matches!(cmd, "agent" | "pipeline") {
             if let Some(wf) = args
@@ -407,10 +426,12 @@ fn parse_mafft_native_args(args: &[String]) -> Result<MafftNativeCliOpts, String
     })
 }
 
-fn parse_mcmc_skyline_args(
+fn parse_mcmc_skyline_args_with_default_gens(
     args: &[String],
+    default_generations: usize,
 ) -> Result<bio_suite::mcmc_skyline::McmcSkylineConfig, String> {
-    let generations = cli_flag_parse_usize(args, &["--generations", "-g"])?.unwrap_or(10_000);
+    let generations =
+        cli_flag_parse_usize(args, &["--generations", "-g"])?.unwrap_or(default_generations);
     if generations < 100 {
         return Err(format!(
             "Option '--generations' must be >= 100, got {}",
@@ -437,6 +458,12 @@ fn parse_mcmc_skyline_args(
         enable_adna_deam_and_ry3: true,
         seed: 20261108,
     })
+}
+
+fn parse_mcmc_skyline_args(
+    args: &[String],
+) -> Result<bio_suite::mcmc_skyline::McmcSkylineConfig, String> {
+    parse_mcmc_skyline_args_with_default_gens(args, 10_000)
 }
 
 fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
@@ -526,10 +553,57 @@ fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
                    --cohort <name>          Load a built-in calibration cohort\n\
                -r, --region <start:end>     1-based column window to display\n\
                    --mode <view>            dna | aa | aa-compact | dual | ry3 | dayhoff6\n\
+                   --color <scheme>         conservation | clustal | zappo | taylor | hydrophobicity\n\
+                   --theme <name>           dark | light | publication\n\
+                   --variable-only          Highlight only non-consensus variable columns\n\
                    --gff <path>             External GFF3/GTF/BED annotation track\n\
                    --auto-focal             Automatically center on highest-signal focal window\n\
                    --snapshot-svg <svg>     Render headless publication vector SVG snapshot\n\
                    --snapshot-png <png>     Render headless PNG snapshot",
+        ),
+        "asgard-tier1" | "asgard-tier2" | "asgard-tier3" | "heimdall-tier1" | "heimdall-tier2"
+        | "heimdall-tier3" | "asgard-explore" | "asgard-blind-validate" | "asgard-synthesis" => Some(
+            "Usage: bio-suite asgard-tier{1|2|3} [--out <json>]\n\
+             \n\
+             Run Study #13 (Asgard Archaea / Heimdallarchaeia eukaryogenesis) Tier 1 exploratory,\n\
+             Tier 2 Dual-Pass SHA-256 blinded validation, or Tier 3 scientific synthesis (1.44 Mb).",
+        ),
+        "ncldv-tier1" | "ncldv-tier2" | "ncldv-tier3" | "giant-virus-tier1"
+        | "giant-virus-tier2" | "giant-virus-tier3" | "ncldv-explore"
+        | "ncldv-blind-validate" | "ncldv-synthesis" => Some(
+            "Usage: bio-suite ncldv-tier{1|2|3} [--out <json>]\n\
+             \n\
+             Run Study #14 (Giant DNA Viruses / Nucleocytoviricota chromatin & PolB) Tier 1–3 synthesis (1.50 Mb).",
+        ),
+        "mito-tier1" | "mito-tier2" | "mito-tier3" | "alphaproteo-tier1"
+        | "alphaproteo-tier2" | "alphaproteo-tier3" | "mito-explore"
+        | "mito-blind-validate" | "mito-synthesis" => Some(
+            "Usage: bio-suite mito-tier{1|2|3} [--out <json>]\n\
+             \n\
+             Run Study #15 (Alphaproteobacterial endosymbiosis & mitoribosome inversion) Tier 1–3 synthesis (1.52 Mb).",
+        ),
+        "coleoptera-function-skyline"
+        | "coleoptera-skyline"
+        | "primate-function-skyline"
+        | "primate-skyline"
+        | "rodent-function-skyline"
+        | "rodent-skyline"
+        | "rhinolophidae-asia-astral-skyline"
+        | "rhinolophus-skyline"
+        | "rhinolophus-astral-skyline"
+        | "anopheles-global-radiation"
+        | "anopheles-biosuite"
+        | "anopheles-skyline" => Some(
+            "Usage: bio-suite <clade-skyline-cmd> [OPTIONS]\n\
+             \n\
+             Run a clade functional phylogenomics & Bayesian coalescent skyline MCMC pipeline.\n\
+             \n\
+             OPTIONS:\n\
+               -g, --generations <N>        MCMC generations >= 100 (default: 10000; 25000 for anopheles-global-radiation)\n\
+                   --burnin-pct <val>       Burn-in percentage (0..90) or fraction (0.0..0.90) (default: 20)\n\
+                   --work-dir <dir>         Scratch working directory (default: system temp bio-suite dir)\n\
+                   --cache-dir <dir>        Override local Entrez cache directory\n\
+               -o, --out <json>             Write JSON report to <json>",
         ),
         "blastx-compare" | "cds-extract-calibration" | "runie-blastx-compare" => Some(
             "Usage: bio-suite blastx-compare [--cache-dir <dir>] [--out <json>]\n\
@@ -578,9 +652,9 @@ fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
              Emit the full JSON BIO_SUITE_TOOL_REGISTRY metadata table.",
         ),
         "commands" | "list-commands" => Some(
-            "Usage: bio-suite commands\n\
+            "Usage: bio-suite commands [--json] [--out <json>]\n\
              \n\
-             List all canonical bio-suite subcommands grouped by category.",
+             List all canonical bio-suite subcommands grouped by category (or emit JSON with --json).",
         ),
         _ => None,
     }
@@ -597,6 +671,15 @@ const CANONICAL_COMMANDS: &[&str] = &[
     "agent",
     "pipeline",
     "runie",
+    "asgard-tier1",
+    "asgard-tier2",
+    "asgard-tier3",
+    "ncldv-tier1",
+    "ncldv-tier2",
+    "ncldv-tier3",
+    "mito-tier1",
+    "mito-tier2",
+    "mito-tier3",
     "mafft-native",
     "align-compare",
     "modeltest",
@@ -635,6 +718,11 @@ const CANONICAL_COMMANDS: &[&str] = &[
     "blastx-compare",
     "timetree-compare",
     "mcmc-skyline",
+    "coleoptera-function-skyline",
+    "primate-function-skyline",
+    "rodent-function-skyline",
+    "rhinolophidae-asia-astral-skyline",
+    "anopheles-global-radiation",
     "hgt-scan",
     "bgc-mine",
     "pseudo-loss",
@@ -692,7 +780,7 @@ fn print_usage() {
     println!("GLOBAL OPTIONS:");
     println!("  -o, --out <path>          Write JSON/FASTA report to <path> (supports --out=<path>)");
     println!("      --cache-dir <dir>     Override local Entrez cache dir (default: BIO_SUITE_CACHE_DIR or workspace cache)");
-    println!("      --aligner <mode>      MSA backend for compatible pipelines: native | mafft");
+    println!("      --aligner <mode>      MSA backend for compatible pipelines: native | mafft | native-mafft | gotoh");
     println!("  -V, --version             Print bio-suite version and exit");
     println!("  -h, --help                Show this help text and exit");
     println!();
@@ -715,8 +803,25 @@ fn print_usage() {
     println!("  bio-suite agent <workflow>          (coi-barcode-cluster | chr1-unbiased-scan | ...)");
     println!("  bio-suite sweep                     [--burn-in] [--out runs/multi-pipeline-sweep-report.json]");
     println!("  bio-suite registry                  Print JSON tool registry ({} tools)", BIO_SUITE_TOOL_REGISTRY.len());
-    println!("  bio-suite commands                  List all canonical subcommands by category");
+    println!("  bio-suite commands [--json]         List all canonical subcommands by category");
     println!("  bio-suite help <command>            Show subcommand-specific options (or `<command> --help`)");
+}
+
+#[derive(Serialize)]
+struct CommandsCatalogJson {
+    version: &'static str,
+    total_commands: usize,
+    tool_registry_count: usize,
+    commands: &'static [&'static str],
+}
+
+fn build_commands_catalog_json() -> CommandsCatalogJson {
+    CommandsCatalogJson {
+        version: env!("CARGO_PKG_VERSION"),
+        total_commands: CANONICAL_COMMANDS.len(),
+        tool_registry_count: BIO_SUITE_TOOL_REGISTRY.len(),
+        commands: CANONICAL_COMMANDS,
+    }
 }
 
 fn print_commands_list() {
@@ -727,7 +832,8 @@ fn print_commands_list() {
     );
     println!("  Orchestration & GUI:   supervisor, gui, seqnet-runie, align-view, align-snapshot, extract-cds, fetch");
     println!("  RuNIE & Core Agents:   runie, agent, pipeline, sweep, burn-in, disease-atlas, dag-chain, hgt-scan, bgc-mine, bgc-detect, pseudo-loss, pan-cryptic, co-evo, chrom-condensate, clonal-synth, haplo-cluster");
-    println!("  Phylogenomics Cal.:    mafft-native, align-compare, modeltest, modeltest-compare, tree-compare, coalescent-compare, selection-compare, timetree-compare, mcmc-skyline, rp16-compare, mk-compare, super-blast, blastx-compare");
+    println!("  Tier 1-3 Syntheses:    asgard-tier1, asgard-tier2, asgard-tier3, ncldv-tier1, ncldv-tier2, ncldv-tier3, mito-tier1, mito-tier2, mito-tier3");
+    println!("  Phylogenomics Cal.:    mafft-native, align-compare, modeltest, modeltest-compare, tree-compare, coalescent-compare, selection-compare, timetree-compare, mcmc-skyline, coleoptera-function-skyline, primate-function-skyline, rodent-function-skyline, rhinolophidae-asia-astral-skyline, anopheles-global-radiation, rp16-compare, mk-compare, super-blast, blastx-compare");
     println!("  Structure & Omics Cal.: orthology-compare, synteny-compare, gene-compare, hmm-compare, nonb-dna-compare, rna-fold-compare, na-1d2d3d-compare, pocket-dock-compare, pangenome-compare, amr-compare, bgc-compare, relax-compare, anm-compare, codon-opt-compare, repeat-motif-compare, kabsch-tm-compare, dca-compare, popgen-compare, chrom-compare, clonal-compare, finemap-compare, mr-compare, splicing-crispr-compare, complexity-compare");
     println!("  Introspection:         registry, commands, version, help");
 }
@@ -1150,8 +1256,11 @@ fn dispatch_pipeline(
             let ws_root = resolve_workspace_root();
             let fasta = match cli_flag_value(args, &["--input", "-i"]) {
                 Ok(Some(v)) => v,
-                Ok(None) => match args.get(2).filter(|a| !a.starts_with('-')) {
-                    Some(v) => v.clone(),
+                Ok(None) => match extract_first_positional_arg(
+                    args,
+                    &["--out", "-o", "--cache-dir", "--aligner", "--input", "-i"],
+                ) {
+                    Some(v) => v.to_string(),
                     None => {
                         eprintln!("Usage: bio-suite bgc-detect <genome.fasta> [--out runs/bgc-detect.json]");
                         std::process::exit(2);
@@ -1689,8 +1798,15 @@ fn dispatch_pipeline(
                     .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("coleoptera_work")),
                 Err(e) => fail_arg_error(&e),
             };
-            let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
-            eprintln!("[bio-suite] Launching Coleoptera 6-Family Functional Phylogenomics & 3-PopSet Bayesian Skyline MCMC (G=10,000, burn-in=20%)...");
+            let cfg = match parse_mcmc_skyline_args_with_default_gens(args, 10_000) {
+                Ok(c) => c,
+                Err(e) => fail_arg_error(&e),
+            };
+            eprintln!(
+                "[bio-suite] Launching Coleoptera 6-Family Functional Phylogenomics & 3-PopSet Bayesian Skyline MCMC (G={}, burn-in={:.0}%)...",
+                cfg.generations,
+                cfg.burnin_fraction * 100.0
+            );
             let report = bio_suite::mcmc_skyline::run_coleoptera_function_skyline_pipeline(&work_dir, cfg);
             emit_json_output(&report, report.native_total_cpu_ms, Some(target_out));
         }
@@ -1703,8 +1819,15 @@ fn dispatch_pipeline(
                     .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("primate_work")),
                 Err(e) => fail_arg_error(&e),
             };
-            let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
-            eprintln!("[bio-suite] Launching Primate Africa-to-Americas Radiation & 3-PopSet Bayesian Skyline MCMC (G=10,000, burn-in=20%)...");
+            let cfg = match parse_mcmc_skyline_args_with_default_gens(args, 10_000) {
+                Ok(c) => c,
+                Err(e) => fail_arg_error(&e),
+            };
+            eprintln!(
+                "[bio-suite] Launching Primate Africa-to-Americas Radiation & 3-PopSet Bayesian Skyline MCMC (G={}, burn-in={:.0}%)...",
+                cfg.generations,
+                cfg.burnin_fraction * 100.0
+            );
             let report = bio_suite::mcmc_skyline::run_primate_function_skyline_pipeline(&work_dir, cfg);
             emit_json_output(&report, report.native_total_cpu_ms, Some(target_out));
         }
@@ -1717,8 +1840,15 @@ fn dispatch_pipeline(
                     .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("rodent_work")),
                 Err(e) => fail_arg_error(&e),
             };
-            let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
-            eprintln!("[bio-suite] Launching Rodent North America Radiation & 3-PopSet Bayesian Skyline MCMC (G=10,000, burn-in=20%)...");
+            let cfg = match parse_mcmc_skyline_args_with_default_gens(args, 10_000) {
+                Ok(c) => c,
+                Err(e) => fail_arg_error(&e),
+            };
+            eprintln!(
+                "[bio-suite] Launching Rodent North America Radiation & 3-PopSet Bayesian Skyline MCMC (G={}, burn-in={:.0}%)...",
+                cfg.generations,
+                cfg.burnin_fraction * 100.0
+            );
             let report = bio_suite::mcmc_skyline::run_rodent_function_skyline_pipeline(&work_dir, cfg);
             emit_json_output(&report, report.native_total_cpu_ms, Some(target_out));
         }
@@ -1732,8 +1862,15 @@ fn dispatch_pipeline(
                 Err(e) => fail_arg_error(&e),
             };
             let ws_root = resolve_workspace_root();
-            let cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
-            eprintln!("[bio-suite] Launching Asian Horseshoe Bat (Rhinolophidae) Radiation, 18-Locus Quartet Coalescent (Native vs. *ASTRAL v5.7.8) & 3-PopSet Bayesian Skyline MCMC (G=10,000, burn-in=20%)...");
+            let cfg = match parse_mcmc_skyline_args_with_default_gens(args, 10_000) {
+                Ok(c) => c,
+                Err(e) => fail_arg_error(&e),
+            };
+            eprintln!(
+                "[bio-suite] Launching Asian Horseshoe Bat (Rhinolophidae) Radiation, 18-Locus Quartet Coalescent (Native vs. *ASTRAL v5.7.8) & 3-PopSet Bayesian Skyline MCMC (G={}, burn-in={:.0}%)...",
+                cfg.generations,
+                cfg.burnin_fraction * 100.0
+            );
             let report = bio_suite::mcmc_skyline::run_rhinolophidae_asia_astral_skyline_pipeline(&work_dir, &ws_root, cfg);
             emit_json_output(&report, report.native_total_cpu_ms, Some(target_out));
         }
@@ -1746,10 +1883,14 @@ fn dispatch_pipeline(
                     .unwrap_or_else(|| bio_suite::privacy::default_scratch_dir("anopheles_work")),
                 Err(e) => fail_arg_error(&e),
             };
-            let mut cfg = bio_suite::mcmc_skyline::McmcSkylineConfig::default();
-            cfg.generations = 25_000;
-            cfg.burnin_fraction = 0.20;
-            eprintln!("[bio-suite] Launching 100% Native Rust (bio-suite Only) Global Radiation of Anopheles Mosquitoes (64 spp. 18-locus supermatrix, B=1,000 UFBoot, 11,436,768-quartet MSC, 4-family Goldman-Yang dN/dS & 12-PopSet 25,000-gen Bayesian Skyline MCMC)...");
+            let cfg = match parse_mcmc_skyline_args_with_default_gens(args, 25_000) {
+                Ok(c) => c,
+                Err(e) => fail_arg_error(&e),
+            };
+            eprintln!(
+                "[bio-suite] Launching 100% Native Rust (bio-suite Only) Global Radiation of Anopheles Mosquitoes (64 spp. 18-locus supermatrix, B=1,000 UFBoot, 11,436,768-quartet MSC, 4-family Goldman-Yang dN/dS & 12-PopSet {}-gen Bayesian Skyline MCMC)...",
+                cfg.generations
+            );
             let report = bio_suite::anopheles_biosuite::run_anopheles_global_radiation_biosuite_pipeline(&work_dir, &cache.cache_dir, cfg);
             emit_json_output(&report, report.native_total_wall_clock_ms, Some(target_out));
         }
@@ -1768,16 +1909,9 @@ fn dispatch_pipeline(
 }
 
 fn resolve_cache_manager(args: &[String]) -> Result<PoliteCacheManager, String> {
-    if let Some(dir) = cli_flag_value(args, &["--cache-dir"])? {
-        return Ok(PoliteCacheManager::new(PathBuf::from(dir)));
-    }
-    if let Ok(env_dir) = env::var("BIO_SUITE_CACHE_DIR") {
-        let trimmed = env_dir.trim();
-        if !trimmed.is_empty() {
-            return Ok(PoliteCacheManager::new(PathBuf::from(trimmed)));
-        }
-    }
-    Ok(PoliteCacheManager::default_workspace_cache())
+    let cli_override = cli_flag_value(args, &["--cache-dir"])?.map(PathBuf::from);
+    let dir = PoliteCacheManager::resolve_default_cache_dir(cli_override.as_deref());
+    Ok(PoliteCacheManager::with_dir_lazy(dir))
 }
 
 fn main() {
@@ -1825,7 +1959,15 @@ fn main() {
             return;
         }
         "commands" | "list-commands" => {
-            print_commands_list();
+            if args.iter().skip(2).any(|a| a == "--json") {
+                let out_file = match cli_flag_value(&args, &["--out", "-o"]) {
+                    Ok(v) => v,
+                    Err(e) => fail_arg_error(&e),
+                };
+                emit_json_output(&build_commands_catalog_json(), 0, out_file.as_ref());
+            } else {
+                print_commands_list();
+            }
             return;
         }
         "registry" => {
@@ -1900,11 +2042,11 @@ fn main() {
             }
         }
         "fetch" => {
-            let target = args
-                .get(2)
-                .filter(|a| !a.starts_with('-'))
-                .map(|s| s.as_str())
-                .unwrap_or("coi-barcodes");
+            let target = extract_first_positional_arg(
+                &args,
+                &["--out", "-o", "--cache-dir", "--aligner"],
+            )
+            .unwrap_or("coi-barcodes");
             match target {
                 "coi-barcodes" => match cache.fetch_carnivora_coi_panel() {
                     Ok(records) => {
@@ -2077,10 +2219,12 @@ fn main() {
 #[cfg(test)]
 mod cli_tests {
     use super::{
-        cli_flag_value, levenshtein_distance, parse_aligner_mode_arg, parse_extract_cds_args,
-        parse_mafft_native_args, parse_mcmc_skyline_args, parse_modeltest_mode_arg,
+        build_commands_catalog_json, cli_flag_value, extract_first_positional_arg,
+        levenshtein_distance, parse_aligner_mode_arg, parse_extract_cds_args,
+        parse_mafft_native_args, parse_mcmc_skyline_args,
+        parse_mcmc_skyline_args_with_default_gens, parse_modeltest_mode_arg,
         parse_seqnet_runie_args, resolve_help_target, subcommand_help_text,
-        suggest_closest_command,
+        suggest_closest_command, CANONICAL_COMMANDS,
     };
     use bio_suite::modeltest::ModelTestMode;
     use bio_suite::phylo::AlignerMode;
@@ -2286,7 +2430,73 @@ mod cli_tests {
         assert_eq!(resolve_help_target(&agent_help), Some(Some("modeltest")));
         let supervisor_passthrough = sv(&["bio-suite", "supervisor", "--help"]);
         assert_eq!(resolve_help_target(&supervisor_passthrough), None);
+        let align_passthrough = sv(&["bio-suite", "align-view", "--help"]);
+        assert_eq!(resolve_help_target(&align_passthrough), None);
         let normal_run = sv(&["bio-suite", "runie", "--out", "r.json"]);
         assert_eq!(resolve_help_target(&normal_run), None);
+    }
+
+    #[test]
+    fn extracts_positional_args_past_leading_flags_and_supports_tier3_and_skyline_help() {
+        let bgc_flag_first = sv(&[
+            "bio-suite",
+            "bgc-detect",
+            "--out",
+            "runs/out.json",
+            "genome.fasta",
+        ]);
+        assert_eq!(
+            extract_first_positional_arg(
+                &bgc_flag_first,
+                &["--out", "-o", "--cache-dir", "--aligner", "--input", "-i"]
+            ),
+            Some("genome.fasta")
+        );
+        let fetch_eq_flag = sv(&[
+            "bio-suite",
+            "fetch",
+            "--out=runs/chr1.json",
+            "chr1-section-a",
+        ]);
+        assert_eq!(
+            extract_first_positional_arg(&fetch_eq_flag, &["--out", "-o", "--cache-dir", "--aligner"]),
+            Some("chr1-section-a")
+        );
+
+        let anoph_default = parse_mcmc_skyline_args_with_default_gens(
+            &sv(&["bio-suite", "anopheles-global-radiation"]),
+            25_000,
+        )
+        .expect("default anopheles generations");
+        assert_eq!(anoph_default.generations, 25_000);
+        let anoph_override = parse_mcmc_skyline_args_with_default_gens(
+            &sv(&["bio-suite", "anopheles-global-radiation", "-g", "12000", "--burnin-pct=15"]),
+            25_000,
+        )
+        .expect("overridden anopheles generations");
+        assert_eq!(anoph_override.generations, 12_000);
+        assert!((anoph_override.burnin_fraction - 0.15).abs() < 1e-12);
+
+        for cmd in [
+            "asgard-tier3",
+            "ncldv-tier3",
+            "mito-tier3",
+            "coleoptera-function-skyline",
+            "anopheles-global-radiation",
+        ] {
+            assert!(CANONICAL_COMMANDS.contains(&cmd), "missing canonical command {}", cmd);
+            assert!(
+                subcommand_help_text(cmd).is_some(),
+                "missing help text for {}",
+                cmd
+            );
+        }
+        let catalog = build_commands_catalog_json();
+        assert_eq!(catalog.total_commands, CANONICAL_COMMANDS.len());
+        assert_eq!(
+            catalog.tool_registry_count,
+            bio_suite::genome_target::BIO_SUITE_TOOL_REGISTRY.len()
+        );
+        assert!(catalog.tool_registry_count > 0);
     }
 }

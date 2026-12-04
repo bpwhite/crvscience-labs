@@ -22,9 +22,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static ATOMIC_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// Write a cache payload atomically via a unique sibling temp file and rename so concurrent
-/// readers or interrupted runs never observe truncated FASTA cache artifacts.
-pub(crate) fn write_cache_file_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
+/// Write a text payload atomically via a unique sibling temp file and rename so concurrent
+/// readers or interrupted runs never observe truncated cache or CLI report artifacts.
+pub fn write_file_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;
@@ -59,6 +59,12 @@ pub(crate) fn write_cache_file_atomic(path: &Path, contents: &str) -> std::io::R
             Err(first_err)
         }
     }
+}
+
+/// Returns true for transient HTTP status codes (408 timeout, 429 rate-limit, 5xx server errors)
+/// that warrant exponential-backoff retry against NCBI E-utilities.
+pub(crate) fn is_retryable_http_status(code: u16) -> bool {
+    matches!(code, 408 | 429) || code >= 500
 }
 
 const NCBI_EUTILS_BASE: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
@@ -216,14 +222,40 @@ impl PoliteCacheManager {
         Self { cache_dir: dir }
     }
 
-    /// Resolve the canonical `crvscience-labs/cache` directory whether invoked from workspace root or `crvscience-labs/`.
-    pub fn default_workspace_cache() -> Self {
+    /// Construct a cache manager without eagerly creating `cache_dir` on disk (useful for
+    /// `--help`, `--version`, and read-only subcommands); directory creation happens on write.
+    pub fn with_dir_lazy(cache_dir: impl AsRef<Path>) -> Self {
+        Self {
+            cache_dir: cache_dir.as_ref().to_path_buf(),
+        }
+    }
+
+    /// Resolve the canonical cache directory path following the shared CLI precedence:
+    /// explicit `--cache-dir` override > non-empty `BIO_SUITE_CACHE_DIR` env var >
+    /// `crvscience-labs/cache` (when invoked from the workspace root) > `cache`.
+    pub fn resolve_default_cache_dir(cli_override: Option<&Path>) -> PathBuf {
+        if let Some(dir) = cli_override {
+            if !dir.as_os_str().is_empty() {
+                return dir.to_path_buf();
+            }
+        }
+        if let Ok(env_dir) = std::env::var("BIO_SUITE_CACHE_DIR") {
+            let trimmed = env_dir.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed);
+            }
+        }
         let ws_cache = Path::new("crvscience-labs").join("cache");
         if ws_cache.exists() || Path::new("crvscience-labs").join("Cargo.toml").exists() {
-            Self::new(ws_cache)
+            ws_cache
         } else {
-            Self::new("cache")
+            PathBuf::from("cache")
         }
+    }
+
+    /// Resolve the canonical `crvscience-labs/cache` directory whether invoked from workspace root or `crvscience-labs/`.
+    pub fn default_workspace_cache() -> Self {
+        Self::new(Self::resolve_default_cache_dir(None))
     }
 
     fn cache_key_path(&self, key: &str, ext: &str) -> PathBuf {
@@ -265,7 +297,7 @@ impl PoliteCacheManager {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
-        let _ = fs::write(&lock_path, updated_ms.to_string());
+        let _ = write_file_atomic(&lock_path, &updated_ms.to_string());
     }
 
     /// Fetch a nucleotide slice from NCBI Entrez `efetch.fcgi` with cache-first lookup.
@@ -277,6 +309,13 @@ impl PoliteCacheManager {
         family: &str,
         gene: &str,
     ) -> Result<FastaRecord, String> {
+        // Parse & validate "ACCESSION:START-STOP" or plain "ACCESSION" before touching disk or network.
+        let (acc, seq_start, seq_stop) = parse_accession_spec(accession_spec)?;
+        let min_expected_len = match (seq_start, seq_stop) {
+            (Some(s), Some(e)) => e.saturating_sub(s).saturating_add(1).min(100),
+            _ => 100,
+        };
+
         let cache_file = self.cache_key_path(accession_spec, "fasta");
         if cache_file.exists() {
             if let Ok(raw) = fs::read_to_string(&cache_file) {
@@ -298,9 +337,6 @@ impl PoliteCacheManager {
             }
         }
 
-        // Parse & validate "ACCESSION:START-STOP" or plain "ACCESSION"
-        let (acc, seq_start, seq_stop) = parse_accession_spec(accession_spec)?;
-
         let ncbi_api_key = std::env::var("NCBI_API_KEY")
             .ok()
             .map(|k| k.trim().to_string())
@@ -318,7 +354,7 @@ impl PoliteCacheManager {
             url.push_str(&format!("&api_key={}", key));
         }
 
-        // Retry with exponential backoff on transient 429/5xx
+        // Retry with exponential backoff on transient 408/429/5xx or transport errors; fail fast on 4xx.
         let mut last_err = String::new();
         for attempt in 0..3 {
             if attempt > 0 {
@@ -339,8 +375,8 @@ impl PoliteCacheManager {
                 Ok(resp) => match resp.into_string() {
                     Ok(body) => {
                         if let Some((desc, seq)) = parse_single_fasta(&body) {
-                            if seq.len() >= 100 {
-                                let _ = write_cache_file_atomic(&cache_file, &body);
+                            if seq.len() >= min_expected_len {
+                                let _ = write_file_atomic(&cache_file, &body);
                                 return Ok(FastaRecord {
                                     id: accession_spec.to_string(),
                                     accession: accession_spec.to_string(),
@@ -360,6 +396,13 @@ impl PoliteCacheManager {
                         last_err = format_sanitized_fetch_error(accession_spec, &e.to_string());
                     }
                 },
+                Err(ureq::Error::Status(code, resp)) => {
+                    let detail = format!("status code {} ({})", code, resp.status_text());
+                    last_err = format_sanitized_fetch_error(accession_spec, &detail);
+                    if !is_retryable_http_status(code) {
+                        break;
+                    }
+                }
                 Err(e) => {
                     last_err = format_sanitized_fetch_error(accession_spec, &e.to_string());
                 }
@@ -810,10 +853,10 @@ mod fasta_parser_tests {
         let dir = crate::privacy::default_scratch_dir("fetch_atomic_test")
             .join(format!("pid_{}", std::process::id()));
         let target = dir.join("entry.fasta");
-        write_cache_file_atomic(&target, ">ACC1\nACGTACGT\n").expect("initial atomic write");
+        write_file_atomic(&target, ">ACC1\nACGTACGT\n").expect("initial atomic write");
         assert_eq!(fs::read_to_string(&target).unwrap(), ">ACC1\nACGTACGT\n");
 
-        write_cache_file_atomic(&target, ">ACC1\nTTTTGGGG\n").expect("overwrite atomic write");
+        write_file_atomic(&target, ">ACC1\nTTTTGGGG\n").expect("overwrite atomic write");
         assert_eq!(fs::read_to_string(&target).unwrap(), ">ACC1\nTTTTGGGG\n");
 
         let leftover_tmp = fs::read_dir(&dir)
@@ -822,5 +865,33 @@ mod fasta_parser_tests {
             .any(|e| e.file_name().to_string_lossy().contains(".tmp."));
         assert!(!leftover_tmp, "no .tmp.* files should remain after atomic rename");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn classifies_retryable_http_status_and_validates_before_disk_or_network() {
+        assert!(is_retryable_http_status(408));
+        assert!(is_retryable_http_status(429));
+        assert!(is_retryable_http_status(500));
+        assert!(is_retryable_http_status(503));
+        assert!(!is_retryable_http_status(400));
+        assert!(!is_retryable_http_status(403));
+        assert!(!is_retryable_http_status(404));
+
+        let custom = Path::new("custom/cache/dir");
+        assert_eq!(
+            PoliteCacheManager::resolve_default_cache_dir(Some(custom)),
+            custom
+        );
+
+        let lazy_dir = crate::privacy::default_scratch_dir("fetch_lazy_never_created")
+            .join(format!("pid_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&lazy_dir);
+        let mgr = PoliteCacheManager::with_dir_lazy(&lazy_dir);
+        assert!(!lazy_dir.exists(), "with_dir_lazy must not eagerly create cache_dir");
+        let err = mgr
+            .fetch_ncbi_fasta_slice("NC_003427.1:900-100", "Taxon", "Common", "Fam", "COX1")
+            .expect_err("inverted coordinate slice must fail fast before network");
+        assert!(err.contains("1 <= start <= stop"));
+        assert!(!lazy_dir.exists(), "invalid accession spec must not create cache_dir");
     }
 }

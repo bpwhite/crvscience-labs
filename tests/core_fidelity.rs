@@ -3336,5 +3336,146 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
     );
 }
 
+fn normalize_rel_posix(rel_posix: &str) -> Option<String> {
+    let mut stack: Vec<&str> = Vec::new();
+    for seg in rel_posix.split('/').filter(|s| !s.is_empty() && *s != ".") {
+        if seg == ".." {
+            stack.pop()?;
+        } else {
+            stack.push(seg);
+        }
+    }
+    Some(stack.join("/"))
+}
+
+fn path_exists_exact_case(root: &Path, rel_posix: &str) -> bool {
+    let Some(norm) = normalize_rel_posix(rel_posix) else {
+        return false;
+    };
+    let mut cur = root.to_path_buf();
+    for seg in norm.split('/').filter(|s| !s.is_empty()) {
+        let Ok(entries) = fs::read_dir(&cur) else {
+            return false;
+        };
+        let found = entries
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy() == seg);
+        if !found {
+            return false;
+        }
+        cur.push(seg);
+    }
+    cur.exists()
+}
+
+fn extract_markdown_link_targets(md: &str) -> Vec<String> {
+    let bytes = md.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b']' && i + 1 < bytes.len() && bytes[i + 1] == b'(' {
+            let start = i + 2;
+            let mut j = start;
+            let mut depth = 1usize;
+            while j < bytes.len() && depth > 0 {
+                match bytes[j] {
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    b'\n' | b'\r' => break,
+                    _ => {}
+                }
+                if depth > 0 {
+                    j += 1;
+                }
+            }
+            if depth == 0 && j > start {
+                let raw = md[start..j].trim();
+                let target = raw
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .trim_matches(|c| matches!(c, '<' | '>'));
+                if !target.is_empty() {
+                    out.push(target.to_string());
+                }
+            }
+            i = j.saturating_add(1);
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+#[test]
+fn test_docs_relative_markdown_links_match_exact_case() {
+    let root = repo_root();
+    // Prefer `git ls-files` as the authoritative case-sensitive index served by GitHub/Codeberg/GitLab,
+    // since Windows NTFS working trees can retain legacy lowercase names under `core.ignorecase`.
+    let tracked_index: Option<std::collections::HashSet<String>> = Command::new("git")
+        .arg("-C")
+        .arg(&root)
+        .args(["ls-files"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .map(|l| l.trim().replace('\\', "/"))
+                .filter(|l| !l.is_empty())
+                .collect()
+        });
+
+    let doc_files = [
+        "README.md",
+        "RUNIE_CHANGELOG.md",
+        "docs/DISCOVERIES_AND_CRITICAL_REPORTS.md",
+        "docs/RUNIE_ARCHITECTURE_AND_STUDIES.md",
+        "docs/SUPERVISOR_AND_GUI_GUIDE.md",
+        "docs/TOOL_BENCHMARK_MATRIX.md",
+        "docs/VALIDATION_AND_CALIBRATION_PROCESS.md",
+    ];
+    let mut broken = Vec::new();
+    for doc_rel in doc_files {
+        let full = root.join(doc_rel);
+        let content = fs::read_to_string(&full)
+            .unwrap_or_else(|e| panic!("Failed reading {}: {}", doc_rel, e));
+        let base_dir = Path::new(doc_rel).parent().unwrap_or_else(|| Path::new(""));
+        for target in extract_markdown_link_targets(&content) {
+            if target.starts_with("http://")
+                || target.starts_with("https://")
+                || target.starts_with("mailto:")
+                || target.starts_with('#')
+            {
+                continue;
+            }
+            let path_only = target.split('#').next().unwrap_or("");
+            if path_only.is_empty() {
+                continue;
+            }
+            let combined = if base_dir.as_os_str().is_empty() {
+                path_only.to_string()
+            } else {
+                format!("{}/{}", base_dir.to_string_lossy().replace('\\', "/"), path_only)
+            };
+            let ok = match &tracked_index {
+                Some(index) => normalize_rel_posix(&combined)
+                    .map(|norm| index.contains(&norm))
+                    .unwrap_or(false),
+                None => path_exists_exact_case(&root, &combined),
+            };
+            if !ok {
+                broken.push(format!("{}: {} (resolved {})", doc_rel, target, combined));
+            }
+        }
+    }
+    assert!(
+        broken.is_empty(),
+        "Broken or case-mismatched relative markdown links (404 on Linux/GitHub/Codeberg/GitLab): {:#?}",
+        broken
+    );
+}
+
 
 

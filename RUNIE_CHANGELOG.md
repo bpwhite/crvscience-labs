@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.26` — December 2026)
+## Summary Telemetry (`v2.0.27` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **61 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-061`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **62 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-062`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,23 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.27`] — 2026-12-03 — CLI Ergonomics, Bracket/JSON/Header Privacy Redaction, `seqnet` UTF-8-Safe Entrez Error Hygiene, Lazy Shared Cache Resolution, Fail-Fast HTTP 4xx & Automated Case-Sensitive 6-Doc Link Guardrail (`RN-2026-062`)
+
+- **Entry ID**: `RN-2026-062`
+- **Affected Modules, Binaries, Tests & Docs**: `src/privacy.rs` (`is_path_char`, `has_sensitive_cred_marker`, `redact_compact_json_secrets`, `looks_like_email_address`, `redact_single_url_or_cred_token`, `redact_url_credentials`, `privacy::tests`), `seqnet/src/entrez.rs` (`truncate_utf8_safe`, `sanitize_entrez_err_str`, `sanitize_entrez_err`, `entrez_tests`), `src/fetch.rs` (`write_file_atomic`, `is_retryable_http_status`, `PoliteCacheManager::{with_dir_lazy,resolve_default_cache_dir,wait_for_polite_slot,fetch_ncbi_fasta_slice}`, `fasta_parser_tests`), `src/main.rs` (`emit_json_output`, `extract_first_positional_arg`, `resolve_help_target`, `parse_mcmc_skyline_args_with_default_gens`, `subcommand_help_text`, `CANONICAL_COMMANDS`, `build_commands_catalog_json`, `cli_tests`), `src/bin/bio_suite_supervisor.rs`, `src/bin/runie_align_view.rs`, `tests/core_fidelity.rs` (`test_docs_relative_markdown_links_match_exact_case`), `README.md`, `RUNIE_CHANGELOG.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, `docs/DISCOVERIES_AND_CRITICAL_REPORTS.md`
+- **Gap Identified**:
+  1. In `src/privacy.rs`, `is_path_char` did not treat `[`, `]`, `{`, or `}` as delimiters, so bracketed/JSON-object Unix home paths (`[/home/alice/...]`, `{/Users/alice/...}`), extended Windows paths (`[\\?\C:\...]`), and `file:///` URIs skipped `at_boundary` and escaped redaction; `redact_url_credentials` also missed `mailto:` addresses, compact JSON credential keys (`"api_key":"..."`), `Proxy-Authorization`/`X-Auth-Token`/`Cookie`/`Set-Cookie` headers, and dropped leading quotes when redacting quoted auth tokens. In `seqnet/src/entrez.rs`, `sanitize_entrez_err` truncated via raw byte index `out.truncate(257)` (panicking on multi-byte UTF-8 characters spanning byte 257) and used case-sensitive `api_key=`/`email=` checks that missed uppercase query keys, auth headers, URL userinfo, and local paths.
+  2. In `src/fetch.rs`, `fetch_ncbi_fasta_slice` touched disk cache before validating `parse_accession_spec`, retried non-transient HTTP 4xx errors across 4.5 s of backoff, wrote `.ncbi_rate_limit.stamp` non-atomically, and rejected valid `< 100 bp` coordinate slices; `src/bin/bio_suite_supervisor.rs` and `src/bin/runie_align_view.rs` diverged from `bio-suite` cache resolution and eagerly created `cache/` directories on `--help` / `--version`.
+  3. In `src/main.rs`, README-featured Tier 1–3 syntheses (`asgard-tier1..3`, `ncldv-tier1..3`, `mito-tier1..3`) and clade skyline commands (`coleoptera-function-skyline`, `primate-function-skyline`, `rodent-function-skyline`, `rhinolophidae-asia-astral-skyline`, `anopheles-global-radiation`) were absent from `CANONICAL_COMMANDS` / `subcommand_help_text` (returning exit code 2 on `--help`) and ignored `--generations` / `--burnin-pct`; `bgc-detect` and `fetch` failed if flags preceded the positional argument; `align-view --help` was intercepted with a shorter subset; `emit_json_output` wrote `--out` files non-atomically; and `commands` lacked `--json` machine-readable output.
+  4. Across the 6 documentation files, 4 relative markdown links in `README.md` (`docs/tool_benchmark_matrix.md`, `runie_changelog.md`, `docs/validation_and_calibration_process.md`) and `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md` (`../runie_changelog.md`) had lowercase casing that 404s on case-sensitive Git hosts, alongside stale `v2.0.12` / `VAL-SET-074` / `47`-intervention summary counters.
+- **Implementation**:
+  - Hardened `src/privacy.rs` (`is_path_char` bracket/brace delimiters, `mailto:`, compact JSON secret keys, `Proxy-Authorization`/`X-Auth-Token`/`Cookie`/`Set-Cookie` headers, and quote-preserving token redaction) and upgraded `seqnet/src/entrez.rs::sanitize_entrez_err` to UTF-8-safe `truncate_utf8_safe` + case-insensitive secret/header/userinfo/path redaction with unit tests.
+  - Exported `fetch::write_file_atomic` (wired into `.ncbi_rate_limit.stamp` and `main.rs::emit_json_output`), added `PoliteCacheManager::{resolve_default_cache_dir,with_dir_lazy}` shared across `bio-suite`, `bio-suite-supervisor`, and `runie-align-view`, validated accession specs before disk/network access, added `is_retryable_http_status` fail-fast handling for non-retryable 4xx responses, and scaled `min_expected_len` for requested short coordinate slices.
+  - Upgraded `src/main.rs` with `extract_first_positional_arg` (fixing flag-before-positional `bgc-detect`/`fetch`), `parse_mcmc_skyline_args_with_default_gens` across all 5 clade skyline subcommands, full `CANONICAL_COMMANDS` + `subcommand_help_text` coverage for Tier 1–3 & clade skyline workflows, `bio-suite commands --json [--out <path>]`, synced `--aligner` usage text, and `align-view --help` passthrough to `run_align_viewer_cli`.
+  - Fixed all 4 case-mismatched 404 relative doc links, synchronized `v2.0.27` / `RN-2026-062` / `VAL-SET-001`–`VAL-SET-075` telemetry across `README.md`, `RUNIE_CHANGELOG.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, and `docs/DISCOVERIES_AND_CRITICAL_REPORTS.md`, and added `test_docs_relative_markdown_links_match_exact_case` in `tests/core_fidelity.rs`.
+
+---
 
 ### [`v2.0.26`] — 2026-12-03 — Workspace-Wide `seqnet` NaN-Safe Float Total-Order Migration, Core Panic-Safety Fixes (`modeltest`, `pocket_dock`, `phylo`, `prng_util`), `mcmc_skyline` Capacity Hygiene & Expanded `core_fidelity` Guardrails (`RN-2026-061`)
 

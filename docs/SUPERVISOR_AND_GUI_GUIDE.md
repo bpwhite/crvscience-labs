@@ -99,6 +99,7 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 | `run` / `audit` / `list` / `inspect` / `figures` / `gui` | Primary supervisor mode (`audit` validates `--study-config` JSON and/or existing run tables, coverage, monophyly, and Figure 7 gates offline; plus `supermatrix-viz` for Preprint 28–31 diagnostics) | `run` |
 | `--study-config <path>` (`--study`, `--config`) | Path to a declarative study JSON config (`benchmarks/studies/*.json`; `figures` and `audit` auto-load embedded `run_dir/study-config.json` when omitted) | `None` |
 | `--all-studies` / `--studies-dir <dir>` | Batch pre-flight audit of every `*.json` declarative study config (and its referenced `CladeBenchmark` JSON & clade-family wiring) under `benchmarks/studies/` or `<dir>` | `false` |
+| `--all-runs` | Batch audit of every multi-compartment managed run under `--runs-dir` (tables, MCMC/skyline convergence, Newick syntax, staged figure SVGs & embedded `study-config.json`) | `false` |
 | `--strict-audit` | Fail `figures`/`run` with exit code 1 (listing failing error codes) on `manuscript_table_audit` errors, and fail `audit` on any warning or error | `false` |
 | `--json` | Emit machine-readable JSON output for `audit`, `list`, or `inspect` | `false` |
 | `-h`, `--help` / `-V`, `--version` | Print CLI usage help or version string and exit cleanly | `false` |

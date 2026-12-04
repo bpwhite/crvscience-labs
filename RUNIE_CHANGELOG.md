@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.29` — December 2026)
+## Summary Telemetry (`v2.0.30` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **64 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-064`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **65 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-065`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.30`] — 2026-12-03 — Stage 3/5 Convergence, Newick & Staged-Figure Audit Gates, `--redate` ABBA-BABA & Benchmark Path Fixes, Uniform `--strict-audit` & `audit --all-runs` (`RN-2026-065`)
+
+- **Entry ID**: `RN-2026-065`
+- **Affected Modules & Docs**: `src/supervisor_manuscript.rs` (`resolve_benchmark_design_path`, `is_well_formed_newick`, `audit_run_dir_tables_and_gates`, `audit_manuscript_tables_and_gates_with_run_artifacts`, `audit_declarative_study_config_with_workspace`, `supervisor_manuscript::tests`), `src/supervisor.rs` (`recompute_abba_baba_from_supermatrix`, `print_supervisor_help`, `run_supervisor_cli`, `supervisor::cli_tests`), `RUNIE_CHANGELOG.md`, `README.md`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`
+- **Orchestration, Gating & Table Audit Upgrades**:
+  1. **Shared Benchmark Path Resolution & `--redate` Refresh Fixes**: Extracted `supervisor_manuscript::resolve_benchmark_design_path` (handling absolute paths, `crvscience-labs/` prefix deduplication, and parent workspace fallback) and wired it into both `audit_declarative_study_config_with_workspace` and `bio-suite-supervisor figures --redate` (fixing the silent path-doubling failure where `trees/clade_recovery_summary.json` was skipped when `--redate` ran inside `crvscience-labs/`, and emitting redacted warnings if a benchmark cannot be resolved or parsed).
+  2. **Safe ABBA-BABA Supermatrix Recomputation**: Extracted `supervisor::recompute_abba_baba_from_supermatrix` and removed the `.unwrap_or(b"ACGT")` fallback during `--redate`; every quartet now validates that all four tips (`P1`, `P2`, `P3`, `O`) exist in the aligned supermatrix with `>= 100 bp`, skipping incomplete quartets with explicit warnings instead of fabricating `D = 0` from a 4-bp placeholder.
+  3. **Uniform `--strict-audit` & Batch `audit --all-runs`**: Extended `--strict-audit` enforcement across both declarative and legacy study branches in `bio-suite-supervisor figures` (upgrading legacy report persistence to `write_text_atomic`), and added `bio-suite-supervisor audit --all-runs` (symmetric to `--all-studies`) to batch-audit every multi-compartment managed run under `--runs-dir` with `--json` and `--strict-audit` support.
+  4. **Stage 3/5/Artifact & Config Integrity Gates**: Added 9 new audit checks in `src/supervisor_manuscript.rs`: `S3_INVALID_MCMC_DIAGNOSTICS` / `S3_MCMC_LOW_CONVERGENCE` (`ESS >= 200`, `R-hat <= 1.05`), `MSC_INVALID_METRICS`, `TREE_MALFORMED_NEWICK` (quote- and nested-comment-aware `is_well_formed_newick`), `T3A_REPORT_REGIME1_DRIFT`, `S5_INVALID_SKYLINE_METRICS` / `S5_LOW_ESS_OR_HIGH_RHAT` / `S5_INVALID_EPOCH_HPD` (monotonic `0 <= lo95 <= median <= hi95`), `ART_MISSING_FIGURE_FILE` (non-empty staged SVG check when `run_dir/figures/` exists), and `CFG_INVALID_SKYLINE_PARAMS` / `CFG_INVALID_REFERENCE_URL` in `audit_declarative_study_config_with_workspace`.
+  5. **Verification**: Added unit tests `audit_stage3_stage5_newick_disk_figures_and_config_skyline_params` (`supervisor_manuscript::tests`) and `recompute_abba_baba_skips_missing_or_short_tips_and_audit_all_runs_batches_dirs` (`supervisor::cli_tests`).
 
 ### [`v2.0.29`] — 2026-12-03 — Flat Contiguous Pulley Buffers, Iterative Post-Order Felsenstein Pruning, In-Place BIONJ, Parallel Model Grids & Zero-Alloc Sparse RELL in `tree_builder` (`RN-2026-064`)
 

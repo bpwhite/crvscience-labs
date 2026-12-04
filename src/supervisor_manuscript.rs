@@ -1814,6 +1814,104 @@ fn parse_caption_cluster_count(caption: &str) -> Option<usize> {
     token.parse::<usize>().ok()
 }
 
+/// Resolves a declarative study's `benchmark_design_path` against `ws_root`, handling absolute
+/// paths, `crvscience-labs/` prefix deduplication (when invoked from inside `crvscience-labs/`),
+/// and parent workspace lookup.
+pub fn resolve_benchmark_design_path(raw_rel: &str, ws_root: &Path) -> Option<std::path::PathBuf> {
+    let trimmed = raw_rel.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let rel_path = Path::new(trimmed);
+    let stripped_rel = trimmed
+        .strip_prefix("crvscience-labs/")
+        .or_else(|| trimmed.strip_prefix("crvscience-labs\\"));
+    let mut candidates: Vec<std::path::PathBuf> = Vec::with_capacity(5);
+    if rel_path.is_absolute() {
+        candidates.push(rel_path.to_path_buf());
+    } else {
+        candidates.push(ws_root.join(rel_path));
+        if let Some(sub) = stripped_rel {
+            candidates.push(ws_root.join(sub));
+            candidates.push(ws_root.join("crvscience-labs").join(sub));
+        }
+        if let Some(parent) = ws_root.parent() {
+            candidates.push(parent.join(rel_path));
+        }
+        if rel_path.is_file() {
+            candidates.push(rel_path.to_path_buf());
+        }
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Validates basic syntactic integrity of a Newick tree string (non-empty, `;`-terminated,
+/// containing at least one taxon/clade pair with balanced parentheses outside `'...'` quoted
+/// labels and nested `[...]` comments).
+pub fn is_well_formed_newick(newick: &str) -> bool {
+    let s = newick.trim();
+    if s.len() < 4 || !s.ends_with(';') {
+        return false;
+    }
+    let body = &s[..s.len() - 1];
+    let bytes = body.as_bytes();
+    let mut i = 0usize;
+    let mut paren_depth: i32 = 0;
+    let mut seen_open = false;
+    let mut comment_depth: usize = 0;
+    let mut in_quote = false;
+    let mut has_label_char = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_quote {
+            if b == b'\'' {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                    i += 2;
+                    continue;
+                }
+                in_quote = false;
+            }
+            i += 1;
+            continue;
+        }
+        if comment_depth > 0 {
+            if b == b'[' {
+                comment_depth += 1;
+            } else if b == b']' {
+                comment_depth -= 1;
+            }
+            i += 1;
+            continue;
+        }
+        match b {
+            b'\'' => {
+                in_quote = true;
+                has_label_char = true;
+            }
+            b'[' => {
+                comment_depth += 1;
+            }
+            b'(' => {
+                paren_depth += 1;
+                seen_open = true;
+            }
+            b')' => {
+                paren_depth -= 1;
+                if paren_depth < 0 {
+                    return false;
+                }
+            }
+            b',' | b':' | b' ' | b'\t' | b'\r' | b'\n' => {}
+            _ => {
+                has_label_char = true;
+            }
+        }
+        i += 1;
+    }
+    seen_open && has_label_char && paren_depth == 0 && comment_depth == 0 && !in_quote
+}
+
 /// Audits `MultiCompartmentStudyReport` and `SupervisorRunManifest` against mandatory
 /// pre-export Table 2A, Table 2B, Table 3A, Table 3C, Stage 4 codon selection, `ANCH_*`
 /// placeholder, Figure 7 cluster, and conspecific skyline gates.
@@ -1866,13 +1964,46 @@ pub fn audit_run_dir_tables_and_gates(
     } else {
         None
     };
-    audit_manuscript_tables_and_gates_with_run_artifacts(
+    let mut audit = audit_manuscript_tables_and_gates_with_run_artifacts(
         report,
         manifest,
         part_opt.as_ref(),
         cov_opt.as_ref(),
         clade_opt.as_ref(),
-    )
+    );
+    if run_dir.join("figures").is_dir() {
+        for fig in &manifest.figures {
+            let rel = fig.svg_rel_path.trim();
+            if rel.is_empty() {
+                continue;
+            }
+            let p = run_dir.join(rel);
+            let ok = fs::metadata(&p).map(|m| m.is_file() && m.len() > 0).unwrap_or(false);
+            if !ok {
+                audit.issues.push(ManuscriptTableAuditIssue {
+                    code: "ART_MISSING_FIGURE_FILE".to_string(),
+                    severity: AuditSeverity::Error,
+                    table_or_gate: "Staged Figures / Disk".to_string(),
+                    message: format!(
+                        "Registered figure '{}' SVG '{}' is missing or empty under run directory.",
+                        fig.figure_id, rel
+                    ),
+                });
+            }
+        }
+        audit.error_count = audit
+            .issues
+            .iter()
+            .filter(|i| i.severity == AuditSeverity::Error)
+            .count();
+        audit.warning_count = audit
+            .issues
+            .iter()
+            .filter(|i| i.severity == AuditSeverity::Warning)
+            .count();
+        audit.passed = audit.error_count == 0;
+    }
+    audit
 }
 
 /// Complete pre-export audit covering Table 2A, Table 2B (ABBA-BABA), Table 3A, Table 3C,
@@ -2122,6 +2253,20 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 message: format!(
                     "Rank-1 Table 3A row has delta_ln_l_vs_best = {:.4} (expected 0.0).",
                     best.delta_ln_l_vs_best
+                ),
+            });
+        }
+        if best.marginal_ln_l.is_finite()
+            && report.regime1_ry3_marginal_ln_l.is_finite()
+            && (best.marginal_ln_l - report.regime1_ry3_marginal_ln_l).abs() > 0.5
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "T3A_REPORT_REGIME1_DRIFT".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Table 3A / Report Sync".to_string(),
+                message: format!(
+                    "Table 3A rank-1 ln L ({:.2}) diverges from report.regime1_ry3_marginal_ln_l ({:.2}).",
+                    best.marginal_ln_l, report.regime1_ry3_marginal_ln_l
                 ),
             });
         }
@@ -2426,8 +2571,8 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
         }
     }
 
-    // 7. Stage 5 Conspecific PopSet Skyline Hygiene (no multi-species genus/order `spp.` pooling;
-    //    preserve valid fungal infraspecific `f. sp.` / forma specialis designations)
+    // 7. Stage 5 Conspecific PopSet Skyline Hygiene, Convergence & Epoch HPD Integrity
+    //    (no multi-species genus/order `spp.` pooling; preserve valid fungal `f. sp.` designations)
     for sky in &report.popset_skylines {
         let sp_lc = sky.species.to_ascii_lowercase();
         let sp_no_fsp = sp_lc.replace(" f. sp.", "");
@@ -2453,6 +2598,129 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 ),
             });
         }
+        let bad_sky_metrics = sky.aligned_cols_bp == 0
+            || !sky.tajima_d.is_finite()
+            || !sky.watterson_theta.is_finite()
+            || sky.watterson_theta < 0.0
+            || !sky.nucleotide_diversity_pi.is_finite()
+            || sky.nucleotide_diversity_pi < 0.0
+            || !sky.rcfv_ry3.is_finite()
+            || sky.rcfv_ry3 < 0.0
+            || !sky.ess.is_finite()
+            || sky.ess <= 0.0
+            || !sky.rhat.is_finite()
+            || sky.rhat <= 0.0;
+        if bad_sky_metrics {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "S5_INVALID_SKYLINE_METRICS".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Stage 5 / Table 4B".to_string(),
+                message: format!(
+                    "Skyline cohort {} ('{}') has zero alignment length or non-finite/out-of-range Tajima D / theta / pi / RCFV / ESS / R-hat.",
+                    sky.cohort_code, sky.species
+                ),
+            });
+        } else if sky.ess < 200.0 || sky.rhat > 1.05 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "S5_LOW_ESS_OR_HIGH_RHAT".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Stage 5 / MCMC Convergence".to_string(),
+                message: format!(
+                    "Skyline cohort {} ('{}') has weak MCMC convergence (ESS = {:.1}, R-hat = {:.4}; expected ESS >= 200 and R-hat <= 1.05).",
+                    sky.cohort_code, sky.species, sky.ess, sky.rhat
+                ),
+            });
+        }
+        let bad_epochs = sky
+            .epochs
+            .iter()
+            .filter(|ep| {
+                !ep.runie_ry3_ne_lo95.is_finite()
+                    || !ep.runie_ry3_ne_median.is_finite()
+                    || !ep.runie_ry3_ne_hi95.is_finite()
+                    || ep.runie_ry3_ne_lo95 < 0.0
+                    || ep.runie_ry3_ne_lo95 > ep.runie_ry3_ne_median + 1e-6
+                    || ep.runie_ry3_ne_median > ep.runie_ry3_ne_hi95 + 1e-6
+                    || !ep.time_start_ka.is_finite()
+                    || !ep.time_end_ka.is_finite()
+                    || ep.time_start_ka < 0.0
+                    || ep.time_end_ka < 0.0
+            })
+            .count();
+        if bad_epochs > 0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "S5_INVALID_EPOCH_HPD".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Stage 5 / Figure 4".to_string(),
+                message: format!(
+                    "Skyline cohort {} ('{}') has {} epoch(s) with non-finite/negative ages or non-monotonic Ne 95% HPD (lo95 <= median <= hi95).",
+                    sky.cohort_code, sky.species, bad_epochs
+                ),
+            });
+        }
+    }
+
+    // 7b. Stage 3 Supermatrix MCMC Diagnostics, Quartet MSC Summary & Newick Tree Integrity
+    if !report.supermatrix_ess.is_finite()
+        || report.supermatrix_ess <= 0.0
+        || !report.supermatrix_rhat.is_finite()
+        || report.supermatrix_rhat <= 0.0
+    {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "S3_INVALID_MCMC_DIAGNOSTICS".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "Stage 3 / Supermatrix MCMC".to_string(),
+            message: format!(
+                "Supermatrix MCMC diagnostics are non-finite or non-positive (ESS = {}, R-hat = {}).",
+                report.supermatrix_ess, report.supermatrix_rhat
+            ),
+        });
+    } else if report.supermatrix_ess < 200.0 || report.supermatrix_rhat > 1.05 {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "S3_MCMC_LOW_CONVERGENCE".to_string(),
+            severity: AuditSeverity::Warning,
+            table_or_gate: "Stage 3 / Supermatrix MCMC".to_string(),
+            message: format!(
+                "Supermatrix MCMC convergence below recommended threshold (ESS = {:.1}, R-hat = {:.4}; expected ESS >= 200 and R-hat <= 1.05).",
+                report.supermatrix_ess, report.supermatrix_rhat
+            ),
+        });
+    }
+    let msc1 = &report.msc_regime1_ry3;
+    if msc1.gene_tree_count == 0
+        || !msc1.normalized_quartet_score.is_finite()
+        || !(0.0..=1.0).contains(&msc1.normalized_quartet_score)
+        || !msc1.mean_local_posterior_pp1.is_finite()
+        || !(0.0..=1.0).contains(&msc1.mean_local_posterior_pp1)
+        || !is_well_formed_newick(&msc1.species_tree_newick)
+    {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "MSC_INVALID_METRICS".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "Stage 3 / Quartet MSC".to_string(),
+            message: format!(
+                "Regime 1 Quartet MSC summary has invalid gene_tree_count ({}), out-of-range Q ({:.4}) / LPP ({:.4}), or malformed species-tree Newick.",
+                msc1.gene_tree_count, msc1.normalized_quartet_score, msc1.mean_local_posterior_pp1
+            ),
+        });
+    }
+    if !is_well_formed_newick(&report.solved_ry3_ml_newick) {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "TREE_MALFORMED_NEWICK".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "Stage 3 / ML Phylogeny".to_string(),
+            message: "report.solved_ry3_ml_newick is empty, unbalanced, or missing trailing ';'.".to_string(),
+        });
+    }
+    if (!report.solved_timetree_newick.trim().is_empty() || calibrated_nodes_checked > 0)
+        && !is_well_formed_newick(&report.solved_timetree_newick)
+    {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "TREE_MALFORMED_NEWICK".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "Stage 3 / Chronogram".to_string(),
+            message: "report.solved_timetree_newick is empty, unbalanced, or missing trailing ';'.".to_string(),
+        });
     }
 
     // 8. Table 2B ABBA-BABA Patterson's D & Z-score finiteness/range check
@@ -2853,25 +3121,7 @@ pub fn audit_declarative_study_config_with_workspace(
             message: "benchmark_design_path is empty.".to_string(),
         });
     } else if let Some(ws_root) = workspace_root_opt {
-        let raw_rel = cfg.benchmark_design_path.trim();
-        let rel_path = Path::new(raw_rel);
-        let stripped_rel = raw_rel
-            .strip_prefix("crvscience-labs/")
-            .or_else(|| raw_rel.strip_prefix("crvscience-labs\\"));
-        let mut candidates: Vec<std::path::PathBuf> = Vec::with_capacity(4);
-        if rel_path.is_absolute() {
-            candidates.push(rel_path.to_path_buf());
-        } else {
-            candidates.push(ws_root.join(rel_path));
-            if let Some(sub) = stripped_rel {
-                candidates.push(ws_root.join(sub));
-                candidates.push(ws_root.join("crvscience-labs").join(sub));
-            }
-            if let Some(parent) = ws_root.parent() {
-                candidates.push(parent.join(rel_path));
-            }
-        }
-        if let Some(resolved_bench) = candidates.into_iter().find(|p| p.is_file()) {
+        if let Some(resolved_bench) = resolve_benchmark_design_path(&cfg.benchmark_design_path, ws_root) {
             match crate::seqnet_runie::CladeBenchmark::load(&resolved_bench) {
                 Ok(bench) => {
                     monophyly_clades_checked = bench.scored_clades.len();
@@ -3031,6 +3281,40 @@ pub fn audit_declarative_study_config_with_workspace(
                 message: format!(
                     "Skyline cohort {} query may pool non-conspecific taxa ('spp.').",
                     sc.cohort_code
+                ),
+            });
+        }
+        if !sc.ploidy_scalar.is_finite()
+            || sc.ploidy_scalar <= 0.0
+            || !sc.mu_rate.is_finite()
+            || sc.mu_rate <= 0.0
+            || sc.min_bp == 0
+            || sc.min_bp > sc.max_bp
+        {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_INVALID_SKYLINE_PARAMS".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "StudyConfig / Skylines".to_string(),
+                message: format!(
+                    "Skyline cohort {} has invalid ploidy ({}), mu_rate ({}), or length bounds [{}, {}].",
+                    sc.cohort_code, sc.ploidy_scalar, sc.mu_rate, sc.min_bp, sc.max_bp
+                ),
+            });
+        }
+    }
+
+    for (r_idx, rf) in cfg.references.iter().enumerate() {
+        let url_t = rf.url.trim();
+        let valid_url = url_t.starts_with("https://") || url_t.starts_with("http://");
+        if rf.text.trim().is_empty() || !valid_url {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_INVALID_REFERENCE_URL".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "StudyConfig / References".to_string(),
+                message: format!(
+                    "Reference #{} has empty citation text or non-HTTP(S) outbound URL '{}'.",
+                    r_idx + 1,
+                    rf.url
                 ),
             });
         }
@@ -6030,5 +6314,112 @@ mod tests {
             "expected CFG_UNMATCHED_BENCHMARK_FAMILIES in {:?}",
             bad_fam.issues
         );
+    }
+
+    #[test]
+    fn audit_stage3_stage5_newick_disk_figures_and_config_skyline_params() {
+        // 1. Newick validator handles quoted labels, nested comments, and rejects malformed strings
+        assert!(is_well_formed_newick("((A:0.1,'B''(x)':0.2)[&rate=1.0[inner]]:0.3,C:0.4);"));
+        assert!(!is_well_formed_newick("((A:0.1,B:0.2);"));
+        assert!(!is_well_formed_newick("((A:0.1,B:0.2))"));
+        assert!(!is_well_formed_newick("();"));
+        assert!(!is_well_formed_newick(""));
+
+        // 2. Shared resolve_benchmark_design_path deduplicates crvscience-labs/ when ws_root == crvscience-labs
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let resolved = resolve_benchmark_design_path(
+            "crvscience-labs/benchmarks/chiroptera_origins_preprint36_design.json",
+            manifest_dir,
+        );
+        assert!(resolved.is_some(), "expected prefixed benchmark path to resolve from crvscience-labs root");
+        assert!(resolve_benchmark_design_path("crvscience-labs/benchmarks/no_such_file.json", manifest_dir).is_none());
+
+        // 3. Stage 3 MCMC/MSC/Newick + Table 3A drift + Stage 5 metrics/epoch HPD + disk figure check
+        let (mut report, mut manifest) = make_clean_fixtures();
+        report.supermatrix_ess = 85.0; // low convergence warning
+        report.supermatrix_rhat = 1.12;
+        report.msc_regime1_ry3.normalized_quartet_score = 1.25; // invalid > 1.0
+        report.solved_ry3_ml_newick = "((A:0.1,B:0.1);".to_string(); // unbalanced
+        report.regime1_ry3_marginal_ln_l = -10_250.0; // drifts from Table 3A -10000.0
+        report.popset_skylines[0].ess = 120.0; // low ESS warning
+        report.popset_skylines[0].epochs.push(crate::supervisor_study::DetailedPopsetEpoch {
+            epoch_index: 0,
+            epoch_label: "E1".to_string(),
+            time_start_ka: 0.0,
+            time_end_ka: 10.0,
+            time_midpoint_ka: 5.0,
+            horizon_label: "Holocene".to_string(),
+            biogeographic_driver: "Test".to_string(),
+            runie_ry3_ne_median: 500.0,
+            runie_ry3_ne_lo95: 800.0, // violates lo95 <= median
+            runie_ry3_ne_hi95: 900.0,
+            codon12_ne_median: 500.0,
+            unrec4_ne_median: 500.0,
+            raw0_ne_median: 500.0,
+            active_lineages: 10,
+            coalescent_events: 4,
+            coalescent_exposure: 1.0,
+        });
+
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_s3_s5_art_audit_test_{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(tmp_dir.join("figures")).unwrap();
+        manifest.figures.push(crate::supervisor::GeneratedFigureArtifact {
+            figure_number: 1,
+            figure_id: "fig-1".to_string(),
+            data_mapping_kind: "Chronogram".to_string(),
+            title: "Fig 1".to_string(),
+            caption_summary: "Chronogram".to_string(),
+            svg_rel_path: "figures/missing_fig1.svg".to_string(),
+            png_rel_path: String::new(),
+            pdf_rel_path: String::new(),
+            width_px: 1000,
+            height_px: 800,
+        });
+
+        let res = audit_run_dir_tables_and_gates(&report, &manifest, &tmp_dir);
+        let _ = fs::remove_dir_all(&tmp_dir);
+        assert!(!res.passed);
+        let codes: std::collections::HashSet<&str> =
+            res.issues.iter().map(|i| i.code.as_str()).collect();
+        for expected in [
+            "T3A_REPORT_REGIME1_DRIFT",
+            "S3_MCMC_LOW_CONVERGENCE",
+            "MSC_INVALID_METRICS",
+            "TREE_MALFORMED_NEWICK",
+            "S5_LOW_ESS_OR_HIGH_RHAT",
+            "S5_INVALID_EPOCH_HPD",
+            "ART_MISSING_FIGURE_FILE",
+        ] {
+            assert!(codes.contains(expected), "expected '{}' in {:?}", expected, codes);
+        }
+
+        // Also test non-finite Stage 3/Stage 5 metrics -> hard Errors
+        report.supermatrix_ess = f64::NAN;
+        report.popset_skylines[0].nucleotide_diversity_pi = -0.05;
+        let res_err = audit_manuscript_tables_and_gates(&report, &manifest);
+        let codes_err: std::collections::HashSet<&str> =
+            res_err.issues.iter().map(|i| i.code.as_str()).collect();
+        assert!(codes_err.contains("S3_INVALID_MCMC_DIAGNOSTICS"));
+        assert!(codes_err.contains("S5_INVALID_SKYLINE_METRICS"));
+
+        // 4. Config skyline params & reference URL validation
+        let mut cfg = crate::supermatrix_audit_util::DeclarativeStudyConfig::load(
+            &manifest_dir.join("benchmarks/studies/eukaryotic_nucleus_preprint32.json"),
+        )
+        .unwrap();
+        if let Some(sc) = cfg.skyline_cohorts.first_mut() {
+            sc.mu_rate = -1e-8;
+        }
+        if let Some(rf) = cfg.references.first_mut() {
+            rf.url = "ftp://invalid-scheme.example/ref".to_string();
+        }
+        let cfg_bad = audit_declarative_study_config_with_workspace(&cfg, Some(manifest_dir));
+        let cfg_codes: std::collections::HashSet<&str> =
+            cfg_bad.issues.iter().map(|i| i.code.as_str()).collect();
+        assert!(cfg_codes.contains("CFG_INVALID_SKYLINE_PARAMS"));
+        assert!(cfg_codes.contains("CFG_INVALID_REFERENCE_URL"));
     }
 }

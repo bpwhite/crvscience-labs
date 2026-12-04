@@ -3499,6 +3499,54 @@ pub fn sync_table_3a_after_rebootstrap(
     }
 }
 
+/// Recomputes ABBA-BABA Patterson's D statistics from an aligned supermatrix map during `--redate`,
+/// verifying that all 4 quartet tips exist in `sm_map` with `>= 100` aligned columns rather than
+/// substituting a synthetic placeholder sequence. Returns `(computed_records, skipped_warnings)`.
+pub fn recompute_abba_baba_from_supermatrix(
+    contrasts: &[crate::supermatrix_audit_util::AbbaContrastSpec],
+    sm_map: &std::collections::HashMap<String, Vec<u8>>,
+) -> (Vec<crate::coalescent::AbbaBabaTestRecord>, Vec<String>) {
+    let mut records = Vec::with_capacity(contrasts.len());
+    let mut warnings = Vec::new();
+    for ab in contrasts {
+        let p1 = ab.p1_tip.trim().replace(':', "_");
+        let p2 = ab.p2_tip.trim().replace(':', "_");
+        let p3 = ab.p3_tip.trim().replace(':', "_");
+        let o = ab.outgroup_tip.trim().replace(':', "_");
+        let mut missing_or_short: Vec<String> = Vec::new();
+        for (role, key) in [("P1", &p1), ("P2", &p2), ("P3", &p3), ("O", &o)] {
+            match sm_map.get(key) {
+                None => missing_or_short.push(format!("{}={} (absent)", role, key)),
+                Some(seq) if seq.len() < 100 => {
+                    missing_or_short.push(format!("{}={} ({} bp < 100 bp)", role, key, seq.len()))
+                }
+                Some(_) => {}
+            }
+        }
+        if !missing_or_short.is_empty() {
+            warnings.push(format!(
+                "Skipping ABBA-BABA quartet '{}': {}",
+                ab.quartet_id,
+                missing_or_short.join(", ")
+            ));
+            continue;
+        }
+        records.push(crate::coalescent::compute_abba_baba_patterson_d(
+            &ab.quartet_id,
+            &p1,
+            sm_map[&p1].as_slice(),
+            &p2,
+            sm_map[&p2].as_slice(),
+            &p3,
+            sm_map[&p3].as_slice(),
+            &o,
+            sm_map[&o].as_slice(),
+            &ab.interpretation,
+        ));
+    }
+    (records, warnings)
+}
+
 /// Discovers all existing Supervisor Run directories in `runs/` and loads their `SupervisorRunManifest`s.
 pub fn list_existing_supervisor_runs(runs_root_dir: &Path) -> Vec<SupervisorRunManifest> {
     let mut out = Vec::new();
@@ -3541,6 +3589,7 @@ OPTIONS:
   --study-config, --study, --config <PATH>  Declarative study JSON config (benchmarks/studies/*.json)
   --all-studies                             Batch-audit all declarative study configs under benchmarks/studies/
   --studies-dir <DIR>                       Directory of declarative study JSON configs for `audit --all-studies`
+  --all-runs                                Batch-audit all managed run directories under --runs-dir
   --run-id, --id <ID>                       Managed run identifier under --runs-dir
   --runs-dir, --out-dir <DIR>               Root directory for managed runs (default: runs)
   --preset <NAME>                           Built-in preset or study JSON stem
@@ -3578,6 +3627,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
     let mut strict_audit = false;
     let mut json_output = false;
     let mut audit_all_studies = false;
+    let mut audit_all_runs = false;
     let mut studies_dir_override: Option<PathBuf> = None;
     let mut has_explicit_run_id = false;
     let mut has_explicit_runs_dir = false;
@@ -3660,6 +3710,9 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             }
             "--all-studies" => {
                 audit_all_studies = true;
+            }
+            "--all-runs" => {
+                audit_all_runs = true;
             }
             "--studies-dir" => {
                 let v = next_val(flag, inline_val, &mut i)?;
@@ -4008,6 +4061,164 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                     "bio-suite-supervisor audit --all-studies failed: {}/{} studies failed ({} error(s), {} warning(s){}).",
                     failed_studies,
                     study_entries.len(),
+                    total_errors,
+                    total_warnings,
+                    if strict_audit { ", --strict-audit" } else { "" }
+                ));
+            }
+            return Ok(());
+        }
+
+        if audit_all_runs {
+            let alt_runs_root = PathBuf::from("crvscience-labs").join("runs");
+            let scan_root = if !has_explicit_runs_dir && !runs_root.is_dir() && alt_runs_root.is_dir() {
+                alt_runs_root
+            } else {
+                runs_root.clone()
+            };
+            if !scan_root.is_dir() {
+                return Err(format!(
+                    "Runs directory '{}' does not exist for `audit --all-runs`.",
+                    scan_root.display()
+                ));
+            }
+            let mut run_dirs: Vec<PathBuf> = fs::read_dir(&scan_root)
+                .map_err(|e| format!("Failed reading runs directory '{}': {}", scan_root.display(), e))?
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir() && p.join("run-manifest.json").is_file())
+                .collect();
+            run_dirs.sort();
+            if run_dirs.is_empty() {
+                return Err(format!(
+                    "No managed run directories (containing run-manifest.json) found under '{}'.",
+                    scan_root.display()
+                ));
+            }
+            let mut total_errors = 0usize;
+            let mut total_warnings = 0usize;
+            let mut failed_runs = 0usize;
+            let mut skipped_legacy = 0usize;
+            let mut run_entries: Vec<serde_json::Value> = Vec::with_capacity(run_dirs.len());
+            for run_dir in &run_dirs {
+                let run_name = run_dir
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("unknown")
+                    .to_string();
+                let manifest_path = run_dir.join("run-manifest.json");
+                let rep_path = run_dir.join("multi-compartment-report.json");
+                if !rep_path.is_file() {
+                    skipped_legacy += 1;
+                    continue;
+                }
+                let m_txt = fs::read_to_string(&manifest_path).map_err(|e| e.to_string())?;
+                let m: SupervisorRunManifest =
+                    serde_json::from_str(&m_txt).map_err(|e| format!("{}: {}", run_name, e))?;
+                let r_txt = fs::read_to_string(&rep_path).map_err(|e| e.to_string())?;
+                let rep: crate::supervisor_study::MultiCompartmentStudyReport =
+                    serde_json::from_str(&r_txt).map_err(|e| format!("{}: {}", run_name, e))?;
+                let mut run_errors = 0usize;
+                let mut run_warnings = 0usize;
+                let mut cfg_rep_opt = None;
+                let embedded_cfg = run_dir.join("study-config.json");
+                if embedded_cfg.is_file() {
+                    let cfg =
+                        crate::supermatrix_audit_util::DeclarativeStudyConfig::load(&embedded_cfg)?;
+                    let cr = crate::supervisor_manuscript::audit_declarative_study_config_with_workspace(
+                        &cfg,
+                        Some(&ws_root),
+                    );
+                    run_errors += cr.error_count;
+                    run_warnings += cr.warning_count;
+                    cfg_rep_opt = Some(cr);
+                }
+                let rr = crate::supervisor_manuscript::audit_run_dir_tables_and_gates(
+                    &rep, &m, run_dir,
+                );
+                run_errors += rr.error_count;
+                run_warnings += rr.warning_count;
+                let ok_one = run_errors == 0 && (!strict_audit || run_warnings == 0);
+                if !ok_one {
+                    failed_runs += 1;
+                }
+                total_errors += run_errors;
+                total_warnings += run_warnings;
+                if !json_output {
+                    println!(
+                        "[audit][run] {} | passed={} | errors={} | warnings={} | nodes={} | loci_3d={} | monophyly={}",
+                        m.run_id,
+                        ok_one,
+                        run_errors,
+                        run_warnings,
+                        rr.calibrated_nodes_checked,
+                        rr.partitioned_loci_checked,
+                        rr.monophyly_clades_checked
+                    );
+                    if let Some(ref cr) = cfg_rep_opt {
+                        for iss in &cr.issues {
+                            println!(
+                                "  [cfg][{:?}][{}][{}] {}",
+                                iss.severity, iss.table_or_gate, iss.code, iss.message
+                            );
+                        }
+                    }
+                    for iss in &rr.issues {
+                        println!(
+                            "  [{:?}][{}][{}] {}",
+                            iss.severity, iss.table_or_gate, iss.code, iss.message
+                        );
+                    }
+                }
+                run_entries.push(serde_json::json!({
+                    "run_id": m.run_id,
+                    "passed": ok_one,
+                    "errors": run_errors,
+                    "warnings": run_warnings,
+                    "study_config_audit": cfg_rep_opt,
+                    "run_tables_audit": rr,
+                }));
+            }
+            if run_entries.is_empty() {
+                return Err(format!(
+                    "No multi-compartment runs (containing multi-compartment-report.json) found under '{}' ({} legacy manifest-only run(s) skipped).",
+                    scan_root.display(),
+                    skipped_legacy
+                ));
+            }
+            let all_passed = total_errors == 0 && (!strict_audit || total_warnings == 0);
+            if json_output {
+                let payload = serde_json::json!({
+                    "passed": all_passed,
+                    "strict_audit": strict_audit,
+                    "runs_dir": crate::privacy::redact_local_paths(&scan_root.to_string_lossy()),
+                    "runs_audited": run_entries.len(),
+                    "runs_failed": failed_runs,
+                    "legacy_runs_skipped": skipped_legacy,
+                    "total_errors": total_errors,
+                    "total_warnings": total_warnings,
+                    "runs": run_entries,
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "[audit][all-runs] audited={} | skipped_legacy={} | failed={} | errors={} | warnings={} | passed={}",
+                    run_entries.len(),
+                    skipped_legacy,
+                    failed_runs,
+                    total_errors,
+                    total_warnings,
+                    all_passed
+                );
+            }
+            if !all_passed {
+                return Err(format!(
+                    "bio-suite-supervisor audit --all-runs failed: {}/{} runs failed ({} error(s), {} warning(s){}).",
+                    failed_runs,
+                    run_entries.len(),
                     total_errors,
                     total_warnings,
                     if strict_audit { ", --strict-audit" } else { "" }
@@ -4407,43 +4618,27 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                         sm_map.insert(cur_k, cur_s.as_bytes().to_vec());
                                     }
                                     if !sm_map.is_empty() && !cfg.abba_baba_contrasts.is_empty() {
-                                        let get_s = |id: &str| -> &[u8] {
-                                            let k = id.trim().replace(':', "_");
-                                            sm_map.get(&k).map(|v| v.as_slice()).unwrap_or(b"ACGT")
-                                        };
-                                        let new_abba: Vec<crate::coalescent::AbbaBabaTestRecord> = cfg
-                                            .abba_baba_contrasts
-                                            .iter()
-                                            .map(|ab| {
-                                                let p1 = ab.p1_tip.replace(':', "_");
-                                                let p2 = ab.p2_tip.replace(':', "_");
-                                                let p3 = ab.p3_tip.replace(':', "_");
-                                                let o = ab.outgroup_tip.replace(':', "_");
-                                                crate::coalescent::compute_abba_baba_patterson_d(
-                                                    &ab.quartet_id,
-                                                    &p1,
-                                                    get_s(&p1),
-                                                    &p2,
-                                                    get_s(&p2),
-                                                    &p3,
-                                                    get_s(&p3),
-                                                    &o,
-                                                    get_s(&o),
-                                                    &ab.interpretation,
-                                                )
-                                            })
-                                            .collect();
-                                        m.abba_baba_summary = new_abba
-                                            .iter()
-                                            .map(|a| {
-                                                format!(
-                                                    "{}: D={:+.4}, Z={:.2}",
-                                                    a.quartet_id, a.patterson_d_stat, a.z_score
-                                                )
-                                            })
-                                            .collect::<Vec<_>>()
-                                            .join(" | ");
-                                        rep.abba_baba_tests = new_abba;
+                                        let (new_abba, abba_warns) =
+                                            recompute_abba_baba_from_supermatrix(
+                                                &cfg.abba_baba_contrasts,
+                                                &sm_map,
+                                            );
+                                        for w in &abba_warns {
+                                            eprintln!("[bio-suite-supervisor --redate] Warning: {}", w);
+                                        }
+                                        if !new_abba.is_empty() {
+                                            m.abba_baba_summary = new_abba
+                                                .iter()
+                                                .map(|a| {
+                                                    format!(
+                                                        "{}: D={:+.4}, Z={:.2}",
+                                                        a.quartet_id, a.patterson_d_stat, a.z_score
+                                                    )
+                                                })
+                                                .collect::<Vec<_>>()
+                                                .join(" | ");
+                                            rep.abba_baba_tests = new_abba;
+                                        }
                                     }
                                 }
                             }
@@ -4612,52 +4807,67 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         rep.calibrated_nodes = lsd2_out.calibrated_nodes;
                         rep.solved_timetree_newick = lsd2_out.timetree_newick;
                         // Recompute clade_recovery_summary.json against current benchmark design
-                        let bench_rel = Path::new(&cfg.benchmark_design_path);
-                        let bench_path = if bench_rel.is_absolute() || bench_rel.is_file() {
-                            bench_rel.to_path_buf()
-                        } else {
-                            ws_root.join(bench_rel)
-                        };
-                        if let Ok(bench) = crate::seqnet_runie::CladeBenchmark::load(&bench_path) {
-                            let mut full_tip_fam: std::collections::HashMap<String, String> =
-                                std::collections::HashMap::with_capacity(cfg.species_slots.len());
-                            for sl in &cfg.species_slots {
-                                full_tip_fam.insert(sl.tip_code.replace(':', "_"), sl.family.clone());
+                        if let Some(bench_path) =
+                            crate::supervisor_manuscript::resolve_benchmark_design_path(
+                                &cfg.benchmark_design_path,
+                                &ws_root,
+                            )
+                        {
+                            match crate::seqnet_runie::CladeBenchmark::load(&bench_path) {
+                                Ok(bench) => {
+                                    let mut full_tip_fam: std::collections::HashMap<String, String> =
+                                        std::collections::HashMap::with_capacity(cfg.species_slots.len());
+                                    for sl in &cfg.species_slots {
+                                        full_tip_fam.insert(sl.tip_code.replace(':', "_"), sl.family.clone());
+                                    }
+                                    let gated_tip_fam: std::collections::HashMap<String, String> = phy_labels
+                                        .iter()
+                                        .filter_map(|t| full_tip_fam.get(t).map(|f| (t.clone(), f.clone())))
+                                        .collect();
+                                    let val_ml = crate::seqnet_runie::validate_tree(
+                                        &format!(
+                                            "Partitioned ML RY3 ({} >={:.0}% Gated Taxa)",
+                                            phy_labels.len(),
+                                            (cfg.coverage_gate_floor_ratio.unwrap_or(0.80) * 100.0).round()
+                                        ),
+                                        &rep.solved_ry3_ml_newick,
+                                        &gated_tip_fam,
+                                        &bench,
+                                    );
+                                    let val_msc = crate::seqnet_runie::validate_tree(
+                                        &format!(
+                                            "Quartet MSC ({} Loci, {} Taxa)",
+                                            rep.msc_regime1_ry3.gene_tree_count,
+                                            cfg.species_slots.len()
+                                        ),
+                                        &rep.msc_regime1_ry3.species_tree_newick,
+                                        &full_tip_fam,
+                                        &bench,
+                                    );
+                                    let cl_json = serde_json::json!({
+                                        "ml_ry3": val_ml,
+                                        "quartet_msc": val_msc,
+                                    });
+                                    if let Ok(s) = serde_json::to_string_pretty(&cl_json) {
+                                        let _ = write_text_atomic(
+                                            &run_dir.join("trees/clade_recovery_summary.json"),
+                                            &s,
+                                        );
+                                    }
+                                }
+                                Err(e) => {
+                                    eprintln!(
+                                        "[bio-suite-supervisor --redate] Warning: failed parsing benchmark '{}': {}",
+                                        cfg.benchmark_design_path,
+                                        crate::privacy::redact_telemetry_line(&e)
+                                    );
+                                }
                             }
-                            let gated_tip_fam: std::collections::HashMap<String, String> = phy_labels
-                                .iter()
-                                .filter_map(|t| full_tip_fam.get(t).map(|f| (t.clone(), f.clone())))
-                                .collect();
-                            let val_ml = crate::seqnet_runie::validate_tree(
-                                &format!(
-                                    "Partitioned ML RY3 ({} >={:.0}% Gated Taxa)",
-                                    phy_labels.len(),
-                                    (cfg.coverage_gate_floor_ratio.unwrap_or(0.80) * 100.0).round()
-                                ),
-                                &rep.solved_ry3_ml_newick,
-                                &gated_tip_fam,
-                                &bench,
+                        } else if !cfg.benchmark_design_path.trim().is_empty() {
+                            eprintln!(
+                                "[bio-suite-supervisor --redate] Warning: benchmark_design_path '{}' could not be resolved; clade_recovery_summary.json was not refreshed.",
+                                cfg.benchmark_design_path
                             );
-                            let val_msc = crate::seqnet_runie::validate_tree(
-                                &format!(
-                                    "Quartet MSC ({} Loci, {} Taxa)",
-                                    rep.msc_regime1_ry3.gene_tree_count,
-                                    cfg.species_slots.len()
-                                ),
-                                &rep.msc_regime1_ry3.species_tree_newick,
-                                &full_tip_fam,
-                                &bench,
-                            );
-                            let cl_json = serde_json::json!({
-                                "ml_ry3": val_ml,
-                                "quartet_msc": val_msc,
-                            });
-                            if let Ok(s) = serde_json::to_string_pretty(&cl_json) {
-                                let _ = write_text_atomic(
-                                    &run_dir.join("trees/clade_recovery_summary.json"),
-                                    &s,
-                                );
-                            }
                         }
                         for cn in &m.calibrated_nodes {
                             if cn.age_ma > 0.0 {
@@ -4695,19 +4905,6 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                     if let Ok(man_json) = serde_json::to_string_pretty(&m) {
                         let _ = write_text_atomic(&existing_manifest_path, &man_json);
                     }
-                    if strict_audit {
-                        let audit = crate::supervisor_manuscript::audit_run_dir_tables_and_gates(
-                            &rep, &m, &run_dir,
-                        );
-                        if !audit.passed {
-                            return Err(format!(
-                                "--strict-audit rejected staged export for '{}' with {} error(s) [{}].",
-                                m.run_id,
-                                audit.error_count,
-                                format_audit_error_codes(&audit)
-                            ));
-                        }
-                    }
                 } else if is_basal_metazoa_study_target(None, &m.run_id) {
                     crate::supervisor_basal_metazoa_figures::generate_basal_metazoa_locked_figures(
                         &mut m,
@@ -4722,7 +4919,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         &run_dir,
                     )?;
                     if let Ok(rep_json) = serde_json::to_string_pretty(&rep) {
-                        let _ = fs::write(&rep_path, rep_json);
+                        let _ = write_text_atomic(&rep_path, &rep_json);
                     }
                 } else if crate::supervisor_acanthochitonidae::is_acanthochitonidae_study_target(None, &m.run_id) {
                     crate::supervisor_figures::generate_acanthochitonidae_locked_figures(
@@ -4848,6 +5045,19 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         &ws_root,
                         &run_dir,
                     )?;
+                }
+                if strict_audit {
+                    let audit = crate::supervisor_manuscript::audit_run_dir_tables_and_gates(
+                        &rep, &m, &run_dir,
+                    );
+                    if !audit.passed {
+                        return Err(format!(
+                            "--strict-audit rejected staged export for '{}' with {} error(s) [{}].",
+                            m.run_id,
+                            audit.error_count,
+                            format_audit_error_codes(&audit)
+                        ));
+                    }
                 }
             } else {
                 crate::figure_generator::generate_all_locked_figures_and_preprint(&mut m, &run_dir)?;
@@ -5656,5 +5866,219 @@ mod cli_tests {
         let _ = fs::remove_dir_all(&tmp_studies);
         assert!(bad_res.is_err());
         assert!(bad_res.unwrap_err().contains("audit --all-studies failed"));
+    }
+
+    #[test]
+    fn recompute_abba_baba_skips_missing_or_short_tips_and_audit_all_runs_batches_dirs() {
+        // 1. Missing/short tips must produce warnings and never substitute dummy "ACGT"
+        let mut sm_map: std::collections::HashMap<String, Vec<u8>> =
+            std::collections::HashMap::new();
+        let base_o = vec![b'A'; 160];
+        let mut seq_p1 = base_o.clone();
+        let mut seq_p2 = base_o.clone();
+        let mut seq_p3 = base_o.clone();
+        for pos in (0..120).step_by(4) {
+            seq_p2[pos] = b'G';
+            seq_p3[pos] = b'G';
+        }
+        for pos in (2..42).step_by(4) {
+            seq_p1[pos] = b'G';
+            seq_p3[pos] = b'G';
+        }
+        sm_map.insert("TIP_P1".to_string(), seq_p1);
+        sm_map.insert("TIP_P2".to_string(), seq_p2);
+        sm_map.insert("TIP_P3".to_string(), seq_p3);
+        sm_map.insert("TIP_O".to_string(), base_o);
+        sm_map.insert("TIP_SHORT".to_string(), b"ACGTACGT".to_vec());
+
+        let contrasts = vec![
+            crate::supermatrix_audit_util::AbbaContrastSpec {
+                quartet_id: "Q_VALID".to_string(),
+                p1_tip: "TIP:P1".to_string(),
+                p2_tip: "TIP:P2".to_string(),
+                p3_tip: "TIP:P3".to_string(),
+                outgroup_tip: "TIP:O".to_string(),
+                interpretation: "Valid quartet".to_string(),
+            },
+            crate::supermatrix_audit_util::AbbaContrastSpec {
+                quartet_id: "Q_MISSING".to_string(),
+                p1_tip: "TIP:P1".to_string(),
+                p2_tip: "TIP:ABSENT".to_string(),
+                p3_tip: "TIP:SHORT".to_string(),
+                outgroup_tip: "TIP:O".to_string(),
+                interpretation: "Missing/short tips".to_string(),
+            },
+        ];
+        let (recs, warns) = recompute_abba_baba_from_supermatrix(&contrasts, &sm_map);
+        assert_eq!(recs.len(), 1);
+        assert_eq!(recs[0].quartet_id, "Q_VALID");
+        assert!(recs[0].patterson_d_stat > 0.0, "expected positive ABBA excess, got {}", recs[0].patterson_d_stat);
+        assert_eq!(warns.len(), 1);
+        assert!(warns[0].contains("Q_MISSING") && warns[0].contains("TIP_ABSENT") && warns[0].contains("TIP_SHORT"));
+
+        // 2. `audit --all-runs` audits valid managed runs, skips legacy manifest-only dirs, and fails on broken runs
+        let cache = PoliteCacheManager::new(std::env::temp_dir().join("crv_sup_all_runs_cache"));
+        let tmp_root = std::env::temp_dir().join(format!(
+            "crv_all_runs_batch_{}",
+            std::process::id()
+        ));
+        let good_dir = tmp_root.join("run-good");
+        let legacy_dir = tmp_root.join("run-legacy-no-report");
+        fs::create_dir_all(&good_dir).unwrap();
+        fs::create_dir_all(&legacy_dir).unwrap();
+
+        let msc = crate::coalescent::CoalescentEngineRunResult {
+            engine_name: "Native".to_string(),
+            engine_mode: "Exact".to_string(),
+            taxa_count: 4,
+            gene_tree_count: 4,
+            total_quartets_evaluated: 4,
+            satisfied_quartet_score: 4,
+            normalized_quartet_score: 1.0,
+            mean_local_posterior_pp1: 0.99,
+            mean_branch_length_cu: 1.0,
+            wall_clock_ms: 1.0,
+            species_tree_newick: "((A:1,B:1):1,(C:1,D:1):1);".to_string(),
+            focal_branches: Vec::new(),
+        };
+        let mut rep = crate::supervisor_study::MultiCompartmentStudyReport {
+            study_id: "S".to_string(),
+            validation_set_id: "V".to_string(),
+            run_id: "run-good".to_string(),
+            total_records_on_disk: 16,
+            quarantined_records_on_disk: 0,
+            total_raw_bp_on_disk: 32000,
+            mito_aligned_cols: 1000,
+            nuclear_aligned_cols: 1000,
+            supermatrix_aligned_cols: 2000,
+            distinct_patterns_ry3: 400,
+            parsimony_informative_ry3: 200,
+            rcfv_ry3: 0.015,
+            rcfv_codon12: 0.02,
+            rcfv_unrec4: 0.03,
+            rcfv_raw0: 0.05,
+            stage_fetch_audit_ms: 1,
+            stage_msa_ms: 1,
+            stage_modeltest_ms: 1,
+            stage_ml_ufboot_ms: 1,
+            stage_quartet_msc_ms: 1,
+            stage_codon_dnds_ms: 1,
+            stage_supermatrix_mcmc_ms: 1,
+            stage_popsets_mcmc_ms: 1,
+            total_wall_clock_ms: 8,
+            regime1_ry3_marginal_ln_l: -9500.0,
+            regime1_ry3_post_mean_ln_l: -9495.0,
+            regime2_codon12_marginal_ln_l: -10000.0,
+            regime3_unrec4_marginal_ln_l: -10200.0,
+            regime4_raw0_marginal_ln_l: -10500.0,
+            supermatrix_ess: 600.0,
+            supermatrix_rhat: 1.001,
+            solved_ry3_ml_newick: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            solved_timetree_newick: "((A:10,B:10):10,(C:10,D:10):10);".to_string(),
+            msc_regime1_ry3: msc.clone(),
+            msc_regime2_codon12: msc.clone(),
+            msc_regime3_unrec4: msc.clone(),
+            msc_regime4_raw0: msc,
+            abba_baba_tests: Vec::new(),
+            calibrated_nodes: Vec::new(),
+            combinatorial_sweep_32_chains: Vec::new(),
+            functional_families: Vec::new(),
+            popset_skylines: Vec::new(),
+        };
+        let man = SupervisorRunManifest {
+            run_id: "run-good".to_string(),
+            study_title: "Good".to_string(),
+            study_subtitle: "Sub".to_string(),
+            taxonomic_scope: "M".to_string(),
+            created_timestamp_utc: "2026-12-04T00:00:00Z".to_string(),
+            model_design: ModelDesignMode::BioSuiteNativeOnly,
+            model_design_label: "Native".to_string(),
+            input_source_summary: "Cache".to_string(),
+            rayon_worker_threads: 4,
+            escalation_status: SupervisorEscalationStatus::AutonomousResolved,
+            autonomous_resolution_rate_pct: 100.0,
+            total_wall_clock_ms: 8,
+            stage_fetch_audit_ms: 1,
+            stage_msa_ms: 1,
+            stage_runie_phylo_ms: 2,
+            stage_skyline_pdb_ms: 2,
+            stage_haplotype_clusters_ms: 1,
+            stage_figures_tex_ms: 1,
+            initial_requested_count: 16,
+            final_cleaned_cohort_count: 16,
+            zero_beaker_control_count: 1,
+            total_raw_bp_cleaned: 32000,
+            sequences: Vec::new(),
+            ncbi_flagged_anomalies: Vec::new(),
+            loop_back_iterations: Vec::new(),
+            native_mafft_aligned_cols_l: 2000,
+            native_gotoh_aligned_cols_l: 2000,
+            external_mafft_aligned_cols_l: 2000,
+            distinct_site_patterns: 400,
+            parsimony_informative_sites: 200,
+            rcfv_4state_unrecoded: 0.03,
+            rcfv_ry3_cleaned: 0.015,
+            rcfv_dayhoff6_codon12: 0.02,
+            rcfv_zero_beaker_raw: 0.05,
+            k2p_native_vs_external_r: 0.999,
+            aligned_fasta_rel_path: "a.fasta".to_string(),
+            runie_9col_comparison_table: vec![RunieComparisonRow {
+                rank_label: "1st".to_string(),
+                tool_chain: "Part".to_string(),
+                model_summary: "Part".to_string(),
+                marginal_ln_l: -9500.0,
+                delta_ln_l_vs_best: 0.0,
+                rcfv: 0.015,
+                runie_bootstrap: "99.0%".to_string(),
+                posterior_z: 8.0,
+                cpu_time_summary: "1s".to_string(),
+            }],
+            combinatorial_32chain_sweep: Vec::new(),
+            solved_newick_topology: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            calibrated_nodes: Vec::new(),
+            gene_family_selection: Vec::new(),
+            skyline_cohorts: Vec::new(),
+            haplotype_cohorts: Vec::new(),
+            pdb_structures: Vec::new(),
+            abba_baba_summary: "None".to_string(),
+            figures: Vec::new(),
+            latex_main_tex_rel_path: "main.tex".to_string(),
+            html_manuscript_rel_path: "single-column-manuscript.html".to_string(),
+            pdf_preprint_rel_path: "preprint.pdf".to_string(),
+        };
+        fs::write(good_dir.join("run-manifest.json"), serde_json::to_string_pretty(&man).unwrap()).unwrap();
+        fs::write(good_dir.join("multi-compartment-report.json"), serde_json::to_string_pretty(&rep).unwrap()).unwrap();
+        fs::write(legacy_dir.join("run-manifest.json"), serde_json::to_string_pretty(&man).unwrap()).unwrap();
+
+        let ok = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "audit",
+                "--all-runs",
+                "--runs-dir",
+                &tmp_root.to_string_lossy(),
+                "--strict-audit",
+                "--json",
+            ]),
+            &cache,
+        );
+        assert!(ok.is_ok(), "expected clean audit --all-runs to pass: {:?}", ok);
+
+        // Corrupt supermatrix Newick -> audit --all-runs must fail
+        rep.solved_ry3_ml_newick = "BROKEN_TREE".to_string();
+        fs::write(good_dir.join("multi-compartment-report.json"), serde_json::to_string_pretty(&rep).unwrap()).unwrap();
+        let bad = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "audit",
+                "--all-runs",
+                "--runs-dir",
+                &tmp_root.to_string_lossy(),
+            ]),
+            &cache,
+        );
+        let _ = fs::remove_dir_all(&tmp_root);
+        assert!(bad.is_err());
+        assert!(bad.unwrap_err().contains("audit --all-runs failed"));
     }
 }

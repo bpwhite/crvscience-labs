@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.27` — December 2026)
+## Summary Telemetry (`v2.0.28` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **62 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-062`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **63 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-063`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,21 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.28`] — 2026-12-03 — Continuous Coordinate-Ascent ML Optimization, 5-Wave Hierarchical Nested Warm-Starting & Extended Yang Discrete-Gamma Domain in Native `modeltest` + `tree_builder` (`RN-2026-063`)
+
+- **Entry ID**: `RN-2026-063`
+- **Affected Modules & Docs**: `src/modeltest.rs` (`FittedModelState`, `golden_section_max_1d`, `run_native_modeltest`, `evaluate_single_candidate_model`, `modeltest::tests`), `src/tree_builder.rs` (`reg_lower_gamma`, `yang_exact_discrete_gamma4_rates`, `tree_builder::tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Gap Identified**:
+  1. In `src/modeltest.rs::evaluate_single_candidate_model`, all 24 candidate substitution models were scored over a coarse fixed grid (`branch_scales = [0.82..1.20]`, 5 `kappa` points around `2 * emp_titv`, 4 `pinv` points restricted to `[0.65..1.0] * 0.995 * emp_inv_frac`, and 6 `alpha` points in `[0.18..4.50]`) with **zero ML optimization of the 5 free `SYM`/`GTR` exchangeability parameters** (frozen at raw pairwise difference ratios `emp_r6`).
+  2. Restricting `pinv` to `>= 0.65 * emp_inv_frac` (and clamping `max_p >= 0.01` even when `emp_inv_frac == 0.0`) caused `+I+G` models to score strictly lower than `+G` whenever Gamma's slowest category accounted for invariant sites, and forced `+I` below Uniform on zero-invariant-site alignments. Capping `branch_scale <= 1.20` and `alpha <= 4.50` also artificially penalized `+G`/`+I+G` on deep or homogeneous alignments, while frozen `emp_r6` allowed `SYM`/`GTR` to lose to nested `K80`/`HKY` models.
+  3. In `src/tree_builder.rs`, `yang_exact_discrete_gamma4_rates` clamped `alpha <= 50.0` (retaining `+/-18%` rate spread across categories rather than approaching the uniform-rate limit) and `reg_lower_gamma` capped series/continued-fraction iterations at `200`.
+- **Implementation**:
+  - Replaced the coarse grid search in `src/modeltest.rs` with cyclic coordinate-ascent continuous 1D golden-section ML optimization (`golden_section_max_1d`, up to 3 passes for `SYM`/`GTR` with early-exit convergence and exact zero-`pinv` boundary inheritance) over `branch_scale` (`[0.15, 6.0]`, log-space, with post-rate-shift re-synchronization), `kappa` (`[0.10, 60.0]` for `K80`/`HKY`), all 5 free exchangeabilities `[r_AC, r_AG, r_AT, r_CG, r_CT]` (`[0.02, 50.0]` for `SYM`/`GTR`), `pinv` over the full `[0.0, (emp_inv_frac * 0.995).clamp(0.0, 0.95)]` domain (explicitly probing `0.0`), and `alpha` over `[0.05, 999.0]` (explicitly probing the near-uniform `999.0` boundary).
+  - Restructured `run_native_modeltest` into 5 Rayon-parallel hierarchical nesting waves (`JC/F81 -> K80/HKY/+I/+G -> SYM/GTR/... -> SYM/GTR+I+G`) that warm-start each child model from its exact nested parent MLEs plus multi-basin empirical seeds, guaranteeing strict nested log-likelihood monotonicity across all 24 models (`JC <= K80 <= SYM`, `F81 <= HKY <= GTR`, `M <= M+I`, `M+G <= M+I+G`).
+  - Expanded `tree_builder::yang_exact_discrete_gamma4_rates` to `[0.05, 999.0]` (matching IQ-TREE/PhyML `ALPHA_MAX = 999.0` while staying bit-for-bit identical on `[0.05, 50.0]`) and raised `reg_lower_gamma`'s convergence iteration cap from `200` to `500` (preserving early-exit at `1e-14`), adding 3 targeted unit tests in `modeltest::tests` and high-alpha verification in `tree_builder::tests`.
+
+---
 
 ### [`v2.0.27`] — 2026-12-03 — CLI Ergonomics, Bracket/JSON/Header Privacy Redaction, `seqnet` UTF-8-Safe Entrez Error Hygiene, Lazy Shared Cache Resolution, Fail-Fast HTTP 4xx & Automated Case-Sensitive 6-Doc Link Guardrail (`RN-2026-062`)
 

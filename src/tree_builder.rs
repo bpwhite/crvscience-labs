@@ -2200,7 +2200,7 @@ fn reg_lower_gamma(a: f64, x: f64) -> f64 {
         let mut ap = a;
         let mut del = 1.0 / a;
         let mut sum = del;
-        for _ in 0..200 {
+        for _ in 0..500 {
             ap += 1.0;
             del *= x / ap;
             sum += del;
@@ -2214,7 +2214,7 @@ fn reg_lower_gamma(a: f64, x: f64) -> f64 {
         let mut c = 1.0 / 1e-30;
         let mut d = 1.0 / b;
         let mut h = d;
-        for i in 1..=200 {
+        for i in 1..=500 {
             let i_f = i as f64;
             let an = -i_f * (i_f - a);
             b += 2.0;
@@ -2242,7 +2242,7 @@ fn reg_lower_gamma(a: f64, x: f64) -> f64 {
 /// $r_k(\alpha) = 4 \cdot [P(\alpha + 1, u_k) - P(\alpha + 1, u_{k-1})]$, where $P(\alpha, u_k) = k / 4$.
 pub(crate) fn yang_exact_discrete_gamma4_rates(alpha: f64) -> [f64; 4] {
     let a = if alpha.is_finite() {
-        alpha.clamp(0.05, 50.0)
+        alpha.clamp(0.05, 999.0)
     } else {
         1.0
     };
@@ -6218,7 +6218,7 @@ mod tests {
 
     #[test]
     fn test_yang_exact_discrete_gamma4_rates_precision_across_alphas() {
-        for &alpha in &[0.05, 0.08, 0.18, 0.50, 1.0, 2.5, 10.0, 50.0] {
+        for &alpha in &[0.05, 0.08, 0.18, 0.50, 1.0, 2.5, 10.0, 50.0, 200.0, 999.0] {
             let rates = yang_exact_discrete_gamma4_rates(alpha);
             let mean = rates.iter().sum::<f64>() / 4.0;
             assert!(
@@ -6231,6 +6231,13 @@ mod tests {
                     "alpha={alpha}: rates not strictly increasing: {rates:?}"
                 );
             }
+        }
+        let r_high = yang_exact_discrete_gamma4_rates(999.0);
+        for &r in &r_high {
+            assert!(
+                (r - 1.0).abs() < 0.05,
+                "alpha=999.0 should approach uniform rate 1.0, got {r_high:?}"
+            );
         }
 
         // Exact analytical benchmark for alpha = 1.0 (Exponential(1)):

@@ -196,36 +196,95 @@ pub fn run_native_modeltest(aligned: &[AlignedSequence]) -> ModelTestExecutionRe
     let tree_nodes = build_pruning_tree(aligned);
     let num_branches = if n_taxa >= 3 { 2 * n_taxa - 3 } else { 1 };
 
-    // 3. Evaluate all 24 standard jModelTest 3-substitution-scheme models in parallel via Rayon:
-    //    6 base schemes: JC, F81, K80, HKY, SYM, GTR
-    //    4 rate regimes: "", "+I", "+G", "+I+G"
-    let base_schemes = ["JC", "F81", "K80", "HKY", "SYM", "GTR"];
-    let rate_regimes = ["", "+I", "+G", "+I+G"];
+    // 3. Evaluate all 24 standard jModelTest 3-substitution-scheme models in 5 Rayon-parallel
+    //    hierarchical nesting waves (`JC/F81 -> K80/HKY/+I/+G -> SYM/GTR/... -> SYM/GTR+I+G`).
+    //    Warm-starting each child model from its exact nested parent MLEs before continuous
+    //    coordinate-ascent golden-section optimization guarantees nested likelihood monotonicity
+    //    while eliminating coarse-grid truncation and unoptimized SYM/GTR exchangeabilities.
+    let waves: [&[(&'static str, &'static str)]; 5] = [
+        &[("JC", ""), ("F81", "")],
+        &[
+            ("K80", ""),
+            ("HKY", ""),
+            ("JC", "+I"),
+            ("JC", "+G"),
+            ("F81", "+I"),
+            ("F81", "+G"),
+        ],
+        &[
+            ("SYM", ""),
+            ("GTR", ""),
+            ("K80", "+I"),
+            ("K80", "+G"),
+            ("HKY", "+I"),
+            ("HKY", "+G"),
+            ("JC", "+I+G"),
+            ("F81", "+I+G"),
+        ],
+        &[
+            ("SYM", "+I"),
+            ("SYM", "+G"),
+            ("GTR", "+I"),
+            ("GTR", "+G"),
+            ("K80", "+I+G"),
+            ("HKY", "+I+G"),
+        ],
+        &[("SYM", "+I+G"), ("GTR", "+I+G")],
+    ];
 
-    let mut spec_list = Vec::with_capacity(24);
-    for &scheme in &base_schemes {
-        for &rate in &rate_regimes {
-            spec_list.push((scheme, rate));
+    let mut fitted_map: BTreeMap<(&'static str, &'static str), FittedModelState> = BTreeMap::new();
+    let mut raw_candidates: Vec<SubstitutionModelCandidate> = Vec::with_capacity(24);
+
+    for wave in &waves {
+        let wave_results: Vec<((&'static str, &'static str), FittedModelState, SubstitutionModelCandidate)> =
+            wave.par_iter()
+                .map(|&(scheme, rate_mode)| {
+                    let mut parent_seeds: Vec<(&'static str, FittedModelState)> = Vec::new();
+                    let scheme_parent = match scheme {
+                        "K80" => Some("JC"),
+                        "SYM" => Some("K80"),
+                        "HKY" => Some("F81"),
+                        "GTR" => Some("HKY"),
+                        _ => None,
+                    };
+                    if let Some(sp) = scheme_parent {
+                        if let Some(st) = fitted_map.get(&(sp, rate_mode)) {
+                            parent_seeds.push((sp, st.clone()));
+                        }
+                    }
+                    let rate_parents: &[&str] = match rate_mode {
+                        "+I" | "+G" => &[""],
+                        "+I+G" => &["+I", "+G"],
+                        _ => &[],
+                    };
+                    for &rp in rate_parents {
+                        if let Some(st) = fitted_map.get(&(scheme, rp)) {
+                            parent_seeds.push((scheme, st.clone()));
+                        }
+                    }
+
+                    let (fitted, cand) = evaluate_single_candidate_model(
+                        scheme,
+                        rate_mode,
+                        num_branches,
+                        aln_len,
+                        &patterns,
+                        &tree_nodes,
+                        &emp_pi,
+                        emp_titv,
+                        emp_inv_frac,
+                        &rate_matrix_6,
+                        &parent_seeds,
+                    );
+                    ((scheme, rate_mode), fitted, cand)
+                })
+                .collect();
+
+        for (key, fitted, cand) in wave_results {
+            fitted_map.insert(key, fitted);
+            raw_candidates.push(cand);
         }
     }
-
-    let raw_candidates: Vec<SubstitutionModelCandidate> = spec_list
-        .par_iter()
-        .map(|&(scheme, rate_mode)| {
-            evaluate_single_candidate_model(
-                scheme,
-                rate_mode,
-                num_branches,
-                aln_len,
-                &patterns,
-                &tree_nodes,
-                &emp_pi,
-                emp_titv,
-                emp_inv_frac,
-                &rate_matrix_6,
-            )
-        })
-        .collect();
 
     let models_evaluated = finalize_information_criteria(raw_candidates, aln_len);
 
@@ -617,6 +676,71 @@ fn build_pruning_tree(aligned: &[AlignedSequence]) -> Vec<PruningNode> {
     nodes
 }
 
+#[derive(Debug, Clone)]
+struct FittedModelState {
+    ln_l: f64,
+    branch_scale: f64,
+    kappa: f64,
+    r6: [f64; 6],
+    pinv: Option<f64>,
+    alpha: Option<f64>,
+}
+
+/// Strictly finite 1D golden-section maximizer on `[lo, hi]`.
+fn golden_section_max_1d<F: FnMut(f64) -> f64>(
+    lo: f64,
+    hi: f64,
+    iters: usize,
+    mut eval: F,
+) -> (f64, f64) {
+    if !lo.is_finite() || !hi.is_finite() || hi <= lo {
+        let x = if lo.is_finite() { lo } else { 0.0 };
+        return (x, eval(x));
+    }
+    const PHI_INV: f64 = 0.6180339887498949;
+    let mut a = lo;
+    let mut b = hi;
+    let mut c = b - PHI_INV * (b - a);
+    let mut d = a + PHI_INV * (b - a);
+    let mut fc = eval(c);
+    let mut fd = eval(d);
+    let mut best_x = c;
+    let mut best_f = fc;
+    if fd.is_finite() && (!best_f.is_finite() || fd > best_f) {
+        best_x = d;
+        best_f = fd;
+    }
+
+    for _ in 0..iters {
+        let fc_better = fc.is_finite() && (!fd.is_finite() || fc >= fd);
+        if fc_better {
+            b = d;
+            d = c;
+            fd = fc;
+            c = b - PHI_INV * (b - a);
+            fc = eval(c);
+            if fc.is_finite() && (!best_f.is_finite() || fc > best_f) {
+                best_x = c;
+                best_f = fc;
+            }
+        } else {
+            a = c;
+            c = d;
+            fc = fd;
+            d = a + PHI_INV * (b - a);
+            fd = eval(d);
+            if fd.is_finite() && (!best_f.is_finite() || fd > best_f) {
+                best_x = d;
+                best_f = fd;
+            }
+        }
+        if (b - a).abs() < 1e-6 {
+            break;
+        }
+    }
+    (best_x, best_f)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn evaluate_single_candidate_model(
     scheme: &str,
@@ -629,7 +753,8 @@ fn evaluate_single_candidate_model(
     emp_titv: f64,
     emp_inv_frac: f64,
     emp_r6: &[f64; 6],
-) -> SubstitutionModelCandidate {
+    parent_seeds: &[(&str, FittedModelState)],
+) -> (FittedModelState, SubstitutionModelCandidate) {
     let pi = match scheme {
         "JC" | "K80" | "SYM" => [0.25, 0.25, 0.25, 0.25],
         _ => *emp_pi,
@@ -648,121 +773,383 @@ fn evaluate_single_candidate_model(
         "SYM" | "GTR" => 5usize,
         _ => 0usize,
     };
-    let rate_k = match rate_mode {
-        "+I" | "+G" => 1usize,
-        "+I+G" => 2usize,
-        _ => 0usize,
-    };
+    let has_pinv = matches!(rate_mode, "+I" | "+I+G");
+    let has_gamma = matches!(rate_mode, "+G" | "+I+G");
+    let rate_k = (has_pinv as usize) + (has_gamma as usize);
     let k_total = num_branches + freq_k + subst_k + rate_k;
 
-    // Optimize kappa (for K80/HKY) and branch-length scaling factor + p_inv + alpha
-    let kappa_candidates: Vec<f64> = match scheme {
-        "K80" | "HKY" => {
-            let base_k = (emp_titv * 2.0).clamp(0.5, 30.0);
-            vec![base_k * 0.7, base_k * 0.85, base_k, base_k * 1.15, base_k * 1.35]
-        }
-        _ => vec![1.0],
-    };
-
-    let pinv_candidates: Vec<Option<f64>> = match rate_mode {
-        "+I" | "+I+G" => {
-            let max_p = (emp_inv_frac * 0.995).clamp(0.01, 0.95);
-            vec![
-                Some((max_p * 0.65).max(0.01)),
-                Some((max_p * 0.82).max(0.01)),
-                Some(max_p),
-                Some((max_p * 0.94).max(0.01)),
-            ]
-        }
-        _ => vec![None],
-    };
-
-    let alpha_candidates: Vec<Option<f64>> = match rate_mode {
-        "+G" | "+I+G" => vec![
-            Some(0.18),
-            Some(0.32),
-            Some(0.55),
-            Some(0.95),
-            Some(1.80),
-            Some(4.50),
-        ],
-        _ => vec![None],
-    };
-
-    let branch_scales = [0.82, 0.94, 1.0, 1.08, 1.20];
-
-    let mut best_ln_l = f64::NEG_INFINITY;
-    let mut best_kappa = if matches!(scheme, "K80" | "HKY") {
-        emp_titv * 2.0
+    let max_pinv = if emp_inv_frac.is_finite() {
+        (emp_inv_frac * 0.995).clamp(0.0, 0.95)
     } else {
         0.0
     };
-    let mut best_pinv = None;
-    let mut best_alpha = None;
+    let emp_kappa = if emp_titv.is_finite() {
+        (emp_titv * 2.0).clamp(0.25, 30.0)
+    } else {
+        2.0
+    };
 
-    for &kap in &kappa_candidates {
-        let q_mat = build_normalized_q_matrix(scheme, &pi, kap, emp_r6);
-        for &pinv_opt in &pinv_candidates {
-            for &alpha_opt in &alpha_candidates {
-                let gamma_rates = match alpha_opt {
-                    Some(a) => discrete_gamma_4_rates(a),
-                    None => [1.0, 1.0, 1.0, 1.0],
-                };
-                let n_cats = if alpha_opt.is_some() { 4usize } else { 1usize };
-                for &b_scale in &branch_scales {
-                    let ln_l = compute_felsenstein_log_likelihood(
-                        patterns,
-                        tree_nodes,
-                        &q_mat,
-                        &pi,
-                        pinv_opt.unwrap_or(0.0),
-                        &gamma_rates[..n_cats],
-                        b_scale,
-                    );
-                    if ln_l > best_ln_l {
-                        best_ln_l = ln_l;
-                        if matches!(scheme, "K80" | "HKY") {
-                            best_kappa = kap;
-                        }
-                        best_pinv = pinv_opt;
-                        best_alpha = alpha_opt;
-                    }
-                }
+    let score_params = |branch_scale: f64,
+                        kappa: f64,
+                        r6: &[f64; 6],
+                        pinv_opt: Option<f64>,
+                        alpha_opt: Option<f64>|
+     -> f64 {
+        let q_mat = build_normalized_q_matrix(scheme, &pi, kappa, r6);
+        let gamma_rates = match alpha_opt {
+            Some(a) => discrete_gamma_4_rates(a),
+            None => [1.0, 1.0, 1.0, 1.0],
+        };
+        let n_cats = if alpha_opt.is_some() { 4usize } else { 1usize };
+        compute_felsenstein_log_likelihood(
+            patterns,
+            tree_nodes,
+            &q_mat,
+            &pi,
+            pinv_opt.unwrap_or(0.0),
+            &gamma_rates[..n_cats],
+            branch_scale,
+        )
+    };
+
+    let build_output = |st: FittedModelState| -> (FittedModelState, SubstitutionModelCandidate) {
+        let full_name = format!("{}{}", scheme, rate_mode);
+        let reported_kappa = if matches!(scheme, "K80" | "HKY") {
+            round4(st.kappa)
+        } else {
+            0.0
+        };
+        let cand = SubstitutionModelCandidate {
+            model_name: full_name,
+            base_scheme: scheme.to_string(),
+            rate_heterogeneity: if rate_mode.is_empty() {
+                "Uniform".to_string()
+            } else {
+                rate_mode.to_string()
+            },
+            free_parameters_k: k_total,
+            ln_l: round4(st.ln_l),
+            neg_ln_l: round4(-st.ln_l),
+            aic: 0.0,
+            delta_aic: 0.0,
+            aic_weight: 0.0,
+            aicc: 0.0,
+            delta_aicc: 0.0,
+            aicc_weight: 0.0,
+            bic: 0.0,
+            delta_bic: 0.0,
+            bic_weight: 0.0,
+            base_frequencies: [
+                round4(pi[0]),
+                round4(pi[1]),
+                round4(pi[2]),
+                round4(pi[3]),
+            ],
+            kappa_ti_tv: reported_kappa,
+            pinv: st.pinv.map(round4),
+            gamma_shape_alpha: st.alpha.map(round4),
+        };
+        (st, cand)
+    };
+
+    // Fast path for empty or 0-bp degenerate alignments
+    if tree_nodes.is_empty() || patterns.is_empty() {
+        let fallback = FittedModelState {
+            ln_l: -1e9,
+            branch_scale: 1.0,
+            kappa: if matches!(scheme, "K80" | "HKY") {
+                emp_kappa
+            } else {
+                1.0
+            },
+            r6: *emp_r6,
+            pinv: if has_pinv { Some(0.0) } else { None },
+            alpha: if has_gamma { Some(1.0) } else { None },
+        };
+        return build_output(fallback);
+    }
+
+    // Exact boundary identity: when emp_inv_frac == 0 (max_pinv == 0), p_inv is constrained to 0.0,
+    // making M+I identically equal to M and M+I+G identically equal to M+G.
+    if has_pinv && max_pinv <= 1e-6 {
+        if let Some((_, same_scheme_parent)) = parent_seeds
+            .iter()
+            .find(|(ps, st)| *ps == scheme && st.alpha.is_some() == has_gamma)
+        {
+            let mut exact_boundary = same_scheme_parent.clone();
+            exact_boundary.pinv = Some(0.0);
+            return build_output(exact_boundary);
+        }
+    }
+
+    // 1. Construct multi-basin & exact nested-parent warm-start seeds
+    let mut candidate_seeds: Vec<(f64, f64, [f64; 6], Option<f64>, Option<f64>)> = Vec::new();
+    let lift_parent_subst = |parent_scheme: &str, p: &FittedModelState| -> (f64, [f64; 6]) {
+        let kap = if matches!(scheme, "K80" | "HKY") {
+            if matches!(parent_scheme, "K80" | "HKY") {
+                p.kappa.clamp(0.10, 60.0)
+            } else {
+                1.0
+            }
+        } else {
+            1.0
+        };
+        let r6 = if matches!(scheme, "SYM" | "GTR") {
+            if matches!(parent_scheme, "SYM" | "GTR") {
+                p.r6
+            } else if matches!(parent_scheme, "K80" | "HKY") {
+                let k = p.kappa.clamp(0.02, 50.0);
+                [1.0, k, 1.0, 1.0, k, 1.0]
+            } else {
+                [1.0; 6]
+            }
+        } else {
+            [1.0; 6]
+        };
+        (kap, r6)
+    };
+
+    for (p_scheme, p_state) in parent_seeds {
+        let (kap, r6) = lift_parent_subst(p_scheme, p_state);
+        let p_pinv = if has_pinv {
+            Some(p_state.pinv.unwrap_or(0.0).clamp(0.0, max_pinv))
+        } else {
+            None
+        };
+        let p_alpha = if has_gamma {
+            Some(p_state.alpha.unwrap_or(999.0).clamp(0.05, 999.0))
+        } else {
+            None
+        };
+        // Exact nested-parent boundary seed (guarantees monotonic nesting)
+        candidate_seeds.push((p_state.branch_scale, kap, r6, p_pinv, p_alpha));
+
+        // Additional rate-regime basin seeds branching off this parent
+        if has_pinv && p_state.pinv.is_none() && max_pinv > 1e-6 {
+            let a_use = if has_gamma {
+                p_state.alpha.or(Some(0.80))
+            } else {
+                None
+            };
+            candidate_seeds.push((p_state.branch_scale, kap, r6, Some(max_pinv * 0.50), a_use));
+            candidate_seeds.push((p_state.branch_scale, kap, r6, Some(max_pinv * 0.88), a_use));
+        }
+        if has_gamma && p_state.alpha.is_none() {
+            for &a_try in &[0.15, 0.50, 1.50, 8.0] {
+                candidate_seeds.push((p_state.branch_scale, kap, r6, p_pinv, Some(a_try)));
             }
         }
     }
 
-    let full_name = format!("{}{}", scheme, rate_mode);
-    SubstitutionModelCandidate {
-        model_name: full_name,
-        base_scheme: scheme.to_string(),
-        rate_heterogeneity: if rate_mode.is_empty() {
-            "Uniform".to_string()
-        } else {
-            rate_mode.to_string()
-        },
-        free_parameters_k: k_total,
-        ln_l: round4(best_ln_l),
-        neg_ln_l: round4(-best_ln_l),
-        aic: 0.0,
-        delta_aic: 0.0,
-        aic_weight: 0.0,
-        aicc: 0.0,
-        delta_aicc: 0.0,
-        aicc_weight: 0.0,
-        bic: 0.0,
-        delta_bic: 0.0,
-        bic_weight: 0.0,
-        base_frequencies: [
-            round4(pi[0]),
-            round4(pi[1]),
-            round4(pi[2]),
-            round4(pi[3]),
-        ],
-        kappa_ti_tv: round4(best_kappa),
-        pinv: best_pinv.map(round4),
-        gamma_shape_alpha: best_alpha.map(round4),
+    // Add empirical parameter seeds (covering high Ti/Tv, empirical GTR rates, and interior +I+G)
+    let emp_init_pinv = if has_pinv {
+        Some((max_pinv * 0.70).clamp(0.0, max_pinv))
+    } else {
+        None
+    };
+    let emp_init_alpha = if has_gamma { Some(0.65) } else { None };
+    let base_b_scale = parent_seeds
+        .first()
+        .map(|(_, s)| s.branch_scale)
+        .unwrap_or(1.0);
+    if matches!(scheme, "JC" | "F81") {
+        candidate_seeds.push((1.0, 1.0, [1.0; 6], emp_init_pinv, emp_init_alpha));
+    } else if matches!(scheme, "K80" | "HKY") {
+        candidate_seeds.push((base_b_scale, emp_kappa, [1.0; 6], emp_init_pinv, emp_init_alpha));
+    } else if matches!(scheme, "SYM" | "GTR") {
+        candidate_seeds.push((base_b_scale, 1.0, *emp_r6, emp_init_pinv, emp_init_alpha));
     }
+    if has_pinv && has_gamma && max_pinv > 1e-6 {
+        let (seed_kap, seed_r6) = parent_seeds
+            .first()
+            .map(|(ps, st)| lift_parent_subst(ps, st))
+            .unwrap_or((emp_kappa, *emp_r6));
+        candidate_seeds.push((
+            base_b_scale,
+            seed_kap,
+            seed_r6,
+            Some(max_pinv * 0.35),
+            Some(0.60),
+        ));
+        candidate_seeds.push((
+            base_b_scale,
+            seed_kap,
+            seed_r6,
+            Some(max_pinv * 0.80),
+            Some(1.80),
+        ));
+    }
+
+    // Evaluate all seeds and select the strictly best starting basin
+    let mut best = FittedModelState {
+        ln_l: f64::NEG_INFINITY,
+        branch_scale: 1.0,
+        kappa: 1.0,
+        r6: [1.0; 6],
+        pinv: if has_pinv { Some(0.0) } else { None },
+        alpha: if has_gamma { Some(999.0) } else { None },
+    };
+    for (bs, kap, r6, pv, al) in candidate_seeds {
+        let lnl = score_params(bs, kap, &r6, pv, al);
+        if lnl.is_finite() && lnl > best.ln_l {
+            best = FittedModelState {
+                ln_l: lnl,
+                branch_scale: bs,
+                kappa: kap,
+                r6,
+                pinv: pv,
+                alpha: al,
+            };
+        }
+    }
+
+    // 2. Cyclic coordinate-ascent continuous ML optimization via 1D golden-section search
+    let ln_bs_min = (0.15_f64).ln();
+    let ln_bs_max = (6.0_f64).ln();
+    let ln_kap_min = (0.10_f64).ln();
+    let ln_kap_max = (60.0_f64).ln();
+    let ln_r_min = (0.02_f64).ln();
+    let ln_r_max = (50.0_f64).ln();
+    let ln_alpha_min = (0.05_f64).ln();
+    let ln_alpha_max = (999.0_f64).ln();
+    let max_passes = if matches!(scheme, "SYM" | "GTR") { 3usize } else { 2usize };
+
+    for pass in 0..max_passes {
+        let start_ln_l = best.ln_l;
+
+        // 2a. Global branch-length scale multiplier (log-space)
+        let (bs_lo, bs_hi, bs_iters) = if pass == 0 {
+            (ln_bs_min, ln_bs_max, 12usize)
+        } else {
+            let cur = best.branch_scale.ln();
+            ((cur - 0.40).max(ln_bs_min), (cur + 0.40).min(ln_bs_max), 8usize)
+        };
+        let (opt_ln_bs, opt_bs_lnl) = golden_section_max_1d(bs_lo, bs_hi, bs_iters, |ln_s| {
+            score_params(ln_s.exp(), best.kappa, &best.r6, best.pinv, best.alpha)
+        });
+        if opt_bs_lnl.is_finite() && opt_bs_lnl > best.ln_l {
+            best.branch_scale = opt_ln_bs.exp();
+            best.ln_l = opt_bs_lnl;
+        }
+
+        // 2b. Substitution-model rate parameters (`kappa` for K80/HKY; 5 free rates for SYM/GTR)
+        if matches!(scheme, "K80" | "HKY") {
+            let (k_lo, k_hi, k_iters) = if pass == 0 {
+                (ln_kap_min, ln_kap_max, 12usize)
+            } else {
+                let cur = best.kappa.ln();
+                ((cur - 0.60).max(ln_kap_min), (cur + 0.60).min(ln_kap_max), 8usize)
+            };
+            let (opt_ln_k, opt_k_lnl) = golden_section_max_1d(k_lo, k_hi, k_iters, |ln_k| {
+                score_params(best.branch_scale, ln_k.exp(), &best.r6, best.pinv, best.alpha)
+            });
+            if opt_k_lnl.is_finite() && opt_k_lnl > best.ln_l {
+                best.kappa = opt_ln_k.exp();
+                best.ln_l = opt_k_lnl;
+            }
+        } else if matches!(scheme, "SYM" | "GTR") {
+            let r_iters = if pass == 0 { 9usize } else { 6usize };
+            for r_idx in 0..5usize {
+                let cur_r = best.r6[r_idx].clamp(0.02, 50.0);
+                let (r_lo, r_hi) = if pass == 0 {
+                    (ln_r_min, ln_r_max)
+                } else {
+                    let c = cur_r.ln();
+                    ((c - 0.70).max(ln_r_min), (c + 0.70).min(ln_r_max))
+                };
+                let mut trial_r6 = best.r6;
+                let (opt_ln_r, opt_r_lnl) = golden_section_max_1d(r_lo, r_hi, r_iters, |ln_r| {
+                    trial_r6[r_idx] = ln_r.exp();
+                    score_params(best.branch_scale, best.kappa, &trial_r6, best.pinv, best.alpha)
+                });
+                if opt_r_lnl.is_finite() && opt_r_lnl > best.ln_l {
+                    best.r6[r_idx] = opt_ln_r.exp();
+                    best.ln_l = opt_r_lnl;
+                }
+            }
+        }
+
+        // 2c. Invariant-site proportion `+I` over full `[0.0, max_pinv]` (including exact 0.0 boundary)
+        if has_pinv && max_pinv > 1e-6 {
+            let cur_p = best.pinv.unwrap_or(0.0).clamp(0.0, max_pinv);
+            let (p_lo, p_hi, p_iters) = if pass == 0 {
+                // Explicitly probe the 0.0 boundary so +I/+I+G never underperforms its non-+I parent
+                let lnl_zero = score_params(best.branch_scale, best.kappa, &best.r6, Some(0.0), best.alpha);
+                if lnl_zero.is_finite() && lnl_zero > best.ln_l {
+                    best.pinv = Some(0.0);
+                    best.ln_l = lnl_zero;
+                }
+                (0.0, max_pinv, 11usize)
+            } else {
+                let span = (0.18 * max_pinv).max(0.02);
+                ((cur_p - span).max(0.0), (cur_p + span).min(max_pinv), 7usize)
+            };
+            let (opt_p, opt_p_lnl) = golden_section_max_1d(p_lo, p_hi, p_iters, |p| {
+                score_params(best.branch_scale, best.kappa, &best.r6, Some(p), best.alpha)
+            });
+            if opt_p_lnl.is_finite() && opt_p_lnl > best.ln_l {
+                best.pinv = Some(opt_p);
+                best.ln_l = opt_p_lnl;
+            }
+        }
+
+        // 2d. Discrete Gamma-4 shape parameter `+G` over `[0.05, 999.0]` (log-space)
+        if has_gamma {
+            let cur_a = best.alpha.unwrap_or(1.0).clamp(0.05, 999.0);
+            let (a_lo, a_hi, a_iters) = if pass == 0 {
+                // Explicitly check near-uniform boundary (alpha = 999.0) so +G matches Uniform on homogeneous data
+                let lnl_unif = score_params(
+                    best.branch_scale,
+                    best.kappa,
+                    &best.r6,
+                    best.pinv,
+                    Some(999.0),
+                );
+                if lnl_unif.is_finite() && lnl_unif > best.ln_l {
+                    best.alpha = Some(999.0);
+                    best.ln_l = lnl_unif;
+                }
+                (ln_alpha_min, ln_alpha_max, 12usize)
+            } else {
+                let c = cur_a.ln();
+                ((c - 0.65).max(ln_alpha_min), (c + 0.65).min(ln_alpha_max), 8usize)
+            };
+            let (opt_ln_a, opt_a_lnl) = golden_section_max_1d(a_lo, a_hi, a_iters, |ln_a| {
+                score_params(
+                    best.branch_scale,
+                    best.kappa,
+                    &best.r6,
+                    best.pinv,
+                    Some(ln_a.exp()),
+                )
+            });
+            if opt_a_lnl.is_finite() && opt_a_lnl > best.ln_l {
+                best.alpha = Some(opt_ln_a.exp());
+                best.ln_l = opt_a_lnl;
+            }
+        }
+
+        // 2e. Re-synchronize branch-length scale after rate-heterogeneity shifts (captures alpha/tree-length ridge)
+        if has_pinv || has_gamma {
+            let cur = best.branch_scale.ln();
+            let (opt_ln_bs, opt_bs_lnl) = golden_section_max_1d(
+                (cur - 0.45).max(ln_bs_min),
+                (cur + 0.45).min(ln_bs_max),
+                7usize,
+                |ln_s| score_params(ln_s.exp(), best.kappa, &best.r6, best.pinv, best.alpha),
+            );
+            if opt_bs_lnl.is_finite() && opt_bs_lnl > best.ln_l {
+                best.branch_scale = opt_ln_bs.exp();
+                best.ln_l = opt_bs_lnl;
+            }
+        }
+
+        if (best.ln_l - start_ln_l) < 1e-3 {
+            break;
+        }
+    }
+
+    build_output(best)
 }
 
 /// Construct normalized 4x4 instantaneous CTMC substitution rate matrix $Q$ such that
@@ -2346,5 +2733,380 @@ mod tests {
         assert_eq!(jagged.alignment_length_bp, 20);
         assert_eq!(jagged.models_evaluated.len(), 24);
         assert!(jagged.best_bic_ln_l.is_finite() && jagged.best_bic_score.is_finite());
+    }
+
+    #[test]
+    fn test_modeltest_nested_likelihood_monotonicity_across_all_24_models() {
+        use crate::prng_util::{splitmix64, DeterministicLcg64};
+
+        // Construct an 8-taxon, 240-bp alignment with:
+        // - 80 invariant sites (conserved core)
+        // - 80 moderately evolving sites with asymmetric A<->G transitions & A<->C transversions
+        // - 80 fast-evolving sites with heavy C<->T transitions (strong rate heterogeneity + GTR asymmetry)
+        let mut rng = DeterministicLcg64::new(splitmix64(2026120326));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let mut root_seq = Vec::with_capacity(240);
+        for i in 0..240 {
+            let u = (rng.next_u64() % 100) as usize;
+            let b = if u < 34 {
+                b'A'
+            } else if u < 50 {
+                b'C'
+            } else if u < 66 {
+                b'G'
+            } else {
+                b'T'
+            };
+            root_seq.push(if i % 11 == 0 { bases[i % 4] } else { b });
+        }
+
+        let mutate = |src: &[u8], rng: &mut DeterministicLcg64, scale: f64| -> Vec<u8> {
+            let mut out = src.to_vec();
+            for (col, b) in out.iter_mut().enumerate() {
+                if col < 80 {
+                    continue; // invariant block
+                }
+                let rate = if col < 160 { 0.08 * scale } else { 0.42 * scale };
+                let u = ((rng.next_u64() >> 11) as f64) * (1.0 / ((1u64 << 53) as f64));
+                if u < rate {
+                    let v = rng.next_u64() % 100;
+                    *b = match *b {
+                        b'A' => {
+                            if v < 55 {
+                                b'G'
+                            } else if v < 90 {
+                                b'C'
+                            } else {
+                                b'T'
+                            }
+                        }
+                        b'G' => {
+                            if v < 75 {
+                                b'A'
+                            } else if v < 92 {
+                                b'C'
+                            } else {
+                                b'T'
+                            }
+                        }
+                        b'C' => {
+                            if v < 65 {
+                                b'T'
+                            } else if v < 95 {
+                                b'A'
+                            } else {
+                                b'G'
+                            }
+                        }
+                        _ => {
+                            if v < 85 {
+                                b'C'
+                            } else if v < 95 {
+                                b'A'
+                            } else {
+                                b'G'
+                            }
+                        }
+                    };
+                }
+            }
+            out
+        };
+
+        let clade_a = mutate(&root_seq, &mut rng, 0.9);
+        let clade_b = mutate(&root_seq, &mut rng, 1.1);
+        let sub_a1 = mutate(&clade_a, &mut rng, 0.6);
+        let sub_a2 = mutate(&clade_a, &mut rng, 0.7);
+        let sub_b1 = mutate(&clade_b, &mut rng, 0.6);
+        let sub_b2 = mutate(&clade_b, &mut rng, 0.8);
+
+        let raw_seqs = [
+            mutate(&sub_a1, &mut rng, 0.5),
+            mutate(&sub_a1, &mut rng, 0.6),
+            mutate(&sub_a2, &mut rng, 0.5),
+            mutate(&sub_a2, &mut rng, 0.7),
+            mutate(&sub_b1, &mut rng, 0.5),
+            mutate(&sub_b1, &mut rng, 0.6),
+            mutate(&sub_b2, &mut rng, 0.5),
+            mutate(&sub_b2, &mut rng, 0.8),
+        ];
+
+        let aligned: Vec<AlignedSequence> = raw_seqs
+            .iter()
+            .enumerate()
+            .map(|(i, s)| AlignedSequence {
+                id: format!("T{}", i + 1),
+                taxon: format!("Taxon_{}", i + 1),
+                common_name: format!("T{}", i + 1),
+                family: "Fam".into(),
+                aligned_seq: String::from_utf8(s.clone()).unwrap(),
+            })
+            .collect();
+
+        let res = run_native_modeltest(&aligned);
+        assert_eq!(res.models_evaluated.len(), 24);
+
+        let by_name: BTreeMap<String, &SubstitutionModelCandidate> = res
+            .models_evaluated
+            .iter()
+            .map(|m| (m.model_name.clone(), m))
+            .collect();
+
+        // 1. Strict scheme nesting across all 4 rate regimes: JC <= K80 <= SYM and F81 <= HKY <= GTR
+        for rate in ["", "+I", "+G", "+I+G"] {
+            let l_jc = by_name[&format!("JC{rate}")].ln_l;
+            let l_k80 = by_name[&format!("K80{rate}")].ln_l;
+            let l_sym = by_name[&format!("SYM{rate}")].ln_l;
+            let l_f81 = by_name[&format!("F81{rate}")].ln_l;
+            let l_hky = by_name[&format!("HKY{rate}")].ln_l;
+            let l_gtr = by_name[&format!("GTR{rate}")].ln_l;
+
+            assert!(
+                l_k80 >= l_jc - 1e-3,
+                "Nesting violated for K80{rate} ({l_k80}) < JC{rate} ({l_jc})"
+            );
+            assert!(
+                l_sym >= l_k80 - 1e-3,
+                "Nesting violated for SYM{rate} ({l_sym}) < K80{rate} ({l_k80})"
+            );
+            assert!(
+                l_hky >= l_f81 - 1e-3,
+                "Nesting violated for HKY{rate} ({l_hky}) < F81{rate} ({l_f81})"
+            );
+            assert!(
+                l_gtr >= l_hky - 1e-3,
+                "Nesting violated for GTR{rate} ({l_gtr}) < HKY{rate} ({l_hky})"
+            );
+        }
+
+        // 2. Strict rate-heterogeneity nesting across all 6 base schemes:
+        //    M <= M+I, M+G <= M+I+G, M <= M+G (up to alpha=999 uniform tolerance), M+I <= M+I+G
+        for scheme in ["JC", "F81", "K80", "HKY", "SYM", "GTR"] {
+            let l_base = by_name[scheme].ln_l;
+            let l_i = by_name[&format!("{scheme}+I")].ln_l;
+            let l_g = by_name[&format!("{scheme}+G")].ln_l;
+            let l_ig = by_name[&format!("{scheme}+I+G")].ln_l;
+
+            assert!(
+                l_i >= l_base - 1e-3,
+                "Nesting violated for {scheme}+I ({l_i}) < {scheme} ({l_base})"
+            );
+            assert!(
+                l_ig >= l_g - 1e-3,
+                "Nesting violated for {scheme}+I+G ({l_ig}) < {scheme}+G ({l_g})"
+            );
+            assert!(
+                l_g >= l_base - 0.02,
+                "Nesting violated for {scheme}+G ({l_g}) < {scheme} ({l_base})"
+            );
+            assert!(
+                l_ig >= l_i - 0.02,
+                "Nesting violated for {scheme}+I+G ({l_ig}) < {scheme}+I ({l_i})"
+            );
+        }
+
+        // 3. Asymmetric GTR exchangeabilities must genuinely improve lnL over HKY
+        assert!(
+            by_name["GTR+G"].ln_l > by_name["HKY+G"].ln_l + 1.0,
+            "Continuous 5-param GTR ML optimization should beat HKY on asymmetric exchangeabilities: GTR+G={}, HKY+G={}",
+            by_name["GTR+G"].ln_l,
+            by_name["HKY+G"].ln_l
+        );
+    }
+
+    #[test]
+    fn test_modeltest_zero_invariant_sites_and_low_pinv_gamma_boundary() {
+        // Part A: Alignment with ZERO invariant sites (every single column is variable).
+        // Previously pinv was clamped to >= 0.01 even when emp_inv_frac == 0.0, forcing M+I < M!
+        let mk = |id: &str, seq: &str| AlignedSequence {
+            id: id.into(),
+            taxon: id.into(),
+            common_name: id.into(),
+            family: "Fam".into(),
+            aligned_seq: seq.into(),
+        };
+        let zero_inv_aligned = vec![
+            mk("Z1", &"ACGTACGTACGTACGTACGTACGTACGTACGT".repeat(3)),
+            mk("Z2", &"GCATGCATGCATGCATGCATGCATGCATGCAT".repeat(3)),
+            mk("Z3", &"TACGTACGTACGTACGTACGTACGTACGTACG".repeat(3)),
+            mk("Z4", &"CGATCGATCGATCGATCGATCGATCGATCGAT".repeat(3)),
+        ];
+        let res_zero = run_native_modeltest(&zero_inv_aligned);
+        assert_eq!(res_zero.invariant_site_fraction_empirical, 0.0);
+        let by_name: BTreeMap<String, &SubstitutionModelCandidate> = res_zero
+            .models_evaluated
+            .iter()
+            .map(|m| (m.model_name.clone(), m))
+            .collect();
+        for scheme in ["JC", "F81", "K80", "HKY", "SYM", "GTR"] {
+            let l_base = by_name[scheme].ln_l;
+            let m_i = by_name[&format!("{scheme}+I")];
+            let l_g = by_name[&format!("{scheme}+G")].ln_l;
+            let m_ig = by_name[&format!("{scheme}+I+G")];
+            assert_eq!(m_i.pinv, Some(0.0), "{scheme}+I must have pinv=0.0 when emp_inv_frac=0");
+            assert_eq!(m_ig.pinv, Some(0.0), "{scheme}+I+G must have pinv=0.0 when emp_inv_frac=0");
+            assert!(
+                (m_i.ln_l - l_base).abs() < 1e-2,
+                "{scheme}+I ({}) should match {scheme} ({l_base}) with 0 invariant sites",
+                m_i.ln_l
+            );
+            assert!(
+                (m_ig.ln_l - l_g).abs() < 1e-2,
+                "{scheme}+I+G ({}) should match {scheme}+G ({l_g}) with 0 invariant sites",
+                m_ig.ln_l
+            );
+        }
+
+        // Part B: Alignment with strong site-rate heterogeneity (70% conserved, 30% hypervariable)
+        // where Gamma's lowest rate category explains invariant sites and optimal +I+G pinv may be
+        // well below 0.65 * emp_inv_frac. Verify +I+G >= +G and low alpha recovery.
+        let het_aligned = vec![
+            mk(
+                "H1",
+                &format!(
+                    "{}{}",
+                    "ACGTTGCACGATCGATCGATCGTAGCTAGC".repeat(4),
+                    "AAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCC"
+                ),
+            ),
+            mk(
+                "H2",
+                &format!(
+                    "{}{}",
+                    "ACGTTGCACGATCGATCGATCGTAGCTAGC".repeat(4),
+                    "GGGGGGGGGGGGGGGGGGGGGTTTTTTTTTTTTTTTTTTTT"
+                ),
+            ),
+            mk(
+                "H3",
+                &format!(
+                    "{}{}",
+                    "ACGTTGCACGATCGATCGATCGTAGCTAGC".repeat(4),
+                    "ATATATATATATATATATATACGCGCGCGCGCGCGCGCGCG"
+                ),
+            ),
+            mk(
+                "H4",
+                &format!(
+                    "{}{}",
+                    "ACGTTGCACGATCGATCGATCGTAGCTAGC".repeat(4),
+                    "CGCGCGCGCGCGCGCGCGCGCATATATATATATATATATAT"
+                ),
+            ),
+        ];
+        let res_het = run_native_modeltest(&het_aligned);
+        let het_map: BTreeMap<String, &SubstitutionModelCandidate> = res_het
+            .models_evaluated
+            .iter()
+            .map(|m| (m.model_name.clone(), m))
+            .collect();
+        assert!(
+            het_map["GTR+I+G"].ln_l >= het_map["GTR+G"].ln_l - 1e-3,
+            "GTR+I+G ({}) must not lose to GTR+G ({})",
+            het_map["GTR+I+G"].ln_l,
+            het_map["GTR+G"].ln_l
+        );
+        assert!(
+            het_map["HKY+I+G"].ln_l >= het_map["HKY+G"].ln_l - 1e-3,
+            "HKY+I+G ({}) must not lose to HKY+G ({})",
+            het_map["HKY+I+G"].ln_l,
+            het_map["HKY+G"].ln_l
+        );
+        assert!(
+            het_map["HKY+G"].gamma_shape_alpha.unwrap_or(99.0) < 0.6,
+            "Expected low gamma alpha on strongly heterogeneous sites, got {:?}",
+            het_map["HKY+G"].gamma_shape_alpha
+        );
+    }
+
+    #[test]
+    fn test_modeltest_continuous_kappa_and_transition_bias_recovery() {
+        use crate::prng_util::{splitmix64, DeterministicLcg64};
+
+        // Generate 6-taxon 300-bp alignment with strong AT bias and heavy transition rate (Ti >> Tv)
+        let mut rng = DeterministicLcg64::new(splitmix64(2026120399));
+        let mut root = Vec::with_capacity(300);
+        for _ in 0..300 {
+            let u = rng.next_u64() % 100;
+            root.push(if u < 38 {
+                b'A'
+            } else if u < 50 {
+                b'C'
+            } else if u < 62 {
+                b'G'
+            } else {
+                b'T'
+            });
+        }
+        let evolve_ti = |src: &[u8], rng: &mut DeterministicLcg64, steps: usize| -> Vec<u8> {
+            let mut s = src.to_vec();
+            for _ in 0..steps {
+                for b in &mut s {
+                    let u = rng.next_u64() % 1000;
+                    if u < 70 {
+                        // Pure transition A<->G or C<->T
+                        *b = match *b {
+                            b'A' => b'G',
+                            b'G' => b'A',
+                            b'C' => b'T',
+                            _ => b'C',
+                        };
+                    } else if u < 74 {
+                        // Rare transversion
+                        *b = match *b {
+                            b'A' | b'G' => b'T',
+                            _ => b'A',
+                        };
+                    }
+                }
+            }
+            s
+        };
+
+        let b1 = evolve_ti(&root, &mut rng, 2);
+        let b2 = evolve_ti(&root, &mut rng, 2);
+        let seqs = [
+            evolve_ti(&b1, &mut rng, 1),
+            evolve_ti(&b1, &mut rng, 2),
+            evolve_ti(&b1, &mut rng, 3),
+            evolve_ti(&b2, &mut rng, 1),
+            evolve_ti(&b2, &mut rng, 2),
+            evolve_ti(&b2, &mut rng, 3),
+        ];
+        let aligned: Vec<AlignedSequence> = seqs
+            .iter()
+            .enumerate()
+            .map(|(i, s)| AlignedSequence {
+                id: format!("K{}", i + 1),
+                taxon: format!("Taxon_{}", i + 1),
+                common_name: format!("K{}", i + 1),
+                family: "Fam".into(),
+                aligned_seq: String::from_utf8(s.clone()).unwrap(),
+            })
+            .collect();
+
+        let res = run_native_modeltest(&aligned);
+        let by_name: BTreeMap<String, &SubstitutionModelCandidate> = res
+            .models_evaluated
+            .iter()
+            .map(|m| (m.model_name.clone(), m))
+            .collect();
+
+        assert!(
+            by_name["HKY"].kappa_ti_tv > 4.0,
+            "Expected continuous ML kappa > 4.0 on transition-dominated alignment, got {}",
+            by_name["HKY"].kappa_ti_tv
+        );
+        assert!(
+            by_name["HKY"].ln_l > by_name["F81"].ln_l + 20.0,
+            "HKY ({}) must strongly outperform F81 ({}) on transition-biased data",
+            by_name["HKY"].ln_l,
+            by_name["F81"].ln_l
+        );
+        assert!(
+            !res.best_model_bic.starts_with("JC") && !res.best_model_bic.starts_with("F81"),
+            "Best BIC model on transition-biased data should capture Ti/Tv bias, got {}",
+            res.best_model_bic
+        );
     }
 }

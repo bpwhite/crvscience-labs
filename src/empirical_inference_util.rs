@@ -16,7 +16,10 @@
 use crate::coalescent::CoalescentEngineRunResult;
 use crate::complexity::round4;
 use crate::kabsch_tm_calibration::kabsch_superpose_and_tm_native;
-use crate::mcmc_skyline::{compress_alignment_patterns, compute_ess_and_rhat};
+use crate::mcmc_skyline::{
+    compress_alignment_patterns, compute_ess_and_rhat, hpd_interval_sorted, quantile_sorted,
+    reflect_into_bounds,
+};
 use crate::phylo::compute_k2p_and_tn93;
 use crate::pocket_dock::{
     evaluate_vina_score, ligand_centroid, parse_pdb_receptor_and_ligand,
@@ -1644,7 +1647,7 @@ pub fn run_empirical_bayesian_skyline_mcmc(
             let u2 = rng.next_f64();
             let z = (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos();
             let old_g = gamma[m];
-            let cand_g = (old_g + z * prop_sd).clamp(-16.0, 4.0);
+            let cand_g = reflect_into_bounds(old_g + z * prop_sd, -16.0, 4.0);
             let mut cand_arr = gamma;
             cand_arr[m] = cand_g;
             let cand_ll = eval_log_lik(&cand_arr);
@@ -1723,10 +1726,8 @@ pub fn run_empirical_bayesian_skyline_mcmc(
     for m in 0..6 {
         let mut s = ne_draws[m].clone();
         s.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
-        let len = s.len().max(1);
-        let lo = s[((len as f64) * 0.025).floor() as usize];
-        let med = s[len / 2];
-        let hi = s[(((len as f64) * 0.975).ceil() as usize).min(len - 1)];
+        let (lo, hi) = hpd_interval_sorted(&s, 0.95);
+        let med = quantile_sorted(&s, 0.50);
         let (h_lo, h_hi) = bin_bounds_rev[m];
         let t_start_ka = round4(h_hi / mu_kyr);
         let t_end_ka = round4(h_lo / mu_kyr);

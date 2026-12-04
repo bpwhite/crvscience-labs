@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.33` — December 2026)
+## Summary Telemetry (`v2.0.34` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **68 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-068`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **69 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-069`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.34`] — 2026-12-04 — Geyer IMS ESS & Vehtari Folded Split-$\hat{R}$, Exact Chen-Shao 95% HPD Intervals, Detailed-Balance Reflecting MCMC Proposals, Coalescent Exposure Tail/Zero-Age Fixes, and Cancellation-Free Short-Branch TN93 Pruning (`RN-2026-069`)
+
+- **Entry ID**: `RN-2026-069`
+- **Affected Modules & Docs**: `src/mcmc_skyline.rs` (`compute_ess_and_rhat`, `split_rhat_4_subchains`, `hpd_interval_sorted`, `quantile_sorted`, `reflect_into_bounds`, `compute_epoch_coalescent_stats`, `normalize_base_freqs`, `tn93_transition_prob_matrix`, `evaluate_felsenstein_ln_l_impl`, `run_runie_mcmc_skyline_sampler`, `run_coleoptera_function_skyline_pipeline`, `run_primate_function_skyline_pipeline`, `run_rodent_function_skyline_pipeline`, `run_rhinolophidae_asia_astral_skyline_pipeline`, `mcmc_skyline::tests`), `src/empirical_inference_util.rs` (`run_empirical_bayesian_skyline_mcmc`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Inference Accuracy & Numerical Stability Upgrades**:
+  1. **Geyer Initial Monotone Sequence (`IMS`) ESS & Vehtari Bulk+Folded Split-$\hat{R}$ (`src/mcmc_skyline.rs::compute_ess_and_rhat`)**: Replaced the arbitrary `rho < 0.05` / `max_lag = 200` unbiased autocovariance cutoff and artificial `clamp(10.0, n)` floor with **Geyer's (1992) Initial Monotone Sequence** estimator on positive-semidefinite biased lag autocorrelations up to `max_lag = (n / 2).min(4000)`, paired with two-pass compensated means for large-offset log-likelihood traces (`-160,644 ± 1.0`), non-finite filtering, honest `ESS = 1.0` on frozen/zero-variance chains (instead of falsely reporting `ESS = n`), and **Vehtari et al. (2021) bulk + folded 4-subchain split-$\hat{R}$** ($\max(\hat{R}(x), \hat{R}(|x - \text{median}(x)|))$) to catch both location drift and zero-mean variance non-stationarity across all 10 Bayesian skyline & supermatrix MCMC callers.
+  2. **Exact Chen-Shao (1999) Minimum-Width 95% HPD Intervals (`hpd_interval_sorted`)**: Replaced equal-tailed 2.5%–97.5% quantiles with exact $O(n)$ shortest-width Chen-Shao 95% HPD credible intervals (and finite-safe `quantile_sorted` medians) in both `src/mcmc_skyline.rs` and `src/empirical_inference_util.rs::run_empirical_bayesian_skyline_mcmc`, strictly tightening skewed $N_e(t)$ intervals while preserving `lo95 <= median <= hi95`.
+  3. **Detailed-Balance Reflecting Boundary Proposals (`reflect_into_bounds`)**: Replaced boundary-clamping `.clamp(lo, hi)` (which piles up probability mass at endpoints and violates proposal symmetry $q(x' \mid x) = q(x \mid x')$) with exact $O(1)$ triangular-wave reflection across all 5 MCMC skyline chains in `src/mcmc_skyline.rs` and `src/empirical_inference_util.rs::run_empirical_bayesian_skyline_mcmc`.
+  4. **Heterochronous Coalescent Tail & Zero-Age Boundary Precision (`compute_epoch_coalescent_stats`)**: Added non-finite and reversed-window guards, non-negative lineage clamping, inclusive zero-age (`t == 0.0`) coalescent counting when `end_ka <= 0.0`, and post-event active-lineage exposure tail integration `[prev_t.max(end_ka), start_ka]` whenever $k \ge 2$ lineages remain uncoalesced through `start_ka`.
+  5. **Cancellation-Free Short-Branch `TN93` Transition Matrix (`tn93_transition_prob_matrix` & `evaluate_felsenstein_ln_l_impl`)**: Normalized input base frequencies onto the probability simplex, used `exp_m1` and overflow-safe hybrid $|\delta t| < 1$ differences to eliminate catastrophic cancellation in $1 - e^{-t}$ and $e^{-t} - e^{-\alpha t}$ on ultra-short conspecific branches ($t \in [10^{-12}, 10^{-5}]$), lowered the transition entry floor from `1e-15` to `1e-30` (normal in both `f32` GPU shaders and `f64` CPU pruning), and added 4 comprehensive unit tests in `mcmc_skyline::tests`.
 
 ### [`v2.0.33`] — 2026-12-04 — Linear-Time Privacy Redaction (`key=URL`, Spaced JSON & Multi-Pair `Cookie`), Shared `--cache-dir` Validation & RFC `Retry-After` Backoff, Unified Alias/`--`/`agent` CLI Ergonomics, and Permanent Exact-Case 6-Doc Link Parity (`RN-2026-068`)
 

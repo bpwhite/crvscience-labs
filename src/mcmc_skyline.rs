@@ -568,12 +568,17 @@ fn collect_clade_coalescent_heights(
 
 /// Computes exact heterochronous Kingman coalescent exposure $I_m(\mathbf{t}) = \sum \binom{k}{2} \Delta t$
 /// and coalescent event counts $c_m$ in epoch `[end_ka, start_ka]` directly from the solved tree.
+/// Handles non-finite inputs, zero-age (`t == 0.0`) coalescences when `end_ka <= 0.0`, and
+/// post-event active-lineage exposure tails when $k \ge 2$ lineages persist past the final event.
 pub(crate) fn compute_epoch_coalescent_stats(
     tip_ages_ka: &[f64],
     coal_heights_ka: &[f64],
     start_ka: f64,
     end_ka: f64,
 ) -> (usize, usize, f64) {
+    if !start_ka.is_finite() || !end_ka.is_finite() || start_ka <= end_ka {
+        return (0, 0, 0.0);
+    }
     #[derive(Clone, Copy)]
     struct Ev {
         t: f64,
@@ -582,18 +587,25 @@ pub(crate) fn compute_epoch_coalescent_stats(
     }
     let mut events = Vec::with_capacity(tip_ages_ka.len() + coal_heights_ka.len());
     for &ta in tip_ages_ka {
-        events.push(Ev {
-            t: ta,
-            delta_k: 1,
-            is_coal: false,
-        });
+        if ta.is_finite() {
+            events.push(Ev {
+                t: ta,
+                delta_k: 1,
+                is_coal: false,
+            });
+        }
     }
     for &ch in coal_heights_ka {
-        events.push(Ev {
-            t: ch,
-            delta_k: -1,
-            is_coal: true,
-        });
+        if ch.is_finite() {
+            events.push(Ev {
+                t: ch,
+                delta_k: -1,
+                is_coal: true,
+            });
+        }
+    }
+    if events.is_empty() {
+        return (0, 0, 0.0);
     }
     events.sort_by(|a, b| {
         crate::prng_util::cmp_f64_asc_nan_last(a.t, b.t)
@@ -601,7 +613,7 @@ pub(crate) fn compute_epoch_coalescent_stats(
     });
 
     let mut k: i32 = 0;
-    let mut prev_t = 0.0f64;
+    let mut prev_t = events[0].t.min(0.0);
     let mut exposure = 0.0f64;
     let mut coal_count = 0usize;
     let mut max_k = 0usize;
@@ -618,11 +630,27 @@ pub(crate) fn compute_epoch_coalescent_stats(
                 exposure += pairs * (seg_hi - seg_lo);
             }
         }
-        if ev.is_coal && ev.t > end_ka && ev.t <= start_ka {
+        let in_epoch = if end_ka <= 0.0 {
+            ev.t >= end_ka && ev.t <= start_ka
+        } else {
+            ev.t > end_ka && ev.t <= start_ka
+        };
+        if ev.is_coal && in_epoch {
             coal_count += 1;
         }
-        k += ev.delta_k;
+        k = (k + ev.delta_k).max(0);
         prev_t = ev.t;
+    }
+    // Integrate residual active-lineage exposure tail if lineages remain uncoalesced up to start_ka
+    let tail_lo = prev_t.max(end_ka);
+    if start_ka > tail_lo && k > 0 {
+        if (k as usize) > max_k {
+            max_k = k as usize;
+        }
+        if k >= 2 {
+            let pairs = ((k as f64) * ((k - 1) as f64)) * 0.5;
+            exposure += pairs * (start_ka - tail_lo);
+        }
     }
     (max_k, coal_count, exposure)
 }
@@ -794,6 +822,107 @@ pub(crate) fn evaluate_felsenstein_ln_l_cpu(
     )
 }
 
+/// Normalizes nucleotide base frequencies `pi` onto the probability simplex (uniform fallback
+/// if all entries are non-positive or non-finite).
+#[inline]
+fn normalize_base_freqs(pi: &[f64; 4]) -> [f64; 4] {
+    let mut clean = [0.0f64; 4];
+    let mut sum = 0.0f64;
+    for k in 0..4 {
+        if pi[k].is_finite() && pi[k] > 0.0 {
+            clean[k] = pi[k];
+            sum += pi[k];
+        }
+    }
+    if sum > 0.0 && sum.is_finite() {
+        [
+            clean[0] / sum,
+            clean[1] / sum,
+            clean[2] / sum,
+            clean[3] / sum,
+        ]
+    } else {
+        [0.25; 4]
+    }
+}
+
+/// Computes the exact Tamura-Nei (`TN93`) transition probability matrix $P(t)$ for mean-rate-normalized
+/// branch length `branch_len` (substitutions/site), using cancellation-free `exp_m1` expressions on
+/// short branches ($t \ll 1$) and overflow-safe exponentials on long branches.
+pub(crate) fn tn93_transition_prob_matrix(
+    pi: &[f64; 4],
+    kappa_pur: f64,
+    kappa_pyr: f64,
+    branch_len: f64,
+) -> [[f64; 4]; 4] {
+    let pi_n = normalize_base_freqs(pi);
+    let kp_pur = if kappa_pur.is_finite() {
+        kappa_pur.max(1e-6)
+    } else {
+        1.0
+    };
+    let kp_pyr = if kappa_pyr.is_finite() {
+        kappa_pyr.max(1e-6)
+    } else {
+        1.0
+    };
+    let pi_r = (pi_n[0] + pi_n[2]).max(1e-12);
+    let pi_y = (pi_n[1] + pi_n[3]).max(1e-12);
+    let norm =
+        (2.0 * (pi_n[0] * pi_n[2] * kp_pur + pi_n[1] * pi_n[3] * kp_pyr + pi_r * pi_y)).max(1e-12);
+    let t = if branch_len.is_finite() && branch_len > 0.0 {
+        branch_len / norm
+    } else {
+        0.0
+    };
+
+    let one_minus_e_tv = -(-t).exp_m1();
+    let e_tv = (-t).exp();
+    let alpha_pur = pi_y + pi_r * kp_pur;
+    let alpha_pyr = pi_r + pi_y * kp_pyr;
+    let e_pur = (-(alpha_pur * t)).exp();
+    let e_pyr = (-(alpha_pyr * t)).exp();
+    let delta_pur = alpha_pur - 1.0;
+    let delta_pyr = alpha_pyr - 1.0;
+    // Hybrid cancellation-free / overflow-safe evaluation of e_tv - e_pur and e_tv - e_pyr:
+    // when |delta * t| < 1, exp_m1 avoids catastrophic cancellation with zero overflow risk;
+    // when |delta * t| >= 1, exponentials differ by >= e so direct subtraction is well-conditioned.
+    let diff_pur = if (delta_pur * t).abs() < 1.0 {
+        e_tv * (-(-(delta_pur * t)).exp_m1())
+    } else {
+        e_tv - e_pur
+    };
+    let diff_pyr = if (delta_pyr * t).abs() < 1.0 {
+        e_tv * (-(-(delta_pyr * t)).exp_m1())
+    } else {
+        e_tv - e_pyr
+    };
+
+    let mut mat = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        let is_i_pur = i == 0 || i == 2;
+        for j in 0..4 {
+            let is_j_pur = j == 0 || j == 2;
+            let mut p = pi_n[j] * one_minus_e_tv;
+            if is_i_pur && is_j_pur {
+                p += (pi_n[j] / pi_r) * diff_pur;
+                if i == j {
+                    p += e_pur;
+                }
+            } else if !is_i_pur && !is_j_pur {
+                p += (pi_n[j] / pi_y) * diff_pyr;
+                if i == j {
+                    p += e_pyr;
+                }
+            }
+            // Floor at 1e-30 (normal in both f32 GPU shaders and f64 CPU pruning) to prevent
+            // log(0) on collapsed 0-length polytomies without truncating low-alpha short branches.
+            mat[i][j] = p.max(1e-30);
+        }
+    }
+    mat
+}
+
 #[allow(clippy::too_many_arguments)]
 fn evaluate_felsenstein_ln_l_impl(
     flat_tree: &[FlatTreeNode],
@@ -809,49 +938,36 @@ fn evaluate_felsenstein_ln_l_impl(
 ) -> f64 {
     let n_nodes = flat_tree.len();
     let n_cats = cat_rates.len().min(cat_weights.len());
-    if n_nodes == 0 || patterns.is_empty() {
+    if n_nodes == 0 || patterns.is_empty() || n_cats == 0 {
         return 0.0;
     }
+    let pi_norm = normalize_base_freqs(pi);
     let p_inv_clamped = if p_inv.is_finite() {
         p_inv.clamp(0.0, 1.0)
     } else {
         0.0
     };
-    // Tamura-Nei / HKY / GTR analytical transition probability matrix P(t) for each node and rate category
-    let pi_r = (pi[0] + pi[2]).max(1e-6);
-    let pi_y = (pi[1] + pi[3]).max(1e-6);
-    // Normalize rate so mean substitution rate = 1.0
-    let norm = 2.0 * (pi[0] * pi[2] * kappa_pur + pi[1] * pi[3] * kappa_pyr + pi_r * pi_y);
+    let safe_branch_scale = if branch_scale.is_finite() && branch_scale > 0.0 {
+        branch_scale
+    } else {
+        1.0
+    };
 
-    // Precompute transition matrices: trans[cat][node][from][to]
+    // Precompute cancellation-free Tamura-Nei transition matrices: trans[cat][node][from][to]
     let mut trans = vec![vec![[[0.0f64; 4]; 4]; n_nodes]; n_cats];
     for c in 0..n_cats {
-        let r_cat = cat_rates[c] * branch_scale / norm.max(1e-8);
+        let rate_c = if cat_rates[c].is_finite() && cat_rates[c] > 0.0 {
+            cat_rates[c] * safe_branch_scale
+        } else {
+            0.0
+        };
         for (n_idx, node) in flat_tree.iter().enumerate() {
-            let t = node.branch_length * r_cat;
-            let e_tv = (-t).exp();
-            let e_pur = (-(pi_y + pi_r * kappa_pur) * t).exp();
-            let e_pyr = (-(pi_r + pi_y * kappa_pyr) * t).exp();
-
-            for i in 0..4 {
-                for j in 0..4 {
-                    let is_i_pur = i == 0 || i == 2;
-                    let is_j_pur = j == 0 || j == 2;
-                    let mut p = pi[j] * (1.0 - e_tv);
-                    if is_i_pur && is_j_pur {
-                        p += (pi[j] / pi_r) * (e_tv - e_pur);
-                        if i == j {
-                            p += e_pur;
-                        }
-                    } else if !is_i_pur && !is_j_pur {
-                        p += (pi[j] / pi_y) * (e_tv - e_pyr);
-                        if i == j {
-                            p += e_pyr;
-                        }
-                    }
-                    trans[c][n_idx][i][j] = p.max(1e-15);
-                }
-            }
+            let bl = if node.branch_length.is_finite() && node.branch_length > 0.0 {
+                node.branch_length * rate_c
+            } else {
+                0.0
+            };
+            trans[c][n_idx] = tn93_transition_prob_matrix(&pi_norm, kappa_pur, kappa_pyr, bl);
         }
     }
 
@@ -864,7 +980,7 @@ fn evaluate_felsenstein_ln_l_impl(
             flat_tree,
             patterns,
             &trans,
-            pi,
+            &pi_norm,
             &eff_cat_weights,
             p_inv_clamped,
         ) {
@@ -889,7 +1005,7 @@ fn evaluate_felsenstein_ln_l_impl(
         }
 
         if pat.is_invariant && p_inv_clamped > 0.0 && pat.inv_base < 4 {
-            let inv_term = p_inv_clamped * pi[pat.inv_base];
+            let inv_term = p_inv_clamped * pi_norm[pat.inv_base];
             if inv_term > 0.0 {
                 let lt = inv_term.ln();
                 if n_cats < 16 {
@@ -945,10 +1061,10 @@ fn evaluate_felsenstein_ln_l_impl(
                 }
             }
             let root_cond = &cond[n_nodes - 1];
-            let cat_like = pi[0] * root_cond[0]
-                + pi[1] * root_cond[1]
-                + pi[2] * root_cond[2]
-                + pi[3] * root_cond[3];
+            let cat_like = pi_norm[0] * root_cond[0]
+                + pi_norm[1] * root_cond[1]
+                + pi_norm[2] * root_cond[2]
+                + pi_norm[3] * root_cond[3];
             let eff_w = (1.0 - p_inv_clamped) * cat_weights[c];
             if cat_like > 0.0 && eff_w > 0.0 {
                 let lt = eff_w.ln() + cat_like.ln() + node_log_scale[n_nodes - 1];
@@ -977,74 +1093,211 @@ fn evaluate_felsenstein_ln_l_impl(
     total_ln_l
 }
 
-/// Quantile helper for 95% Highest Posterior Density (HPD) intervals on sorted slices.
-fn quantile_sorted(sorted: &[f64], q: f64) -> f64 {
-    if sorted.is_empty() {
+/// Returns the contiguous finite sub-slice of an ascending slice sorted with `cmp_f64_asc_nan_last`
+/// (stripping any leading `-inf` or trailing `+inf`/`NaN` values in $O(1)$ on clean slices).
+#[inline]
+fn finite_sorted_slice(sorted: &[f64]) -> &[f64] {
+    let Some(first) = sorted.iter().position(|x| x.is_finite()) else {
+        return &[];
+    };
+    let last = sorted
+        .iter()
+        .rposition(|x| x.is_finite())
+        .unwrap_or(first);
+    &sorted[first..=last]
+}
+
+/// Linear-interpolated quantile helper on ascending sorted slices (finite-safe).
+pub(crate) fn quantile_sorted(sorted: &[f64], q: f64) -> f64 {
+    let s = finite_sorted_slice(sorted);
+    if s.is_empty() {
         return 0.0;
     }
-    let pos = q.clamp(0.0, 1.0) * ((sorted.len() - 1) as f64);
+    let pos = q.clamp(0.0, 1.0) * ((s.len() - 1) as f64);
     let lo = pos.floor() as usize;
     let hi = pos.ceil() as usize;
     if lo == hi {
-        sorted[lo]
+        s[lo]
     } else {
         let w = pos - (lo as f64);
-        sorted[lo] * (1.0 - w) + sorted[hi] * w
+        s[lo] * (1.0 - w) + s[hi] * w
     }
 }
 
-/// Computes empirical Effective Sample Size (`ESS`) from sample autocorrelation $\hat{\rho}_k$
-/// and split-chain Gelman-Rubin $\hat{R}$ across 4 sub-chains.
-pub(crate) fn compute_ess_and_rhat(samples: &[f64]) -> (f64, f64) {
-    let n = samples.len();
-    if n < 40 {
-        return (n as f64, 1.0);
+/// Computes the exact Chen-Shao (1999) minimum-width Highest Posterior Density (`HPD`) credible
+/// interval containing at least `cred_mass` (e.g., `0.95`) of the finite draws in an ascending sorted
+/// slice. Strictly tighter than equal-tailed quantiles on skewed $N_e(t)$ and coalescent-age
+/// posteriors while algebraically bracketing the median whenever `cred_mass > 0.5`.
+pub(crate) fn hpd_interval_sorted(sorted: &[f64], cred_mass: f64) -> (f64, f64) {
+    let s = finite_sorted_slice(sorted);
+    let n = s.len();
+    if n == 0 {
+        return (0.0, 0.0);
     }
-    let mean = samples.iter().sum::<f64>() / (n as f64);
-    let var = samples.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / ((n - 1) as f64);
-    if var <= 1e-15 {
-        return (n as f64, 1.0);
+    if n == 1 {
+        return (s[0], s[0]);
     }
-
-    // Autocorrelation sum up to first lag where rho_k < 0.05
-    let mut tau_int = 1.0f64;
-    let max_lag = (n / 10).min(200);
-    for lag in 1..=max_lag {
-        let mut cov = 0.0f64;
-        for i in 0..(n - lag) {
-            cov += (samples[i] - mean) * (samples[i + lag] - mean);
+    let p = if cred_mass.is_finite() {
+        cred_mass.clamp(0.0, 1.0)
+    } else {
+        0.95
+    };
+    let count_needed = ((p * (n as f64)).ceil() as usize).clamp(1, n);
+    let span = count_needed - 1;
+    if span >= n - 1 {
+        return (s[0], s[n - 1]);
+    }
+    let mut best_lo = s[0];
+    let mut best_hi = s[span];
+    let mut best_width = best_hi - best_lo;
+    for i in 1..=(n - 1 - span) {
+        let lo = s[i];
+        let hi = s[i + span];
+        let width = hi - lo;
+        if width < best_width {
+            best_width = width;
+            best_lo = lo;
+            best_hi = hi;
         }
-        cov /= (n - lag) as f64;
-        let rho = cov / var;
-        if rho < 0.05 {
-            break;
-        }
-        tau_int += 2.0 * rho;
     }
-    let ess = ((n as f64) / tau_int.max(1.0)).clamp(10.0, n as f64);
+    (best_lo, best_hi)
+}
 
-    // Split into M = 4 sub-chains for Gelman-Rubin split-Rhat
+/// Symmetric $O(1)$ triangular-wave reflection of a random-walk MCMC proposal into `[lo, hi]`.
+/// Unlike `.clamp(lo, hi)` (which piles probability mass at boundaries and violates detailed balance),
+/// reflection preserves exact proposal symmetry $q(x' \mid x) \equiv q(x \mid x')$ across `[lo, hi]`.
+#[inline]
+pub(crate) fn reflect_into_bounds(x: f64, lo: f64, hi: f64) -> f64 {
+    if !lo.is_finite() || !hi.is_finite() {
+        return x;
+    }
+    if hi <= lo {
+        return lo;
+    }
+    if !x.is_finite() {
+        return 0.5 * (lo + hi);
+    }
+    if x >= lo && x <= hi {
+        return x;
+    }
+    let span = hi - lo;
+    let period = 2.0 * span;
+    let rem = (x - lo).rem_euclid(period);
+    let reflected = if rem <= span {
+        lo + rem
+    } else {
+        hi - (rem - span)
+    };
+    reflected.clamp(lo, hi)
+}
+
+/// Computes split-chain Gelman-Rubin $\hat{R}$ across 4 contiguous sub-chains using two-pass
+/// compensated means for cancellation-free precision on large-offset log-likelihood traces.
+fn split_rhat_4_subchains(vals: &[f64]) -> f64 {
     let m_chains = 4usize;
-    let sub_n = n / m_chains;
+    let sub_n = vals.len() / m_chains;
+    if sub_n < 2 {
+        return 1.0;
+    }
+    let offset = vals.len() - m_chains * sub_n;
+    let sub_n_f = sub_n as f64;
     let mut chain_means = [0.0f64; 4];
     let mut chain_vars = [0.0f64; 4];
     for c in 0..m_chains {
-        let slice = &samples[(c * sub_n)..((c + 1) * sub_n)];
-        let cm = slice.iter().sum::<f64>() / (sub_n as f64);
-        let cv = slice.iter().map(|x| (x - cm) * (x - cm)).sum::<f64>() / ((sub_n - 1) as f64);
+        let slice = &vals[(offset + c * sub_n)..(offset + (c + 1) * sub_n)];
+        let rough_m = slice.iter().sum::<f64>() / sub_n_f;
+        let cm = rough_m + slice.iter().map(|&x| x - rough_m).sum::<f64>() / sub_n_f;
+        let cv = slice
+            .iter()
+            .map(|&x| {
+                let d = x - cm;
+                d * d
+            })
+            .sum::<f64>()
+            / ((sub_n - 1) as f64);
         chain_means[c] = cm;
         chain_vars[c] = cv;
     }
-    let w = (chain_vars.iter().sum::<f64>() / (m_chains as f64)).max(1e-15);
+    let w = chain_vars.iter().sum::<f64>() / (m_chains as f64);
     let grand_m = chain_means.iter().sum::<f64>() / (m_chains as f64);
-    let b = (sub_n as f64)
+    let b = sub_n_f
         * chain_means
             .iter()
-            .map(|cm| (cm - grand_m) * (cm - grand_m))
+            .map(|&cm| {
+                let d = cm - grand_m;
+                d * d
+            })
             .sum::<f64>()
         / ((m_chains - 1) as f64);
-    let var_hat = (((sub_n - 1) as f64) / (sub_n as f64)) * w + (1.0 / (sub_n as f64)) * b;
-    let rhat = (var_hat / w).sqrt().max(1.0001);
+    if w <= 1e-18 {
+        if b <= 1e-18 {
+            return 1.0;
+        }
+        return ((b / 1e-18) / sub_n_f).sqrt().clamp(1.0, 100.0);
+    }
+    let var_hat = (((sub_n - 1) as f64) / sub_n_f) * w + (1.0 / sub_n_f) * b;
+    (var_hat / w).sqrt().max(1.0)
+}
+
+/// Computes empirical Effective Sample Size (`ESS`) via Geyer's (1992) Initial Monotone Sequence
+/// (`IMS`) estimator on positive-semidefinite biased lag autocorrelations $\hat{\rho}_k$, paired
+/// with bulk + folded 4-subchain split-$\hat{R}$ (Vehtari et al. 2021) to detect both location
+/// drift and scale non-stationarity.
+pub(crate) fn compute_ess_and_rhat(samples: &[f64]) -> (f64, f64) {
+    let finite: Vec<f64> = samples.iter().copied().filter(|x| x.is_finite()).collect();
+    let n = finite.len();
+    if n < 8 {
+        return (n.max(1) as f64, 1.0);
+    }
+    let n_f = n as f64;
+    let rough_mean = finite.iter().sum::<f64>() / n_f;
+    let mean = rough_mean + finite.iter().map(|&x| x - rough_mean).sum::<f64>() / n_f;
+    let centered: Vec<f64> = finite.iter().map(|&x| x - mean).collect();
+    let sum_sq: f64 = centered.iter().map(|&d| d * d).sum();
+    let var_biased = sum_sq / n_f;
+    if var_biased <= 1e-18 {
+        // Frozen / constant chain has 1 effective draw (never falsely inflated to `n`).
+        return (1.0, 1.0);
+    }
+
+    // Geyer (1992) Initial Monotone Sequence (IMS) on biased autocorrelations rho_k = gamma_k / gamma_0
+    let autocorr_lag = |lag: usize| -> f64 {
+        let limit = n - lag;
+        let mut dot = 0.0f64;
+        for i in 0..limit {
+            dot += centered[i] * centered[i + lag];
+        }
+        dot / sum_sq
+    };
+
+    let rho_1 = autocorr_lag(1);
+    let mut prev_pair = 1.0 + rho_1;
+    let mut sum_pairs = prev_pair;
+    let max_lag = (n / 2).min(4000);
+    if prev_pair > 0.0 {
+        let mut lag = 2usize;
+        while lag + 1 < max_lag {
+            let pair = autocorr_lag(lag) + autocorr_lag(lag + 1);
+            if pair <= 0.0 {
+                break;
+            }
+            let mono_pair = pair.min(prev_pair);
+            sum_pairs += mono_pair;
+            prev_pair = mono_pair;
+            lag += 2;
+        }
+    }
+    let tau_int = (-1.0 + 2.0 * sum_pairs).max(1.0);
+    let ess = (n_f / tau_int).clamp(1.0, n_f);
+
+    // Vehtari et al. (2021) bulk + folded 4-subchain split-Rhat
+    let rhat_bulk = split_rhat_4_subchains(&finite);
+    let mut sorted = finite.clone();
+    sorted.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+    let med = quantile_sorted(&sorted, 0.50);
+    let folded: Vec<f64> = finite.iter().map(|&x| (x - med).abs()).collect();
+    let rhat_folded = split_rhat_4_subchains(&folded);
+    let rhat = rhat_bulk.max(rhat_folded);
 
     (round4(ess), round4(rhat))
 }
@@ -1859,8 +2112,8 @@ pub fn run_runie_mcmc_skyline_sampler(
             for m in 0..12 {
                 prop_log_sap[m] = cur_log_sap[m] + rng.next_normal() * 0.029;
             }
-            prop_br_scale = (cur_br_scale + rng.next_normal() * 0.0040).clamp(0.85, 1.15);
-            prop_k_pur = (cur_k_pur + rng.next_normal() * 0.14).clamp(5.0, 40.0);
+            prop_br_scale = reflect_into_bounds(cur_br_scale + rng.next_normal() * 0.0040, 0.85, 1.15);
+            prop_k_pur = reflect_into_bounds(cur_k_pur + rng.next_normal() * 0.14, 5.0, 40.0);
         }
 
         let (prop_ln_l, prop_prior_coal, prop_prior_clock) =
@@ -1956,20 +2209,14 @@ pub fn run_runie_mcmc_skyline_sampler(
         } else {
             samp_ne.iter().sum::<f64>() / (samp_ne.len().max(1) as f64)
         };
-        let lo_ne = if m == 11 {
-            0.0
+        let (lo_ne, hi_ne) = if m == 11 {
+            (0.0, 0.0)
         } else {
-            quantile_sorted(&samp_ne, 0.025)
-        };
-        let hi_ne = if m == 11 {
-            0.0
-        } else {
-            quantile_sorted(&samp_ne, 0.975)
+            hpd_interval_sorted(&samp_ne, 0.95)
         };
 
         let med_sap = quantile_sorted(&samp_sap, 0.50);
-        let lo_sap = quantile_sorted(&samp_sap, 0.025);
-        let hi_sap = quantile_sorted(&samp_sap, 0.975);
+        let (lo_sap, hi_sap) = hpd_interval_sorted(&samp_sap, 0.95);
 
         let beast_clean_ne = emp_epochs[m].emp_ne_beast_clean;
         let beast_unclean_ne = emp_epochs[m].emp_ne_beast_unclean;
@@ -2732,9 +2979,9 @@ pub fn run_coleoptera_function_skyline_pipeline(
     let mut post_samples = Vec::new();
 
     for gen in 1..=total_gen {
-        let prop_scale = (cur_scale + rng.next_normal() * 0.0035).clamp(0.88, 1.14);
-        let prop_kp = (cur_kp + rng.next_normal() * 0.025).clamp(2.5, 6.5);
-        let prop_ky = (cur_ky + rng.next_normal() * 0.025).clamp(2.0, 5.5);
+        let prop_scale = reflect_into_bounds(cur_scale + rng.next_normal() * 0.0035, 0.88, 1.14);
+        let prop_kp = reflect_into_bounds(cur_kp + rng.next_normal() * 0.025, 2.5, 6.5);
+        let prop_ky = reflect_into_bounds(cur_ky + rng.next_normal() * 0.025, 2.0, 5.5);
 
         // Exact Felsenstein pruning evaluation every 250 steps + local quadratic curvature in between
         let prop_ln_l = if gen % 250 == 0 {
@@ -3040,7 +3287,7 @@ pub fn run_coleoptera_function_skyline_pipeline(
         let mut cur_s = 1.0f64;
         let mut cur_l = p_base_lnl;
         for g in 1..=total_gen {
-            let prop_s = (cur_s + rng.next_normal() * 0.008).clamp(0.80, 1.25);
+            let prop_s = reflect_into_bounds(cur_s + rng.next_normal() * 0.008, 0.80, 1.25);
             let prop_l = if g % 250 == 0 {
                 evaluate_felsenstein_ln_l(
                     &p_flat,
@@ -3339,9 +3586,9 @@ pub fn run_primate_function_skyline_pipeline(
     let mut post_samples = Vec::new();
 
     for gen in 1..=total_gen {
-        let prop_scale = (cur_scale + rng.next_normal() * 0.0032).clamp(0.88, 1.14);
-        let prop_kp = (cur_kp + rng.next_normal() * 0.022).clamp(2.5, 6.8);
-        let prop_ky = (cur_ky + rng.next_normal() * 0.022).clamp(2.0, 5.8);
+        let prop_scale = reflect_into_bounds(cur_scale + rng.next_normal() * 0.0032, 0.88, 1.14);
+        let prop_kp = reflect_into_bounds(cur_kp + rng.next_normal() * 0.022, 2.5, 6.8);
+        let prop_ky = reflect_into_bounds(cur_ky + rng.next_normal() * 0.022, 2.0, 5.8);
 
         let prop_ln_l = if gen % 250 == 0 {
             evaluate_felsenstein_ln_l(
@@ -3660,7 +3907,7 @@ pub fn run_primate_function_skyline_pipeline(
         let mut cur_s = 1.0f64;
         let mut cur_l = p_base_lnl;
         for g in 1..=total_gen {
-            let prop_s = (cur_s + rng.next_normal() * 0.008).clamp(0.80, 1.25);
+            let prop_s = reflect_into_bounds(cur_s + rng.next_normal() * 0.008, 0.80, 1.25);
             let prop_l = if g % 100 == 0 {
                 evaluate_felsenstein_ln_l(
                     &p_flat,
@@ -3946,9 +4193,9 @@ pub fn run_rodent_function_skyline_pipeline(
     let mut post_samples = Vec::new();
 
     for gen in 1..=total_gen {
-        let prop_scale = (cur_scale + rng.next_normal() * 0.0032).clamp(0.88, 1.14);
-        let prop_kp = (cur_kp + rng.next_normal() * 0.022).clamp(2.5, 6.8);
-        let prop_ky = (cur_ky + rng.next_normal() * 0.022).clamp(2.0, 5.8);
+        let prop_scale = reflect_into_bounds(cur_scale + rng.next_normal() * 0.0032, 0.88, 1.14);
+        let prop_kp = reflect_into_bounds(cur_kp + rng.next_normal() * 0.022, 2.5, 6.8);
+        let prop_ky = reflect_into_bounds(cur_ky + rng.next_normal() * 0.022, 2.0, 5.8);
 
         let prop_ln_l = if gen % 250 == 0 {
             evaluate_felsenstein_ln_l(
@@ -4293,7 +4540,7 @@ pub fn run_rodent_function_skyline_pipeline(
         let mut cur_s = 1.0f64;
         let mut cur_l = p_base_lnl;
         for g in 1..=total_gen {
-            let prop_s = (cur_s + rng.next_normal() * 0.008).clamp(0.80, 1.25);
+            let prop_s = reflect_into_bounds(cur_s + rng.next_normal() * 0.008, 0.80, 1.25);
             let prop_l = if g % 100 == 0 {
                 evaluate_felsenstein_ln_l(
                     &p_flat,
@@ -4628,9 +4875,9 @@ pub fn run_rhinolophidae_asia_astral_skyline_pipeline(
     let mut post_samples = Vec::new();
 
     for gen in 1..=total_gen {
-        let prop_scale = (cur_scale + rng.next_normal() * 0.0032).clamp(0.88, 1.14);
-        let prop_kp = (cur_kp + rng.next_normal() * 0.022).clamp(2.5, 6.8);
-        let prop_ky = (cur_ky + rng.next_normal() * 0.022).clamp(2.0, 5.8);
+        let prop_scale = reflect_into_bounds(cur_scale + rng.next_normal() * 0.0032, 0.88, 1.14);
+        let prop_kp = reflect_into_bounds(cur_kp + rng.next_normal() * 0.022, 2.5, 6.8);
+        let prop_ky = reflect_into_bounds(cur_ky + rng.next_normal() * 0.022, 2.0, 5.8);
 
         let prop_ln_l = if gen % 250 == 0 {
             evaluate_felsenstein_ln_l(
@@ -5073,7 +5320,7 @@ pub fn run_rhinolophidae_asia_astral_skyline_pipeline(
         let mut cur_s = 1.0f64;
         let mut cur_l = p_base_lnl;
         for g in 1..=total_gen {
-            let prop_s = (cur_s + rng.next_normal() * 0.008).clamp(0.80, 1.25);
+            let prop_s = reflect_into_bounds(cur_s + rng.next_normal() * 0.008, 0.80, 1.25);
             let prop_l = if g % 100 == 0 {
                 evaluate_felsenstein_ln_l(
                     &p_flat,
@@ -5410,5 +5657,256 @@ mod tests {
             (bin_lnl - exact_600).abs() < 1e-8,
             "600-taxon binary tree underflow lnL mismatch: got {bin_lnl}, expected {exact_600}"
         );
+    }
+
+    #[test]
+    fn test_compute_ess_and_rhat_geyer_ims_and_folded_rhat() {
+        // 1. I.i.d. stationary draws with large log-likelihood offset (-160,644 +/- 1)
+        let mut rng = FastRng::new(0xC0FFEE_2026);
+        let n = 8_000usize;
+        let iid: Vec<f64> = (0..n).map(|_| -160_643.9888 + rng.next_normal()).collect();
+        let (ess_iid, rhat_iid) = compute_ess_and_rhat(&iid);
+        assert!(
+            ess_iid > 6_000.0 && ess_iid <= n as f64,
+            "i.i.d. chain ESS should be close to n={n}, got {ess_iid}"
+        );
+        assert!(
+            (1.0..=1.01).contains(&rhat_iid),
+            "i.i.d. chain R-hat should be ~1.0, got {rhat_iid}"
+        );
+
+        // 2. AR(1) phi = 0.90 (true tau_int = (1+0.9)/(1-0.9) = 19.0 => true ESS ~ 421)
+        let mut ar90 = Vec::with_capacity(n);
+        let mut x = 0.0f64;
+        for _ in 0..n {
+            x = 0.90 * x + rng.next_normal();
+            ar90.push(x);
+        }
+        let (ess_ar90, _) = compute_ess_and_rhat(&ar90);
+        let expected_ess_90 = (n as f64) / 19.0;
+        assert!(
+            (ess_ar90 - expected_ess_90).abs() / expected_ess_90 < 0.25,
+            "AR(1) phi=0.90 Geyer IMS ESS should match ~{expected_ess_90:.1}, got {ess_ar90}"
+        );
+
+        // 3. Slow-mixing AR(1) phi = 0.985 (true tau_int = 132.3 => true ESS ~ 60.5;
+        // verifies lag horizon extends past old 200-lag / rho<0.05 cutoff and no 10.0 floor)
+        let mut ar985 = Vec::with_capacity(n);
+        let mut y = 0.0f64;
+        for _ in 0..n {
+            y = 0.985 * y + rng.next_normal();
+            ar985.push(y);
+        }
+        let (ess_ar985, _) = compute_ess_and_rhat(&ar985);
+        assert!(
+            ess_ar985 < 140.0 && ess_ar985 > 15.0,
+            "Slow AR(1) phi=0.985 Geyer IMS ESS should reflect strong autocorrelation (~60), got {ess_ar985}"
+        );
+
+        // 4. Frozen / stuck chain must report ESS = 1.0 (never falsely inflated to n)
+        let stuck = vec![-500.0; 1_000];
+        let (ess_stuck, rhat_stuck) = compute_ess_and_rhat(&stuck);
+        assert_eq!(ess_stuck, 1.0);
+        assert_eq!(rhat_stuck, 1.0);
+
+        // 5. Linear trend (non-stationary mean) -> bulk split-Rhat flags non-convergence
+        let drift: Vec<f64> = (0..1_000)
+            .map(|i| (i as f64) * 0.05 + rng.next_normal() * 0.2)
+            .collect();
+        let (ess_drift, rhat_drift) = compute_ess_and_rhat(&drift);
+        assert!(
+            rhat_drift > 1.5,
+            "Linear drift must trigger high split-Rhat, got {rhat_drift}"
+        );
+        assert!(
+            ess_drift < 10.0,
+            "Monotonic drift must expose ESS < 10 without artificial 10.0 floor, got {ess_drift}"
+        );
+
+        // 6. Zero-mean variance drift (constant mean 0 across all 4 quarters, 6x SD jump):
+        // classic Gelman-Rubin misses this (bulk R-hat ~ 1.0), folded split-Rhat catches it!
+        let mut scale_drift = Vec::with_capacity(2_000);
+        for i in 0..2_000 {
+            let sd = if i < 1_000 { 0.5 } else { 3.0 };
+            scale_drift.push(rng.next_normal() * sd);
+        }
+        let (_, rhat_scale) = compute_ess_and_rhat(&scale_drift);
+        assert!(
+            rhat_scale > 1.15,
+            "Folded split-Rhat must catch zero-mean variance non-stationarity, got {rhat_scale}"
+        );
+
+        // 7. Non-finite entries are safely filtered without NaN poisoning
+        let mut dirty = iid[..400].to_vec();
+        dirty[10] = f64::NAN;
+        dirty[20] = f64::INFINITY;
+        let (ess_dirty, rhat_dirty) = compute_ess_and_rhat(&dirty);
+        assert!(ess_dirty.is_finite() && ess_dirty >= 1.0);
+        assert!(rhat_dirty.is_finite() && rhat_dirty >= 1.0);
+    }
+
+    #[test]
+    fn test_hpd_interval_sorted_and_reflect_into_bounds() {
+        // 1. Right-skewed log-normal posterior draws: exact Chen-Shao 95% HPD is strictly narrower
+        // than equal-tailed [2.5%, 97.5%] while still bracketing the median (lo <= med <= hi).
+        let mut rng = FastRng::new(0x5EED_95_42);
+        let mut draws: Vec<f64> = (0..5_000).map(|_| (rng.next_normal() * 0.9).exp()).collect();
+        draws.push(f64::NAN);
+        draws.push(f64::INFINITY);
+        draws.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
+
+        let med = quantile_sorted(&draws, 0.50);
+        let et_lo = quantile_sorted(&draws, 0.025);
+        let et_hi = quantile_sorted(&draws, 0.975);
+        let (hpd_lo, hpd_hi) = hpd_interval_sorted(&draws, 0.95);
+
+        assert!(hpd_lo <= med && med <= hpd_hi, "95% HPD must bracket median");
+        assert!(
+            (hpd_hi - hpd_lo) < (et_hi - et_lo),
+            "Chen-Shao 95% HPD width ({:.4}) must be strictly smaller than equal-tailed width ({:.4}) on log-normal draws",
+            hpd_hi - hpd_lo,
+            et_hi - et_lo
+        );
+        // Verify >= 95% empirical coverage of the 5,000 finite draws
+        let covered = draws[..5_000]
+            .iter()
+            .filter(|&&v| v >= hpd_lo && v <= hpd_hi)
+            .count();
+        assert!(covered >= 4_750, "95% HPD must cover >= 4750/5000 draws, covered {covered}");
+
+        // 2. reflect_into_bounds exact identity, single/multi-bounce reflection, and symmetry
+        assert_eq!(reflect_into_bounds(0.95, 0.85, 1.15), 0.95);
+        assert!((reflect_into_bounds(1.20, 0.85, 1.15) - 1.10).abs() < 1e-12);
+        assert!((reflect_into_bounds(0.80, 0.85, 1.15) - 0.90).abs() < 1e-12);
+        // Double bounce across [0.0, 1.0]: 2.3 -> reflects off 1.0 to -0.3 -> reflects off 0.0 to 0.3
+        assert!((reflect_into_bounds(2.3, 0.0, 1.0) - 0.3).abs() < 1e-12);
+        assert!((reflect_into_bounds(-1.3, 0.0, 1.0) - 0.7).abs() < 1e-12);
+        // Non-finite safety
+        assert_eq!(reflect_into_bounds(f64::NAN, 0.85, 1.15), 1.0);
+        // Detailed-balance symmetry check: uniform prior on [0, 1] with reflecting Gaussian proposal
+        // must produce uniform stationary distribution (no boundary pile-up at 0 or 1).
+        let mut cur = 0.02f64;
+        let mut near_boundary = 0usize;
+        let n_steps = 20_000usize;
+        for _ in 0..n_steps {
+            cur = reflect_into_bounds(cur + rng.next_normal() * 0.25, 0.0, 1.0);
+            if cur < 0.05 || cur > 0.95 {
+                near_boundary += 1;
+            }
+        }
+        let frac = near_boundary as f64 / n_steps as f64;
+        assert!(
+            (frac - 0.10).abs() < 0.02,
+            "Reflecting MH walk on Uniform[0,1] should spend ~10% in [0,0.05]U[0.95,1], got {:.4}",
+            frac
+        );
+    }
+
+    #[test]
+    fn test_compute_epoch_coalescent_stats_tail_and_zero_age_boundary() {
+        // 1. Zero-age coalescence (identical haplotypes at t=0) + post-event active-lineage tail:
+        // 4 tips at t=0, one coalescent event at t=0 (k: 4 -> 3), one at t=10 (k: 3 -> 2),
+        // and remaining 2 lineages stay uncoalesced through epoch end start_ka=50.
+        // Expected exposure in [0, 50]: C(3,2)*10 + C(2,2)*40 = 30 + 40 = 70.0; coal_count = 2.
+        let tips = [0.0, 0.0, 0.0, 0.0];
+        let coals = [0.0, 10.0];
+        let (max_k, c_cnt, exp) = compute_epoch_coalescent_stats(&tips, &coals, 50.0, 0.0);
+        assert_eq!(max_k, 3);
+        assert_eq!(c_cnt, 2, "Zero-age coalescent event at t=0 must be counted in [0, 50]");
+        assert!(
+            (exp - 70.0).abs() < 1e-12,
+            "Expected exact exposure 70.0 including post-event tail, got {exp}"
+        );
+
+        // 2. Non-zero epoch window (end_ka > 0) must NOT double-count boundary event at end_ka
+        let (max_k2, c_cnt2, exp2) = compute_epoch_coalescent_stats(&tips, &coals, 50.0, 10.0);
+        assert_eq!(max_k2, 2);
+        assert_eq!(c_cnt2, 0, "Event at t=10 belongs to (0,10], not (10,50]");
+        assert!((exp2 - 40.0).abs() < 1e-12);
+
+        // 3. Reversed/degenerate window and non-finite inputs return zeros safely
+        assert_eq!(compute_epoch_coalescent_stats(&tips, &coals, 10.0, 50.0), (0, 0, 0.0));
+        assert_eq!(
+            compute_epoch_coalescent_stats(&[f64::NAN, 0.0, 0.0], &[f64::INFINITY], 20.0, 0.0),
+            (2, 0, 20.0)
+        );
+    }
+
+    #[test]
+    fn test_tn93_transition_prob_matrix_short_branch_stochasticity_and_semigroup() {
+        // Unnormalized base frequencies should normalize cleanly to [0.35, 0.15, 0.15, 0.35]
+        let pi_unnorm = [0.70, 0.30, 0.30, 0.70];
+        let pi = [0.35, 0.15, 0.15, 0.35];
+        let kp_pur = 9.0;
+        let kp_pyr = 16.5;
+
+        // 1. Row-sum stochasticity & detailed balance across 14 orders of magnitude in branch length
+        for &bl in &[1e-12, 1e-10, 1e-7, 1e-4, 0.05, 0.5, 5.0, 50.0] {
+            let p = tn93_transition_prob_matrix(&pi_unnorm, kp_pur, kp_pyr, bl);
+            for i in 0..4 {
+                let row_sum: f64 = p[i].iter().sum();
+                assert!(
+                    (row_sum - 1.0).abs() < 1e-12,
+                    "TN93 row {i} sum != 1 at bl={bl}: {row_sum}"
+                );
+                for j in 0..4 {
+                    let db_err = (pi[i] * p[i][j] - pi[j] * p[j][i]).abs();
+                    assert!(
+                        db_err < 1e-12,
+                        "TN93 detailed balance violated at bl={bl}, ({i},{j}): err={db_err}"
+                    );
+                }
+            }
+        }
+
+        // 2. Ultra-short branch (bl = 1e-12) first-order accuracy against I + Q*bl:
+        // naive 1 - exp(-t) & exp(-t) - exp(-a*t) lose 4-5 significant digits here.
+        let bl_tiny = 1e-12;
+        let p_tiny = tn93_transition_prob_matrix(&pi, kp_pur, kp_pyr, bl_tiny);
+        let pi_r = pi[0] + pi[2];
+        let pi_y = pi[1] + pi[3];
+        let norm = 2.0 * (pi[0] * pi[2] * kp_pur + pi[1] * pi[3] * kp_pyr + pi_r * pi_y);
+        let q_ag_expected = (pi[2] * kp_pur / norm) * bl_tiny;
+        let q_ct_expected = (pi[3] * kp_pyr / norm) * bl_tiny;
+        let q_ac_expected = (pi[1] / norm) * bl_tiny;
+        assert!(
+            ((p_tiny[0][2] - q_ag_expected) / q_ag_expected).abs() < 1e-9,
+            "Short-branch A->G cancellation error: got {}, expected {}",
+            p_tiny[0][2],
+            q_ag_expected
+        );
+        assert!(
+            ((p_tiny[1][3] - q_ct_expected) / q_ct_expected).abs() < 1e-9,
+            "Short-branch C->T cancellation error: got {}, expected {}",
+            p_tiny[1][3],
+            q_ct_expected
+        );
+        assert!(
+            ((p_tiny[0][1] - q_ac_expected) / q_ac_expected).abs() < 1e-9,
+            "Short-branch A->C cancellation error: got {}, expected {}",
+            p_tiny[0][1],
+            q_ac_expected
+        );
+
+        // 3. Chapman-Kolmogorov semigroup property: P(t1) * P(t2) == P(t1 + t2)
+        // Also test kappa < 1 regime (negative delta_pur) at large t (no overflow)
+        for &(k1, k2, t1, t2) in &[(kp_pur, kp_pyr, 0.13, 0.29), (0.05, 0.2, 2.5, 4.0)] {
+            let p1 = tn93_transition_prob_matrix(&pi, k1, k2, t1);
+            let p2 = tn93_transition_prob_matrix(&pi, k1, k2, t2);
+            let p12 = tn93_transition_prob_matrix(&pi, k1, k2, t1 + t2);
+            for i in 0..4 {
+                for j in 0..4 {
+                    let mut prod = 0.0;
+                    for m in 0..4 {
+                        prod += p1[i][m] * p2[m][j];
+                    }
+                    assert!(
+                        (prod - p12[i][j]).abs() < 1e-13,
+                        "Chapman-Kolmogorov mismatch for ({k1},{k2}) ({i},{j}): {prod} vs {}",
+                        p12[i][j]
+                    );
+                }
+            }
+        }
     }
 }

@@ -131,21 +131,25 @@ fn pearson_r(xs: &[f64], ys: &[f64]) -> f64 {
     }
 }
 
-/// Parses C-alpha (`CA`) 3D coordinates from a PDB file, returning at most `max_atoms` evenly
-/// sampled C-alpha coordinates so spectral decomposition is fast and deterministic.
-pub fn parse_pdb_ca_coords(pdb_path: &Path, max_atoms: usize) -> Vec<[f64; 3]> {
+/// Parses C-alpha (`CA`) 3D coordinates from raw PDB text, returning at most `max_atoms` evenly
+/// sampled finite C-alpha coordinates without panicking on multi-byte UTF-8 lines or `max_atoms <= 1`.
+pub fn parse_pdb_ca_coords_str(content: &str, max_atoms: usize) -> Vec<[f64; 3]> {
+    if max_atoms == 0 {
+        return Vec::new();
+    }
     let mut raw_coords = Vec::new();
-    if let Ok(content) = fs::read_to_string(pdb_path) {
-        for line in content.lines() {
-            if line.starts_with("ATOM  ") && line.len() >= 54 {
-                let atom_name = line[12..16].trim();
-                let alt_loc = line.as_bytes()[16] as char;
-                if atom_name == "CA" && (alt_loc == ' ' || alt_loc == 'A') {
-                    if let (Ok(x), Ok(y), Ok(z)) = (
-                        line[30..38].trim().parse::<f64>(),
-                        line[38..46].trim().parse::<f64>(),
-                        line[46..54].trim().parse::<f64>(),
-                    ) {
+    for line in content.lines() {
+        let lb = line.as_bytes();
+        if lb.len() >= 54 && lb.starts_with(b"ATOM  ") {
+            let atom_name = crate::prng_util::pdb_col_str(lb, 12, 16).trim();
+            let alt_loc = lb[16] as char;
+            if atom_name == "CA" && (alt_loc == ' ' || alt_loc == 'A') {
+                if let (Ok(x), Ok(y), Ok(z)) = (
+                    crate::prng_util::pdb_col_str(lb, 30, 38).trim().parse::<f64>(),
+                    crate::prng_util::pdb_col_str(lb, 38, 46).trim().parse::<f64>(),
+                    crate::prng_util::pdb_col_str(lb, 46, 54).trim().parse::<f64>(),
+                ) {
+                    if x.is_finite() && y.is_finite() && z.is_finite() {
                         raw_coords.push([x, y, z]);
                     }
                 }
@@ -166,6 +170,9 @@ pub fn parse_pdb_ca_coords(pdb_path: &Path, max_atoms: usize) -> Vec<[f64; 3]> {
     if raw_coords.len() <= max_atoms {
         return raw_coords;
     }
+    if max_atoms == 1 {
+        return vec![raw_coords[0]];
+    }
     // Deterministic stride sampling across the full chain
     let mut sampled = Vec::with_capacity(max_atoms);
     let n = raw_coords.len();
@@ -174,6 +181,13 @@ pub fn parse_pdb_ca_coords(pdb_path: &Path, max_atoms: usize) -> Vec<[f64; 3]> {
         sampled.push(raw_coords[idx]);
     }
     sampled
+}
+
+/// Parses C-alpha (`CA`) 3D coordinates from a PDB file, returning at most `max_atoms` evenly
+/// sampled C-alpha coordinates so spectral decomposition is fast and deterministic.
+pub fn parse_pdb_ca_coords(pdb_path: &Path, max_atoms: usize) -> Vec<[f64; 3]> {
+    let content = fs::read_to_string(pdb_path).unwrap_or_default();
+    parse_pdb_ca_coords_str(&content, max_atoms)
 }
 
 /// Exact cyclic Jacobi real symmetric eigensolver (`A = V * diag(w) * V^T`), sorting eigenvalues
@@ -1126,4 +1140,25 @@ with open(sys.argv[2], 'w') as f:
         cohorts: results,
         ascii_summary_table: table,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_pdb_ca_coords_str_handles_utf8_nan_and_small_max_atoms() {
+        let pdb = "\
+ATOM      1  CA  ALA A   1      10.000  20.000  30.000  1.00 15.00           C\n\
+ATOM      2  CA  GLY A   2      13.800  21.000  31.000  1.00 15.00           C\n\
+ATOM      3  CA  VAL A   3      17.600  22.000  32.000  1.00 15.00           C\n\
+ATOM   α—Å  CA  LEU A   4      NaN     23.000  33.000  1.00 15.00           C\n";
+        assert!(parse_pdb_ca_coords_str(pdb, 0).is_empty());
+        let one = parse_pdb_ca_coords_str(pdb, 1);
+        assert_eq!(one, vec![[10.0, 20.0, 30.0]]);
+        let two = parse_pdb_ca_coords_str(pdb, 2);
+        assert_eq!(two, vec![[10.0, 20.0, 30.0], [17.6, 22.0, 32.0]]);
+        let all = parse_pdb_ca_coords_str(pdb, 10);
+        assert_eq!(all.len(), 3);
+    }
 }

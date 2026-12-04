@@ -977,18 +977,11 @@ fn evaluate_single_cohort(
     // Run IQ-TREE MK+ASC to find ML tree and MK+ASC log-likelihood
     let asc_prefix = work_dir.join("iq_asc");
     let _ = Command::new(iqtree_exe)
-        .args([
-            "-s",
-            phy_path.to_str().unwrap(),
-            "-st",
-            "MORPH",
-            "-m",
-            "MK+ASC",
-            "-pre",
-            asc_prefix.to_str().unwrap(),
-            "-redo",
-            "-quiet",
-        ])
+        .arg("-s")
+        .arg(&phy_path)
+        .args(["-st", "MORPH", "-m", "MK+ASC", "-pre"])
+        .arg(&asc_prefix)
+        .args(["-redo", "-quiet"])
         .output();
 
     let treefile_path = work_dir.join("iq_asc.treefile");
@@ -1000,21 +993,13 @@ fn evaluate_single_cohort(
     // Also run IQ-TREE MK (uncorrected) on the same tree (-te ... -blfix) to get exact IQ-TREE MK log-likelihood
     let mk_prefix = work_dir.join("iq_mk");
     let _ = Command::new(iqtree_exe)
-        .args([
-            "-s",
-            phy_path.to_str().unwrap(),
-            "-st",
-            "MORPH",
-            "-m",
-            "MK",
-            "-te",
-            treefile_path.to_str().unwrap(),
-            "-blfix",
-            "-pre",
-            mk_prefix.to_str().unwrap(),
-            "-redo",
-            "-quiet",
-        ])
+        .arg("-s")
+        .arg(&phy_path)
+        .args(["-st", "MORPH", "-m", "MK", "-te"])
+        .arg(&treefile_path)
+        .args(["-blfix", "-pre"])
+        .arg(&mk_prefix)
+        .args(["-redo", "-quiet"])
         .output();
     let iqtree_runtime_ms = t_iq_start.elapsed().as_secs_f64() * 1000.0;
 

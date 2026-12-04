@@ -1024,7 +1024,7 @@ impl BioSuiteGuiState {
                     s.tip_code,
                     s.sector_code,
                     s.accession,
-                    &s.organism[..s.organism.len().min(35)],
+                    crate::prng_util::truncate_utf8_prefix(&s.organism, 35),
                     s.source_origin,
                     s.raw_length_bp,
                     s.strand_orientation,

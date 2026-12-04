@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.31` — December 2026)
+## Summary Telemetry (`v2.0.32` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **66 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-066`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **67 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-067`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,16 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.32`] — 2026-12-04 — Workspace-Wide UTF-8-Safe PDB/Prefix Slicing, Elimination of All `.to_str().unwrap()` Path Panics, `kaiabc` Div-By-Zero & Empty `BarcodeBlastDatabase` Fixes, and Static `core_fidelity` Guardrails (`RN-2026-067`)
+
+- **Entry ID**: `RN-2026-067`
+- **Affected Modules, Tests & Docs**: `src/prng_util.rs` (`pdb_col_str`, `truncate_utf8_prefix`, `prng_util::tests`), `src/pocket_dock.rs`, `src/na_structure_1d2d3d.rs` (`parse_pdb_chain0_coords_str`, `parse_na_pdb_backbone_c3_coords_str`, `na_structure_1d2d3d::tests`), `src/kaiabc_allostery_calibration.rs` (`parse_pdb_ca_coords_str`, `parse_pdb_ca_coords`, `kaiabc_allostery_calibration::tests`), `src/empirical_inference_util.rs`, `src/supermatrix_audit_util.rs`, `src/supervisor_basal_metazoa.rs`, `src/supervisor_study.rs`, `src/figure_generator.rs`, `src/bio_suite_gui.rs`, `src/synteny.rs`, `src/super_blast.rs` (`BarcodeBlastDatabase::classify_barcode`, `super_blast::tests`), `src/profile_hmm.rs` (`P7Hmm::parse_hmmer3_ascii`, `Command::arg`), `src/dca_coevo_calibration.rs`, `src/kabsch_tm_calibration.rs`, `src/repeat_motif_calibration.rs`, `src/mk_morpho_calibration.rs`, `src/rp16_supermatrix_calibration.rs`, `tests/core_fidelity.rs`, `RUNIE_CHANGELOG.md`, `README.md`
+- **Rust Hygiene & Panic-Safety Upgrades**:
+  1. **Shared UTF-8-Safe Field & Prefix Primitives (`src/prng_util.rs`)**: Promoted `pdb_col_str(bytes, start, end)` (deduplicating `pocket_dock::pdb_col_str`) and added `truncate_utf8_prefix(s, max_bytes)` to eliminate panics when fixed-column PDB/PQR/PDBQT offsets or display truncation limits cross multi-byte UTF-8 codepoints (`Å`, `α`, `—`, `±`, `×`).
+  2. **Workspace-Wide PDB/PQR/PDBQT & Display Slice Hardening**: Migrated all 67 remaining raw `&line[..]` PDB/PQR/PDBQT fixed-column slices across `src/pocket_dock.rs` (`fpocket` PQR + Vina PDBQT), `src/na_structure_1d2d3d.rs`, `src/kaiabc_allostery_calibration.rs`, `src/empirical_inference_util.rs`, `src/supermatrix_audit_util.rs`, `src/supervisor_basal_metazoa.rs`, and `src/supervisor_study.rs` to `prng_util::pdb_col_str` with `is_finite()` coordinate guards; replaced raw byte-index truncation in `src/figure_generator.rs` (5 SVG labels), `src/bio_suite_gui.rs`, `src/synteny.rs`, and `src/supermatrix_audit_util.rs` (`fam_low`) with `prng_util::truncate_utf8_prefix`.
+  3. **Targeted Algorithmic & External-Tool Panic Fixes**: Fixed divide-by-zero panic in `kaiabc_allostery_calibration::parse_pdb_ca_coords_str` when `max_atoms <= 1`; replaced `BarcodeBlastDatabase::classify_barcode`'s `.expect(...)` panic on empty reference databases with a structured `UnassignedEmptyDatabase` (or `RejectedNumtPseudogeneArtifact`) assignment in `src/super_blast.rs`; removed `lines.next().unwrap()` in `profile_hmm::P7Hmm::parse_hmmer3_ascii`; and eliminated all 16 `.to_str().unwrap()` non-UTF-8 OS path panics across `profile_hmm.rs`, `dca_coevo_calibration.rs`, `kabsch_tm_calibration.rs`, `repeat_motif_calibration.rs`, `mk_morpho_calibration.rs`, and `rp16_supermatrix_calibration.rs` by passing `&Path` directly to `Command::arg`.
+  4. **Static & Runtime `core_fidelity` Guardrails**: Extended `tests/core_fidelity.rs::test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety` to statically forbid `.to_str().unwrap()` and raw PDB `line[..]` byte slices across 100% of production `src/` and `seqnet/src/`, plus runtime edge-case assertions and new unit tests across `prng_util`, `na_structure_1d2d3d`, `kaiabc_allostery_calibration`, and `super_blast`.
 
 ### [`v2.0.31`] — 2026-12-04 — AlignView Protein-Alignment & AA-Level Variability/PI Fidelity, Frame-Synced Hit Testing, `VarOnly` Interactive Action, Standards-Compliant PDF Escaping & `--snapshot-pdf` CLI Export (`RN-2026-066`)
 

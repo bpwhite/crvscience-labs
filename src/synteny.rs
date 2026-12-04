@@ -2178,7 +2178,7 @@ pub fn run_synteny_native_vs_minimap2_calibration(
         master_table.push_str(&format!(
             "{:<44} | {:<32} | {:>9.2}% | {:>7.2}% | {:>11.2} bp | {:>7.4} | {:>12.2}%\n",
             c.cohort_id,
-            &c.target_accession[..c.target_accession.len().min(32)],
+            crate::prng_util::truncate_utf8_prefix(&c.target_accession, 32),
             c.native_result.target_coverage_pct,
             mm2_cov,
             c.breakpoint_mae_bp,

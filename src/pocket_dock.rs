@@ -418,14 +418,7 @@ fn assign_xs_atom_types(atoms: &mut [BiomolAtom], is_ligand: bool) {
     }
 }
 
-/// Extracts a fixed-column PDB field using byte offsets without panicking on multi-byte UTF-8 lines.
-#[inline]
-fn pdb_col_str(bytes: &[u8], start: usize, end: usize) -> &str {
-    bytes
-        .get(start..end)
-        .and_then(|s| std::str::from_utf8(s).ok())
-        .unwrap_or("")
-}
+use crate::prng_util::pdb_col_str;
 
 /// Parses raw PDB text into receptor heavy atoms (`ATOM` on `chain_id`) and ligand heavy atoms
 /// (`HETATM` matching `ligand_id`) without panicking on non-ASCII UTF-8 or malformed lines.
@@ -1149,12 +1142,15 @@ fn run_external_fpocket(
     let mut pocket_pts: std::collections::HashMap<usize, Vec<[f64; 3]>> =
         std::collections::HashMap::new();
     for line in pqr_raw.lines() {
-        if line.starts_with("ATOM  ") && line.len() >= 54 {
-            let p_idx = line[22..26].trim().parse::<usize>().unwrap_or(1);
-            let x = line[30..38].trim().parse::<f64>().unwrap_or(0.0);
-            let y = line[38..46].trim().parse::<f64>().unwrap_or(0.0);
-            let z = line[46..54].trim().parse::<f64>().unwrap_or(0.0);
-            pocket_pts.entry(p_idx).or_default().push([x, y, z]);
+        let lb = line.as_bytes();
+        if lb.len() >= 54 && lb.starts_with(b"ATOM  ") {
+            let p_idx = pdb_col_str(lb, 22, 26).trim().parse::<usize>().unwrap_or(1);
+            let x = pdb_col_str(lb, 30, 38).trim().parse::<f64>().unwrap_or(0.0);
+            let y = pdb_col_str(lb, 38, 46).trim().parse::<f64>().unwrap_or(0.0);
+            let z = pdb_col_str(lb, 46, 54).trim().parse::<f64>().unwrap_or(0.0);
+            if x.is_finite() && y.is_finite() && z.is_finite() {
+                pocket_pts.entry(p_idx).or_default().push([x, y, z]);
+            }
         }
     }
 
@@ -1441,15 +1437,28 @@ fn run_external_vina(
             if line.starts_with("ENDMDL") {
                 break;
             }
-            if (line.starts_with("HETATM") || line.starts_with("ATOM  ")) && line.len() >= 54 {
-                let an = line[12..16].trim();
+            let lb = line.as_bytes();
+            if lb.len() >= 54 && (lb.starts_with(b"HETATM") || lb.starts_with(b"ATOM  ")) {
+                let an = pdb_col_str(lb, 12, 16).trim();
                 if an == "H" {
                     continue;
                 }
                 if idx < docked_atoms.len() {
-                    docked_atoms[idx].x = line[30..38].trim().parse::<f64>().unwrap_or(docked_atoms[idx].x);
-                    docked_atoms[idx].y = line[38..46].trim().parse::<f64>().unwrap_or(docked_atoms[idx].y);
-                    docked_atoms[idx].z = line[46..54].trim().parse::<f64>().unwrap_or(docked_atoms[idx].z);
+                    if let Ok(x) = pdb_col_str(lb, 30, 38).trim().parse::<f64>() {
+                        if x.is_finite() {
+                            docked_atoms[idx].x = x;
+                        }
+                    }
+                    if let Ok(y) = pdb_col_str(lb, 38, 46).trim().parse::<f64>() {
+                        if y.is_finite() {
+                            docked_atoms[idx].y = y;
+                        }
+                    }
+                    if let Ok(z) = pdb_col_str(lb, 46, 54).trim().parse::<f64>() {
+                        if z.is_finite() {
+                            docked_atoms[idx].z = z;
+                        }
+                    }
                     idx += 1;
                 }
             }

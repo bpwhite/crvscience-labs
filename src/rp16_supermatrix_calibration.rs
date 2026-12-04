@@ -491,24 +491,13 @@ fn run_iqtree_eval(
 
     let t0 = Instant::now();
     let out = Command::new(iqtree_bin)
-        .args([
-            "-s",
-            fa_path.to_str().unwrap(),
-            "-te",
-            nwk_path.to_str().unwrap(),
-            "-blfix",
-            "-st",
-            seq_type,
-            "-m",
-            model,
-            "-pre",
-            pre_path.to_str().unwrap(),
-            "-redo",
-            "-quiet",
-            "-keep-ident",
-            "-nt",
-            "1",
-        ])
+        .arg("-s")
+        .arg(&fa_path)
+        .arg("-te")
+        .arg(&nwk_path)
+        .args(["-blfix", "-st", seq_type, "-m", model, "-pre"])
+        .arg(&pre_path)
+        .args(["-redo", "-quiet", "-keep-ident", "-nt", "1"])
         .output()
         .map_err(|e| format!("Failed to spawn iqtree2: {}", e))?;
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;

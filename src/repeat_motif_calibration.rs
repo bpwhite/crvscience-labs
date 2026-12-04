@@ -345,7 +345,7 @@ print(json.dumps(out))
     let output = Command::new("python")
         .arg("-c")
         .arg(py_script)
-        .arg(tmp_in.to_str().unwrap())
+        .arg(&tmp_in)
         .output();
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let _ = fs::remove_file(&tmp_in);

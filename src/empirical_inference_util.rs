@@ -2002,18 +2002,21 @@ pub fn compute_empirical_pocket_and_vina(
         let mut chain_b_map: HashMap<usize, [f64; 3]> = HashMap::new();
         let mut alt_chain: Option<char> = None;
         for line in pdb_raw.lines() {
-            if line.starts_with("ATOM  ") && line.len() >= 54 {
-                let ch = line.as_bytes()[21] as char;
+            let lb = line.as_bytes();
+            if lb.len() >= 54 && lb.starts_with(b"ATOM  ") {
+                let ch = lb[21] as char;
                 if ch != primary_chain && ch != ' ' {
                     let chosen = *alt_chain.get_or_insert(ch);
-                    if ch == chosen && line[12..16].trim() == "CA" {
+                    if ch == chosen && crate::prng_util::pdb_col_str(lb, 12, 16).trim() == "CA" {
                         if let (Ok(rs), Ok(x), Ok(y), Ok(z)) = (
-                            line[22..26].trim().parse::<usize>(),
-                            line[30..38].trim().parse::<f64>(),
-                            line[38..46].trim().parse::<f64>(),
-                            line[46..54].trim().parse::<f64>(),
+                            crate::prng_util::pdb_col_str(lb, 22, 26).trim().parse::<usize>(),
+                            crate::prng_util::pdb_col_str(lb, 30, 38).trim().parse::<f64>(),
+                            crate::prng_util::pdb_col_str(lb, 38, 46).trim().parse::<f64>(),
+                            crate::prng_util::pdb_col_str(lb, 46, 54).trim().parse::<f64>(),
                         ) {
-                            chain_b_map.entry(rs).or_insert([x, y, z]);
+                            if x.is_finite() && y.is_finite() && z.is_finite() {
+                                chain_b_map.entry(rs).or_insert([x, y, z]);
+                            }
                         }
                     }
                 }

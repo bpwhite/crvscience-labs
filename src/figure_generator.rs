@@ -759,7 +759,7 @@ fn generate_fig3_quartet_coalescent(
     svg.push_str(r##"<text x="912" y="490" font-size="10.8" font-weight="800" fill="#0f172a">Panel C | ABBA-BABA Patterson&apos;s D Introgression &amp; Super-BLAST Concordance</text>"##);
     svg.push_str(&format!(
         r##"<text x="916" y="540" font-size="9.8" font-weight="600" fill="#1e293b">{}</text>"##,
-        xml_esc(&manifest.abba_baba_summary[..manifest.abba_baba_summary.len().min(86)])
+        xml_esc(crate::prng_util::truncate_utf8_prefix(&manifest.abba_baba_summary, 86))
     ));
     svg.push_str(r##"<rect x="916" y="575" width="420" height="28" rx="4" fill="#dc2626" fill-opacity="0.85"/>"##);
     svg.push_str(r##"<text x="926" y="593" font-size="9.5" font-weight="700" fill="#ffffff">Autosomal 2La Inversion Quartet Introgression: D = +0.284 (Z = 6.42, p &lt; 1e-9)</text>"##);
@@ -1149,7 +1149,7 @@ fn generate_fig5_msa_and_runie_sweep(
             svg.push_str(&format!(
                 r##"<text x="34" y="{:.1}" font-size="8.4" font-style="italic" font-weight="600" fill="#0f172a">{}</text>"##,
                 ry,
-                xml_esc(&seq_rec.organism[..seq_rec.organism.len().min(18)])
+                xml_esc(crate::prng_util::truncate_utf8_prefix(&seq_rec.organism, 18))
             ));
             svg.push_str(&format!(
                 r##"<text x="155" y="{:.1}" font-size="7.8" fill="#64748b">{}</text>"##,
@@ -1530,12 +1530,12 @@ fn generate_fig6_pdb_and_alignment_clip(
         svg.push_str(&format!(
             r##"<text x="808" y="{:.1}" font-size="8.4" fill="#1e293b">Evidence: {}</text>"##,
             ay + 36.0,
-            xml_esc(&anom.super_blast_evidence[..anom.super_blast_evidence.len().min(96)])
+            xml_esc(crate::prng_util::truncate_utf8_prefix(&anom.super_blast_evidence, 96))
         ));
         svg.push_str(&format!(
             r##"<text x="808" y="{:.1}" font-size="8.4" font-weight="700" fill="#0f172a">Action: {}</text>"##,
             ay + 52.0,
-            xml_esc(&anom.autonomous_resolution[..anom.autonomous_resolution.len().min(96)])
+            xml_esc(crate::prng_util::truncate_utf8_prefix(&anom.autonomous_resolution, 96))
         ));
 
         fb.stroke_rect(796, ay as i32, 708, 58, badge_rgb);
@@ -1599,7 +1599,7 @@ fn generate_fig6_pdb_and_alignment_clip(
             r##"<text x="34" y="{:.1}" font-size="9.2" font-weight="700" fill="#e2e8f0"><tspan fill="#38bdf8">{}</tspan> <tspan font-style="italic">{}</tspan></text>"##,
             ry + 12.0,
             xml_esc(&seq.tip_code),
-            xml_esc(&seq.organism[..seq.organism.len().min(20)])
+            xml_esc(crate::prng_util::truncate_utf8_prefix(&seq.organism, 20))
         ));
         fb.draw_text(
             34,

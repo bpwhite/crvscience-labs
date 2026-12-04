@@ -383,9 +383,8 @@ impl P7Hmm {
         let mut map = vec![0usize; m + 1];
 
         // Optional COMPO line + Node 0 insert emissions + Node 0 transitions
-        if let Some(&peek) = lines.peek() {
-            if peek.starts_with("COMPO") {
-                let comp_line = lines.next().unwrap();
+        if lines.peek().is_some_and(|peek| peek.starts_with("COMPO")) {
+            if let Some(comp_line) = lines.next() {
                 let toks: Vec<&str> = comp_line.split_whitespace().collect();
                 for x in 0..20 {
                     if let Some(&tok) = toks.get(x + 1) {
@@ -2309,9 +2308,9 @@ pub fn run_profile_hmm_vs_hmmer3_calibration(
                 "0.5",
                 "-n",
                 spec.cohort_id,
-                hmm_path.to_str().unwrap(),
-                sto_path.to_str().unwrap(),
             ])
+            .arg(&hmm_path)
+            .arg(&sto_path)
             .output()
             .map_err(|e| format!("Failed to execute hmmbuild.exe: {}", e))?;
         if !build_out.status.success() {
@@ -2334,10 +2333,10 @@ pub fn run_profile_hmm_vs_hmmer3_calibration(
                 "--domE",
                 "10000",
                 "--domtblout",
-                domtbl_path.to_str().unwrap(),
-                hmm_path.to_str().unwrap(),
-                fa_path.to_str().unwrap(),
             ])
+            .arg(&domtbl_path)
+            .arg(&hmm_path)
+            .arg(&fa_path)
             .output()
             .map_err(|e| format!("Failed to execute hmmsearch.exe: {}", e))?;
         let hmmer_ms = t0_hmmer.elapsed().as_secs_f64() * 1000.0;

@@ -3102,6 +3102,20 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
 
     let mut bare_partial_cmp_unwraps = Vec::new();
     let mut non_transitive_partial_cmps = Vec::new();
+    let mut to_str_unwrap_hazards = Vec::new();
+    let mut raw_pdb_slice_hazards = Vec::new();
+    let pdb_col_slice_needles = [
+        "line[12..16]",
+        "line[17..20]",
+        "line[21..25]",
+        "line[22..26]",
+        "line[30..38]",
+        "line[33..37]",
+        "line[38..46]",
+        "line[46..54]",
+        "line[60..66]",
+        "line[76..78]",
+    ];
     for p in &rs_files {
         let content = fs::read_to_string(p)
             .unwrap_or_else(|e| panic!("Failed to read {}: {}", p.display(), e));
@@ -3110,6 +3124,18 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
             "Standalone repo isolation violation: {} references crvscience-code-orchestrator",
             p.display()
         );
+        let prod_end = content.find("#[cfg(test)]").unwrap_or(content.len());
+        let prod = &content[..prod_end];
+        for (line_idx, line) in prod.lines().enumerate() {
+            if line.contains(".to_str().unwrap()") {
+                to_str_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+            }
+            for needle in &pdb_col_slice_needles {
+                if line.contains(needle) {
+                    raw_pdb_slice_hazards.push(format!("{}:{} ({})", p.display(), line_idx + 1, needle));
+                }
+            }
+        }
         let bytes = content.as_bytes();
         let needle = ".partial_cmp(";
         let mut search_from = 0usize;
@@ -3145,6 +3171,16 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         non_transitive_partial_cmps.is_empty(),
         "Found non-transitive `.partial_cmp(...).unwrap_or(...)` float comparators in workspace src: {:?}",
         non_transitive_partial_cmps
+    );
+    assert!(
+        to_str_unwrap_hazards.is_empty(),
+        "Found `.to_str().unwrap()` non-UTF-8 OS path panic hazards in production src (pass `&Path` directly to `Command::arg`): {:?}",
+        to_str_unwrap_hazards
+    );
+    assert!(
+        raw_pdb_slice_hazards.is_empty(),
+        "Found raw PDB `&str` byte-index slices in production src (use `prng_util::pdb_col_str`): {:?}",
+        raw_pdb_slice_hazards
     );
 
     // 1c. Verify no build/CI workflow files are added to `.github/workflows` beyond the
@@ -3333,6 +3369,42 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
             .into_iter()
             .max_by(|a, b| bio_suite_seqnet::cmp_f64_asc_nan_first(*a, *b)),
         Some(2.5)
+    );
+
+    // 7. Shared UTF-8-safe prefix/PDB primitives, nucleic-acid & KaiABC PDB parsers (incl. max_atoms=0/1),
+    //    empty BarcodeBlastDatabase, and malformed HMMER3 text panic-safety
+    let multi = "Ursus × α-helix — 1.85 Å (±0.1)";
+    for b in 0..=multi.len() {
+        let p = bio_suite::prng_util::truncate_utf8_prefix(multi, b);
+        assert!(p.len() <= b && multi.starts_with(p));
+    }
+    assert_eq!(bio_suite::prng_util::pdb_col_str(multi.as_bytes(), 6, 7), "");
+
+    let na_coords = bio_suite::na_structure_1d2d3d::parse_na_pdb_backbone_c3_coords_str(
+        "ATOM      1  C3'   G A   1      10.000  20.000  30.000  1.00 12.00           C\n\
+         ATOM   α—Å  C3'   U A   2      NaN     21.000  31.000  1.00 12.00           C\n",
+    );
+    assert_eq!(na_coords.len(), 1);
+
+    let ca_pdb = "\
+ATOM      1  CA  ALA A   1      10.000  20.000  30.000  1.00 15.00           C\n\
+ATOM      2  CA  GLY A   2      13.800  21.000  31.000  1.00 15.00           C\n\
+ATOM   α—Å  CA  VAL A   3      NaN     22.000  32.000  1.00 15.00           C\n";
+    assert!(bio_suite::kaiabc_allostery_calibration::parse_pdb_ca_coords_str(ca_pdb, 0).is_empty());
+    assert_eq!(
+        bio_suite::kaiabc_allostery_calibration::parse_pdb_ca_coords_str(ca_pdb, 1),
+        vec![[10.0, 20.0, 30.0]]
+    );
+
+    let empty_barcode_db =
+        bio_suite::super_blast::BarcodeBlastDatabase::compile("COX1", Vec::new(), 8);
+    let empty_assign = empty_barcode_db.classify_barcode("Q_EMPTY", "ATGCCCGGGTTT");
+    assert_eq!(empty_assign.taxonomic_confidence_regime, "UnassignedEmptyDatabase");
+
+    assert!(bio_suite::profile_hmm::P7Hmm::parse_hmmer3_ascii("").is_err());
+    assert!(
+        bio_suite::profile_hmm::P7Hmm::parse_hmmer3_ascii("HMMER3/f\nLENG 2\nHMM A C\n\nCOMPO 1.0\n")
+            .is_err()
     );
 }
 

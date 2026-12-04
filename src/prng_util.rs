@@ -147,6 +147,27 @@ pub fn xml_escape(s: &str) -> String {
         .replace('\'', "&apos;")
 }
 
+/// Extracts a fixed-column byte range from a PDB/PQR/PDBQT record without panicking on
+/// short lines or multi-byte UTF-8 characters spanning column boundaries.
+#[inline]
+pub fn pdb_col_str(bytes: &[u8], start: usize, end: usize) -> &str {
+    bytes
+        .get(start..end)
+        .and_then(|s| std::str::from_utf8(s).ok())
+        .unwrap_or("")
+}
+
+/// Returns the longest valid UTF-8 prefix of `s` whose byte length is `<= max_bytes`
+/// without panicking when `max_bytes` falls inside a multi-byte UTF-8 codepoint.
+#[inline]
+pub fn truncate_utf8_prefix(s: &str, max_bytes: usize) -> &str {
+    let mut end = s.len().min(max_bytes);
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 /// Computes the two-sample between-vs-within clade distance separation permutation Z-score
 /// (`delta = mean_between - mean_within`) using `DeterministicLcg64` Fisher-Yates shuffles.
 pub fn permutation_between_within_z<T: Clone + PartialEq>(
@@ -357,5 +378,27 @@ mod tests {
             1,
         );
         assert!(z.is_finite());
+    }
+
+    #[test]
+    fn pdb_col_str_and_truncate_utf8_prefix_are_multibyte_safe() {
+        let utf8_line = "REMARK α-helix 1.85 Å — ±0.1 Å";
+        let bytes = utf8_line.as_bytes();
+        // Slicing across multi-byte UTF-8 boundaries returns "" instead of panicking.
+        assert_eq!(pdb_col_str(bytes, 0, 6), "REMARK");
+        assert_eq!(pdb_col_str(bytes, 7, 8), "");
+        assert_eq!(pdb_col_str(bytes, 100, 120), "");
+        assert_eq!(pdb_col_str(bytes, 10, 4), "");
+
+        // Truncating at every byte offset in a multi-byte UTF-8 string never panics
+        // and preserves valid UTF-8 prefixes <= max_bytes.
+        let label = "Ursus × α-helix — 1.85 Å (±0.1)";
+        for max_b in 0..=(label.len() + 4) {
+            let pref = truncate_utf8_prefix(label, max_b);
+            assert!(pref.len() <= max_b);
+            assert!(label.starts_with(pref));
+        }
+        assert_eq!(truncate_utf8_prefix(label, 0), "");
+        assert_eq!(truncate_utf8_prefix(label, label.len() + 10), label);
     }
 }

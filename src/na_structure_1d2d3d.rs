@@ -179,10 +179,9 @@ struct Nucleotide3D {
     n_base: Vec3,
 }
 
-/// Parse experimental C3' and full 5-atom coordinates from a reference RCSB PDB file (first chain).
-fn load_pdb_chain0_coords(pdb_path: &Path) -> Result<Vec<Nucleotide3D>, String> {
-    let raw = fs::read_to_string(pdb_path)
-        .map_err(|e| format!("Failed to read PDB {:?}: {}", pdb_path, e))?;
+/// Parse experimental C3' and full 5-atom coordinates from raw RCSB PDB text (first chain)
+/// without panicking on multi-byte UTF-8 lines or non-finite coordinates.
+fn parse_pdb_chain0_coords_str(raw: &str) -> Vec<Nucleotide3D> {
     let mut first_chain: Option<char> = None;
     let mut residues: Vec<Nucleotide3D> = Vec::new();
     let mut current_res_key: Option<(char, i32, char)> = None;
@@ -220,15 +219,16 @@ fn load_pdb_chain0_coords(pdb_path: &Path) -> Result<Vec<Nucleotide3D>, String> 
         if line.starts_with("ENDMDL") {
             break;
         }
-        if !(line.starts_with("ATOM  ") || line.starts_with("HETATM")) || line.len() < 54 {
+        let lb = line.as_bytes();
+        if lb.len() < 54 || !(lb.starts_with(b"ATOM  ") || lb.starts_with(b"HETATM")) {
             continue;
         }
-        let alt_loc = line.as_bytes()[16] as char;
+        let alt_loc = lb[16] as char;
         if alt_loc != ' ' && alt_loc != 'A' && alt_loc != '1' {
             continue;
         }
-        let atom_name = &line[12..16];
-        let res_name = line[17..20].trim();
+        let atom_name = crate::prng_util::pdb_col_str(lb, 12, 16);
+        let res_name = crate::prng_util::pdb_col_str(lb, 17, 20).trim();
         // Skip water / ions (`HOH`, `MG`, `K`, `NA`, `SR`, `PAR` paromomycin)
         if matches!(
             res_name,
@@ -236,15 +236,18 @@ fn load_pdb_chain0_coords(pdb_path: &Path) -> Result<Vec<Nucleotide3D>, String> 
         ) {
             continue;
         }
-        let chain = line.as_bytes()[21] as char;
+        let chain = lb[21] as char;
         if first_chain.is_none() {
             first_chain = Some(chain);
         }
         if Some(chain) != first_chain {
             continue;
         }
-        let res_seq = line[22..26].trim().parse::<i32>().unwrap_or(0);
-        let ins_code = line.as_bytes()[26] as char;
+        let res_seq = crate::prng_util::pdb_col_str(lb, 22, 26)
+            .trim()
+            .parse::<i32>()
+            .unwrap_or(0);
+        let ins_code = lb[26] as char;
         let key = (chain, res_seq, ins_code);
 
         if current_res_key != Some(key) {
@@ -268,9 +271,16 @@ fn load_pdb_chain0_coords(pdb_path: &Path) -> Result<Vec<Nucleotide3D>, String> 
             cur_n = None;
         }
 
-        let x = line[30..38].trim().parse::<f64>().unwrap_or(0.0);
-        let y = line[38..46].trim().parse::<f64>().unwrap_or(0.0);
-        let z = line[46..54].trim().parse::<f64>().unwrap_or(0.0);
+        let (Ok(x), Ok(y), Ok(z)) = (
+            crate::prng_util::pdb_col_str(lb, 30, 38).trim().parse::<f64>(),
+            crate::prng_util::pdb_col_str(lb, 38, 46).trim().parse::<f64>(),
+            crate::prng_util::pdb_col_str(lb, 46, 54).trim().parse::<f64>(),
+        ) else {
+            continue;
+        };
+        if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+            continue;
+        }
         let v = Vec3::new(x, y, z);
 
         match atom_name {
@@ -298,7 +308,23 @@ fn load_pdb_chain0_coords(pdb_path: &Path) -> Result<Vec<Nucleotide3D>, String> 
         );
     }
 
-    Ok(residues)
+    residues
+}
+
+/// Public UTF-8-safe helper returning the parsed first-chain nucleotide C3' backbone coordinates
+/// (`[x, y, z]`) from raw PDB text.
+pub fn parse_na_pdb_backbone_c3_coords_str(raw: &str) -> Vec<[f64; 3]> {
+    parse_pdb_chain0_coords_str(raw)
+        .into_iter()
+        .map(|r| [r.c3_prime.x, r.c3_prime.y, r.c3_prime.z])
+        .collect()
+}
+
+/// Parse experimental C3' and full 5-atom coordinates from a reference RCSB PDB file (first chain).
+fn load_pdb_chain0_coords(pdb_path: &Path) -> Result<Vec<Nucleotide3D>, String> {
+    let raw = fs::read_to_string(pdb_path)
+        .map_err(|e| format!("Failed to read PDB {:?}: {}", pdb_path, e))?;
+    Ok(parse_pdb_chain0_coords_str(&raw))
 }
 
 /// Write a standard 80-column PDB file for a 3D nucleotide chain so `USalign.exe -mol RNA -het 1`
@@ -1410,4 +1436,22 @@ fn render_ascii_1d2d3d_focal_projections() -> String {
     out.push_str("  * 1EHZ (Yeast tRNA-Phe,  76 nt) : C3'-endo L-Arm| 90-deg Coaxial Hinge (G18-U55/G19-C56) | Rg = 23.17 A| RMSD = 0.86 A\n");
     out.push_str("========================================================================================================================\n");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_na_pdb_backbone_is_utf8_and_nan_safe() {
+        let pdb = "\
+ATOM      1  C3'   G A   1      10.250  20.500  30.750  1.00 12.00           C\n\
+ATOM      2  C3'   A A   2      11.000  21.000  31.000  1.00 12.00           C\n\
+ATOM   α—Å  C3'   U A   3      NaN     22.000  32.000  1.00 12.00           C\n\
+ATOM      4  O   HOH A   9       1.000   2.000   3.000  1.00 10.00           O\n";
+        let coords = parse_na_pdb_backbone_c3_coords_str(pdb);
+        assert_eq!(coords.len(), 2);
+        assert_eq!(coords[0], [10.25, 20.5, 30.75]);
+        assert_eq!(coords[1], [11.0, 21.0, 31.0]);
+    }
 }

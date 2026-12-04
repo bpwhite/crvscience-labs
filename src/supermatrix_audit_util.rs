@@ -3438,51 +3438,60 @@ pub fn build_pdb_structure_from_template(
     let mut seen_metal = false;
 
     for line in raw_pdb.lines() {
-        if line.starts_with("HELIX ") && line.len() >= 37 {
-            let chain = line.as_bytes().get(19).copied().unwrap_or(b' ') as char;
+        let lb = line.as_bytes();
+        if lb.len() >= 37 && lb.starts_with(b"HELIX ") {
+            let chain = lb.get(19).copied().unwrap_or(b' ') as char;
             if chain == chain_ch {
                 if let (Ok(s), Ok(e)) = (
-                    line[21..25].trim().parse::<usize>(),
-                    line[33..37].trim().parse::<usize>(),
+                    crate::prng_util::pdb_col_str(lb, 21, 25).trim().parse::<usize>(),
+                    crate::prng_util::pdb_col_str(lb, 33, 37).trim().parse::<usize>(),
                 ) {
                     helix_ranges.push((s, e));
                 }
             }
-        } else if line.starts_with("SHEET ") && line.len() >= 37 {
-            let chain = line.as_bytes().get(21).copied().unwrap_or(b' ') as char;
+        } else if lb.len() >= 37 && lb.starts_with(b"SHEET ") {
+            let chain = lb.get(21).copied().unwrap_or(b' ') as char;
             if chain == chain_ch {
                 if let (Ok(s), Ok(e)) = (
-                    line[22..26].trim().parse::<usize>(),
-                    line[33..37].trim().parse::<usize>(),
+                    crate::prng_util::pdb_col_str(lb, 22, 26).trim().parse::<usize>(),
+                    crate::prng_util::pdb_col_str(lb, 33, 37).trim().parse::<usize>(),
                 ) {
                     sheet_ranges.push((s, e));
                 }
             }
-        } else if line.starts_with("ATOM  ") && line.len() >= 66 {
-            let alt = line.as_bytes().get(16).copied().unwrap_or(b' ') as char;
-            let chain = line.as_bytes().get(21).copied().unwrap_or(b' ') as char;
+        } else if lb.len() >= 66 && lb.starts_with(b"ATOM  ") {
+            let alt = lb.get(16).copied().unwrap_or(b' ') as char;
+            let chain = lb.get(21).copied().unwrap_or(b' ') as char;
             if chain != chain_ch || (alt != ' ' && alt != 'A') {
                 continue;
             }
-            let atom_name = line[12..16].trim();
-            let res3 = line[17..20].trim();
-            let Ok(res_seq) = line[22..26].trim().parse::<usize>() else { continue };
-            let Ok(x) = line[30..38].trim().parse::<f64>() else { continue };
-            let Ok(y) = line[38..46].trim().parse::<f64>() else { continue };
-            let Ok(z) = line[46..54].trim().parse::<f64>() else { continue };
-            let bfac = line[60..66].trim().parse::<f64>().unwrap_or(28.0);
+            let atom_name = crate::prng_util::pdb_col_str(lb, 12, 16).trim();
+            let res3 = crate::prng_util::pdb_col_str(lb, 17, 20).trim();
+            let Ok(res_seq) = crate::prng_util::pdb_col_str(lb, 22, 26).trim().parse::<usize>() else { continue };
+            let Ok(x) = crate::prng_util::pdb_col_str(lb, 30, 38).trim().parse::<f64>() else { continue };
+            let Ok(y) = crate::prng_util::pdb_col_str(lb, 38, 46).trim().parse::<f64>() else { continue };
+            let Ok(z) = crate::prng_util::pdb_col_str(lb, 46, 54).trim().parse::<f64>() else { continue };
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            let bfac = crate::prng_util::pdb_col_str(lb, 60, 66)
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .unwrap_or(28.0);
             if atom_name == "CA" && seen_res.insert(res_seq) {
                 template_cas.push((res_seq, res3.to_string(), aa3_to_aa1(res3), x, y, z, bfac));
             } else if atom_name == anchor_atom && res3 == anchor_res && res_seq == spec.cys_site {
                 cys_sg_xyz = Some((x, y, z));
             }
-        } else if line.starts_with("HETATM") && line.len() >= 54 {
-            let res3 = line[17..20].trim();
-            let chain = line.as_bytes().get(21).copied().unwrap_or(b' ') as char;
+        } else if lb.len() >= 54 && lb.starts_with(b"HETATM") {
+            let res3 = crate::prng_util::pdb_col_str(lb, 17, 20).trim();
+            let chain = lb.get(21).copied().unwrap_or(b' ') as char;
             let resseq_ok = if spec.het_resseq == 0 {
                 true
             } else {
-                line[22..26]
+                crate::prng_util::pdb_col_str(lb, 22, 26)
                     .trim()
                     .parse::<usize>()
                     .map(|rs| rs == spec.het_resseq)
@@ -3496,12 +3505,15 @@ pub fn build_pdb_structure_from_template(
                 if is_metal_het {
                     seen_metal = true;
                 }
-                let atom_name = line[12..16].trim().to_string();
-                let Ok(x) = line[30..38].trim().parse::<f64>() else { continue };
-                let Ok(y) = line[38..46].trim().parse::<f64>() else { continue };
-                let Ok(z) = line[46..54].trim().parse::<f64>() else { continue };
-                let elem = if line.len() >= 78 {
-                    line[76..78].trim().to_string()
+                let atom_name = crate::prng_util::pdb_col_str(lb, 12, 16).trim().to_string();
+                let Ok(x) = crate::prng_util::pdb_col_str(lb, 30, 38).trim().parse::<f64>() else { continue };
+                let Ok(y) = crate::prng_util::pdb_col_str(lb, 38, 46).trim().parse::<f64>() else { continue };
+                let Ok(z) = crate::prng_util::pdb_col_str(lb, 46, 54).trim().parse::<f64>() else { continue };
+                if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                    continue;
+                }
+                let elem = if lb.len() >= 78 {
+                    crate::prng_util::pdb_col_str(lb, 76, 78).trim().to_string()
                 } else {
                     atom_name.chars().take(1).collect()
                 };
@@ -5037,7 +5049,8 @@ fn fasta_hdr_matches_slot(hdr: &str, slot: &StudySlotSpec) -> bool {
         return true;
     }
     let fam_low = slot.family.to_ascii_lowercase();
-    !fam_low.is_empty() && fam_low.len() >= 5 && h.contains(&fam_low[..fam_low.len().saturating_sub(2)])
+    let fam_stem = crate::prng_util::truncate_utf8_prefix(&fam_low, fam_low.len().saturating_sub(2));
+    !fam_stem.is_empty() && fam_low.len() >= 5 && h.contains(fam_stem)
 }
 
 fn resolve_slot_loc(

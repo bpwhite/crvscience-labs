@@ -1648,7 +1648,35 @@ impl BarcodeBlastDatabase {
             }
         }
 
-        let (top_idx, top_hsp) = best_hsp.expect("BarcodeBlastDatabase has at least 1 reference entry");
+        let Some((top_idx, top_hsp)) = best_hsp else {
+            let stop_count = if self.marker_locus.to_ascii_uppercase().contains("COX1")
+                || self.marker_locus.to_ascii_uppercase().contains("COI")
+            {
+                min_internal_stops_across_frames(&q_clean)
+            } else {
+                0
+            };
+            let numt_flagged = stop_count > 0;
+            return BarcodeBlastAssignment {
+                query_id: query_id.to_string(),
+                top_hit_accession: "NONE".to_string(),
+                assigned_species: "Unassigned".to_string(),
+                assigned_genus: "Unassigned".to_string(),
+                top_pct_identity: 0.0,
+                top_bit_score: 0.0,
+                top_e_value: 1.0,
+                min_intraspecific_k2p: 0.0,
+                min_interspecific_k2p: 0.0,
+                barcoding_gap_k2p: 0.0,
+                internal_stop_codons_detected: stop_count,
+                numt_pseudogene_flagged: numt_flagged,
+                taxonomic_confidence_regime: if numt_flagged {
+                    "RejectedNumtPseudogeneArtifact".to_string()
+                } else {
+                    "UnassignedEmptyDatabase".to_string()
+                },
+            };
+        };
         let top_hsp = top_hsp.clone();
         let top_entry = &self.entries[top_idx];
 
@@ -2003,5 +2031,15 @@ mod tests {
         let numt_res = db.classify_barcode("q_numt", &numt);
         assert!(numt_res.numt_pseudogene_flagged);
         assert_eq!(numt_res.taxonomic_confidence_regime, "RejectedNumtPseudogeneArtifact");
+
+        // Empty database must never panic and must still flag NUMT stop codons
+        let empty_db = BarcodeBlastDatabase::compile("COX1", Vec::new(), 8);
+        let empty_clean = empty_db.classify_barcode("q_empty_clean", &clean_codons);
+        assert_eq!(empty_clean.top_hit_accession, "NONE");
+        assert_eq!(empty_clean.taxonomic_confidence_regime, "UnassignedEmptyDatabase");
+        assert!(!empty_clean.numt_pseudogene_flagged);
+        let empty_numt = empty_db.classify_barcode("q_empty_numt", &numt);
+        assert!(empty_numt.numt_pseudogene_flagged);
+        assert_eq!(empty_numt.taxonomic_confidence_regime, "RejectedNumtPseudogeneArtifact");
     }
 }

@@ -147,7 +147,7 @@ cargo build --release
 crvscience-labs/
 ├── Cargo.toml                            # Rust crate manifest (candle-core, candle-nn, rayon, serde)
 ├── README.md                             # High-level overview, quick-start examples & repo layout
-├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..068)
+├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..072)
 ├── docs/                                 # Detailed technical & validation documentation
 │   ├── RUNIE_ARCHITECTURE_AND_STUDIES.md # Candle tensor GA-MCMC math, Step-Up loop & 36 Verified Preprints
 │   ├── VALIDATION_AND_CALIBRATION_PROCESS.md # 3-Tier system, 0🧪–5🧪 gate, Blinded SHA-256 audit & VAL-SET-001..075
@@ -157,7 +157,7 @@ crvscience-labs/
 ├── src/
 │   ├── main.rs                           # CLI entry point & subcommand dispatcher
 │   ├── lib.rs                            # Library module exports
-│   ├── runie.rs                          # RuNIE v2.0.33: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
+│   ├── runie.rs                          # RuNIE v2.0.37: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
 │   ├── runie_tools.rs                    # Synthesized & calibrated native Rust domain operators
 │   ├── runie_blastx.rs                   # Tool #38 (`runie-blastx-cds`): Native 6-frame Murphy-10 spaced-seed blastx vs. DIAMOND
 │   ├── genome_cds_extract_util.rs        # Spliced-exon DP chainer, canonical splice refiner & unannotated genome CDS rescue

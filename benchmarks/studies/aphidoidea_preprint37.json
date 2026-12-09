@@ -976,7 +976,7 @@
     ],
     "fig1_web_svg": "aphidoidea-radiation-fig1-vertical-chronogram.svg",
     "fig1_title": "Calibrated Relaxed-Clock Chronogram of Superfamily Aphidoidea Across Sternorrhyncha (Nodes I-VIII)",
-    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred using branch lengths re-optimized over 12 conserved and functional nuclear loci on the edge-linked partitioned 23-locus RY3 ML topology across Sternorrhyncha and Aphidoidea ([A]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
+    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred using branch lengths re-optimized over 11 conserved and functional nuclear loci on the edge-linked partitioned 22-locus RY3 ML topology across Sternorrhyncha and Aphidoidea ([A]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
     "fig2_sec_ranges": [
       ["[A]", 0, 7, "Outgroups (n=8)", ""],
       ["[B]", 8, 15, "Lachninae (n=8)", "4,2,2"],
@@ -1008,7 +1008,7 @@
     "fig4a_caption": "Six single-species aphid mitochondrial COX1 coalescent skylines (25,000 MCMC generations) spanning Myzus persicae, Aphis gossypii, Acyrthosiphon pisum, Rhopalosiphum padi, Sitobion avenae, and Eriosoma lanigerum.",
     "fig4b_web_svg": "aphidoidea-radiation-fig4b-multilocus-skyline-matrix.svg",
     "fig4b_title": "Multi-Locus Ecological & Genetic Guild Contrasts: Nuclear EF-1alpha/ITS1-5.8S vs. Aphidini COX1 (L1-L6)",
-    "fig4b_caption": "Six single-species multi-compartment skylines contrasting diploid nuclear EF-1alpha (Aphis gossypii, 4Ne) and ITS1-5.8S rDNA (Bemisia tabaci) against maternal COX1 in Aphis fabae, Aphis craccivora, Aphis glycines, and Schizaphis graminum.",
+    "fig4b_caption": "Six single-species multi-compartment skylines contrasting diploid nuclear EF-1alpha (Aphis gossypii, 4Ne) and ITS1-5.8S rDNA (Bemisia tabaci) against maternal COX1 in Aphis fabae, Aphis craccivora, Brevicoryne brassicae, and Schizaphis graminum.",
     "fig5_short_fam_titles": [
       "Alarm OBP3 (4Z39)",
       "Symbiosis GS2",
@@ -1048,9 +1048,9 @@
     "section1_paragraphs": [
       "Aphids (Hemiptera: Sternorrhyncha: Aphidoidea) represent a premier model for insect-microbe mutualism, cyclic parthenogenesis, gall induction, and rapid plant-host switching across terrestrial ecosystems. Nearly all true aphids (Aphididae) harbor the vertically transmitted intracellular bacterium Buchnera aphidicola inside specialized host bacteriocytes, pairing bacterial essential amino-acid synthesis with host nitrogen-recycling enzymes such as glutamine synthetase (GS2) while divergent lineages independently colonized conifers, deciduous trees, galls, and herbaceous angiosperms.",
       "Reconstructing deep subfamily relationships among Lachninae, Eriosomatinae, Hormaphidinae, Calaphidinae, and hyperdiverse Aphidinae has remained contentious because extreme aphid mitochondrial AT richness (typically exceeding 83% A+T) and rapid Mesozoic-Cenozoic radiations induce third-codon substitution saturation and long-branch attraction across deep internodes. Overcoming these compositional biases requires edge-linked partitioned ModelTest over third-position RY3-recoded nuclear and mitochondrial supermatrices paired with genome-assisted nuclear exon extraction, Seo two-stage multilocus GENESITE bootstrapping, and 64-species quartet coalescent reconciliation [1, 2, 3, 4].",
-      "Here we assemble verified NCBI RefSeq, GenBank, and WGS chromosome/scaffold sequence records across 64 Sternorrhyncha and Aphidoidea species spanning whitefly, psyllid, mealybug, phylloxeran, and adelgid outgroups alongside six true-aphid subfamily sectors. Four analytical compartments integrate 12 nuclear exons and 11 COX1-phased mitochondrial loci via native six-frame genome exon extraction, four functional coding families threaded onto the 1.30 A Megoura viciae OBP3 crystal structure (PDB 4Z39), twelve conspecific population skylines, and dense LWO visual-opsin and VGSC resistance-locus networks [1, 5, 6]."
+      "Here we assemble verified NCBI RefSeq, GenBank, and WGS chromosome/scaffold sequence records across 64 Sternorrhyncha and Aphidoidea species spanning whitefly, triozid psyllid, psyllid, mealybug, phylloxeran, and adelgid outgroups alongside six true-aphid subfamily sectors. Four analytical compartments integrate 11 nuclear exons and 11 COX1-phased mitochondrial loci via native six-frame genome exon extraction, four functional coding families threaded onto the 1.30 A Megoura viciae OBP3 crystal structure (PDB 4Z39), twelve conspecific population skylines, and dense LWO visual-opsin and VGSC resistance-locus networks [1, 5, 6]."
     ],
-    "section1_p1": "Twelve nuclear loci paired with full COX1-phased mitogenomes and OBP3, GS2, ACE1, and HSP90 coding families evaluate basal aphid subfamily branching, Buchnera co-divergence, host-plant shifts, and crop-vector target selection across Aphidoidea.",
+    "section1_p1": "Eleven nuclear loci paired with full COX1-phased mitogenomes and OBP3, GS2, ACE1, and HSP90 coding families evaluate basal aphid subfamily branching, Buchnera co-divergence, host-plant shifts, and crop-vector target selection across Aphidoidea.",
     "section1_p2": "Partitioned RY3 phylogenomics, 64-species quartet coalescent inference, and dense LWO and VGSC networks trace evolutionary divergence across Lachninae, Eriosomatinae, Hormaphidinae, Calaphidinae, and Aphidinae.",
     "section2_title": "Partitioned Nuclear and Mitogenome Supermatrix and Relaxed-Clock Chronogram",
     "section2_paragraphs": [
@@ -1081,8 +1081,8 @@
       "**Study Limitations.** Concatenate completeness reflects public NCBI annotation depth augmented by six-frame genome exon extraction across available assemblies, while relaxed-clock intervals remain sensitive to secondary Sternorrhyncha fossil priors and single-locus skylines track maternal or nuclear-locus genealogical history rather than whole-genome demographic trajectories."
     ],
     "abstract_context": "Resolving the phylogenomic diversification, obligate Buchnera symbiosis, host-plant transitions, and insecticide-target evolution of Superfamily Aphidoidea across Sternorrhyncha.",
-    "executive_summary_lead": "tracks 12 conserved and functional nuclear loci, full COX1-phased mitogenomes, LWO and VGSC allelic networks, and OBP3/GS2/ACE1/HSP90 evolution across 64 Sternorrhyncha and Aphidoidea species",
-    "latex_intro": "Partitioned 23-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 Sternorrhyncha and Aphidoidea species evaluating OBP3 (PDB 4Z39), GS2, ACE1, and HSP90 evolution.",
+    "executive_summary_lead": "tracks 11 conserved and functional nuclear loci, full COX1-phased mitogenomes, LWO and VGSC allelic networks, and OBP3/GS2/ACE1/HSP90 evolution across 64 Sternorrhyncha and Aphidoidea species",
+    "latex_intro": "Partitioned 22-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 Sternorrhyncha and Aphidoidea species evaluating OBP3 (PDB 4Z39), GS2, ACE1, and HSP90 evolution.",
     "seed_base": 20261237,
     "abstract_override": "Preliminary Aphidoidea abstract placeholder synchronized after empirical supervisor run."
   }

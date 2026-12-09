@@ -11,12 +11,12 @@
   "remediation_note": "",
   "telemetry_filename": "aphidoidea-radiation-telemetry.json",
   "companion_label": "Lab Discovery #152",
-  "title": "Mesozoic-Cenozoic Radiation of Aphidoidea via 22-Locus Partitioned Phylogenomics, OBP3 (PDB 4Z39) Semiochemical Pocket Threading, and Insecticide-Target Selection",
-  "subtitle_prefix": "11-Locus Single-Copy & Functional Nuclear Exons + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "title": "Mesozoic-Cenozoic Radiation of Aphidoidea via 23-Locus Partitioned Phylogenomics, OBP3 (PDB 4Z39) Semiochemical Pocket Threading, and Insecticide-Target Selection",
+  "subtitle_prefix": "12-Locus Single-Copy & Functional Nuclear Exons + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
   "category": "Insect Phylogenomics, Hemipteran Endosymbiosis & Vector Receptor Evolution",
   "read_time": "26 min read",
   "complexity": "High (Graduate Phylogenomics & Comparative Evolutionary Genomics)",
-  "taxonomic_scope": "Sternorrhyncha & Phylloxeroidea Outgroups [A] + Lachninae [B] + Eriosomatinae [C] + Hormaphidinae, Mindarinae & Greenideinae [D] + Calaphidinae, Chaitophorinae & Drepanosiphinae [E] + Aphidini [F] + Macrosiphini [G]",
+  "taxonomic_scope": "Hemiptera Outgroups [A] (Whitefly, Planthopper, Sharpshooter, Mealybug, Lanternfly & Phylloxeroidea) + Lachninae [B] + Eriosomatinae [C] + Hormaphidinae, Mindarinae & Greenideinae [D] + Calaphidinae, Chaitophorinae & Drepanosiphinae [E] + Aphidini [F] + Macrosiphini [G]",
   "genetic_code_table": 5,
   "is_prokaryote": false,
   "universal_archaea_eukarya": false,
@@ -32,8 +32,29 @@
   "mito_cohort_queries": [
     {
       "cache_key": "aphid37_mito_A",
-      "query": "(\"Bemisia tabaci\"[Organism] OR \"Bactericera cockerelli\"[Organism] OR \"Diaphorina citri\"[Organism] OR \"Phenacoccus solenopsis\"[Organism] OR \"Daktulosphaira vitifoliae\"[Organism] OR \"Adelges cooleyi\"[Organism] OR \"Adelges tsugae\"[Organism] OR \"Adelges abietis\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN]",
-      "target_n": 30,
+      "query": "(\"Bemisia tabaci\"[Organism] OR \"Phenacoccus solenopsis\"[Organism] OR \"Daktulosphaira vitifoliae\"[Organism] OR \"Adelges cooleyi\"[Organism] OR \"Adelges tsugae\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_A_nilaparvata",
+      "query": "\"Nilaparvata lugens\"[Organism] AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 2,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_A_homalodisca",
+      "query": "\"Homalodisca vitripennis\"[Organism] AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 2,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_A_lycorma",
+      "query": "\"Lycorma delicatula\"[Organism] AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 2,
       "min_bp": 13500,
       "max_bp": 24000
     },
@@ -95,6 +116,7 @@
     { "canonical": "HSP90", "display_name": "HSP90", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1100, "max_bp": 3000, "min_taxa": 14, "min_aa": 360, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.74 },
     { "canonical": "ACTB", "display_name": "Actin-5C", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2000, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.68, "min_dayhoff6_sim": 0.80 },
     { "canonical": "TUBA", "display_name": "alpha-Tubulin", "is_protein_coding": true, "is_nuclear": true, "min_bp": 750, "max_bp": 2200, "min_taxa": 14, "min_aa": 240, "min_aa_identity": 0.65, "min_dayhoff6_sim": 0.78 },
+    { "canonical": "RPB1", "display_name": "RPB1/POLR2A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1600, "max_bp": 7000, "min_taxa": 14, "min_aa": 500, "min_aa_identity": 0.56, "min_dayhoff6_sim": 0.70 },
     { "canonical": "ATP1A", "display_name": "ATP1A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 4000, "min_taxa": 14, "min_aa": 400, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.74 },
     { "canonical": "AK", "display_name": "Arginine Kinase", "is_protein_coding": true, "is_nuclear": true, "min_bp": 550, "max_bp": 2000, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.58, "min_dayhoff6_sim": 0.72 },
     { "canonical": "GS2", "display_name": "Glutamine Synthetase 2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 550, "max_bp": 2200, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.52, "min_dayhoff6_sim": 0.68 },
@@ -113,13 +135,13 @@
   ],
   "species_slots": [
     { "tip_code": "A:T001", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Aleyrodidae", "species": "Bemisia tabaci", "genome_accession": "GCF_001854935.1", "synonyms": [] },
-    { "tip_code": "A:T002", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Triozidae", "species": "Bactericera cockerelli", "genome_accession": "GCA_024516035.1", "synonyms": [] },
-    { "tip_code": "A:T003", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Psyllidae", "species": "Diaphorina citri", "genome_accession": "GCF_000475195.1", "synonyms": [] },
+    { "tip_code": "A:T002", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Delphacidae", "species": "Nilaparvata lugens", "genome_accession": "GCF_014356525.2", "synonyms": [] },
+    { "tip_code": "A:T003", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Cicadellidae", "species": "Homalodisca vitripennis", "genome_accession": "GCF_021130785.1", "synonyms": [] },
     { "tip_code": "A:T004", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Pseudococcidae", "species": "Phenacoccus solenopsis", "genome_accession": "GCA_009761765.1", "synonyms": [] },
     { "tip_code": "A:T005", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Phylloxeridae", "species": "Daktulosphaira vitifoliae", "genome_accession": "GCF_025091365.1", "synonyms": [] },
     { "tip_code": "A:T006", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Adelgidae", "species": "Adelges cooleyi", "genome_accession": "GCF_023614345.1", "synonyms": [] },
     { "tip_code": "A:T007", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Adelgidae", "species": "Adelges tsugae", "genome_accession": "GCA_054130815.1", "synonyms": [] },
-    { "tip_code": "A:T008", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Adelgidae", "species": "Adelges abietis", "genome_accession": "GCA_054130805.1", "synonyms": [] },
+    { "tip_code": "A:T008", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Fulgoridae", "species": "Lycorma delicatula", "genome_accession": "GCF_047948215.1", "synonyms": [] },
 
     { "tip_code": "B:T009", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Cinara cedri", "genome_accession": "GCA_978405905.1", "synonyms": [] },
     { "tip_code": "B:T010", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Cinara pinea", "genome_accession": "GCA_976225235.1", "synonyms": [] },
@@ -675,15 +697,15 @@
   "calibrated_nodes": [
     {
       "node_id": "Node I",
-      "clade_name": "Sternorrhyncha Outgroup Root (Aleyrodidae + Psylloidea + Coccoidea [A_T001]-[A_T004] vs. Aphidomorpha [A_T005]-[G])",
+      "clade_name": "Hemiptera Outgroup Root (Aleyrodidae + Auchenorrhyncha + Pseudococcidae vs. Aphidomorpha [A_T005]-[G])",
       "sector_code": "[A]-[G]",
-      "fossil_or_biogeo_anchor": "Triassic-Jurassic Sternorrhyncha-Aphidomorpha crown split (~240-310 Ma; Johnson et al. 2018 PNAS / Misof et al. 2014)",
-      "target_age_ma": 270.0,
-      "ci_min_ma": 240.0,
-      "ci_max_ma": 310.0,
-      "trophic_guild": "Whiteflies, psyllids, and scale insects vs. Infraorder Aphidomorpha",
-      "key_enzymes_or_loci": "22-locus nuclear + mitogenome supermatrix",
-      "ecosystem_role": "Deep sternorrhynchan phloem-feeding divergence and ancestral symbiont recruitment",
+      "fossil_or_biogeo_anchor": "Carboniferous-Permian Hemiptera crown split (~260-340 Ma; Johnson et al. 2018 PNAS / Misof et al. 2014)",
+      "target_age_ma": 300.0,
+      "ci_min_ma": 260.0,
+      "ci_max_ma": 340.0,
+      "trophic_guild": "Whitefly, planthopper, sharpshooter, lanternfly, and mealybug outgroups vs. Infraorder Aphidomorpha",
+      "key_enzymes_or_loci": "23-locus nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Deep hemipteran phloem-feeding divergence and ancestral symbiont recruitment",
       "sector_idx": 0,
       "tip_prefixes": [
         "A_T001", "A_T002", "A_T003", "A_T004", "A_T005", "A_T006", "A_T007", "A_T008",
@@ -697,18 +719,18 @@
     },
     {
       "node_id": "Node II",
-      "clade_name": "Crown Infraorder Aphidomorpha (Phylloxeroidea [A_T005]-[A_T008] vs. Aphidoidea [B]-[G])",
+      "clade_name": "Crown Infraorder Aphidomorpha (Phylloxeroidea [A_T005]-[A_T007] vs. Aphidoidea [B]-[G])",
       "sector_code": "[A]-[G]",
       "fossil_or_biogeo_anchor": "Early-Mid Cretaceous Buchnera-recruitment Aphidomorpha split (~160-210 Ma; Johnson et al. 2018 PNAS / Moran et al. 1993)",
       "target_age_ma": 185.0,
       "ci_min_ma": 160.0,
       "ci_max_ma": 210.0,
       "trophic_guild": "Oviparous adelgids/phylloxerans vs. viviparous Buchnera-symbiotic true aphids",
-      "key_enzymes_or_loci": "GS2 + HSP90 + EF1a + EF2 + ATP1A",
+      "key_enzymes_or_loci": "GS2 + HSP90 + EF1a + EF2 + RPB1 + ATP1A",
       "ecosystem_role": "Recruitment of obligate bacteriocyte Buchnera aphidicola symbiosis and cyclical parthenogenesis",
       "sector_idx": 0,
       "tip_prefixes": [
-        "A_T005", "A_T006", "A_T007", "A_T008",
+        "A_T005", "A_T006", "A_T007",
         "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016",
         "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026",
         "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034",
@@ -976,7 +998,7 @@
     ],
     "fig1_web_svg": "aphidoidea-radiation-fig1-vertical-chronogram.svg",
     "fig1_title": "Calibrated Relaxed-Clock Chronogram of Superfamily Aphidoidea Across Sternorrhyncha (Nodes I-VIII)",
-    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred using branch lengths re-optimized over 11 conserved and functional nuclear loci on the edge-linked partitioned 22-locus RY3 ML topology across Sternorrhyncha and Aphidoidea ([A]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
+    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred using branch lengths re-optimized over 12 conserved and functional nuclear loci on the edge-linked partitioned 23-locus RY3 ML topology across Sternorrhyncha and Aphidoidea ([A]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
     "fig2_sec_ranges": [
       ["[A]", 0, 7, "Outgroups (n=8)", ""],
       ["[B]", 8, 15, "Lachninae (n=8)", "4,2,2"],
@@ -1048,9 +1070,9 @@
     "section1_paragraphs": [
       "Aphids (Hemiptera: Sternorrhyncha: Aphidoidea) represent a premier model for insect-microbe mutualism, cyclic parthenogenesis, gall induction, and rapid plant-host switching across terrestrial ecosystems. Nearly all true aphids (Aphididae) harbor the vertically transmitted intracellular bacterium Buchnera aphidicola inside specialized host bacteriocytes, pairing bacterial essential amino-acid synthesis with host nitrogen-recycling enzymes such as glutamine synthetase (GS2) while divergent lineages independently colonized conifers, deciduous trees, galls, and herbaceous angiosperms.",
       "Reconstructing deep subfamily relationships among Lachninae, Eriosomatinae, Hormaphidinae, Calaphidinae, and hyperdiverse Aphidinae has remained contentious because extreme aphid mitochondrial AT richness (typically exceeding 83% A+T) and rapid Mesozoic-Cenozoic radiations induce third-codon substitution saturation and long-branch attraction across deep internodes. Overcoming these compositional biases requires edge-linked partitioned ModelTest over third-position RY3-recoded nuclear and mitochondrial supermatrices paired with genome-assisted nuclear exon extraction, Seo two-stage multilocus GENESITE bootstrapping, and 64-species quartet coalescent reconciliation [1, 2, 3, 4].",
-      "Here we assemble verified NCBI RefSeq, GenBank, and WGS chromosome/scaffold sequence records across 64 Sternorrhyncha and Aphidoidea species spanning whitefly, triozid psyllid, psyllid, mealybug, phylloxeran, and adelgid outgroups alongside six true-aphid subfamily sectors. Four analytical compartments integrate 11 nuclear exons and 11 COX1-phased mitochondrial loci via native six-frame genome exon extraction, four functional coding families threaded onto the 1.30 A Megoura viciae OBP3 crystal structure (PDB 4Z39), twelve conspecific population skylines, and dense LWO visual-opsin and VGSC resistance-locus networks [1, 5, 6]."
+      "Here we assemble verified NCBI RefSeq, GenBank, and WGS chromosome/scaffold sequence records across 64 Hemiptera and Aphidoidea species spanning whitefly, planthopper, sharpshooter, lanternfly, mealybug, phylloxeran, and adelgid outgroups alongside six true-aphid subfamily sectors. Four analytical compartments integrate 12 nuclear exons and 11 COX1-phased mitochondrial loci via native six-frame genome exon extraction, four functional coding families threaded onto the 1.30 A Megoura viciae OBP3 crystal structure (PDB 4Z39), twelve conspecific population skylines, and dense LWO visual-opsin and VGSC resistance-locus networks [1, 5, 6]."
     ],
-    "section1_p1": "Eleven nuclear loci paired with full COX1-phased mitogenomes and OBP3, GS2, ACE1, and HSP90 coding families evaluate basal aphid subfamily branching, Buchnera co-divergence, host-plant shifts, and crop-vector target selection across Aphidoidea.",
+    "section1_p1": "Twelve nuclear loci paired with full COX1-phased mitogenomes and OBP3, GS2, ACE1, and HSP90 coding families evaluate basal aphid subfamily branching, Buchnera co-divergence, host-plant shifts, and crop-vector target selection across Aphidoidea.",
     "section1_p2": "Partitioned RY3 phylogenomics, 64-species quartet coalescent inference, and dense LWO and VGSC networks trace evolutionary divergence across Lachninae, Eriosomatinae, Hormaphidinae, Calaphidinae, and Aphidinae.",
     "section2_title": "Partitioned Nuclear and Mitogenome Supermatrix and Relaxed-Clock Chronogram",
     "section2_paragraphs": [
@@ -1081,8 +1103,8 @@
       "**Study Limitations.** Concatenate completeness reflects public NCBI annotation depth augmented by six-frame genome exon extraction across available assemblies, while relaxed-clock intervals remain sensitive to secondary Sternorrhyncha fossil priors and single-locus skylines track maternal or nuclear-locus genealogical history rather than whole-genome demographic trajectories."
     ],
     "abstract_context": "Resolving the phylogenomic diversification, obligate Buchnera symbiosis, host-plant transitions, and insecticide-target evolution of Superfamily Aphidoidea across Sternorrhyncha.",
-    "executive_summary_lead": "tracks 11 conserved and functional nuclear loci, full COX1-phased mitogenomes, LWO and VGSC allelic networks, and OBP3/GS2/ACE1/HSP90 evolution across 64 Sternorrhyncha and Aphidoidea species",
-    "latex_intro": "Partitioned 22-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 Sternorrhyncha and Aphidoidea species evaluating OBP3 (PDB 4Z39), GS2, ACE1, and HSP90 evolution.",
+    "executive_summary_lead": "tracks 12 conserved and functional nuclear loci, full COX1-phased mitogenomes, LWO and VGSC allelic networks, and OBP3/GS2/ACE1/HSP90 evolution across 64 Sternorrhyncha and Aphidoidea species",
+    "latex_intro": "Partitioned 23-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 Sternorrhyncha and Aphidoidea species evaluating OBP3 (PDB 4Z39), GS2, ACE1, and HSP90 evolution.",
     "seed_base": 20261237,
     "abstract_override": "Preliminary Aphidoidea abstract placeholder synchronized after empirical supervisor run."
   }

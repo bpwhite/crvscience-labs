@@ -1,12 +1,12 @@
 {
   "benchmark_id": "aphidoidea-radiation-preprint37-design-v1",
-  "title": "Aphidoidea Crown Phylogenomics, Obligate Buchnera Co-Divergence & Host-Plant Radiations (Outgroups [A] -> Lachninae [B] + Eriosomatinae [C] + Hormaphidinae/Mindarinae/Greenideinae [D] + Calaphidinae/Chaitophorinae [E] + Aphidini [F] + Macrosiphini [G]) 64-species x 11-nuclear-locus + full COX1-phased mitogenome design",
+  "title": "Aphidoidea Crown Phylogenomics, Obligate Buchnera Co-Divergence & Host-Plant Radiations (Outgroups [A] -> Lachninae [B] + Eriosomatinae [C] + Hormaphidinae/Mindarinae/Greenideinae [D] + Calaphidinae/Chaitophorinae [E] + Aphidini [F] + Macrosiphini [G]) 64-species x 12-nuclear-locus + full COX1-phased mitogenome design",
   "fixed_before_first_run": "2026-12-08",
-  "purpose": "End-to-end seqnet + runie-blastx-cds genome exon extraction -> RuNIE dual-pass blinded/context validation sweep at PREPRINT-37 dimensions (64 Sternorrhyncha and Aphidoidea species x 11 conserved/functional nuclear loci + 11 full COX1-phased mitochondrial loci under Invertebrate Code 5 + PDB 4Z39 OBP3 crystal threading + 12 conspecific skylines + dense LWO and VGSC focal networks) scored against established Aphidomorpha clades (VAL-SET-076).",
+  "purpose": "End-to-end seqnet + runie-blastx-cds genome exon extraction -> RuNIE dual-pass blinded/context validation sweep at PREPRINT-37 dimensions (64 Sternorrhyncha and Aphidoidea species x 12 conserved/functional nuclear loci + 11 full COX1-phased mitochondrial loci under Invertebrate Code 5 + PDB 4Z39 OBP3 crystal threading + 12 conspecific skylines + dense LWO and VGSC focal networks) scored against established Aphidomorpha clades (VAL-SET-076).",
   "design_reference": {
     "preprint_id": "PREPRINT-37",
     "species": 64,
-    "loci": 22
+    "loci": 23
   },
   "sources": [
     {
@@ -51,6 +51,7 @@
     "HSP90",
     "ACTB",
     "TUBA",
+    "RPB1",
     "ATP1A",
     "AK",
     "GS2",
@@ -70,9 +71,10 @@
   "sampling_families": {
     "Sector_A": [
       "Aleyrodidae",
-      "Triozidae",
-      "Psyllidae",
+      "Delphacidae",
+      "Cicadellidae",
       "Pseudococcidae",
+      "Fulgoridae",
       "Phylloxeridae",
       "Adelgidae"
     ],
@@ -104,11 +106,12 @@
   },
   "species_per_family": {
     "Aleyrodidae": 1,
-    "Triozidae": 1,
-    "Psyllidae": 1,
+    "Delphacidae": 1,
+    "Cicadellidae": 1,
     "Pseudococcidae": 1,
+    "Fulgoridae": 1,
     "Phylloxeridae": 1,
-    "Adelgidae": 3,
+    "Adelgidae": 2,
     "Lachninae": 8,
     "Eriosomatini": 3,
     "Fordini": 5,
@@ -126,7 +129,7 @@
   "scored_clades": [
     {
       "id": "aphidomorpha",
-      "name": "Infraorder Aphidomorpha (Adelgidae + Phylloxeridae + Aphidoidea [A_T005]-[G])",
+      "name": "Infraorder Aphidomorpha (Adelgidae + Phylloxeridae + Aphidoidea [A_T005]-[A_T007] + [B]-[G])",
       "families": [
         "Phylloxeridae",
         "Adelgidae",
@@ -211,7 +214,7 @@
   "report_only_clades": [
     {
       "id": "phylloxeroidea",
-      "name": "Superfamily Phylloxeroidea (Adelgidae + Phylloxeridae [A_T005]-[A_T008])",
+      "name": "Superfamily Phylloxeroidea (Adelgidae + Phylloxeridae [A_T005]-[A_T007])",
       "families": [
         "Phylloxeridae",
         "Adelgidae"

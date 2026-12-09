@@ -1,0 +1,1089 @@
+{
+  "study_slug": "aphidoidea-radiation-phylogenomics",
+  "fig_prefix": "aphidoidea-radiation",
+  "run_id": "runie-native-aphidoidea-radiation-37",
+  "preprint_slug": "aphidoidea-radiation-preprint",
+  "discovery_slug": "aphidoidea-radiation-phylogenomics",
+  "validation_set_id": "VAL-SET-076-APHIDOIDEA-RADIATION",
+  "preprint_label": "PREPRINT-37",
+  "preprint_version": "1.0.0",
+  "concept_doi": "",
+  "remediation_note": "",
+  "telemetry_filename": "aphidoidea-radiation-telemetry.json",
+  "companion_label": "Lab Discovery #152",
+  "title": "Mesozoic-Cenozoic Radiation of Aphidoidea via 22-Locus Partitioned Phylogenomics, OBP3 (PDB 4Z39) Semiochemical Pocket Threading, and Insecticide-Target Selection",
+  "subtitle_prefix": "11-Locus Single-Copy & Functional Nuclear Exons + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "category": "Insect Phylogenomics, Hemipteran Endosymbiosis & Vector Receptor Evolution",
+  "read_time": "26 min read",
+  "complexity": "High (Graduate Phylogenomics & Comparative Evolutionary Genomics)",
+  "taxonomic_scope": "Sternorrhyncha & Phylloxeroidea Outgroups [A] + Lachninae [B] + Eriosomatinae [C] + Hormaphidinae, Mindarinae & Greenideinae [D] + Calaphidinae, Chaitophorinae & Drepanosiphinae [E] + Aphidini [F] + Macrosiphini [G]",
+  "genetic_code_table": 5,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": false,
+  "enable_genome_cds_extraction": true,
+  "reference_protein_species": "Acyrthosiphon pisum",
+  "keep_raw_genomes": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/aphidoidea_preprint37_design.json",
+  "cache_subdir": "aphidoidea_radiation_val_076",
+  "seqnet_sqlite_name": "seqnet_aphidoidea_radiation_076.sqlite",
+  "nexus_filename": "aphidoidea_radiation_64taxa.nex",
+  "supermatrix_fasta_name": "aphidoidea_radiation_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "aphid37_mito_A",
+      "query": "(\"Bemisia tabaci\"[Organism] OR \"Bactericera cockerelli\"[Organism] OR \"Diaphorina citri\"[Organism] OR \"Phenacoccus solenopsis\"[Organism] OR \"Daktulosphaira vitifoliae\"[Organism] OR \"Adelges cooleyi\"[Organism] OR \"Adelges tsugae\"[Organism] OR \"Adelges abietis\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN]",
+      "target_n": 30,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_B",
+      "query": "(\"Cinara cedri\"[Organism] OR \"Cinara pinea\"[Organism] OR \"Tuberolachnus salignus\"[Organism] OR \"Stomaphis sinisalicis\"[Organism] OR \"Nippolachnus piri\"[Organism] OR \"Eulachnus mediterraneus\"[Organism] OR \"Pterochloroides persicae\"[Organism] OR \"Lachnus roboris\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN]",
+      "target_n": 18,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_C",
+      "query": "(\"Eriosoma lanigerum\"[Organism] OR \"Schlechtendalia chinensis\"[Organism] OR \"Slavum lentiscoides\"[Organism] OR \"Tetraneura akinire\"[Organism] OR \"Chaetogeoica ovagalla\"[Organism] OR \"Prociphilus bumeliae\"[Organism] OR \"Pemphigus bursarius\"[Organism] OR \"Baizongia pistaciae\"[Organism] OR \"Nurudea shiraii\"[Organism] OR \"Tetraneura ulmi\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN]",
+      "target_n": 24,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_D",
+      "query": "(\"Hormaphis betulae\"[Organism] OR \"Hamamelistes spinosus\"[Organism] OR \"Pseudoregma bambucicola\"[Organism] OR \"Hormaphis cornu\"[Organism] OR \"Mindarus obliquus\"[Organism] OR \"Ceratovacuna lanigera\"[Organism] OR \"Greenidea psidii\"[Organism] OR \"Cervaphis quercus\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN]",
+      "target_n": 20,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_E",
+      "query": "(\"Sipha flava\"[Organism] OR \"Sipha maydis\"[Organism] OR \"Drepanosiphum platanoidis\"[Organism] OR \"Phyllaphis fagi\"[Organism] OR \"Therioaphis trifolii\"[Organism] OR \"Iziphya flabella\"[Organism] OR \"Chaitophorus viminalis\"[Organism] OR \"Periphyllus testudinaceus\"[Organism] OR \"Panaphis juglandis\"[Organism] OR \"Myzocallis carpini\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN]",
+      "target_n": 24,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_F",
+      "query": "(\"Aphis gossypii\"[Organism] OR \"Rhopalosiphum maidis\"[Organism] OR \"Rhopalosiphum padi\"[Organism] OR \"Melanaphis sacchari\"[Organism] OR \"Aphis craccivora\"[Organism] OR \"Aphis fabae\"[Organism] OR \"Aphis glycines\"[Organism] OR \"Aphis spiraecola\"[Organism] OR \"Schizaphis graminum\"[Organism] OR \"Aphis aurantii\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN]",
+      "target_n": 24,
+      "min_bp": 13500,
+      "max_bp": 24000
+    },
+    {
+      "cache_key": "aphid37_mito_G",
+      "query": "(\"Acyrthosiphon pisum\"[Organism] OR \"Myzus persicae\"[Organism] OR \"Diuraphis noxia\"[Organism] OR \"Metopolophium dirhodum\"[Organism] OR \"Brevicoryne brassicae\"[Organism] OR \"Sitobion avenae\"[Organism] OR \"Macrosiphum rosae\"[Organism] OR \"Myzus cerasi\"[Organism] OR \"Aulacorthum solani\"[Organism] OR \"Brachycaudus helichrysi\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title] OR mitochondrial[Title]) AND 13500:24000[SLEN]",
+      "target_n": 24,
+      "min_bp": 13500,
+      "max_bp": 24000
+    }
+  ],
+  "fallback_mito_accessions": ["PV100887"],
+  "s4_banner_title": "Sternorrhyncha & Aphidoidea Radiation",
+  "anchor_species": "Acyrthosiphon pisum",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": false,
+  "coverage_gate_floor_ratio": 0.8,
+  "coverage_gate_min_otus_per_sector": 1,
+  "locus_defs": [
+    { "canonical": "EF1a", "display_name": "EF-1alpha", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2400, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.65, "min_dayhoff6_sim": 0.78 },
+    { "canonical": "EF2", "display_name": "EF2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 3200, "min_taxa": 14, "min_aa": 400, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.75 },
+    { "canonical": "LWO", "display_name": "LWO Opsin", "is_protein_coding": true, "is_nuclear": true, "min_bp": 550, "max_bp": 2200, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.48, "min_dayhoff6_sim": 0.64 },
+    { "canonical": "HSP70", "display_name": "HSP70", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1000, "max_bp": 2800, "min_taxa": 14, "min_aa": 320, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.76 },
+    { "canonical": "HSP90", "display_name": "HSP90", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1100, "max_bp": 3000, "min_taxa": 14, "min_aa": 360, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.74 },
+    { "canonical": "ACTB", "display_name": "Actin-5C", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2000, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.68, "min_dayhoff6_sim": 0.80 },
+    { "canonical": "TUBA", "display_name": "alpha-Tubulin", "is_protein_coding": true, "is_nuclear": true, "min_bp": 750, "max_bp": 2200, "min_taxa": 14, "min_aa": 240, "min_aa_identity": 0.65, "min_dayhoff6_sim": 0.78 },
+    { "canonical": "ATP1A", "display_name": "ATP1A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 4000, "min_taxa": 14, "min_aa": 400, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.74 },
+    { "canonical": "AK", "display_name": "Arginine Kinase", "is_protein_coding": true, "is_nuclear": true, "min_bp": 550, "max_bp": 2000, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.58, "min_dayhoff6_sim": 0.72 },
+    { "canonical": "GS2", "display_name": "Glutamine Synthetase 2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 550, "max_bp": 2200, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.52, "min_dayhoff6_sim": 0.68 },
+    { "canonical": "ACE1", "display_name": "AChE1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 3200, "min_taxa": 14, "min_aa": 300, "min_aa_identity": 0.45, "min_dayhoff6_sim": 0.62 },
+    { "canonical": "COI", "display_name": "COX1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1700, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "COII", "display_name": "COX2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 900, "min_taxa": 20, "min_aa": 80 },
+    { "canonical": "COIII", "display_name": "COX3", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 950, "min_taxa": 20, "min_aa": 80 },
+    { "canonical": "CYTB", "display_name": "CYTB", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1350, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "ND1", "display_name": "ND1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1150, "min_taxa": 20, "min_aa": 90 },
+    { "canonical": "ND2", "display_name": "ND2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1250, "min_taxa": 20, "min_aa": 90 },
+    { "canonical": "ND4", "display_name": "ND4", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1600, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "ND5", "display_name": "ND5", "is_protein_coding": true, "is_nuclear": false, "min_bp": 350, "max_bp": 2000, "min_taxa": 20, "min_aa": 110 },
+    { "canonical": "ATP6", "display_name": "ATP6", "is_protein_coding": true, "is_nuclear": false, "min_bp": 200, "max_bp": 900, "min_taxa": 18, "min_aa": 60 },
+    { "canonical": "rrnS_12S", "display_name": "12S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 180, "max_bp": 1200, "min_taxa": 18, "min_aa": 70 },
+    { "canonical": "rrnL_16S", "display_name": "16S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 220, "max_bp": 1800, "min_taxa": 18, "min_aa": 70 }
+  ],
+  "species_slots": [
+    { "tip_code": "A:T001", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Aleyrodidae", "species": "Bemisia tabaci", "genome_accession": "GCF_001854935.1", "synonyms": [] },
+    { "tip_code": "A:T002", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Triozidae", "species": "Bactericera cockerelli", "genome_accession": "GCA_024516035.1", "synonyms": [] },
+    { "tip_code": "A:T003", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Psyllidae", "species": "Diaphorina citri", "genome_accession": "GCF_000475195.1", "synonyms": [] },
+    { "tip_code": "A:T004", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Pseudococcidae", "species": "Phenacoccus solenopsis", "genome_accession": "GCA_009761765.1", "synonyms": [] },
+    { "tip_code": "A:T005", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Phylloxeridae", "species": "Daktulosphaira vitifoliae", "genome_accession": "GCF_025091365.1", "synonyms": [] },
+    { "tip_code": "A:T006", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Adelgidae", "species": "Adelges cooleyi", "genome_accession": "GCF_023614345.1", "synonyms": [] },
+    { "tip_code": "A:T007", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Adelgidae", "species": "Adelges tsugae", "genome_accession": "GCA_054130815.1", "synonyms": [] },
+    { "tip_code": "A:T008", "sector_code": "[A] Sternorrhyncha & Phylloxeroidea Outgroups", "family": "Adelgidae", "species": "Adelges abietis", "genome_accession": "GCA_054130805.1", "synonyms": [] },
+
+    { "tip_code": "B:T009", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Cinara cedri", "genome_accession": "GCA_978405905.1", "synonyms": [] },
+    { "tip_code": "B:T010", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Cinara pinea", "genome_accession": "GCA_976225235.1", "synonyms": [] },
+    { "tip_code": "B:T011", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Tuberolachnus salignus", "genome_accession": "GCA_956483605.1", "synonyms": [] },
+    { "tip_code": "B:T012", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Stomaphis sinisalicis", "synonyms": [] },
+    { "tip_code": "B:T013", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Nippolachnus piri", "synonyms": [] },
+    { "tip_code": "B:T014", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Eulachnus mediterraneus", "synonyms": [] },
+    { "tip_code": "B:T015", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Pterochloroides persicae", "synonyms": [] },
+    { "tip_code": "B:T016", "sector_code": "[B] Aphididae: Lachninae", "family": "Lachninae", "species": "Lachnus roboris", "synonyms": [] },
+
+    { "tip_code": "C:T017", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Eriosomatini", "species": "Eriosoma lanigerum", "genome_accession": "GCA_013282895.1", "synonyms": [] },
+    { "tip_code": "C:T018", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Fordini", "species": "Schlechtendalia chinensis", "genome_accession": "GCA_019022885.1", "synonyms": [] },
+    { "tip_code": "C:T019", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Fordini", "species": "Slavum lentiscoides", "genome_accession": "GCA_032441835.1", "synonyms": [] },
+    { "tip_code": "C:T020", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Eriosomatini", "species": "Tetraneura akinire", "genome_accession": "GCA_021307375.1", "synonyms": [] },
+    { "tip_code": "C:T021", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Fordini", "species": "Chaetogeoica ovagalla", "genome_accession": "GCA_032441825.1", "synonyms": [] },
+    { "tip_code": "C:T022", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Pemphigini", "species": "Prociphilus bumeliae", "genome_accession": "GCA_988911925.1", "synonyms": [] },
+    { "tip_code": "C:T023", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Pemphigini", "species": "Pemphigus bursarius", "synonyms": [] },
+    { "tip_code": "C:T024", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Fordini", "species": "Baizongia pistaciae", "synonyms": [] },
+    { "tip_code": "C:T025", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Fordini", "species": "Nurudea shiraii", "synonyms": [] },
+    { "tip_code": "C:T026", "sector_code": "[C] Aphididae: Eriosomatinae", "family": "Eriosomatini", "species": "Tetraneura ulmi", "synonyms": [] },
+
+    { "tip_code": "D:T027", "sector_code": "[D] Hormaphidinae, Mindarinae & Greenideinae", "family": "Hormaphidinae", "species": "Hormaphis betulae", "genome_accession": "GCA_062004758.1", "synonyms": [] },
+    { "tip_code": "D:T028", "sector_code": "[D] Hormaphidinae, Mindarinae & Greenideinae", "family": "Hormaphidinae", "species": "Hamamelistes spinosus", "genome_accession": "GCA_062004754.1", "synonyms": [] },
+    { "tip_code": "D:T029", "sector_code": "[D] Hormaphidinae, Mindarinae & Greenideinae", "family": "Hormaphidinae", "species": "Pseudoregma bambucicola", "genome_accession": "GCA_041296405.1", "synonyms": [] },
+    { "tip_code": "D:T030", "sector_code": "[D] Hormaphidinae, Mindarinae & Greenideinae", "family": "Hormaphidinae", "species": "Hormaphis cornu", "genome_accession": "GCA_017140985.1", "synonyms": [] },
+    { "tip_code": "D:T031", "sector_code": "[D] Hormaphidinae, Mindarinae & Greenideinae", "family": "Mindarinae", "species": "Mindarus obliquus", "genome_accession": "GCA_059051305.1", "synonyms": [] },
+    { "tip_code": "D:T032", "sector_code": "[D] Hormaphidinae, Mindarinae & Greenideinae", "family": "Hormaphidinae", "species": "Ceratovacuna lanigera", "synonyms": [] },
+    { "tip_code": "D:T033", "sector_code": "[D] Hormaphidinae, Mindarinae & Greenideinae", "family": "Greenideinae", "species": "Greenidea psidii", "synonyms": [] },
+    { "tip_code": "D:T034", "sector_code": "[D] Hormaphidinae, Mindarinae & Greenideinae", "family": "Greenideinae", "species": "Cervaphis quercus", "synonyms": [] },
+
+    { "tip_code": "E:T035", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Chaitophorinae", "species": "Sipha flava", "genome_accession": "GCF_003268045.1", "synonyms": [] },
+    { "tip_code": "E:T036", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Chaitophorinae", "species": "Sipha maydis", "genome_accession": "GCA_034509805.1", "synonyms": [] },
+    { "tip_code": "E:T037", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Drepanosiphinae", "species": "Drepanosiphum platanoidis", "genome_accession": "GCA_948098885.1", "synonyms": [] },
+    { "tip_code": "E:T038", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Phyllaphidinae", "species": "Phyllaphis fagi", "genome_accession": "GCA_982551555.1", "synonyms": [] },
+    { "tip_code": "E:T039", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Calaphidinae", "species": "Therioaphis trifolii", "genome_accession": "GCA_027580255.1", "synonyms": [] },
+    { "tip_code": "E:T040", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Calaphidinae", "species": "Iziphya flabella", "genome_accession": "GCA_057946355.1", "synonyms": [] },
+    { "tip_code": "E:T041", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Chaitophorinae", "species": "Chaitophorus viminalis", "genome_accession": "GCA_025469195.1", "synonyms": [] },
+    { "tip_code": "E:T042", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Calaphidinae", "species": "Periphyllus testudinaceus", "synonyms": [] },
+    { "tip_code": "E:T043", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Calaphidinae", "species": "Panaphis juglandis", "synonyms": [] },
+    { "tip_code": "E:T044", "sector_code": "[E] Calaphidinae, Chaitophorinae & Drepanosiphinae", "family": "Calaphidinae", "species": "Myzocallis carpini", "synonyms": [] },
+
+    { "tip_code": "F:T045", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Aphis gossypii", "genome_accession": "GCF_020184175.1", "synonyms": [] },
+    { "tip_code": "F:T046", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Rhopalosiphum maidis", "genome_accession": "GCF_003676215.2", "synonyms": [] },
+    { "tip_code": "F:T047", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Rhopalosiphum padi", "genome_accession": "GCF_020882245.1", "synonyms": [] },
+    { "tip_code": "F:T048", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Melanaphis sacchari", "genome_accession": "GCF_002803265.2", "synonyms": [] },
+    { "tip_code": "F:T049", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Aphis craccivora", "genome_accession": "GCA_062053291.1", "synonyms": [] },
+    { "tip_code": "F:T050", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Aphis fabae", "genome_accession": "GCA_984580985.1", "synonyms": [] },
+    { "tip_code": "F:T051", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Aphis glycines", "genome_accession": "GCA_046127445.1", "synonyms": [] },
+    { "tip_code": "F:T052", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Aphis spiraecola", "genome_accession": "GCA_052095345.2", "synonyms": [] },
+    { "tip_code": "F:T053", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Schizaphis graminum", "genome_accession": "GCA_059333435.1", "synonyms": [] },
+    { "tip_code": "F:T054", "sector_code": "[F] Aphidinae: Tribe Aphidini", "family": "Aphidini", "species": "Aphis aurantii", "genome_accession": "GCA_055615905.1", "synonyms": [] },
+
+    { "tip_code": "G:T055", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Acyrthosiphon pisum", "genome_accession": "GCF_005508785.2", "synonyms": [] },
+    { "tip_code": "G:T056", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Myzus persicae", "genome_accession": "GCF_001856785.1", "synonyms": [] },
+    { "tip_code": "G:T057", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Diuraphis noxia", "genome_accession": "GCF_037042655.1", "synonyms": [] },
+    { "tip_code": "G:T058", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Metopolophium dirhodum", "genome_accession": "GCF_019925205.1", "synonyms": [] },
+    { "tip_code": "G:T059", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Brevicoryne brassicae", "genome_accession": "GCA_042479345.1", "synonyms": [] },
+    { "tip_code": "G:T060", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Sitobion avenae", "genome_accession": "GCA_053477475.1", "synonyms": [] },
+    { "tip_code": "G:T061", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Macrosiphum rosae", "genome_accession": "GCA_988426855.1", "synonyms": [] },
+    { "tip_code": "G:T062", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Myzus cerasi", "genome_accession": "GCA_984589735.1", "synonyms": [] },
+    { "tip_code": "G:T063", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Aulacorthum solani", "genome_accession": "GCA_985198305.1", "synonyms": [] },
+    { "tip_code": "G:T064", "sector_code": "[G] Aphidinae: Tribe Macrosiphini", "family": "Macrosiphini", "species": "Brachycaudus helichrysi", "genome_accession": "GCA_984589335.1", "synonyms": [] }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Alarm-Pheromone Odorant-Binding Protein 3 (OBP3 / PDB 4Z39)",
+      "physiological_role": "Soluble antennal semiochemical carrier mediating (E)-beta-farnesene alarm-pheromone dispersion and predator avoidance across viviparous aphids",
+      "gene_symbol": "OBP3",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Acyrthosiphon pisum\"[Organism] OR \"Megoura viciae\"[Organism] OR \"Nasonovia ribisnigri\"[Organism] OR \"Myzus persicae\"[Organism] OR \"Aphis gossypii\"[Organism] OR \"Aphis glycines\"[Organism] OR \"Rhopalosiphum padi\"[Organism] OR \"Metopolophium dirhodum\"[Organism] OR \"Sitobion avenae\"[Organism] OR \"Brevicoryne brassicae\"[Organism] OR \"Drepanosiphum platanoidis\"[Organism] OR \"Diuraphis noxia\"[Organism]) AND (\"OBP3\"[Title] OR \"odorant-binding protein 3\"[Title] OR \"odorant binding protein 3\"[Title] OR Obp3[Gene]) AND 300:1500[SLEN] NOT \"misc_RNA\"[Title] NOT pseudogene[Title] NOT chromosome[Title] NOT UNVERIFIED[Title]",
+        "(Aphidoidea[Organism]) AND (\"OBP3\"[Title] OR \"odorant-binding protein 3\"[Title] OR \"odorant binding protein 3\"[Title] OR Obp3[Gene]) AND 300:1500[SLEN] NOT \"misc_RNA\"[Title] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+      ],
+      "fallback_queries": [
+        "(Hemiptera[Organism]) AND (\"OBP3\"[Title] OR \"odorant-binding protein 3\"[Title]) AND 300:1500[SLEN] NOT \"misc_RNA\"[Title] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "aphid37_fam01_obp3_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 320,
+        "max_bp": 1500,
+        "max_domain_bp": 650,
+        "min_aa_len": 100,
+        "max_internal_stops": 0,
+        "target_n": 11,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.60
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Bacteriocyte Glutamine Synthetase 2 (GS2)",
+      "physiological_role": "Host bacteriocyte ammonium-assimilating ligase coupling host glutamine/glutamate pools to Buchnera aphidicola essential amino-acid biosynthesis",
+      "gene_symbol": "GS2",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Acyrthosiphon pisum\"[Organism] OR \"Diuraphis noxia\"[Organism] OR \"Metopolophium dirhodum\"[Organism] OR \"Rhopalosiphum padi\"[Organism] OR \"Rhopalosiphum maidis\"[Organism] OR \"Aphis gossypii\"[Organism] OR \"Melanaphis sacchari\"[Organism] OR \"Sipha flava\"[Organism] OR \"Myzus persicae\"[Organism] OR \"Bemisia tabaci\"[Organism] OR \"Planococcus citri\"[Organism] OR \"Diaphorina citri\"[Organism]) AND (\"glutamine synthetase 2\"[Title] OR \"glutamine synthetase\"[Title]) AND biomol_mrna[PROP] AND 900:3500[SLEN] NOT pseudogene[Title] NOT \"synthetase-like\"[Title] NOT UNVERIFIED[Title]",
+        "(Aphidoidea[Organism] OR Sternorrhyncha[Organism]) AND (\"glutamine synthetase 2\"[Title] OR \"glutamine synthetase\"[Title]) AND biomol_mrna[PROP] AND 900:3500[SLEN] NOT pseudogene[Title] NOT \"synthetase-like\"[Title] NOT UNVERIFIED[Title]"
+      ],
+      "fallback_queries": [
+        "(Hemiptera[Organism]) AND \"glutamine synthetase\"[Title] AND biomol_mrna[PROP] AND 900:3500[SLEN] NOT pseudogene[Title] NOT \"synthetase-like\"[Title] NOT UNVERIFIED[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "aphid37_fam02_gs2_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 900,
+        "max_bp": 3500,
+        "max_domain_bp": 1400,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.60
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Synaptic Acetylcholinesterase 1 (ACE1)",
+      "physiological_role": "Primary cholinergic synaptic hydrolase targeted by organophosphate/carbamate aphicides across crop-feeding aphid lineages",
+      "gene_symbol": "ACE1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Acyrthosiphon pisum\"[Organism] OR \"Metopolophium dirhodum\"[Organism] OR \"Myzus persicae\"[Organism] OR \"Aphis gossypii\"[Organism] OR \"Aphis citricidus\"[Organism] OR \"Rhopalosiphum padi\"[Organism] OR \"Bemisia tabaci\"[Organism] OR \"Nilaparvata lugens\"[Organism] OR \"Halyomorpha halys\"[Organism] OR \"Lygus pratensis\"[Organism] OR \"Apolygus lucorum\"[Organism] OR \"Cimex lectularius\"[Organism]) AND (\"acetylcholinesterase 1\"[Title] OR \"acetylcholinesterase-1\"[Title] OR \"acetylcholinesterase\"[Title]) AND biomol_mrna[PROP] AND 1600:3800[SLEN] NOT \"acetylcholinesterase 2\"[Title] NOT \"acetylcholinesterase-2\"[Title] NOT pseudogene[Title] NOT UNVERIFIED[Title]",
+        "(Hemiptera[Organism]) AND (\"acetylcholinesterase 1\"[Title] OR \"acetylcholinesterase-1\"[Title] OR \"acetylcholinesterase\"[Title]) AND biomol_mrna[PROP] AND 1600:3800[SLEN] NOT \"acetylcholinesterase 2\"[Title] NOT \"acetylcholinesterase-2\"[Title] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+      ],
+      "fallback_queries": [
+        "(Hemiptera[Organism]) AND \"acetylcholinesterase\"[Title] AND 1400:3800[SLEN] NOT \"acetylcholinesterase 2\"[Title] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "aphid37_fam03_ace1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1400,
+        "max_bp": 3800,
+        "max_domain_bp": 2200,
+        "min_aa_len": 450,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.48,
+        "min_consensus_aa_identity": 0.36,
+        "min_consensus_dayhoff6_sim": 0.52
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Thermal-Buffering Chaperone (HSP90 / Hsp83)",
+      "physiological_role": "ATP-dependent cytoplasmic folding chaperone stabilizing host and endosymbiont signaling proteins under thermal shifts and phloem-sap stress",
+      "gene_symbol": "HSP90",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Acyrthosiphon pisum\"[Organism] OR \"Diuraphis noxia\"[Organism] OR \"Rhopalosiphum padi\"[Organism] OR \"Aphis gossypii\"[Organism] OR \"Daktulosphaira vitifoliae\"[Organism] OR \"Bemisia tabaci\"[Organism] OR \"Planococcus citri\"[Organism] OR \"Halyomorpha halys\"[Organism] OR \"Lycorma delicatula\"[Organism] OR \"Rhodnius prolixus\"[Organism] OR \"Homalodisca vitripennis\"[Organism] OR \"Macrosteles quadrilineatus\"[Organism]) AND (\"heat shock protein 83\"[Title] OR \"heat shock protein 90\"[Title] OR Hsp83[Gene] OR Hsp90[Gene]) AND biomol_mrna[PROP] AND 1500:3600[SLEN] NOT pseudogene[Title] NOT \"activator\"[Title] NOT \"co-chaperone\"[Title] NOT UNVERIFIED[Title]",
+        "(Hemiptera[Organism]) AND (\"heat shock protein 83\"[Title] OR \"heat shock protein 90\"[Title] OR Hsp83[Gene] OR Hsp90[Gene]) AND biomol_mrna[PROP] AND 1500:3600[SLEN] NOT pseudogene[Title] NOT \"activator\"[Title] NOT \"co-chaperone\"[Title] NOT UNVERIFIED[Title]"
+      ],
+      "fallback_queries": [
+        "(Hemiptera[Organism]) AND (\"heat shock protein 83\"[Title] OR \"heat shock protein 90\"[Title]) AND 1500:3600[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "aphid37_fam04_hsp90_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1500,
+        "max_bp": 3600,
+        "max_domain_bp": 2300,
+        "min_aa_len": 480,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.60
+      },
+      "msa_min_occ": 0.65
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "4Z39",
+    "chain_id": "A",
+    "het_resname": "GOL",
+    "het_resseq": 201,
+    "metal_resname": null,
+    "anchor_resname": "THR",
+    "anchor_atom_name": "OG1",
+    "cys_site": 7,
+    "pdb_filename": "aphidoidea_obp3_4z39.pdb",
+    "gene_symbol": "OBP3",
+    "template_label": "4Z39 Chain A (1.30 A Megoura viciae OBP3 + Ligand GOL A 201)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Thr7 / Thr{cys} OG1 H-Bond Anchor ({fe_sg} A to GOL A 201)",
+      "Arg4 & Thr6 N-Terminal Amphipathic Pocket Rim",
+      "Cys17-Cys44 Disulfide Bridge (Alpha1-Alpha3 Core Lock)",
+      "Cys40-Cys101 & Cys86-Cys110 Canonical 6-Cysteine OBP Fold",
+      "Alpha1-Alpha6 Hydrophobic (E)-beta-Farnesene Binding Funnel"
+    ],
+    "srs1_range": [1, 25],
+    "fg_lid_range": [38, 62],
+    "i_helix_range": [65, 92],
+    "cys_loop_range": [95, 114],
+    "l_helix_range": [115, 127]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Conspecific Regional Aphidoidea mtDNA Skylines (R1-R6)",
+      "region_label": "Green Peach Aphid (Myzus persicae)",
+      "clade_lineage": "Macrosiphini Myzus persicae",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-R1",
+      "locality": "Cosmopolitan Agro-Ecosystem & Palearctic Host Range",
+      "cache_key": "aphid37_pop_r1_mpersicae_coi",
+      "query": "\"Myzus persicae\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Conspecific Regional Aphidoidea mtDNA Skylines (R1-R6)",
+      "region_label": "Cotton-Melon Aphid (Aphis gossypii)",
+      "clade_lineage": "Aphidini Aphis gossypii",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-R2",
+      "locality": "Subtropical & Temperate Cucurbit-Cotton Agrosystems",
+      "cache_key": "aphid37_pop_r2_agossypii_coi",
+      "query": "\"Aphis gossypii\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Conspecific Regional Aphidoidea mtDNA Skylines (R1-R6)",
+      "region_label": "Pea Aphid (Acyrthosiphon pisum)",
+      "clade_lineage": "Macrosiphini Acyrthosiphon pisum",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-R3",
+      "locality": "Holarctic Fabaceae Host-Race Biotypes",
+      "cache_key": "aphid37_pop_r3_apisum_coi",
+      "query": "\"Acyrthosiphon pisum\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Conspecific Regional Aphidoidea mtDNA Skylines (R1-R6)",
+      "region_label": "Bird Cherry-Oat Aphid (Rhopalosiphum padi)",
+      "clade_lineage": "Aphidini Rhopalosiphum padi",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-R4",
+      "locality": "Palearctic & Global Cereal-Grasslands",
+      "cache_key": "aphid37_pop_r4_rpadi_coi",
+      "query": "\"Rhopalosiphum padi\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Conspecific Regional Aphidoidea mtDNA Skylines (R1-R6)",
+      "region_label": "English Grain Aphid (Sitobion avenae)",
+      "clade_lineage": "Macrosiphini Sitobion avenae",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-R5",
+      "locality": "Eurasian & North American Wheat-Barley Belts",
+      "cache_key": "aphid37_pop_r5_savenae_coi",
+      "query": "\"Sitobion avenae\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Conspecific Regional Aphidoidea mtDNA Skylines (R1-R6)",
+      "region_label": "Woolly Apple Aphid (Eriosoma lanigerum)",
+      "clade_lineage": "Eriosomatinae Eriosoma lanigerum",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P37-R6",
+      "locality": "Temperate Pome-Fruit Orchards & Introduced Populations",
+      "cache_key": "aphid37_pop_r6_elanigerum_coi",
+      "query": "\"Eriosoma lanigerum\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Black Bean Aphid (Aphis fabae)",
+      "clade_lineage": "Aphidini Aphis fabae",
+      "locus_name": "Mitochondrial COX1 (1Ne Heteroecious Legume/Euonymus Guild)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-L1",
+      "locality": "European & Holarctic Heteroecious Crop Populations",
+      "cache_key": "aphid37_pop_l1_afabae_coi",
+      "query": "\"Aphis fabae\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Sternorrhyncha Outgroup ITS1-5.8S rDNA Control (Bemisia tabaci)",
+      "clade_lineage": "Outgroup Bemisia tabaci ITS1-5.8S",
+      "locus_name": "ITS1-5.8S rDNA Cistron (4Ne Outgroup Control)",
+      "locus_tag": "ITS1_5_8S",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0005,
+      "source_id": "P37-L2",
+      "locality": "Global Whitefly ITS1-5.8S Internal Transcribed Spacer Reference",
+      "cache_key": "aphid37_pop_l2_bemisia_its1_58s",
+      "query": "\"Bemisia tabaci\"[Organism] AND \"internal transcribed spacer 1\"[Title] AND \"5.8S\"[Title] AND 450:850[SLEN] NOT \"28S\"[Title] NOT mitochondri*[Title] NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 450,
+      "max_bp": 850
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Cotton Aphid Nuclear EF-1alpha (Aphis gossypii)",
+      "clade_lineage": "Aphidini Aphis gossypii EF1a",
+      "locus_name": "Nuclear EF-1alpha (4Ne Diploid Contrast)",
+      "locus_tag": "EF1a",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0025,
+      "source_id": "P37-L3",
+      "locality": "Global Agricultural Clonal & Host-Specialized Lineages",
+      "cache_key": "aphid37_pop_l3_agossypii_ef1a",
+      "query": "\"Aphis gossypii\"[Organism] AND (\"elongation factor 1-alpha\"[All Fields] OR EF1a[Gene] OR \"EF-1a\"[All Fields]) AND 400:1200[SLEN] NOT \"PREDICTED:\"[Title] NOT mitochondri*[Title] NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 400,
+      "max_bp": 1200
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Cowpea Aphid (Aphis craccivora)",
+      "clade_lineage": "Aphidini Aphis craccivora",
+      "locus_name": "Mitochondrial COX1 (1Ne Fabaceae-Specialist Pest)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-L4",
+      "locality": "Pantropical & Subtropical Legume Cultivation Zones",
+      "cache_key": "aphid37_pop_l4_acraccivora_coi",
+      "query": "\"Aphis craccivora\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Cabbage Aphid (Brevicoryne brassicae)",
+      "clade_lineage": "Macrosiphini Brevicoryne brassicae",
+      "locus_name": "Mitochondrial COX1 (1Ne Brassicaceae Specialist)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-L5",
+      "locality": "Temperate & Cosmopolitan Crucifer Agro-Ecosystems",
+      "cache_key": "aphid37_pop_l5_bbrassicae_coi",
+      "query": "\"Brevicoryne brassicae\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Multi-Locus Ecological & Genetic Guild Contrasts (L1-L6)",
+      "region_label": "Greenbug Cereal Aphid (Schizaphis graminum)",
+      "clade_lineage": "Aphidini Schizaphis graminum",
+      "locus_name": "Mitochondrial COX1 (1Ne Poaceae Biotype Complex)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0177,
+      "source_id": "P37-L6",
+      "locality": "Sorghum & Small-Grain Cereal Agro-Ecosystems",
+      "cache_key": "aphid37_pop_l6_sgraminum_coi",
+      "query": "\"Schizaphis graminum\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    }
+  ],
+  "skyline_epochs": [
+    { "label": "Epoch 1: MIS 5 Interglacial Warmth", "age_max_ka": 130, "age_min_ka": 55, "period_label": "130-55 ka (MIS 5-4)", "ecological_context": "Interglacial woodland expansion of heteroecious winter-host trees (Prunus, Malus, Pistacia)" },
+    { "label": "Epoch 2: MIS 3 Cooling & Steppe", "age_max_ka": 55, "age_min_ka": 26, "period_label": "55-26 ka (MIS 3)", "ecological_context": "Grassland and herbaceous meadow expansion structuring cereal-aphid biotypes" },
+    { "label": "Epoch 3: Last Glacial Maximum Refugia", "age_max_ka": 26, "age_min_ka": 14, "period_label": "26-14 ka (LGM)", "ecological_context": "Southern Eurasian and East Asian refugial bottlenecks reducing maternal Ne" },
+    { "label": "Epoch 4: Early Holocene Host Expansion", "age_max_ka": 14, "age_min_ka": 5, "period_label": "14-5 ka (Holocene)", "ecological_context": "Post-glacial host-plant recolonization and early Neolithic cereal-legume domestication" },
+    { "label": "Epoch 5: Agricultural Intensification", "age_max_ka": 5, "age_min_ka": 0.2, "period_label": "5.0-0.2 ka (Late Holocene)", "ecological_context": "Demographic surge across polyphagous crop-virus vectors (Myzus, Aphis, Rhopalosiphum)" },
+    { "label": "Epoch 6: Contemporary Clonal Dispersal", "age_max_ka": 0.2, "age_min_ka": 0, "period_label": "1826-2026 Modern", "ecological_context": "Global agricultural trade dispersal vs. insecticide-driven clonal selective sweeps" }
+  ],
+  "supp_s2_cohort_code": "L2",
+  "haplotype_panels": [
+    {
+      "panel_id": "Aphidoidea Long-Wavelength Visual Opsin (LWO) Subfamily & Host-Guild Network",
+      "fasta_filename": "cohort_aphid37_lwo_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "LWO",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "aphid37_hap_lwo_macrosiphini",
+          "group_label": "Macrosiphini (Angiosperm Herbs)",
+          "target_n": 20,
+          "min_bp": 400,
+          "max_bp": 1800,
+          "query": "(Acyrthosiphon[Organism] OR Myzus[Organism] OR Macrosiphum[Organism] OR Sitobion[Organism] OR Uroleucon[Organism] OR Brevicoryne[Organism] OR Brachycaudus[Organism]) AND (\"long-wavelength\"[All Fields] OR opsin[Title]) AND 400:1800[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        },
+        {
+          "cache_key": "aphid37_hap_lwo_aphidini",
+          "group_label": "Aphidini (Crop & Heteroecious)",
+          "target_n": 18,
+          "min_bp": 400,
+          "max_bp": 1800,
+          "query": "(Aphis[Organism] OR Rhopalosiphum[Organism] OR Schizaphis[Organism] OR Hyalopterus[Organism] OR Melanaphis[Organism]) AND (\"long-wavelength\"[All Fields] OR opsin[Title]) AND 400:1800[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        },
+        {
+          "cache_key": "aphid37_hap_lwo_erioso",
+          "group_label": "Eriosomatinae (Gall-Forming)",
+          "target_n": 18,
+          "min_bp": 400,
+          "max_bp": 1800,
+          "query": "Eriosomatinae[Organism] AND (\"long-wavelength\"[All Fields] OR opsin[Title]) AND 400:1800[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        },
+        {
+          "cache_key": "aphid37_hap_lwo_lach",
+          "group_label": "Lachninae (Conifer & Bark)",
+          "target_n": 18,
+          "min_bp": 400,
+          "max_bp": 1800,
+          "query": "Lachninae[Organism] AND (\"long-wavelength\"[All Fields] OR opsin[Title]) AND 400:1800[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        },
+        {
+          "cache_key": "aphid37_hap_lwo_calaphid",
+          "group_label": "Calaphidinae & Hormaphidinae",
+          "target_n": 18,
+          "min_bp": 400,
+          "max_bp": 1800,
+          "query": "(Calaphidinae[Organism] OR Chaitophorinae[Organism] OR Hormaphidinae[Organism] OR Hormaphididae[Organism] OR Greenideinae[Organism]) AND (\"long-wavelength\"[All Fields] OR opsin[Title]) AND 400:1800[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Aphidinae Voltage-Gated Sodium Channel (VGSC para / kdr) Resistance Network",
+      "fasta_filename": "cohort_aphid37_vgsc_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "VGSC",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "aphid37_hap_vgsc_agoss",
+          "group_label": "Aphis gossypii (kdr / super-kdr)",
+          "target_n": 24,
+          "min_bp": 250,
+          "max_bp": 7500,
+          "query": "\"Aphis gossypii\"[Organism] AND (\"sodium channel\"[Title] OR kdr[All Fields] OR para[Gene]) AND 250:7500[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        },
+        {
+          "cache_key": "aphid37_hap_vgsc_mpers",
+          "group_label": "Myzus persicae (L1014F / M918T)",
+          "target_n": 24,
+          "min_bp": 250,
+          "max_bp": 7500,
+          "query": "\"Myzus persicae\"[Organism] AND (\"sodium channel\"[Title] OR kdr[All Fields] OR para[Gene]) AND 250:7500[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        },
+        {
+          "cache_key": "aphid37_hap_vgsc_rhop",
+          "group_label": "Rhopalosiphum & Schizaphis",
+          "target_n": 18,
+          "min_bp": 250,
+          "max_bp": 7500,
+          "query": "(Rhopalosiphum[Organism] OR Schizaphis[Organism] OR Melanaphis[Organism]) AND (\"sodium channel\"[Title] OR kdr[All Fields] OR para[Gene]) AND 250:7500[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        },
+        {
+          "cache_key": "aphid37_hap_vgsc_aphis_other",
+          "group_label": "Other Aphis (Aphidini)",
+          "target_n": 14,
+          "min_bp": 250,
+          "max_bp": 7500,
+          "query": "(Aphis[Organism] NOT \"Aphis gossypii\"[Organism]) AND (\"sodium channel\"[Title] OR kdr[All Fields] OR para[Gene]) AND 250:7500[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        },
+        {
+          "cache_key": "aphid37_hap_vgsc_macro_other",
+          "group_label": "Other Macrosiphini",
+          "target_n": 16,
+          "min_bp": 250,
+          "max_bp": 7500,
+          "query": "((Acyrthosiphon[Organism] OR Sitobion[Organism] OR Brevicoryne[Organism] OR Macrosiphum[Organism] OR Diuraphis[Organism] OR Metopolophium[Organism])) AND (\"sodium channel\"[Title] OR kdr[All Fields] OR para[Gene]) AND 250:7500[SLEN] NOT pseudogene[Title] NOT UNVERIFIED[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Sternorrhyncha Outgroup Root (Aleyrodidae + Psylloidea + Coccoidea [A_T001]-[A_T004] vs. Aphidomorpha [A_T005]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Triassic-Jurassic Sternorrhyncha-Aphidomorpha crown split (~240-310 Ma; Johnson et al. 2018 PNAS / Misof et al. 2014)",
+      "target_age_ma": 270.0,
+      "ci_min_ma": 240.0,
+      "ci_max_ma": 310.0,
+      "trophic_guild": "Whiteflies, psyllids, and scale insects vs. Infraorder Aphidomorpha",
+      "key_enzymes_or_loci": "22-locus nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Deep sternorrhynchan phloem-feeding divergence and ancestral symbiont recruitment",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001", "A_T002", "A_T003", "A_T004", "A_T005", "A_T006", "A_T007", "A_T008",
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016",
+        "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026",
+        "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034",
+        "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Crown Infraorder Aphidomorpha (Phylloxeroidea [A_T005]-[A_T008] vs. Aphidoidea [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Early-Mid Cretaceous Buchnera-recruitment Aphidomorpha split (~160-210 Ma; Johnson et al. 2018 PNAS / Moran et al. 1993)",
+      "target_age_ma": 185.0,
+      "ci_min_ma": 160.0,
+      "ci_max_ma": 210.0,
+      "trophic_guild": "Oviparous adelgids/phylloxerans vs. viviparous Buchnera-symbiotic true aphids",
+      "key_enzymes_or_loci": "GS2 + HSP90 + EF1a + EF2 + ATP1A",
+      "ecosystem_role": "Recruitment of obligate bacteriocyte Buchnera aphidicola symbiosis and cyclical parthenogenesis",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T005", "A_T006", "A_T007", "A_T008",
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016",
+        "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026",
+        "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034",
+        "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Crown Superfamily Aphidoidea (True Viviparous Aphids [B]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Cretaceous Crown Aphidoidea (~95-135 Ma; Ortiz-Rivas & Martinez-Torres 2010 / Novakova et al. 2013 / Johnson et al. 2018)",
+      "target_age_ma": 115.0,
+      "ci_min_ma": 95.0,
+      "ci_max_ma": 135.0,
+      "trophic_guild": "All extant subfamilies of viviparous Aphidoidea",
+      "key_enzymes_or_loci": "GS2 + OBP3 (4Z39) + HSP90 + LWO + ACE1",
+      "ecosystem_role": "Establishment of viviparous telescoping generations and conifer-angiosperm host shifts",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016",
+        "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024", "C_T025", "C_T026",
+        "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034",
+        "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Crown Subfamily Lachninae (Conifer Cinara & Woody Bark Guilds [B])",
+      "sector_code": "[B]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous-Paleogene Lachninae crown (~65-95 Ma; Ortiz-Rivas & Martinez-Torres 2010 / Chen et al. 2016)",
+      "target_age_ma": 82.0,
+      "ci_min_ma": 65.0,
+      "ci_max_ma": 95.0,
+      "trophic_guild": "Conifer-feeding Cinara/Eulachnus and woody-bark Stomaphis/Tuberolachnus",
+      "key_enzymes_or_loci": "LWO + GS2 + EF1a + COX1-ND5",
+      "ecosystem_role": "Gymnosperm specialization and Serratia symbiotica secondary co-symbiosis in Cinara",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015", "B_T016"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Crown Tribe Eriosomatini (Eriosoma + Tetraneura [C])",
+      "sector_code": "[C]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous-Paleocene Eriosomatini crown (~52-82 Ma; Hardy et al. 2015 / Owen & Miller 2022)",
+      "target_age_ma": 68.0,
+      "ci_min_ma": 52.0,
+      "ci_max_ma": 82.0,
+      "trophic_guild": "Woolly & elm-leaf gall-inducing aphids alternating between Ulmus and angiosperm roots",
+      "key_enzymes_or_loci": "LWO + HSP90 + EF2 + ATP1A",
+      "ecosystem_role": "Evolution of heteroecious Ulmus galling and secondary herbaceous root colonization",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T017", "C_T020", "C_T026"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Crown Drepanosiphinae + Phyllaphidinae + Calaphidinae ([E])",
+      "sector_code": "[E]",
+      "fossil_or_biogeo_anchor": "Paleocene-Eocene arboreal broadleaf crown (~52-76 Ma; Hardy et al. 2015 / Owen & Miller 2022)",
+      "target_age_ma": 64.0,
+      "ci_min_ma": 52.0,
+      "ci_max_ma": 76.0,
+      "trophic_guild": "Monoecious deciduous tree-dwelling Drepanosiphum, Phyllaphis, and Therioaphis lineages",
+      "key_enzymes_or_loci": "OBP3 (4Z39) + EF1a + HSP70 + ATP1A",
+      "ecosystem_role": "Specialization across Aceraceae, Fagales, and Fabaceae woody-to-herbaceous hosts",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T037", "E_T038", "E_T039", "E_T040", "E_T042", "E_T043", "E_T044"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Crown Subfamily Aphidinae (Tribes Aphidini + Macrosiphini [F]-[G])",
+      "sector_code": "[F]-[G]",
+      "fossil_or_biogeo_anchor": "Eocene-Oligocene crown Aphidinae angiosperm radiation (~45-68 Ma; Ortiz-Rivas & Martinez-Torres 2010 / Kim et al. 2011)",
+      "target_age_ma": 56.0,
+      "ci_min_ma": 45.0,
+      "ci_max_ma": 68.0,
+      "trophic_guild": "Hyperdiverse herbaceous-feeding aphids (~60% of extant aphid species)",
+      "key_enzymes_or_loci": "OBP3 (4Z39) + ACE1 + VGSC + GS2 + EF1a",
+      "ecosystem_role": "Peak angiosperm adaptive radiation uniting crop-virus transmission and alarm-pheromone dispersal",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Tribe Macrosiphini (Acyrthosiphon + Myzus + Sitobion + Brevicoryne [G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Eocene-Oligocene Macrosiphini crown (~32-52 Ma; Hardy et al. 2015 / Owen & Miller 2022)",
+      "target_age_ma": 42.0,
+      "ci_min_ma": 32.0,
+      "ci_max_ma": 52.0,
+      "trophic_guild": "Polyphagous herbaceous and specialized crucifer/cereal pest lineages",
+      "key_enzymes_or_loci": "OBP3 (4Z39) + ACE1 + GS2 + HSP90",
+      "ecosystem_role": "Rapid diversification across Asteraceae, Fabaceae, Brassicaceae, and Solanaceae agro-ecosystems",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "F_T045",
+      "p2_tip": "F_T046",
+      "p3_tip": "G_T056",
+      "outgroup_tip": "C_T017",
+      "interpretation": "Aphidinae inter-tribal gene-tree symmetry: Aphis + Rhopalosiphum vs. Myzus relative to Eriosoma"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "C_T017",
+      "p2_tip": "C_T018",
+      "p3_tip": "D_T027",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Basal gall-forming subfamily concordance: Eriosomatinae vs. Hormaphis relative to Cinara"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "E_T035",
+      "p2_tip": "E_T037",
+      "p3_tip": "F_T045",
+      "outgroup_tip": "A_T005",
+      "interpretation": "Calaphidinae-Drepanosiphinae vs. Aphidinae sorting relative to Phylloxeridae outgroup Daktulosphaira"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "G_T055",
+      "p2_tip": "G_T056",
+      "p3_tip": "E_T039",
+      "outgroup_tip": "A_T001",
+      "interpretation": "Macrosiphini (Acyrthosiphon + Myzus) vs. Therioaphis relative to Bemisia outgroup"
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Aphidoidea",
+    "Aphididae",
+    "Buchnera Symbiosis",
+    "OBP3 PDB 4Z39",
+    "Glutamine Synthetase 2",
+    "Acetylcholinesterase ACE1",
+    "Host Shifts"
+  ],
+  "genetic_loci_summary": [
+    "EF1a", "EF2", "LWO", "HSP70", "HSP90", "ACTB", "TUBA", "RPB1", "ATP1A", "AK",
+    "GS2", "ACE1", "COX1", "COX2", "COX3", "CYTB", "ND1", "ND2", "ND4", "ND5",
+    "ATP6", "12S mt-rRNA", "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Northey, T., Venthur, H., De Biasio, F., Chauviac, F.-X., Cole, A., Ribeiro, K. A., et al. (2016). Crystal Structures and Binding Dynamics of Odorant-Binding Protein 3 from two aphid species Megoura viciae and Nasonovia ribisnigri. Scientific Reports, 6, 24739 (PDB 4Z39). DOI: 10.1038/srep24739",
+      "url": "https://doi.org/10.1038/srep24739"
+    },
+    {
+      "text": "Owen, C. L., & Miller, G. L. (2022). Phylogenomics of the Aphididae: Deep relationships between subfamilies clouded by gene tree discordance, introgression and the gene tree anomaly zone. Systematic Entomology, 47(3), 470-486. DOI: 10.1111/syen.12542",
+      "url": "https://doi.org/10.1111/syen.12542"
+    },
+    {
+      "text": "Johnson, K. P., Dietrich, C. H., Friedrich, F., Beutel, R. G., Wipfler, B., Peters, R. S., et al. (2018). Phylogenomics and the evolution of hemipteroid insects. Proceedings of the National Academy of Sciences, 115(50), 12775-12780. DOI: 10.1073/pnas.1815820115",
+      "url": "https://doi.org/10.1073/pnas.1815820115"
+    },
+    {
+      "text": "Hardy, N. B., Peterson, D. A., & von Dohlen, C. D. (2015). The evolution of life cycle complexity in aphids: ecological optimization or historical constraint? Evolution, 69(6), 1423-1432. DOI: 10.1111/evo.12643",
+      "url": "https://doi.org/10.1111/evo.12643"
+    },
+    {
+      "text": "Ortiz-Rivas, B., & Martinez-Torres, D. (2010). Combination of molecular data support the existence of three main lineages in the phylogeny of aphids (Hemiptera: Aphididae) and the basal position of the subfamily Lachninae. Molecular Phylogenetics and Evolution, 54(2), 355-366. DOI: 10.1016/j.ympev.2009.09.035",
+      "url": "https://doi.org/10.1016/j.ympev.2009.09.035"
+    },
+    {
+      "text": "Novakova, E., Hypsa, V., Klein, J., Foottit, R. G., von Dohlen, C. D., & Moran, N. A. (2013). Reconstructing the phylogeny of aphids (Hemiptera: Aphididae) using chloroplast and mitochondrial sequences. BMC Genomics, 14, 600. DOI: 10.1186/1471-2164-14-600",
+      "url": "https://doi.org/10.1186/1471-2164-14-600"
+    },
+    {
+      "text": "Hansen, A. K., & Moran, N. A. (2011). Aphid genome expression reveals host-symbiont cooperation in the production of amino acids. Proceedings of the National Academy of Sciences, 108(7), 2849-2854. DOI: 10.1073/pnas.1013465108",
+      "url": "https://doi.org/10.1073/pnas.1013465108"
+    },
+    {
+      "text": "International Aphid Genomics Consortium (2010). Genome sequence of the pea aphid Acyrthosiphon pisum. PLOS Biology, 8(2), e1000313. DOI: 10.1371/journal.pbio.1000313",
+      "url": "https://doi.org/10.1371/journal.pbio.1000313"
+    },
+    {
+      "text": "Moran, N. A., Munson, M. A., Baumann, P., & Ishikawa, H. (1993). A molecular clock in endosymbiotic bacteria is calibrated using the insect hosts. Proceedings of the Royal Society B, 253(1337), 167-171. DOI: 10.1098/rspb.1993.0098",
+      "url": "https://doi.org/10.1098/rspb.1993.0098"
+    },
+    {
+      "text": "Katoh, K., & Standley, D. M. (2013). MAFFT Multiple Sequence Alignment Software Version 7: Improvements in Performance and Usability. Molecular Biology and Evolution, 30(4), 772-780. DOI: 10.1093/molbev/mst010",
+      "url": "https://doi.org/10.1093/molbev/mst010"
+    },
+    {
+      "text": "To, T.-H., Jung, M., Lycett, S., & Gascuel, O. (2016). Fast Dating Using Least-Squares Criteria and Algorithms. Systematic Biology, 65(1), 82-97. DOI: 10.1093/sysbio/syv068",
+      "url": "https://doi.org/10.1093/sysbio/syv068"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian Coalescent Inference of Past Population Dynamics from Molecular Sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic Analysis by Maximum Likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    },
+    {
+      "text": "Phillips, M. J., Delsuc, F., & Penny, D. (2004). Genome-scale phylogeny and the detection of systematic biases. Molecular Biology and Evolution, 21(7), 1455-1458. DOI: 10.1093/molbev/msh137",
+      "url": "https://doi.org/10.1093/molbev/msh137"
+    },
+    {
+      "text": "Kim, H., Lee, S., & Jang, Y. (2011). Macroevolutionary patterns in the Aphidini aphids (Hemiptera: Aphididae): diversification, host association, and biogeographic origins. PLOS ONE, 6(9), e24749. DOI: 10.1371/journal.pone.0024749",
+      "url": "https://doi.org/10.1371/journal.pone.0024749"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [185.0, 82.0, 80.0, 48.0, 64.0, 40.0, 42.0],
+    "backbone_node_ages": [56.0, 88.0, 102.0, 115.0, 185.0, 270.0],
+    "fig1_max_ma": 290,
+    "fig1_eras": [
+      ["Permian-Triassic", 290, 201.3, "#f1f5f9"],
+      ["Jurassic", 201.3, 145.0, "#f8fafc"],
+      ["Early Cretaceous", 145.0, 100.5, "#f1f5f9"],
+      ["Late Cretaceous", 100.5, 66.0, "#f8fafc"],
+      ["Cenozoic", 66.0, 0, "#f1f5f9"]
+    ],
+    "fig1_ticks": [280, 240, 201, 145, 100, 66, 0],
+    "fig1_node_y_slots": [4.0, 7.5, 11.5, 15.0, 22.0, 31.0, 42.0, 52.0],
+    "fig1_clade_cards": [
+      ["[A]", 0, 7, "Outgroups & Phylloxeroidea (n=8)", "Bemisia, Trialeurodes, Diaphorina, Planococcus, Daktulosphaira, Adelges", "Oviparous Sternorrhyncha & Adelgidae"],
+      ["[B]", 8, 15, "Lachninae (n=8)", "Cinara, Tuberolachnus, Stomaphis, Lachnus", "Conifer & woody-bark phloem feeders"],
+      ["[C]", 16, 25, "Eriosomatinae (n=10)", "Eriosoma, Schlechtendalia, Slavum, Pemphigus", "Gall-inducing & host-alternating aphids"],
+      ["[D]", 26, 33, "Hormaphid/Mindar/Greenid (n=8)", "Hormaphis, Hamamelistes, Mindarus, Greenidea", "Gall soldiers & basal angiosperm guilds"],
+      ["[E]", 34, 43, "Calaphid/Chaitophorinae (n=10)", "Sipha, Drepanosiphum, Therioaphis, Chaitophorus", "Arboreal deciduous & grass lineages"],
+      ["[F]", 44, 53, "Aphidinae: Aphidini (n=10)", "Aphis gossypii, Rhopalosiphum, Schizaphis, Melanaphis", "Polyphagous & cereal-virus vectors"],
+      ["[G]", 54, 63, "Aphidinae: Macrosiphini (n=10)", "Acyrthosiphon, Myzus, Diuraphis, Sitobion", "Herbaceous radiation & insecticide targets"]
+    ],
+    "fig1_web_svg": "aphidoidea-radiation-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Superfamily Aphidoidea Across Sternorrhyncha (Nodes I-VIII)",
+    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred using branch lengths re-optimized over 12 conserved and functional nuclear loci on the edge-linked partitioned 23-locus RY3 ML topology across Sternorrhyncha and Aphidoidea ([A]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
+    "fig2_sec_ranges": [
+      ["[A]", 0, 7, "Outgroups (n=8)", ""],
+      ["[B]", 8, 15, "Lachninae (n=8)", "4,2,2"],
+      ["[C]", 16, 25, "Eriosomatinae (n=10)", "6,2,2"],
+      ["[D]", 26, 33, "Hormaphid/Greenid (n=8)", "5,3"],
+      ["[E]", 34, 43, "Calaphid/Chaitoph (n=10)", "7,3"],
+      ["[F]", 44, 53, "Aphidini (n=10)", "9,3,2,3"],
+      ["[G]", 54, 63, "Macrosiphini (n=10)", "10,3,2,3"]
+    ],
+    "fig2_web_svg": "aphidoidea-radiation-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Superfamily Aphidoidea Across Completeness-Gated Lineages",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Sternorrhyncha and Aphidoidea OTUs contrasting Outgroups ([A]), conifer/gall basal subfamilies ([B]-[E]), and Aphidinae ([F]-[G]).",
+    "fig3_sec_tip_anchors": [
+      ["Node I", "A:T001", 0],
+      ["Node II", "A:T005", 1],
+      ["Node III", "B:T009", 2],
+      ["Node IV", "B:T010", 3],
+      ["Node V", "C:T017", 4],
+      ["Node VI", "E:T035", 5],
+      ["Node VII", "F:T045", 6],
+      ["Node VIII", "G:T055", 7]
+    ],
+    "fig3_abba_arc_tips": ["F:T045", "G:T056"],
+    "fig3_web_svg": "aphidoidea-radiation-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Species Quartet Multispecies Coalescent Species Tree, q1 Concordance & Aphidoidea Introgression Tests",
+    "fig3_caption": "Complete 64-species bifurcating multi-locus ASTRAL-equivalent quartet coalescent species tree evaluating incomplete lineage sorting and Patterson's D contrasts across Sternorrhyncha, Phylloxeroidea, and Aphidoidea subfamilies.",
+    "fig4a_web_svg": "aphidoidea-radiation-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Regional Aphid Mitochondrial Coalescent Skylines Across Six Crop Pest Species (R1-R6)",
+    "fig4a_caption": "Six single-species aphid mitochondrial COX1 coalescent skylines (25,000 MCMC generations) spanning Myzus persicae, Aphis gossypii, Acyrthosiphon pisum, Rhopalosiphum padi, Sitobion avenae, and Eriosoma lanigerum.",
+    "fig4b_web_svg": "aphidoidea-radiation-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Multi-Locus Ecological & Genetic Guild Contrasts: Nuclear EF-1alpha/ITS1-5.8S vs. Aphidini COX1 (L1-L6)",
+    "fig4b_caption": "Six single-species multi-compartment skylines contrasting diploid nuclear EF-1alpha (Aphis gossypii, 4Ne) and ITS1-5.8S rDNA (Bemisia tabaci) against maternal COX1 in Aphis fabae, Aphis craccivora, Aphis glycines, and Schizaphis graminum.",
+    "fig5_short_fam_titles": [
+      "Alarm OBP3 (4Z39)",
+      "Symbiosis GS2",
+      "Cholinergic ACE1",
+      "Chaperone HSP90"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: OBP3 (4Z39)",
+      "FAM-02: Host GS2",
+      "FAM-03: Synaptic ACE1",
+      "FAM-04: Hsp83 / HSP90"
+    ],
+    "fig5_panel_d_header": "Panel D | Aphid OBP3 (PDB 4Z39) Semiochemical Pocket & Thr7-GOL Anchor (1.30 A)",
+    "fig5_panel_d_upper_subtitle": "Upper: Six-Alpha-Helix OBP3 Funnel Threaded onto Megoura viciae 4Z39 Chain A",
+    "fig5_web_svg": "aphidoidea-radiation-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Aphidoidea Coding Motif Alignments, 61-State Codon Selection & OBP3 (4Z39) Pocket Threading",
+    "fig5_caption": "Translated Nuclear Code-1 amino-acid motif alignments across four sensory, metabolic, and resistance gene families (OBP3, GS2, ACE1, HSP90), Goldman-Yang dN/dS selection estimates, 32-chain RuNIE sweeps, and 3D OBP3 structure threaded onto PDB 4Z39 Chain A bound to glycerol ligand GOL A 201.",
+    "fig6_web_svg": "aphidoidea-radiation-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B (12 conspecific aphid and whitefly skylines).",
+    "fig6_clade_label": "Superfamily Aphidoidea",
+    "fig6_p450_label": "OBP3 (4Z39) / GS2 / ACE1 / HSP90",
+    "fig6_its_label": "Bemisia tabaci ITS1-5.8S rDNA",
+    "supp_s1_fasta_name": "supp_s1_obp3_cds.fasta",
+    "supp_s1_title": "FAM-01 Alarm-Pheromone Odorant-Binding Protein 3 (OBP3) Coding Sequence Alignment (Code 1)",
+    "supp_s1_source": "VAL-SET-076-APHIDOIDEA-RADIATION (FAM-01 OBP3)",
+    "supp_s1_stem": "aphidoidea-radiation-supp-s1-obp3-alignview",
+    "supp_s2_title": "Cohort L2 Bemisia tabaci Contiguous ITS1-5.8S rDNA Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-076-APHIDOIDEA-RADIATION (Cohort L2 ITS1-5.8S rDNA)",
+    "supp_s2_stem": "aphidoidea-radiation-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Aphidoidea & Sternorrhyncha Mitochondrial COX1 (Invertebrate Code 5 RY3) Alignment Across Clades A-G",
+    "supp_s3_source": "VAL-SET-076-APHIDOIDEA-RADIATION (Mitochondrial COX1 Code 5)",
+    "supp_s3_stem": "aphidoidea-radiation-supp-s3-cox1-ry3-alignview"
+  },
+  "manuscript_prose": {
+    "section1_title": "Obligate Buchnera Symbiosis, Host-Plant Shifts, and Agro-Ecosystem Vector Diversification in Aphidoidea",
+    "section1_paragraphs": [
+      "Aphids (Hemiptera: Sternorrhyncha: Aphidoidea) represent a premier model for insect-microbe mutualism, cyclic parthenogenesis, gall induction, and rapid plant-host switching across terrestrial ecosystems. Nearly all true aphids (Aphididae) harbor the vertically transmitted intracellular bacterium Buchnera aphidicola inside specialized host bacteriocytes, pairing bacterial essential amino-acid synthesis with host nitrogen-recycling enzymes such as glutamine synthetase (GS2) while divergent lineages independently colonized conifers, deciduous trees, galls, and herbaceous angiosperms.",
+      "Reconstructing deep subfamily relationships among Lachninae, Eriosomatinae, Hormaphidinae, Calaphidinae, and hyperdiverse Aphidinae has remained contentious because extreme aphid mitochondrial AT richness (typically exceeding 83% A+T) and rapid Mesozoic-Cenozoic radiations induce third-codon substitution saturation and long-branch attraction across deep internodes. Overcoming these compositional biases requires edge-linked partitioned ModelTest over third-position RY3-recoded nuclear and mitochondrial supermatrices paired with genome-assisted nuclear exon extraction, Seo two-stage multilocus GENESITE bootstrapping, and 64-species quartet coalescent reconciliation [1, 2, 3, 4].",
+      "Here we assemble verified NCBI RefSeq, GenBank, and WGS chromosome/scaffold sequence records across 64 Sternorrhyncha and Aphidoidea species spanning whitefly, psyllid, mealybug, phylloxeran, and adelgid outgroups alongside six true-aphid subfamily sectors. Four analytical compartments integrate 12 nuclear exons and 11 COX1-phased mitochondrial loci via native six-frame genome exon extraction, four functional coding families threaded onto the 1.30 A Megoura viciae OBP3 crystal structure (PDB 4Z39), twelve conspecific population skylines, and dense LWO visual-opsin and VGSC resistance-locus networks [1, 5, 6]."
+    ],
+    "section1_p1": "Twelve nuclear loci paired with full COX1-phased mitogenomes and OBP3, GS2, ACE1, and HSP90 coding families evaluate basal aphid subfamily branching, Buchnera co-divergence, host-plant shifts, and crop-vector target selection across Aphidoidea.",
+    "section1_p2": "Partitioned RY3 phylogenomics, 64-species quartet coalescent inference, and dense LWO and VGSC networks trace evolutionary divergence across Lachninae, Eriosomatinae, Hormaphidinae, Calaphidinae, and Aphidinae.",
+    "section2_title": "Partitioned Nuclear and Mitogenome Supermatrix and Relaxed-Clock Chronogram",
+    "section2_paragraphs": [
+      "Empirical sequence screening and genome-assisted exon extraction across 64 Sternorrhyncha and Aphidoidea taxa assembled multi-compartment supermatrix data under Vertebrate/Invertebrate genetic-code validation and third-position RY3 compositional recoding (Figure 2, Supplemental Figure S4) [1, 19].",
+      "Edge-linked proportional per-locus ModelTest and two-stage multilocus GENESITE UFBoot2 (B = 500) established partitioned tree fit, monophyletic sector resolution, and autocorrelated nuclear relaxed-clock divergence intervals across Nodes I through VIII (Figure 1, Table 2A) [2, 3, 4, 15]."
+    ],
+    "section3_title": "Sixty-Four-Taxon Quartet Multispecies Coalescent and Discordance Tests",
+    "section3_paragraphs": [
+      "Per-locus gene trees across all 64 sampled Sternorrhyncha and Aphidoidea taxa reconciled multi-locus quartets under ASTRAL-style coalescent inference (Figure 3) [16].",
+      "Quartet concordance metrics (q1, q2, q3) and four-taxon Patterson's D comparisons distinguished incomplete lineage sorting along deep Mesozoic stems from downstream subfamily diversification [6, 16]."
+    ],
+    "section4_title": "Goldman-Yang Codon Selection on OBP3 (PDB 4Z39), GS2, ACE1, and HSP90",
+    "section4_paragraphs": [
+      "Full-length Nuclear Code-1 codon alignments across OBP3 (FAM-01), bacteriocyte GS2 (FAM-02), synaptic ACE1 (FAM-03), and chaperone HSP90 (FAM-04) quantified purifying versus episodic selection regimes (Figure 5, Table 4A) [18].",
+      "Structural threading onto PDB 4Z39 Chain A evaluated 3D backbone conservation and Thr7-GOL semiochemical pocket geometry alongside catalytic disulfide stability (Figure 5 Panel D) [5]."
+    ],
+    "section5_title": "Conspecific Aphid Population Skylines and Focal LWO and VGSC Networks",
+    "section5_paragraphs": [
+      "Twelve single-species coalescent skylines spanning mitochondrial COX1 pest populations and diploid nuclear controls (Aphis gossypii EF-1alpha and Bemisia tabaci 18S rDNA) converged across 25,000 MCMC generations (Figures 4a-4b, Table 4B) [17].",
+      "Dense minimum-spanning networks constructed over focal visual-opsin LWO and voltage-gated sodium-channel VGSC alleles evaluated multi-cluster differentiation across aphid subfamilies and insecticide-target pest guilds (Figures 7a-7b, Table 4C)."
+    ],
+    "section6_intro": "Sequence-hygiene logs, calibrated divergence dates, partitioned BIC model budgets, 32-chain RuNIE comparisons, Goldman-Yang codon parameters, single-species coalescent skyline metrics, and focal-gene haplotype network topology metrics are compiled across Tables 1 through 4C.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Deep Aphidoidea Topology and Mesozoic-Cenozoic Host Shifts.** Synthesizing partitioned RY3 phylogenomics with 64-species quartet coalescent inference tests competing hypotheses for early-branching aphid subfamilies (Lachninae, Eriosomatinae, Hormaphidinae) and the Eocene-Oligocene radiation of hyperdiverse Aphidinae onto herbaceous angiosperms [6, 8, 9, 10].",
+      "**Obligate Buchnera Symbiosis and Bacteriocyte Nitrogen Economy.** Comparing host glutamine synthetase 2 (GS2) and thermal chaperone HSP90 selective constraint against relaxed-clock Aphidomorpha stems illuminates candidate genetic signatures accompanying obligate bacteriocyte amino-acid provisioning [11, 13, 18].",
+      "**Semiochemical OBP3 (PDB 4Z39), Agro-Ecosystem Vectors, and Insecticide Targets.** Pairing alarm-pheromone carrier OBP3 threading onto PDB 4Z39 Chain A with synaptic ACE1 selection and VGSC allele structuring highlights testable bioinformatic hypotheses linking crop-pest dispersal, host recognition, and target-site turnover [5, 12, 20].",
+      "**Study Limitations.** Concatenate completeness reflects public NCBI annotation depth augmented by six-frame genome exon extraction across available assemblies, while relaxed-clock intervals remain sensitive to secondary Sternorrhyncha fossil priors and single-locus skylines track maternal or nuclear-locus genealogical history rather than whole-genome demographic trajectories."
+    ],
+    "abstract_context": "Resolving the phylogenomic diversification, obligate Buchnera symbiosis, host-plant transitions, and insecticide-target evolution of Superfamily Aphidoidea across Sternorrhyncha.",
+    "executive_summary_lead": "tracks 12 conserved and functional nuclear loci, full COX1-phased mitogenomes, LWO and VGSC allelic networks, and OBP3/GS2/ACE1/HSP90 evolution across 64 Sternorrhyncha and Aphidoidea species",
+    "latex_intro": "Partitioned 23-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 Sternorrhyncha and Aphidoidea species evaluating OBP3 (PDB 4Z39), GS2, ACE1, and HSP90 evolution.",
+    "seed_base": 20261237,
+    "abstract_override": "Preliminary Aphidoidea abstract placeholder synchronized after empirical supervisor run."
+  }
+}

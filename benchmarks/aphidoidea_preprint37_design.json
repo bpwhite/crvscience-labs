@@ -1,0 +1,232 @@
+{
+  "benchmark_id": "aphidoidea-radiation-preprint37-design-v1",
+  "title": "Aphidoidea Crown Phylogenomics, Obligate Buchnera Co-Divergence & Host-Plant Radiations (Outgroups [A] -> Lachninae [B] + Eriosomatinae [C] + Hormaphidinae/Mindarinae/Greenideinae [D] + Calaphidinae/Chaitophorinae [E] + Aphidini [F] + Macrosiphini [G]) 64-species x 11-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-12-08",
+  "purpose": "End-to-end seqnet + runie-blastx-cds genome exon extraction -> RuNIE dual-pass blinded/context validation sweep at PREPRINT-37 dimensions (64 Sternorrhyncha and Aphidoidea species x 11 conserved/functional nuclear loci + 11 full COX1-phased mitochondrial loci under Invertebrate Code 5 + PDB 4Z39 OBP3 crystal threading + 12 conspecific skylines + dense LWO and VGSC focal networks) scored against established Aphidomorpha clades (VAL-SET-076).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-37",
+    "species": 64,
+    "loci": 22
+  },
+  "sources": [
+    {
+      "key": "OwenMiller2022",
+      "citation": "Owen, C. L., & Miller, G. L. (2022) Systematic Entomology 47(3): 470-486",
+      "doi": "10.1111/syen.12542"
+    },
+    {
+      "key": "Johnson2018",
+      "citation": "Johnson, K. P., Dietrich, C. H., Friedrich, F., et al. (2018) PNAS 115(50): 12775-12780",
+      "doi": "10.1073/pnas.1815820115"
+    },
+    {
+      "key": "Hardy2015",
+      "citation": "Hardy, N. B., Peterson, D. A., & von Dohlen, C. D. (2015) Evolution 69(6): 1423-1432",
+      "doi": "10.1111/evo.12643"
+    },
+    {
+      "key": "OrtizRivas2010",
+      "citation": "Ortiz-Rivas, B., & Martinez-Torres, D. (2010) Molecular Phylogenetics and Evolution 54(2): 355-366",
+      "doi": "10.1016/j.ympev.2009.09.035"
+    },
+    {
+      "key": "Novakova2013",
+      "citation": "Novakova, E., Hypsa, V., Klein, J., Foottit, R. G., von Dohlen, C. D., & Moran, N. A. (2013) BMC Genomics 14: 600",
+      "doi": "10.1186/1471-2164-14-600"
+    },
+    {
+      "key": "Northey2016",
+      "citation": "Northey, T., Venthur, H., De Biasio, F., et al. (2016) Scientific Reports 6: 24739 (PDB 4Z39)",
+      "doi": "10.1038/srep24739"
+    }
+  ],
+  "taxon_group": "Aphidoidea",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "EF1a",
+    "EF2",
+    "LWO",
+    "HSP70",
+    "HSP90",
+    "ACTB",
+    "TUBA",
+    "ATP1A",
+    "AK",
+    "GS2",
+    "ACE1",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Aleyrodidae",
+      "Triozidae",
+      "Psyllidae",
+      "Pseudococcidae",
+      "Phylloxeridae",
+      "Adelgidae"
+    ],
+    "Sector_B": [
+      "Lachninae"
+    ],
+    "Sector_C": [
+      "Eriosomatini",
+      "Fordini",
+      "Pemphigini"
+    ],
+    "Sector_D": [
+      "Hormaphidinae",
+      "Mindarinae",
+      "Greenideinae"
+    ],
+    "Sector_E": [
+      "Calaphidinae",
+      "Chaitophorinae",
+      "Drepanosiphinae",
+      "Phyllaphidinae"
+    ],
+    "Sector_F": [
+      "Aphidini"
+    ],
+    "Sector_G": [
+      "Macrosiphini"
+    ]
+  },
+  "species_per_family": {
+    "Aleyrodidae": 1,
+    "Triozidae": 1,
+    "Psyllidae": 1,
+    "Pseudococcidae": 1,
+    "Phylloxeridae": 1,
+    "Adelgidae": 3,
+    "Lachninae": 8,
+    "Eriosomatini": 3,
+    "Fordini": 5,
+    "Pemphigini": 2,
+    "Hormaphidinae": 5,
+    "Mindarinae": 1,
+    "Greenideinae": 2,
+    "Calaphidinae": 5,
+    "Chaitophorinae": 3,
+    "Drepanosiphinae": 1,
+    "Phyllaphidinae": 1,
+    "Aphidini": 10,
+    "Macrosiphini": 10
+  },
+  "scored_clades": [
+    {
+      "id": "aphidomorpha",
+      "name": "Infraorder Aphidomorpha (Adelgidae + Phylloxeridae + Aphidoidea [A_T005]-[G])",
+      "families": [
+        "Phylloxeridae",
+        "Adelgidae",
+        "Lachninae",
+        "Eriosomatini",
+        "Fordini",
+        "Pemphigini",
+        "Hormaphidinae",
+        "Mindarinae",
+        "Greenideinae",
+        "Calaphidinae",
+        "Chaitophorinae",
+        "Drepanosiphinae",
+        "Phyllaphidinae",
+        "Aphidini",
+        "Macrosiphini"
+      ]
+    },
+    {
+      "id": "aphidoidea",
+      "name": "Superfamily Aphidoidea (True Viviparous Aphids [B]-[G])",
+      "families": [
+        "Lachninae",
+        "Eriosomatini",
+        "Fordini",
+        "Pemphigini",
+        "Hormaphidinae",
+        "Mindarinae",
+        "Greenideinae",
+        "Calaphidinae",
+        "Chaitophorinae",
+        "Drepanosiphinae",
+        "Phyllaphidinae",
+        "Aphidini",
+        "Macrosiphini"
+      ]
+    },
+    {
+      "id": "lachninae",
+      "name": "Subfamily Lachninae (Conifer & Bark-Feeding Aphids [B])",
+      "families": [
+        "Lachninae"
+      ]
+    },
+    {
+      "id": "eriosomatini",
+      "name": "Tribe Eriosomatini (Woolly Apple & Elm-Gall Aphids [C])",
+      "families": [
+        "Eriosomatini"
+      ]
+    },
+    {
+      "id": "fordini",
+      "name": "Tribe Fordini (Pistacia & Rhus Gall-Forming Aphids [C])",
+      "families": [
+        "Fordini"
+      ]
+    },
+    {
+      "id": "aphidinae",
+      "name": "Subfamily Aphidinae (Tribes Aphidini + Macrosiphini [F]-[G])",
+      "families": [
+        "Aphidini",
+        "Macrosiphini"
+      ]
+    },
+    {
+      "id": "aphidini",
+      "name": "Tribe Aphidini (Aphis + Rhopalosiphum + Schizaphis [F])",
+      "families": [
+        "Aphidini"
+      ]
+    },
+    {
+      "id": "macrosiphini",
+      "name": "Tribe Macrosiphini (Acyrthosiphon + Myzus + Sitobion [G])",
+      "families": [
+        "Macrosiphini"
+      ]
+    }
+  ],
+  "report_only_clades": [
+    {
+      "id": "phylloxeroidea",
+      "name": "Superfamily Phylloxeroidea (Adelgidae + Phylloxeridae [A_T005]-[A_T008])",
+      "families": [
+        "Phylloxeridae",
+        "Adelgidae"
+      ],
+      "why_not_scored": "Oviparous sister clade within Aphidomorpha tested for sister-group resolution relative to viviparous Aphidoidea."
+    },
+    {
+      "id": "eriosomatinae_sensu_lato",
+      "name": "Subfamily Eriosomatinae sensu lato (Eriosomatini + Fordini + Pemphigini [C])",
+      "families": [
+        "Eriosomatini",
+        "Fordini",
+        "Pemphigini"
+      ],
+      "why_not_scored": "Fordini, Eriosomatini, and Pemphigini are each scored or resolved as monophyletic tribes while testing Eriosomatinae s.l. paraphyly across deeper aphidid backbones (Owen & Miller 2022; Novakova et al. 2013)."
+    }
+  ]
+}

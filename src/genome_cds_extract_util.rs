@@ -2242,6 +2242,8 @@ pub(crate) fn fetch_entrez_ref_proteins_for_loci(
             "RPB1" => "(RpII215[Gene] OR RPB1[Gene] OR \"DNA-directed RNA polymerase II subunit RPB1\"[Title] OR \"RNA polymerase II\"[Title]) AND 1400:2300[SLEN] NOT mediator[Title]".into(),
             "ATP1A" => "(Atpalpha[Gene] OR ATP1A[Gene] OR \"sodium/potassium-transporting ATPase subunit alpha\"[Title]) AND 850:1200[SLEN]".into(),
             "AK" => "(ArgK[Gene] OR AK[Gene] OR \"arginine kinase\"[Title]) AND 300:450[SLEN]".into(),
+            "GS2" | "GLNS" => "(Gs2[Gene] OR GLNS[Gene] OR \"glutamine synthetase 2\"[Title] OR \"glutamine synthetase\"[Title]) AND 330:450[SLEN] NOT \"synthetase-like\"[Title]".into(),
+            "ACE1" => "(ace1[Gene] OR \"ace-1\"[Gene] OR \"acetylcholinesterase\"[Title]) AND 550:760[SLEN] NOT \"acetylcholinesterase 2\"[Title] NOT \"acetylcholinesterase-2\"[Title]".into(),
             _ => format!("({}[Gene] OR \"{}\"[Title])", ld.canonical, ld.display_name),
         };
 

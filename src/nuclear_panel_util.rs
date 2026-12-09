@@ -468,6 +468,18 @@ fn declarative_custom_locus_aliases(canonical: &str) -> &'static [&'static str] 
         "TBX5" => &["TBX5"],
         "GHR" => &["GHR"],
         "IGF1R" => &["IGF1R"],
+        "EF1A" => &["EF1A", "EF-1A", "EF1ALPHA100E", "EF1ALPHA48D", "EEF1A1"],
+        "EF2" => &["EF2", "EEF2"],
+        "LWO" => &["LWO", "RH1", "OP1", "NINA E"],
+        "HSP70" => &["HSP70", "HSC70", "HSC70-4", "HSC70-3"],
+        "HSP90" => &["HSP90", "HSP83", "HSP90AA1"],
+        "ACTB" => &["ACTB", "ACT5C", "ACT87E", "ACTIN"],
+        "TUBA" => &["TUBA", "ALPHATUB84B", "TUBA1A"],
+        "RPB1" => &["RPB1", "RPII215", "POLR2A"],
+        "ATP1A" => &["ATP1A", "ATPALPHA", "ATP1A1"],
+        "AK" => &["AK", "ARGK"],
+        "GS2" => &["GS2", "GLNS", "GLUL"],
+        "ACE1" => &["ACE1", "ACE-1", "ACE", "ACHE"],
         _ => &[],
     }
 }

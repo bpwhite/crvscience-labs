@@ -33,7 +33,7 @@ We separate **Research Scope (`Tier 1`–`3`)** from **Analytical Depth & Empiri
 
 ## 3. Dual-Pass Blinded `SHA-256` Validation & Repository Anomaly Detection (`D_ctx`)
 
-To prove that `RuNIE` pipelines recover biological signal from sequence and structural physics rather than metadata priors, Tier 2 Validation supports **Dual-Pass Blinded Mode** ([`#73 🚩`](https://crvscience.com/labs/discoveries/popgen-tier2-blind-validate), [`#83 🚩`](https://crvscience.com/labs/discoveries/heimdall-tier2-blind-validate)):
+To verify that `RuNIE` pipelines recover biological signal from sequence and structural physics rather than metadata priors, Tier 2 Validation supports **Dual-Pass Blinded Mode** ([`#73 🚩`](https://crvscience.com/labs/discoveries/popgen-tier2-blind-validate), [`#83 🚩`](https://crvscience.com/labs/discoveries/heimdall-tier2-blind-validate)):
 
 1. **Pass 1 (Blinded De-Identified Extrapolation)**: All species names, gene symbols, accession headers, and subpopulation labels are stripped and replaced with opaque `SHA-256` tokens (`BLIND-COHORT-*`). `RuNIE` extrapolates the molecular biotype, evolutionary regime, and signal strength ($Z_{\text{blind}}$) strictly from raw sequence/structure tensors (2nd-codon entropy $H_{\text{pos2}}$, tetranucleotide $D_{KL}$, Dayhoff-6 `RCFV`, 3D Kabsch `TM-score`).
 2. **Pass 2 (Context-Aware Unblinding & Discordance Audit)**: Metadata labels are re-attached to compute the **Label-vs-Sequence Discordance Score**:

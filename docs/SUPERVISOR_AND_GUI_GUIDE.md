@@ -112,6 +112,7 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 | `--cache-dir <dir>` | Override local NCBI Entrez cache directory (precedence: `--cache-dir` > `BIO_SUITE_CACHE_DIR` > workspace `cache/`) | `cache` |
 | `--generations <N>` (`-g`) | MCMC generations (`-g`) for Bayesian coalescent skylines | `10000` (`25000` for `basal-metazoa-05` and Preprint 23–31 presets) |
 | `--bootstrap <B>` (`-b`) | UFBoot2 bootstrap replicates (`> 0`) for ML inference and `figures --rebootstrap` | `500` |
+| `--redate` / `--rebootstrap` / `--nuclear-clock` / `--reskyline` / `--refam` | Targeted `figures` re-execution flags to re-solve the relaxed-clock chronogram (`--redate`), partitioned GENESITE UFBoot2 support (`--rebootstrap`), nuclear-only chronogram (`--nuclear-clock`), coalescent skylines (`--reskyline`), or functional `FAM-*` alignments (`--refam`) from cached run artifacts without re-fetching NCBI records | `false` |
 | `--no-loopback` | Disable autonomous replacement pull during `Super-BLAST` hygiene | Loop-back enabled |
 | `--no-haplotype-clusters` | Disable haplotype cluster computation | Enabled where supported |
 | `--no-figures` | Skip `.svg`/`.png`/`.pdf` figure & LaTeX manuscript generation | Enabled |

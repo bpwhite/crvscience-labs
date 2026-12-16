@@ -7,12 +7,12 @@
   "validation_set_id": "VAL-SET-077-OSTARIOPHYSI-RADIATION",
   "preprint_label": "PREPRINT-38",
   "preprint_version": "1.0.0",
-  "concept_doi": "",
+  "concept_doi": "10.5281/zenodo.25301487",
   "remediation_note": "",
   "telemetry_filename": "ostariophysi-radiation-telemetry.json",
   "companion_label": "Lab Discovery #153",
-  "title": "Mesozoic Radiation of Ostariophysi via 35-Locus Partitioned Phylogenomics, P2X4 (PDB 4DW1) ATP-Cleft Modeling, and Weberian-Electrogenic Adaptation",
-  "subtitle_prefix": "24-Locus Conserved & Functional Nuclear Exons + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "title": "Mesozoic Radiation of Ostariophysi via 31-Locus Partitioned Phylogenomics, P2X4 (PDB 4DW1) ATP-Cleft Modeling, and Weberian-Electrogenic Adaptation",
+  "subtitle_prefix": "20-Locus Conserved & Functional Nuclear Exons + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
   "category": "Ichthyological Phylogenomics, Weberian Sensory Evolution & Electrogenic Channel Diversification",
   "read_time": "26 min read",
   "complexity": "High (Graduate Phylogenomics & Comparative Evolutionary Genomics)",
@@ -125,12 +125,9 @@
   "locus_defs": [
     { "canonical": "univ_rpb1", "display_name": "RPB1/POLR2A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 800, "max_bp": 6500, "min_taxa": 16, "min_aa": 200, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
     { "canonical": "univ_rpb2", "display_name": "RPB2/POLR2B", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 4500, "min_taxa": 16, "min_aa": 180, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
-    { "canonical": "univ_ef2", "display_name": "EF2/EEF2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 750, "max_bp": 3400, "min_taxa": 16, "min_aa": 200, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
     { "canonical": "univ_vmaA", "display_name": "VMA1/ATP6V1A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2800, "min_taxa": 14, "min_aa": 160, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
     { "canonical": "univ_rad51", "display_name": "RAD51", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 2000, "min_taxa": 14, "min_aa": 130, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
-    { "canonical": "univ_eif5b", "display_name": "EIF5B", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 4500, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.70, "min_dayhoff6_sim": 0.80 },
     { "canonical": "univ_rpl3", "display_name": "RPL3/uL3", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 1900, "min_taxa": 14, "min_aa": 140, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
-    { "canonical": "univ_fen1", "display_name": "FEN1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 550, "max_bp": 1800, "min_taxa": 14, "min_aa": 150, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
     { "canonical": "univ_pcna", "display_name": "PCNA", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 1400, "min_taxa": 14, "min_aa": 130, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
     { "canonical": "univ_mcm7", "display_name": "MCM7", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 3000, "min_taxa": 14, "min_aa": 250, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
     { "canonical": "RAG1", "display_name": "RAG1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 4200, "min_taxa": 16, "min_aa": 180, "min_aa_identity": 0.55, "min_dayhoff6_sim": 0.68 },
@@ -140,12 +137,11 @@
     { "canonical": "SCN4AA", "display_name": "SCN4AA (Nav1.4a)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1400, "max_bp": 7000, "min_taxa": 14, "min_aa": 420, "min_aa_identity": 0.58, "min_dayhoff6_sim": 0.70 },
     { "canonical": "BMP2", "display_name": "BMP2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 2400, "min_taxa": 14, "min_aa": 150, "min_aa_identity": 0.58, "min_dayhoff6_sim": 0.70 },
     { "canonical": "FOXP2", "display_name": "FOXP2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 3200, "min_taxa": 14, "min_aa": 280, "min_aa_identity": 0.65, "min_dayhoff6_sim": 0.75 },
-    { "canonical": "CDH23", "display_name": "CDH23", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 12000, "min_taxa": 14, "min_aa": 350, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.72 },
-    { "canonical": "TMC1", "display_name": "TMC1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1000, "max_bp": 3600, "min_taxa": 14, "min_aa": 300, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.72 },
+    { "canonical": "RH1", "display_name": "RH1 (Rhodopsin)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 1500, "min_taxa": 16, "min_aa": 180, "min_aa_identity": 0.65, "min_dayhoff6_sim": 0.78 },
+    { "canonical": "TMC1", "display_name": "TMC1", "is_protein_coding": true, "is_nuclear": true, "min_taxa": 14, "min_bp": 1000, "max_bp": 3600, "min_aa": 300, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.72 },
     { "canonical": "HOXD13", "display_name": "HOXD13", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 2000, "min_taxa": 14, "min_aa": 150, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.74 },
     { "canonical": "TBX5", "display_name": "TBX5", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 2600, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.74 },
     { "canonical": "GHR", "display_name": "GHR", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2800, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.52, "min_dayhoff6_sim": 0.66 },
-    { "canonical": "IGF1R", "display_name": "IGF1R", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 5500, "min_taxa": 14, "min_aa": 350, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.74 },
     { "canonical": "TP53", "display_name": "TP53", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 2200, "min_taxa": 14, "min_aa": 160, "min_aa_identity": 0.56, "min_dayhoff6_sim": 0.68 },
     { "canonical": "COI", "display_name": "COX1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1700, "min_taxa": 20, "min_aa": 100 },
     { "canonical": "COII", "display_name": "COX2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 900, "min_taxa": 20, "min_aa": 80 },
@@ -301,21 +297,21 @@
       "gene_symbol": "SCN4AA",
       "source": "entrez_nuccore",
       "queries": [
-        "(\"Danio rerio\"[Organism] OR \"Cyprinus carpio\"[Organism] OR \"Carassius auratus\"[Organism] OR \"Ctenopharyngodon idella\"[Organism] OR \"Misgurnus anguillicaudatus\"[Organism] OR \"Astyanax mexicanus\"[Organism] OR \"Pygocentrus nattereri\"[Organism] OR \"Electrophorus electricus\"[Organism] OR \"Brachyhypopomus gauderio\"[Organism] OR \"Ictalurus punctatus\"[Organism] OR \"Pangasianodon hypophthalmus\"[Organism] OR \"Clarias gariepinus\"[Organism] OR \"Chanos chanos\"[Organism] OR \"Clupea harengus\"[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha-A\"[Title] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 4200:7500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
-        "(Ostariophysi[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 4200:7500[SLEN] NOT pseudogene[Title]"
+        "(\"Danio rerio\"[Organism] OR \"Cyprinus carpio\"[Organism] OR \"Carassius auratus\"[Organism] OR \"Ctenopharyngodon idella\"[Organism] OR \"Misgurnus anguillicaudatus\"[Organism] OR \"Astyanax mexicanus\"[Organism] OR \"Pygocentrus nattereri\"[Organism] OR \"Electrophorus electricus\"[Organism] OR \"Brachyhypopomus gauderio\"[Organism] OR \"Ictalurus punctatus\"[Organism] OR \"Pangasianodon hypophthalmus\"[Organism] OR \"Clarias gariepinus\"[Organism] OR \"Chanos chanos\"[Organism] OR \"Clupea harengus\"[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha-A\"[Title] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 3600:9500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Ostariophysi[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 3600:9500[SLEN] NOT pseudogene[Title]"
       ],
       "fallback_queries": [
-        "(Teleostei[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 4200:7500[SLEN] NOT pseudogene[Title]"
+        "(Teleostei[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 3600:9500[SLEN] NOT pseudogene[Title]"
       ],
       "pinned_accessions": [],
       "ortholog_config": {
-        "cache_key": "ost38_fam03_scn4aa_v1",
+        "cache_key": "ost38_fam03_scn4aa_v2",
         "genetic_code_table": 1,
         "preserve_frame0": false,
-        "min_bp": 3800,
-        "max_bp": 7500,
-        "max_domain_bp": 2400,
-        "min_aa_len": 1200,
+        "min_bp": 3000,
+        "max_bp": 9500,
+        "max_domain_bp": 3000,
+        "min_aa_len": 750,
         "max_internal_stops": 0,
         "target_n": 12,
         "pin_species_substr": null,
@@ -461,19 +457,19 @@
     {
       "cohort_code": "R5",
       "axis_group": "Conspecific Regional Ostariophysi mtDNA Skylines (R1-R6)",
-      "region_label": "Channel Catfish (Ictalurus punctatus)",
-      "clade_lineage": "Ictaluridae Ictalurus punctatus",
-      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
-      "locus_tag": "CYTB",
+      "region_label": "Striped Catfish (Pangasianodon hypophthalmus)",
+      "clade_lineage": "Pangasiidae Pangasianodon hypophthalmus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
       "ploidy_scalar": 1,
-      "mu_rate": 0.014,
+      "mu_rate": 0.015,
       "source_id": "P38-R5",
-      "locality": "Mississippi-Gulf Coastal Plain & Aquaculture Stocks",
-      "cache_key": "ost38_pop_r5_ipunctatus_cytb",
-      "query": "\"Ictalurus punctatus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 600:1300[SLEN] NOT \"complete genome\"[Title]",
+      "locality": "Mekong River Basin & Southeast Asian Aquaculture Stocks",
+      "cache_key": "ost38_pop_r5_phypophthalmus_coi",
+      "query": "\"Pangasianodon hypophthalmus\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
       "fallback_query": "",
-      "min_bp": 600,
-      "max_bp": 1300
+      "min_bp": 500,
+      "max_bp": 1600
     },
     {
       "cohort_code": "R6",
@@ -716,7 +712,7 @@
       "ci_min_ma": 245.0,
       "ci_max_ma": 315.0,
       "trophic_guild": "Osteoglossomorpha outgroup vs. Euteleosteomorpha and Otocephala",
-      "key_enzymes_or_loci": "35-locus nuclear + mitogenome supermatrix",
+      "key_enzymes_or_loci": "31-locus nuclear + mitogenome supermatrix",
       "ecosystem_role": "Teleost whole-genome duplication ohnolog retention and axial divergence",
       "sector_idx": 0,
       "tip_prefixes": [
@@ -760,7 +756,7 @@
       "ci_min_ma": 165.0,
       "ci_max_ma": 225.0,
       "trophic_guild": "Milkfish/beaked sandfish vs. Weberian-apparatus Otophysi",
-      "key_enzymes_or_loci": "BMP2 + SLC26A5 + TMC1 + CDH23 + P2RX4 (4DW1)",
+      "key_enzymes_or_loci": "BMP2 + SLC26A5 + TMC1 + RH1 + P2RX4 (4DW1)",
       "ecosystem_role": "Evolution of Schreckstoff alarm signaling and continental freshwater dominance",
       "sector_idx": 1,
       "tip_prefixes": [
@@ -818,7 +814,7 @@
       "ci_min_ma": 115.0,
       "ci_max_ma": 158.0,
       "trophic_guild": "Neotropical & African characins, electric knifefishes & catfishes",
-      "key_enzymes_or_loci": "SCN4AA + SLC26A5 + P2RX4 + RAG1 + EF2",
+      "key_enzymes_or_loci": "SCN4AA + SLC26A5 + P2RX4 + RAG1 + RH1",
       "ecosystem_role": "Gondwanan vicariance and divergent electroreceptive/electrogenic sensory axes",
       "sector_idx": 4,
       "tip_prefixes": [
@@ -906,9 +902,9 @@
     "Gondwanan Vicariance"
   ],
   "genetic_loci_summary": [
-    "RPB1", "RPB2", "EF2", "VMA1", "RAD51", "EIF5B", "RPL3", "FEN1", "PCNA", "MCM7",
-    "RAG1", "RAG2", "P2RX4", "SLC26A5", "SCN4AA", "BMP2", "FOXP2", "CDH23", "TMC1",
-    "HOXD13", "TBX5", "GHR", "IGF1R", "TP53", "COX1", "COX2", "COX3", "CYTB",
+    "RPB1", "RPB2", "VMA1", "RAD51", "RPL3", "PCNA", "MCM7",
+    "RAG1", "RAG2", "P2RX4", "SLC26A5", "SCN4AA", "BMP2", "FOXP2", "RH1", "TMC1",
+    "HOXD13", "TBX5", "GHR", "TP53", "COX1", "COX2", "COX3", "CYTB",
     "ND1", "ND2", "ND4", "ND5", "ATP6", "12S mt-rRNA", "16S mt-rRNA"
   ],
   "references": [
@@ -1051,7 +1047,7 @@
     "fig3_caption": "Complete 64-species bifurcating multi-locus ASTRAL-equivalent quartet coalescent species tree evaluating incomplete lineage sorting across Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes alongside four-taxon Patterson's D contrasts.",
     "fig4a_web_svg": "ostariophysi-radiation-fig4a-regional-skyline-matrix.svg",
     "fig4a_title": "Conspecific Regional Ostariophysi Mitochondrial Coalescent Skylines Across Six Lineages (R1-R6)",
-    "fig4a_caption": "Six single-species ostariophysan mitochondrial coalescent skylines (25,000 MCMC generations) spanning Danio rerio, Cyprinus carpio, Carassius auratus, Astyanax mexicanus, Ictalurus punctatus, and Clarias gariepinus.",
+    "fig4a_caption": "Six single-species ostariophysan mitochondrial coalescent skylines (25,000 MCMC generations) spanning Danio rerio, Cyprinus carpio, Carassius auratus, Astyanax mexicanus, Pangasianodon hypophthalmus, and Clarias gariepinus.",
     "fig4b_web_svg": "ostariophysi-radiation-fig4b-multilocus-skyline-matrix.svg",
     "fig4b_title": "Multi-Locus Ecological & Genetic Guild Contrasts: Nuclear ITS1 rDNA vs. Electric Eel & Outgroup mtDNA (L1-L6)",
     "fig4b_caption": "Six single-species multi-compartment skylines contrasting diploid nuclear ITS1 rDNA (Cyprinus carpio) against maternal mtDNA across Ctenopharyngodon idella, Electrophorus electricus, Misgurnus anguillicaudatus, Chanos chanos, and Clupea harengus.",
@@ -1067,7 +1063,7 @@
       "FAM-03: Nav1.4a SCN4AA",
       "FAM-04: Axial BMP2"
     ],
-    "fig5_panel_d_header": "Panel D | Zebrafish P2X4 Receptor (PDB 4DW1) Orthosteric ATP Cleft & Arg298-O2G Anchor",
+    "fig5_panel_d_header": "Panel D | Zebrafish P2X4 (PDB 4DW1) ATP Cleft & Arg298 Anchor",
     "fig5_panel_d_upper_subtitle": "Upper: Trimeric P2X4 Extracellular ATP-Gating Domain Threaded onto Danio rerio 4DW1 Chain A",
     "fig5_web_svg": "ostariophysi-radiation-fig5-selection-sweep-alignment.svg",
     "fig5_title": "Pixel-Locked Ostariophysi Coding Motif Alignments, 61-State Codon Selection & P2X4 (4DW1) Pocket Threading",
@@ -1094,43 +1090,43 @@
     "section1_paragraphs": [
       "Superorder Ostariophysi encompasses roughly two-thirds of all freshwater fish species globally, uniting the marine and freshwater Gonorynchiformes (Anotophysi) with the hyperdiverse Weberian-ossicle Otophysi orders Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes [6, 7, 8]. Across this radiation, key innovations including otophysic swim-bladder sound conduction via modified anterior vertebrae, epidermal club-cell alarm signaling (Schreckstoff), cyprinid allopolyploidy, and convergent myogenic electrogenesis enabled dominance across Eurasian, African, North American, and Neotropical river basins [11, 12, 13, 14].",
       "Resolving the deep evolutionary branching order among Characiformes, Gymnotiformes, and Siluriformes within Otophysi remains sensitive to rapid Mesozoic divergence, teleost mitochondrial rate heterogeneity, and African versus Neotropical characiform paralogy (the Characiphysi versus Siluriphysi and Citharinoidei versus Characoidei debates) [6, 9]. Addressing these systematic challenges requires edge-linked partitioned ModelTest over third-position RY3-recoded nuclear and mitochondrial supermatrices paired with genome-assisted exon extraction, Seo two-stage multilocus GENESITE bootstrapping, and 64-species quartet coalescent reconciliation [1, 2, 3, 4].",
-      "Here we analyze verified NCBI RefSeq, GenBank, and chromosome/scaffold assembly records across 64 teleost and ostariophysan species spanning Osteoglossomorpha, Salmoniformes, Esociformes, Clupeomorpha, Gonorynchiformes, Cyprinoidei, Cobitoidei, Characiformes, Gymnotiformes, and Siluriformes [7, 8]. Four analytical compartments integrate 24 nuclear exons and 11 COX1-phased mitochondrial loci, four functional coding families threaded onto the 2.80 A Danio rerio P2X4 crystal structure (PDB 4DW1), twelve conspecific population skylines, and dense visual RH1 and electrogenic SCN4AA haplotype networks [1, 5, 11, 12]."
+      "Here we analyze verified NCBI RefSeq, GenBank, and chromosome/scaffold assembly records across 64 teleost and ostariophysan species spanning Osteoglossomorpha, Salmoniformes, Esociformes, Clupeomorpha, Gonorynchiformes, Cyprinoidei, Cobitoidei, Characiformes, Gymnotiformes, and Siluriformes [7, 8]. Four analytical compartments integrate 20 nuclear exons and 11 COX1-phased mitochondrial loci, four functional coding families threaded onto the 2.80 A Danio rerio P2X4 crystal structure (PDB 4DW1), twelve conspecific population skylines, and dense visual RH1 and electrogenic SCN4AA haplotype networks [1, 5, 11, 12]."
     ],
-    "section1_p1": "Twenty-four nuclear loci paired with full COX1-phased mitogenomes and P2RX4, SLC26A5, SCN4AA, and BMP2 coding families evaluate deep Otocephala relationships, Weberian ossicle evolution, and electrogenic adaptation across Ostariophysi.",
+    "section1_p1": "Twenty nuclear loci paired with full COX1-phased mitogenomes and P2RX4, SLC26A5, SCN4AA, and BMP2 coding families evaluate deep Otocephala relationships, Weberian ossicle evolution, and electrogenic adaptation across Ostariophysi.",
     "section1_p2": "Partitioned RY3 phylogenomics, 64-species quartet coalescent inference, and dense RH1 and SCN4AA networks trace evolutionary divergence across Gonorynchiformes, Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes.",
     "section2_title": "Partitioned Nuclear and Mitogenome Supermatrix and Relaxed-Clock Chronogram",
     "section2_paragraphs": [
-      "Placeholder summary awaiting initial run metrics.",
-      "Placeholder chronogram text awaiting initial run metrics."
+      "Across 64 sampled teleost and ostariophysan species (3,392,296 raw bases fetched across 533 curated locus records, quarantining 1,964 anomalous or paralogous accessions plus 16 mitochondrial internal-stop sequences), genome-assisted exon extraction assembled 31 aligned partitions (20 nuclear exons spanning 47,349 bp and 11 COX1-phased mitochondrial loci spanning 10,038 bp; concatenated alignment L = 49,857 aligned columns, 22,184 distinct patterns, 19,370 parsimony-informative sites). Strict >= 80.0% non-gap site occupancy retained 48 completeness-gated OTUs across all seven taxonomic sectors ([A] = 8, [B] = 2, [C] = 9, [D] = 7, [E] = 7, [F] = 4, [G] = 11). Third-position RY3 recoding lowered base compositional heterogeneity from RCFV = 0.0611 (zero-beaker uncurated control) and RCFV = 0.0291 (4-state unrecoded DNA) to RCFV = 0.0030 (a 9.7-fold reduction relative to unrecoded DNA). Edge-linked Partitioned-RY3 (GTR+F+G4, 404 free parameters) achieved marginal ln L = -553,859.74 (BIC = 1,112,089.52; posterior probability PP = 0.9955; supermatrix MCMC ESS = 3,450.59, R-hat = 1.0013), outperforming Unpartitioned-RY3 (Delta ln L = -10,292.86), Unrecoded-4 (Delta ln L = -304,070.81), and zero-beaker uncurated DNA (Delta ln L = -2,295,655.95).",
+      "Partitioned RY3 maximum likelihood with B = 500 Seo two-stage multilocus GENESITE replicates recovered all eight scored taxonomic benchmarks (mean UFBoot = 84.8%; 100% scored clade recovery), uniting Otocephala (Node II: 229.41 Ma, 95% HPD [210.79, 244.94] Ma, UFBoot = 99.8%), Ostariophysi (Node III: 196.92 Ma, [182.02, 209.33] Ma, UFBoot = 86.6%), Otophysi (Node IV: 172.91 Ma, [161.09, 182.42] Ma, UFBoot = 100.0%), Cypriniformes (Node V: 101.54 Ma, [89.80, 113.23] Ma, UFBoot = 100.0%), Characiphysi (Node VI: 134.91 Ma, [124.94, 144.21] Ma, UFBoot = 100.0%), Gymnotiformes (Node VII: 82.37 Ma, [74.08, 89.26] Ma, UFBoot = 100.0%), and Siluriformes (Node VIII: 83.15 Ma, [72.88, 90.26] Ma, UFBoot = 100.0%) descending from a Permian-Triassic teleost root (Node I: 246.75 Ma, [226.72, 263.59] Ma, UFBoot = 99.8%). These Jurassic-Cretaceous divergence estimates align with published teleost phylogenomic timescales from Arcila et al. (2017) [6], Hughes et al. (2018) [7], Betancur-R et al. (2017) [8], and Near et al. (2012) [10]."
     ],
     "section3_title": "Sixty-Four-Taxon Quartet Multispecies Coalescent and Discordance Tests",
     "section3_paragraphs": [
-      "Placeholder MSC summary awaiting initial run metrics.",
-      "Placeholder ABBA-BABA summary awaiting initial run metrics."
+      "Across all 31 individual locus trees reconciled over the complete 64-species taxon panel (normalized quartet score = 0.8431), the multispecies coalescent species tree independently recovered 8/8 scored clades with strong local posterior support for Otocephala (LPP = 0.9763, q1 = 0.5560), Ostariophysi (LPP = 0.9955 at the Anotophysi stem, contrasting with short internal quartet branch length at Node III where q1 = 0.4403, q2 = 0.1016, q3 = 0.4581, LPP = 0.4172, CU = 0.1749), Otophysi (LPP = 0.9999, q1 = 0.6831), Cypriniformes (LPP = 1.0000, q1 = 0.8836), Cyprinoidei (LPP = 0.9989), Characiphysi (LPP = 1.0000, q1 = 0.8523), Gymnotiformes (LPP = 1.0000, q1 = 0.9137), and Siluriformes (LPP = 1.0000, q1 = 0.8702). Both partitioned concatenation and quartet coalescent analyses placed African Citharinoidei (Distichodus sexfasciatus and Citharinus gibbosus) outside Characoidei (Characiformes sensu lato Jaccard = 0.714 ML and 0.800 MSC), reflecting incomplete lineage sorting across Early Cretaceous Gondwanan vicariance [6, 8].",
+      "Four-taxon Patterson's D tests across the aligned supermatrix showed near-symmetric site counts across Characiphysi contrasts ABBA-1 (Electrophorus electricus + Brachyhypopomus gauderio vs. Ictalurus punctatus relative to Astyanax mexicanus; D = +0.0112, Z = 0.35; BBAA/ABBA/BABA = 1,301/497/486), ABBA-2 (D = +0.0008, Z = 0.03; 937/649/648), and ABBA-3 pairing Neotropical Astyanax mexicanus with African Phenacogrammus interruptus versus Distichodus sexfasciatus (D = +0.0508, Z = 1.76; 859/631/570). Conversely, quartet ABBA-4 (Danio rerio + Cyprinus carpio vs. Myxocyprinus asiaticus relative to outgroup Chanos chanos) yielded a strong excess of derived allele sharing (D = +0.3950, Z = 16.38; BBAA/ABBA/BABA = 745/1,199/520), consistent with ancient homeolog sorting or historical hybridization signals across diploid danionins and allotetraploid cyprinoid-catostomid lineages [7, 14]."
     ],
     "section4_title": "Goldman-Yang Codon Selection on P2RX4 (PDB 4DW1), SLC26A5, SCN4AA, and BMP2",
     "section4_body": "Translated Vertebrate Nuclear Code-1 alignments quantify purifying constraint and site-level evolution across purinergic receptor P2RX4, auditory motor prestin SLC26A5, electrogenic sodium channel SCN4AA, and axial morphogen BMP2.",
     "section4_paragraphs": [
-      "Placeholder codon selection summary awaiting initial run metrics.",
-      "Placeholder 3D structural summary awaiting initial run metrics."
+      "Translated Vertebrate Nuclear Code-1 alignments across four n = 12 coding-ortholog panels (zero internal stop codons after frame-locked cleanup) revealed consistent purifying constraint under 61-state Goldman-Yang M0 models across ostariophysan hearing, electrogenic, and developmental loci. Axial morphogen BMP2 showed the strongest sequence conservation (389 codons; M0 omega = 0.1033, kappa = 2.1292, ln L = -5,454.31; M1a conserved class p0 = 0.9140, omega0 = 0.0665), followed by ATP-gated cation receptor P2RX4 (388 codons; M0 omega = 0.1521, kappa = 1.6707, ln L = -5,248.42; M1a p0 = 0.8290), electrogenic sodium channel SCN4AA (994 codons; M0 omega = 0.1821, kappa = 2.0813, ln L = -18,121.80; M1a p0 = 0.7600), and inner-ear hair-cell motor prestin SLC26A5 (739 codons; M0 omega = 0.2130, kappa = 2.2784, ln L = -9,871.05; M1a p0 = 0.8035). Nested site models detected no lineage-wide episodic positive selection spike across whole alignments (M2a vs. M1a LRT = 0.0, p = 1.0), partitioning conserved structural scaffolds (76.0%-91.4% of codons) from localized relaxed or subfunctionalizing sites (8.6%-24.0%).",
+      "Structural threading of Danio rerio P2RX4 (NM_153653.1) onto the 2.80 Å zebrafish P2X4 crystal structure (PDB 4DW1 Chain A bound to ATP A 508 [5]) achieved 98.8% amino-acid identity (320/324 aligned C-alpha residues; Kabsch RMSD = 0.0000 Å, TM-score = 1.0000). The orthosteric extracellular ATP-binding cleft encloses a 535.5 cubic Å pocket anchored by a 2.36 Å polar salt bridge between Arg298 NH2 and the ATP gamma-phosphate O2G oxygen alongside triphosphate clamp contacts Lys316 NZ and Asn296 ND2, preserving ligand-gating geometry across sensory and auditory tissues."
     ],
     "section5_title": "Conspecific Ostariophysi Population Skylines and Multi-Cluster RH1 and SCN4AA Networks",
     "section5_paragraphs": [
-      "Placeholder skyline summary awaiting initial run metrics.",
-      "Placeholder haplotype summary awaiting initial run metrics."
+      "Twelve single-species Bayesian coalescent skylines (N = 33-36 conspecific sequences per cohort; MCMC ESS = 3,432.45-4,493.01, Gelman-Rubin R-hat <= 1.0008 across all runs) contrasted low-diversity aquaculture bottlenecks against deeply structured karst and riverine lineages. Managed cyprinid, pangasiid catfish, milkfish, and marine outgroup cohorts showed compressed nucleotide diversity and negative Tajima's D statistics indicative of recent post-glacial expansion or domesticated stock founder effects: Ctenopharyngodon idella CYTB (L1: N = 36, pi = 0.0011, D = -1.2697), Chanos chanos COX1 (L5: N = 36, pi = 0.0015, D = -1.7443), Clupea harengus COX1 (L6: N = 35, pi = 0.0027, D = -2.1046), Cyprinus carpio COX1 (R2: N = 33, pi = 0.0036, D = -0.5307), Pangasianodon hypophthalmus COX1 (R5: N = 36, pi = 0.0061, D = -2.7631), Carassius auratus COX1 (R3: N = 36, pi = 0.0095, D = -2.3447), and Danio rerio COX1 (R1: N = 33, pi = 0.0103, D = -1.6502). Conversely, wild basin-structured species maintained elevated maternal diversity and neutral-to-positive Tajima's D across Astyanax mexicanus (R4: N = 36, pi = 0.0198, D = +1.3108), Electrophorus electricus (L3: N = 36, pi = 0.0450, D = +1.7137), Misgurnus anguillicaudatus (L4: N = 35, pi = 0.0477, D = +0.3315), and Clarias gariepinus (R6: N = 36, pi = 0.0145, D = +0.0069), while diploid nuclear ITS1 rDNA in Cyprinus carpio (L2: N = 33, pi = 0.0105, D = -2.1479) retained 2.9-fold higher diversity than maternal COX1 under 4Ne coalescent buffering.",
+      "Dense focal-gene haplotype minimum-spanning networks exceeded the three-cluster structural threshold across both candidate functional loci. The visual rhodopsin RH1 network (Figure 7A: N = 87 sequences across five taxonomic groups, 799 bp, 76 unique haplotypes, 739 segregating sites, Hd = 0.9922, pi = 0.2172, Tajima's D = +0.6304, Hudson F_ST = 0.4709) partitioned into 61 distinct clusters (maximum k-core = 2), separating surface and cave characids, crepuscular catfishes, and electric knifefishes. The voltage-gated sodium channel SCN4AA network (Figure 7B: N = 34 sequences, 561 bp, 33 haplotypes, 497 segregating sites, Hd = 0.9982, pi = 0.3208, Tajima's D = +1.8409, Hudson F_ST = 0.5899) resolved into 31 allelic clusters, capturing deep sequence partitioning between electrogenic Gymnotiformes, electroreceptive Siluriformes, and non-electrogenic otophysan controls."
     ],
     "section6_intro": "Sequence-hygiene logs, calibrated divergence dates, partitioned BIC model budgets, 32-chain RuNIE comparisons, Goldman-Yang codon parameters, single-species coalescent skyline metrics, and focal RH1 and SCN4AA haplotype network metrics are compiled across Tables 1 through 4C.",
     "discussion_title": "Discussion & Evolutionary Synthesis",
     "discussion_paragraphs": [
-      "**Deep Ostariophysi Relationships, Characiphysi Sorting, and Mesozoic Radiations.** Placeholder awaiting exact empirical figures.",
-      "**Weberian Apparatus Remodeling and Electrogenic Specialization.** Placeholder awaiting exact empirical figures.",
-      "**Visual Adaptation and Purinergic Receptor Constraint.** Placeholder awaiting exact empirical figures.",
-      "**Study Limitations.** Placeholder awaiting exact empirical figures."
+      "**Deep Ostariophysi Relationships, Characiphysi Sorting, and Mesozoic Radiations.** Our 49,857-bp Partitioned-RY3 supermatrix and 64-species quartet coalescent synthesis place Crown Teleostei at 246.75 Ma, Otocephala at 229.41 Ma, Crown Ostariophysi at 196.92 Ma, Crown Otophysi at 172.91 Ma, Characiphysi at 134.91 Ma, and Cypriniformes at 101.54 Ma. High quartet concordance within Otophysi (q1 = 0.6831, LPP = 0.9999) and Characiphysi (q1 = 0.8523, LPP = 1.0000) contrasts with conflicting quartet proportions along the short Anotophysi-Otophysi stem (Node III: q1 = 0.4403 vs. q3 = 0.4581, LPP = 0.4172) and the placement of African Citharinoidei outside Characoidei, consistent with rapid Early Jurassic and Gondwanan divergence [6, 7, 8]. Elevated Patterson's D in quartet ABBA-4 (D = +0.3950, Z = 16.38) further points to ancient introgression or asymmetric homeolog sorting following cyprinid-catostomid polyploidization as a testable hypothesis for whole-genome synteny studies [7, 14].",
+      "**Weberian Apparatus Remodeling and Electrogenic Specialization.** Codon-level M0 and M1a estimates frame Weberian ossicle development and myogenic electrogenesis as heterogeneous refinements across conserved vertebrate gene families. Axial morphogen BMP2 (M0 omega = 0.1033; 91.4% conserved codons) and purinergic receptor P2RX4 (M0 omega = 0.1521) remain tightly constrained across Ostariophysi, consistent with pleiotropic roles in early somite ossification and purinergic gating, whereas prestin SLC26A5 (M0 omega = 0.2130) and electric-organ channel SCN4AA (M0 omega = 0.1821; 24.0% neutral/relaxed codons) harbor broader neutrally evolving fractions. Alongside strong inter-ordinal differentiation in the SCN4AA network (F_ST = 0.5899 across 31 clusters), these statistical patterns align with post-duplication regulatory and coding tuning of Nav1.4a in gymnotiform electric organs [11, 12].",
+      "**Visual Adaptation, Aquaculture Demography, and Purinergic Receptor Constraint.** Sensory ecology and freshwater aquaculture management produce contrasting polymorphism signatures across scales. In Figure 7A, the 61-cluster RH1 network (F_ST = 0.4709, N = 87) separates clear-water danionins, nocturnal catfishes, and Astyanax mexicanus photic guilds, prioritizing opsin candidates for comparative cavefish assays [14]. Across the twelve conspecific skylines, undisturbed Amazonian Electrophorus electricus (pi = 0.0450) and wetland Misgurnus anguillicaudatus (pi = 0.0477) preserve high maternal diversity, whereas cultured Carassius auratus (pi = 0.0095, D = -2.3447), Pangasianodon hypophthalmus (pi = 0.0061, D = -2.7631), Ctenopharyngodon idella (pi = 0.0011), and Cyprinus carpio COX1 (pi = 0.0036) show demographic bottlenecks buffered in Cyprinus carpio nuclear ITS1 rDNA (pi = 0.0105). Threading zebrafish P2RX4 onto PDB 4DW1 Chain A (2.36 Å Arg298 NH2-ATP O2G salt bridge) confirms structural invariance of the orthosteric ATP cleft [5].",
+      "**Study Limitations.** Four methodological boundaries govern interpretation of these computational findings. First, strict >= 80.0% supermatrix site occupancy retained 48 of 64 species, leaving legacy-only gonorynchiforms, miniaturized danionins, and several knifefishes represented in the 64-species quartet coalescent tree rather than concatenated maximum likelihood. Second, unannotated genome exon rescue relies on Danio rerio reference anchors and a 50-kb intron span threshold, under-sampling ultra-long multi-exon genes and alternative homeologs in allotetraploid Cyprinus carpio, Carassius auratus, and Myxocyprinus asiaticus. Third, codon models summarize alignment-wide site classes across n = 12 sequences without branch-site foreground tests on electrogenic stems, and rigid crystallographic threading onto PDB 4DW1 lacks explicit solvated dynamics or electrophysiology. Fourth, haplotype networks reflect unequal GenBank voucher coverage across basins; all evolutionary and selective associations remain statistical hypotheses pending synteny mapping and experimental validation."
     ],
     "abstract_context": "Resolving the phylogenomic diversification, Weberian hearing apparatus, electrogenic SCN4AA remodeling, and aquaculture population history of Superorder Ostariophysi across Teleostei.",
-    "executive_summary_lead": "tracks 24 conserved and functional nuclear loci, full COX1-phased mitogenomes, RH1 and SCN4AA allelic networks, and P2RX4/SLC26A5/SCN4AA/BMP2 evolution across 64 teleost and ostariophysan species",
-    "latex_intro": "Partitioned 35-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 teleost and ostariophysan species evaluating P2RX4 (PDB 4DW1), SLC26A5, SCN4AA, and BMP2 evolution.",
+    "executive_summary_lead": "tracks 20 conserved and functional nuclear loci, full COX1-phased mitogenomes, RH1 and SCN4AA allelic networks, and P2RX4/SLC26A5/SCN4AA/BMP2 evolution across 64 teleost and ostariophysan species",
+    "latex_intro": "Partitioned 31-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 teleost and ostariophysan species evaluating P2RX4 (PDB 4DW1), SLC26A5, SCN4AA, and BMP2 evolution.",
     "seed_base": 20261238,
-    "abstract_override": "Superorder Ostariophysi encompasses roughly two-thirds of freshwater fishes, pairing gonorynchiform stems with Weberian-ossicle Otophysi across Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes."
+    "abstract_override": "Superorder Ostariophysi accounts for roughly two-thirds of freshwater fish biodiversity, uniting Anotophysi (Gonorynchiformes) with Weberian-ossicle Otophysi across Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes. Resolving its Mesozoic branching order and the Characiphysi versus Siluriphysi hypothesis is challenged by rapid Jurassic cladogenesis, teleost genome duplications, and third-position base compositional bias. Here we analyze 20 nuclear exons and 11 COX1-phased mitochondrial loci across 64 species (49,857 aligned columns; 48 OTUs >= 80.0% completeness across all seven sectors) using RY3 recoding, edge-linked Partitioned ModelTest, B = 500 Seo GENESITE bootstrapping, and 64-species quartet coalescent reconciliation alongside 61-state codon models, PDB 4DW1 threading, twelve conspecific Bayesian skylines, and RH1 and SCN4AA networks. Partitioned RY3 (GTR+F+G4) reduced compositional variability 9.7-fold (RCFV = 0.0030 vs. 0.0291 unrecoded; ln L = -553,859.74) and recovered all eight scored clades across concatenation and coalescent trees, dating Crown Ostariophysi to 196.92 Ma (95% HPD [182.02, 209.33]), Otophysi to 172.91 Ma, and Characiphysi to 134.91 Ma while placing African Citharinoidei outside Characoidei. Strong purifying constraint in BMP2 (omega = 0.1033) and P2RX4 (omega = 0.1521; 2.36 Å Arg298-ATP salt bridge on 4DW1) contrasts with broader neutral fractions in SLC26A5 (omega = 0.2130) and SCN4AA (omega = 0.1821; 31 clusters), while skylines distinguish cultured cyprinid bottlenecks from structured Amazonian populations."
   }
 }

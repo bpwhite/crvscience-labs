@@ -2261,6 +2261,7 @@ pub(crate) fn fetch_entrez_ref_proteins_for_loci(
             "BMP2" => "(bmp2[Gene] OR bmp2a[Gene] OR bmp2b[Gene] OR \"bone morphogenetic protein 2\"[Title]) AND 340:480[SLEN] NOT receptor[Title]".into(),
             "FOXP2" => "(foxp2[Gene] OR \"forkhead box protein P2\"[Title]) AND 620:820[SLEN]".into(),
             "CDH23" => "(cdh23[Gene] OR \"cadherin-23\"[Title]) AND 2800:3600[SLEN]".into(),
+            "RH1" => "(rho[Gene] OR rh1[Gene] OR \"rhodopsin\"[Title]) AND 320:390[SLEN] NOT \"like\"[Title] NOT \"kinase\"[Title]".into(),
             "TMC1" => "(tmc1[Gene] OR \"transmembrane channel-like protein 1\"[Title]) AND 680:1100[SLEN]".into(),
             "HOXD13" => "(hoxd13[Gene] OR hoxd13a[Gene] OR \"homeobox protein Hox-D13\"[Title]) AND 240:400[SLEN]".into(),
             "TBX5" => "(tbx5[Gene] OR tbx5a[Gene] OR \"T-box transcription factor TBX5\"[Title]) AND 420:600[SLEN]".into(),
@@ -2441,7 +2442,16 @@ pub fn extract_missing_loci_from_genome_assembly(
         .and_then(|raw| serde_json::from_str::<Vec<ExtractedCdsHit>>(&raw).ok())
         .unwrap_or_default();
     let cached_loci: HashSet<String> = cached_hits.iter().map(|h| h.locus.clone()).collect();
-    if wanted.iter().all(|w| cached_loci.contains(*w)) {
+    let attempted_path = gcds_dir.join(format!("{}_attempted_v1.json", safe_k));
+    let mut attempted_loci: HashSet<String> = fs::read_to_string(&attempted_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+        .map(|v| v.into_iter().collect())
+        .unwrap_or_default();
+    for c in &cached_loci {
+        attempted_loci.insert(c.clone());
+    }
+    if wanted.iter().all(|w| attempted_loci.contains(*w)) {
         return cached_hits
             .into_iter()
             .filter(|h| wanted.contains(h.locus.as_str()))
@@ -2450,11 +2460,14 @@ pub fn extract_missing_loci_from_genome_assembly(
 
     let missing_subset: Vec<RefProteinEntry> = ref_proteins
         .iter()
-        .filter(|r| wanted.contains(r.locus.as_str()) && !cached_loci.contains(&r.locus))
+        .filter(|r| wanted.contains(r.locus.as_str()) && !attempted_loci.contains(&r.locus))
         .cloned()
         .collect();
     if missing_subset.is_empty() {
-        return cached_hits;
+        return cached_hits
+            .into_iter()
+            .filter(|h| wanted.contains(h.locus.as_str()))
+            .collect();
     }
 
     let (asm_acc, _sp_name, https_base) = match slot.genome_accession.as_deref().filter(|s| !s.is_empty()) {
@@ -2553,6 +2566,14 @@ pub fn extract_missing_loci_from_genome_assembly(
             cached_hits.push(h);
         }
     }
+    for r in &missing_subset {
+        attempted_loci.insert(r.locus.clone());
+    }
+    let mut attempted_vec: Vec<String> = attempted_loci.into_iter().collect();
+    attempted_vec.sort();
+    if let Ok(att_js) = serde_json::to_string(&attempted_vec) {
+        let _ = fs::write(&attempted_path, att_js);
+    }
     if !cached_hits.is_empty() {
         if let Ok(js) = serde_json::to_string(&cached_hits) {
             let _ = fs::write(&cache_path, js);
@@ -2585,7 +2606,7 @@ pub fn rescue_missing_nuclear_panel_from_genomes(
 ) {
     let nuc_coding: Vec<DeclarativeLocusDef> = locus_defs
         .iter()
-        .filter(|ld| ld.is_nuclear && ld.is_protein_coding && !ld.canonical.starts_with("univ_"))
+        .filter(|ld| ld.is_nuclear && ld.is_protein_coding)
         .cloned()
         .collect();
     if nuc_coding.is_empty() {

@@ -482,6 +482,7 @@ fn declarative_custom_locus_aliases(canonical: &str) -> &'static [&'static str] 
         "ACE1" => &["ACE1", "ACE-1", "ACE", "ACHE"],
         "P2RX4" => &["P2RX4", "P2RX4A", "P2RX4B", "P2X4"],
         "SCN4AA" => &["SCN4AA", "SCN4AB", "SCN4A"],
+        "RH1" => &["RH1", "RHO", "RHO1", "RHODOPSIN"],
         _ => &[],
     }
 }

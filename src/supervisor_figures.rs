@@ -4454,6 +4454,7 @@ fn render_bemisia_fig5_selection_and_sweep(
         let is_rh1_1u19 = pdb.template_pdb_code.contains("1U19");
         let is_prestin_7lgu = pdb.template_pdb_code.contains("7LGU");
         let is_obp3_4z39 = pdb.template_pdb_code.contains("4Z39");
+        let is_p2x4_4dw1 = pdb.template_pdb_code.contains("4DW1");
         let is_non_heme = !pdb.het_atoms.is_empty() && !pdb.het_atoms.iter().any(|h| h.atom_name == "FE");
         // Domain legend callouts in Upper Viewport corners
         if is_col4_1li1 {
@@ -4486,6 +4487,11 @@ fn render_bemisia_fig5_selection_and_sweep(
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● N-Term Rim (Arg4 / Thr6)</text>"##);
             svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● α4–α6 Core (Cys40–101 / Cys86–110)</text>"##);
             svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Thr7/Thr27–GOL Binding Funnel</text>"##);
+        } else if is_p2x4_4dw1 {
+            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● Head &amp; Dorsal Fin (Cys Disulfides)</text>"##);
+            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Left/Right Flipper Domains</text>"##);
+            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● TM1–TM2 Pore Vestibule</text>"##);
+            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Orthosteric ATP Cleft (Arg298 / Lys316)</text>"##);
         } else if is_universal_ae || is_non_heme {
             svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● P-Loop / Switch I (Thr24 Mg²⁺)</text>"##);
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● C-Term / Switch Core</text>"##);
@@ -4518,6 +4524,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Chloride Ion (CL A 801) &amp; Ser398–Oγ Anion Coordination (3.54 Å)</text>"##);
             } else if is_obp3_4z39 {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Glycerol Ligand (GOL A 201, 6 Atoms) &amp; Thr7/Thr27–Oγ1 Anchor</text>"##);
+            } else if is_p2x4_4dw1 {
+                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound ATP Agonist (ATP A 508, 31 Atoms) &amp; Arg298–O2G Salt Bridge</text>"##);
             } else {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site GDP (28 Atoms) + Mg²⁺ A 221 &amp; Thr24–Oγ1 Bond</text>"##);
             }
@@ -4590,6 +4598,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     "TM3–TM10 Helical Dipole (Ser396–Leu397–Ser398) &amp; Chloride Cavity"
                 } else if is_obp3_4z39 {
                     "6-Cysteine OBP3 Hydrophobic (E)-β-Farnesene Cavity &amp; Thr7/Thr27 Rim"
+                } else if is_p2x4_4dw1 {
+                    "P2X4 Orthosteric ATP Cleft (Arg298 / Lys316 / Asn296) &amp; Pore-Gating Vestibule"
                 } else {
                     "P-Loop Walker A (GDGGTGKT) &amp; Switch II (DTAGQE)"
                 }
@@ -4713,7 +4723,7 @@ fn render_bemisia_fig5_selection_and_sweep(
                     mx, my, rad, mx, my + 2.3, metal_lbl
                 ));
             }
-            if (is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19 || is_prestin_7lgu || is_obp3_4z39) && thr24_pill_info.is_none() {
+            if (is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19 || is_prestin_7lgu || is_obp3_4z39 || is_p2x4_4dw1) && thr24_pill_info.is_none() {
                 if let Some((sgx, sgy, sgz, cys_num, nz_dist)) = pdb.proximal_cys_sg {
                     let og_raw = proj_lig(sgx, sgy, sgz);
                     let ox = og_raw.0.clamp(1136.0, 1290.0);
@@ -4722,14 +4732,18 @@ fn render_bemisia_fig5_selection_and_sweep(
                         r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="2.6" stroke-dasharray="3,2"/>"##,
                         h_cx, h_cy, ox, oy
                     ));
-                    let atom_lbl = if is_prestin_7lgu || is_obp3_4z39 {
+                    let atom_lbl = if is_p2x4_4dw1 {
+                        "NH2"
+                    } else if is_prestin_7lgu || is_obp3_4z39 {
                         "Oγ"
                     } else if is_pipt_4j05 {
                         "Nδ"
                     } else {
                         "Nζ"
                     };
-                    let (a_fill, a_stroke) = if is_prestin_7lgu || is_obp3_4z39 {
+                    let (a_fill, a_stroke) = if is_p2x4_4dw1 {
+                        ("#2563eb", "#1e3a8a")
+                    } else if is_prestin_7lgu || is_obp3_4z39 {
                         ("#dc2626", "#7f1d1d")
                     } else {
                         ("#2563eb", "#1e3a8a")
@@ -4764,6 +4778,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     format!("Ser398 (ORF {}) Oγ–Cl⁻ = {:.2} Å", cys_num, mg_dist)
                 } else if is_obp3_4z39 {
                     format!("Thr27 (ORF {}) Oγ1–GOL = {:.2} Å", cys_num, mg_dist)
+                } else if is_p2x4_4dw1 {
+                    format!("Arg298 (ORF {}) NH2–ATP = {:.2} Å", cys_num, mg_dist)
                 } else {
                     format!("Thr24 (ORF {}) Oγ1–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
                 };
@@ -4786,6 +4802,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Chloride Ion (Cl⁻ A 801)  ● Ser398 Oγ Donor  ● TM3–TM10 Helical Dipole Cavity</text>"##);
             } else if is_obp3_4z39 {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Glycerol C1–C3  ● Hydroxyl O1–O3  ● Thr27 Oγ1 H-Bond  ● 6-Cys Hydrophobic Funnel</text>"##);
+            } else if is_p2x4_4dw1 {
+                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● ATP Triphosphate P  ● Ribose/Phosphate O⁻  ● Adenine N  ● Arg298 NH2 Salt Bridge</text>"##);
             } else {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺  ● α/β-PO₄ P  ● Guanine N  ● Phosphate/Ribose O⁻  ● Thr24 Oγ1</text>"##);
             }
@@ -4992,6 +5010,8 @@ fn render_bemisia_fig5_selection_and_sweep(
             (pdb.template_pdb_code.split(" (").next().unwrap_or("7LGU Chain A"), "Cl⁻")
         } else if is_obp3_4z39 {
             (pdb.template_pdb_code.split(" (").next().unwrap_or("4Z39 Chain A"), "GOL")
+        } else if is_p2x4_4dw1 {
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("4DW1 Chain A"), "ATP")
         } else if is_non_heme {
             (pdb.template_pdb_code.split(" (").next().unwrap_or("1BYU_A"), "GDP/MG")
         } else if is_bacterial {
@@ -5019,6 +5039,7 @@ fn render_bemisia_fig5_selection_and_sweep(
             Some(p) if is_rh1_1u19 => format!(" | Lys296 Nζ=C15 = {:.2} Å", p.4),
             Some(p) if is_prestin_7lgu => format!(" | Ser398 Oγ–Cl⁻ = {:.2} Å", p.4),
             Some(p) if is_obp3_4z39 => format!(" | Thr27 Oγ1–GOL = {:.2} Å", p.4),
+            Some(p) if is_p2x4_4dw1 => format!(" | Arg298 NH2–ATP = {:.2} Å", p.4),
             Some(p) if is_non_heme => format!(" | Mg²⁺–Oγ1 = {:.2} Å", p.4),
             Some(p) => format!(" | Fe–Sγ = {:.2} Å", p.4),
             None => String::new(),
@@ -6079,6 +6100,7 @@ fn generate_bemisia_supplemental_alignview_snapshots(
     let is_rh1_s1 = theme.supp_s1_source.contains("RH1") || theme.supp_s1_title.contains("RH1");
     let is_prestin_s1 = theme.supp_s1_source.contains("SLC26A5") || theme.supp_s1_title.contains("Prestin");
     let is_obp3_s1 = theme.supp_s1_source.contains("OBP3") || theme.supp_s1_title.contains("OBP3");
+    let is_p2x4_s1 = theme.supp_s1_source.contains("P2RX4") || theme.supp_s1_title.contains("P2X4");
     let is_18s_s2 = theme.supp_s2_title.contains("18S") || theme.supp_s2_source.contains("18S");
     let is_vert_mito2_s3 = theme.supp_s3_title.contains("Code 2")
         || theme.supp_s3_source.contains("Code 2")
@@ -6122,6 +6144,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             &["GISTG", "VLGDL", "FAMLAA", "PVFGL", "SLSV", "GYQVDG"]
         } else if is_obp3_s1 {
             &["CLMKCMI", "CMITKLG", "ACNASED", "FTTEQID", "KLGLLN", "CLMKC", "ACNAS"]
+        } else if is_p2x4_s1 {
+            &["NFTILIK", "KGKIV", "TCEV", "NFRKY", "KYYEK", "RCRVL", "AFNFR"]
         } else {
             &["PFGDGPRNCIG", "FGDGPRNCIG", "GPRLC", "GPRNC", "GPRMC", "FGDGP", "GKRNC", "GPRSC", "GPRIC", "GPRAC", "FGAGP", "FGEGP", "FSAGP", "FGGGP"]
         };
@@ -6133,9 +6157,9 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         );
         // Remove duplicate generic G-x-G-x-x-G, spurious heme/histidine auto-annotations, or overlapping Conserved Core anchors around the focal catalytic motif
         ws.features.retain(|f| {
-            !((is_universal_ae || is_col4_s1 || is_rh1_s1 || is_prestin_s1 || is_obp3_s1) && f.feature_id.starts_with("MOTIF-HEME-"))
-                && !((is_col4_s1 || is_rh1_s1 || is_prestin_s1 || is_obp3_s1) && f.feature_id.starts_with("MOTIF-GXGXXG-"))
-                && !((is_prestin_s1 || is_obp3_s1) && f.feature_id.starts_with("MOTIF-HIS-"))
+            !((is_universal_ae || is_col4_s1 || is_rh1_s1 || is_prestin_s1 || is_obp3_s1 || is_p2x4_s1) && f.feature_id.starts_with("MOTIF-HEME-"))
+                && !((is_col4_s1 || is_rh1_s1 || is_prestin_s1 || is_obp3_s1 || is_p2x4_s1) && f.feature_id.starts_with("MOTIF-GXGXXG-"))
+                && !((is_prestin_s1 || is_obp3_s1 || is_p2x4_s1) && f.feature_id.starts_with("MOTIF-HIS-"))
                 && !(f.feature_type != "Locus_Overview"
                     && f.start_col_1based <= m_e1.saturating_add(2)
                     && f.end_col_1based.saturating_add(2) >= m_s1)
@@ -6153,6 +6177,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "SLC26A5-TM10-CL".to_string()
                 } else if is_obp3_s1 {
                     "OBP3-CYS-FUNNEL".to_string()
+                } else if is_p2x4_s1 {
+                    "P2X4-ATP-CLEFT".to_string()
                 } else {
                     "CYP450-HEME".to_string()
                 },
@@ -6169,6 +6195,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Prestin TM3–TM10 Anion Pocket & Ser398 Motif (PDB 7LGU)".to_string()
                 } else if is_obp3_s1 {
                     "OBP3 6-Cys Disulfide Core (PDB 4Z39)".to_string()
+                } else if is_p2x4_s1 {
+                    "P2X4 ATP-Binding Cleft (PDB 4DW1)".to_string()
                 } else {
                     "Heme-Thiolate Cys-Loop (PFGDGPRNCIG)".to_string()
                 },
@@ -6189,6 +6217,8 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "Conserved TM3–TM10 helical dipole & Ser398 chloride-coordinating electromotive core (7LGU 2.30 A)".to_string()
                 } else if is_obp3_s1 {
                     "Conserved Cys17-44 / Cys40-101 / Cys86-110 disulfide fold & Thr7/Thr27 pocket (4Z39 1.30 A)".to_string()
+                } else if is_p2x4_s1 {
+                    "Conserved orthosteric ATP-binding Arg298/Lys316/Asn296 & disulfide fold (4DW1 2.80 A)".to_string()
                 } else {
                     "Proximal Cys axial thiolate coordinating catalytic Fe3+ (2.35 A)".to_string()
                 },
@@ -6227,6 +6257,11 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         } else if is_obp3_s1 {
             format!(
                 "runie-align-view | {} OBP3 6-Cys Disulfide & Pocket Window ({}..{} bp, Standard Code 1)",
+                theme.supp_s1_title, s1, e1
+            )
+        } else if is_p2x4_s1 {
+            format!(
+                "runie-align-view | {} P2X4 ATP-Cleft Window ({}..{} bp, Standard Code 1)",
                 theme.supp_s1_title, s1, e1
             )
         } else {

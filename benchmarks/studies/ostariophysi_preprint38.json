@@ -1,0 +1,1136 @@
+{
+  "study_slug": "ostariophysi-radiation-phylogenomics",
+  "fig_prefix": "ostariophysi-radiation",
+  "run_id": "runie-native-ostariophysi-radiation-38",
+  "preprint_slug": "ostariophysi-radiation-preprint",
+  "discovery_slug": "ostariophysi-radiation-phylogenomics",
+  "validation_set_id": "VAL-SET-077-OSTARIOPHYSI-RADIATION",
+  "preprint_label": "PREPRINT-38",
+  "preprint_version": "1.0.0",
+  "concept_doi": "",
+  "remediation_note": "",
+  "telemetry_filename": "ostariophysi-radiation-telemetry.json",
+  "companion_label": "Lab Discovery #153",
+  "title": "Mesozoic Radiation of Ostariophysi via 35-Locus Partitioned Phylogenomics, P2X4 (PDB 4DW1) ATP-Cleft Modeling, and Weberian-Electrogenic Adaptation",
+  "subtitle_prefix": "24-Locus Conserved & Functional Nuclear Exons + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "category": "Ichthyological Phylogenomics, Weberian Sensory Evolution & Electrogenic Channel Diversification",
+  "read_time": "26 min read",
+  "complexity": "High (Graduate Phylogenomics & Comparative Evolutionary Genomics)",
+  "taxonomic_scope": "Teleost & Clupeomorpha Outgroups [A] + Gonorynchiformes (Anotophysi) [B] + Cyprinoidei [C] + Cobitoidei & Gyrinocheilidae [D] + Characiformes [E] + Gymnotiformes [F] + Siluriformes [G]",
+  "genetic_code_table": 2,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": true,
+  "enable_genome_cds_extraction": true,
+  "reference_protein_species": "Danio rerio",
+  "keep_raw_genomes": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/ostariophysi_preprint38_design.json",
+  "cache_subdir": "ostariophysi_radiation_val_077",
+  "seqnet_sqlite_name": "seqnet_ostariophysi_radiation_077.sqlite",
+  "nexus_filename": "ostariophysi_radiation_64taxa.nex",
+  "supermatrix_fasta_name": "ostariophysi_radiation_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "ost38_mito_A",
+      "query": "(\"Scleropages formosus\"[Organism] OR \"Salmo salar\"[Organism] OR \"Esox lucius\"[Organism] OR \"Clupea harengus\"[Organism] OR \"Alosa sapidissima\"[Organism] OR \"Sardina pilchardus\"[Organism] OR \"Engraulis encrasicolus\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 20,
+      "min_bp": 15500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_A_denticeps",
+      "query": "\"Denticeps clupeoides\"[Organism] AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 3,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_B",
+      "query": "(\"Chanos chanos\"[Organism] OR \"Gonorynchus greyi\"[Organism] OR \"Phractolaemus ansorgii\"[Organism] OR \"Grasseichthys gabonensis\"[Organism] OR \"Parakneria cameronensis\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 18,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_B_gonorynchus_abbr",
+      "query": "\"Gonorynchus abbreviatus\"[Organism] AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 2,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_C",
+      "query": "(\"Danio rerio\"[Organism] OR \"Danionella dracula\"[Organism] OR \"Cyprinus carpio\"[Organism] OR \"Carassius auratus\"[Organism] OR \"Sinocyclocheilus anshuiensis\"[Organism] OR \"Labeo rohita\"[Organism] OR \"Puntigrus tetrazona\"[Organism] OR \"Pimephales promelas\"[Organism] OR \"Ctenopharyngodon idella\"[Organism] OR \"Megalobrama amblycephala\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 24,
+      "min_bp": 15500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_D",
+      "query": "(\"Myxocyprinus asiaticus\"[Organism] OR \"Xyrauchen texanus\"[Organism] OR \"Misgurnus anguillicaudatus\"[Organism] OR \"Paramisgurnus dabryanus\"[Organism] OR \"Triplophysa rosa\"[Organism] OR \"Triplophysa dalaica\"[Organism] OR \"Barbatula barbatula\"[Organism] OR \"Gyrinocheilus aymonieri\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 24,
+      "min_bp": 15500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_E",
+      "query": "(\"Astyanax mexicanus\"[Organism] OR \"Pygocentrus nattereri\"[Organism] OR \"Colossoma macropomum\"[Organism] OR \"Salminus brasiliensis\"[Organism] OR \"Hoplias malabaricus\"[Organism] OR \"Phenacogrammus interruptus\"[Organism] OR \"Distichodus sexfasciatus\"[Organism] OR \"Citharinus gibbosus\"[Organism] OR \"Piaractus mesopotamicus\"[Organism] OR \"Paracheirodon innesi\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 24,
+      "min_bp": 15500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_F",
+      "query": "(\"Electrophorus voltai\"[Organism] OR \"Brachyhypopomus occidentalis\"[Organism] OR \"Gymnotus sylvius\"[Organism] OR \"Sternopygus dariensis\"[Organism] OR \"Eigenmannia vicentespelaea\"[Organism] OR \"Apteronotus magdalenensis\"[Organism] OR \"Gymnorhamphichthys rondoni\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 20,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_F_electrophorus",
+      "query": "\"Electrophorus electricus\"[Organism] AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 2,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_F_brachyhypopomus",
+      "query": "\"Brachyhypopomus gauderio\"[Organism] AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 2,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_F_apteronotus",
+      "query": "\"Apteronotus albifrons\"[Organism] AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 3,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ost38_mito_G",
+      "query": "(\"Ictalurus punctatus\"[Organism] OR \"Ictalurus furcatus\"[Organism] OR \"Pangasianodon hypophthalmus\"[Organism] OR \"Clarias gariepinus\"[Organism] OR \"Neoarius graeffei\"[Organism] OR \"Tachysurus fulvidraco\"[Organism] OR \"Tachysurus vachellii\"[Organism] OR \"Hemibagrus wyckioides\"[Organism] OR \"Silurus meridionalis\"[Organism] OR \"Silurus aristotelis\"[Organism] OR \"Pterygoplichthys disjunctivus\"[Organism] OR \"Trichomycterus rosablanca\"[Organism]) AND mitochondrion[Filter] AND 15500:18500[SLEN]",
+      "target_n": 26,
+      "min_bp": 15500,
+      "max_bp": 18500
+    }
+  ],
+  "fallback_mito_accessions": [],
+  "s4_banner_title": "Otocephala & Ostariophysi Radiation",
+  "anchor_species": "Danio rerio",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": false,
+  "coverage_gate_floor_ratio": 0.80,
+  "coverage_gate_min_otus_per_sector": 2,
+  "locus_defs": [
+    { "canonical": "univ_rpb1", "display_name": "RPB1/POLR2A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 800, "max_bp": 6500, "min_taxa": 16, "min_aa": 200, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "univ_rpb2", "display_name": "RPB2/POLR2B", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 4500, "min_taxa": 16, "min_aa": 180, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "univ_ef2", "display_name": "EF2/EEF2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 750, "max_bp": 3400, "min_taxa": 16, "min_aa": 200, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "univ_vmaA", "display_name": "VMA1/ATP6V1A", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2800, "min_taxa": 14, "min_aa": 160, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "univ_rad51", "display_name": "RAD51", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 2000, "min_taxa": 14, "min_aa": 130, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "univ_eif5b", "display_name": "EIF5B", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 4500, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.70, "min_dayhoff6_sim": 0.80 },
+    { "canonical": "univ_rpl3", "display_name": "RPL3/uL3", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 1900, "min_taxa": 14, "min_aa": 140, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "univ_fen1", "display_name": "FEN1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 550, "max_bp": 1800, "min_taxa": 14, "min_aa": 150, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "univ_pcna", "display_name": "PCNA", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 1400, "min_taxa": 14, "min_aa": 130, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "univ_mcm7", "display_name": "MCM7", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 3000, "min_taxa": 14, "min_aa": 250, "min_aa_identity": 0.72, "min_dayhoff6_sim": 0.82 },
+    { "canonical": "RAG1", "display_name": "RAG1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 4200, "min_taxa": 16, "min_aa": 180, "min_aa_identity": 0.55, "min_dayhoff6_sim": 0.68 },
+    { "canonical": "RAG2", "display_name": "RAG2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 2400, "min_taxa": 16, "min_aa": 140, "min_aa_identity": 0.55, "min_dayhoff6_sim": 0.68 },
+    { "canonical": "P2RX4", "display_name": "P2RX4", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2600, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.55, "min_dayhoff6_sim": 0.68 },
+    { "canonical": "SLC26A5", "display_name": "SLC26A5 (Prestin)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1100, "max_bp": 3600, "min_taxa": 14, "min_aa": 320, "min_aa_identity": 0.58, "min_dayhoff6_sim": 0.70 },
+    { "canonical": "SCN4AA", "display_name": "SCN4AA (Nav1.4a)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1400, "max_bp": 7000, "min_taxa": 14, "min_aa": 420, "min_aa_identity": 0.58, "min_dayhoff6_sim": 0.70 },
+    { "canonical": "BMP2", "display_name": "BMP2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 2400, "min_taxa": 14, "min_aa": 150, "min_aa_identity": 0.58, "min_dayhoff6_sim": 0.70 },
+    { "canonical": "FOXP2", "display_name": "FOXP2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 3200, "min_taxa": 14, "min_aa": 280, "min_aa_identity": 0.65, "min_dayhoff6_sim": 0.75 },
+    { "canonical": "CDH23", "display_name": "CDH23", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 12000, "min_taxa": 14, "min_aa": 350, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.72 },
+    { "canonical": "TMC1", "display_name": "TMC1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1000, "max_bp": 3600, "min_taxa": 14, "min_aa": 300, "min_aa_identity": 0.60, "min_dayhoff6_sim": 0.72 },
+    { "canonical": "HOXD13", "display_name": "HOXD13", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 2000, "min_taxa": 14, "min_aa": 150, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.74 },
+    { "canonical": "TBX5", "display_name": "TBX5", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 2600, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.74 },
+    { "canonical": "GHR", "display_name": "GHR", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2800, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.52, "min_dayhoff6_sim": 0.66 },
+    { "canonical": "IGF1R", "display_name": "IGF1R", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1200, "max_bp": 5500, "min_taxa": 14, "min_aa": 350, "min_aa_identity": 0.62, "min_dayhoff6_sim": 0.74 },
+    { "canonical": "TP53", "display_name": "TP53", "is_protein_coding": true, "is_nuclear": true, "min_bp": 500, "max_bp": 2200, "min_taxa": 14, "min_aa": 160, "min_aa_identity": 0.56, "min_dayhoff6_sim": 0.68 },
+    { "canonical": "COI", "display_name": "COX1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1700, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "COII", "display_name": "COX2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 900, "min_taxa": 20, "min_aa": 80 },
+    { "canonical": "COIII", "display_name": "COX3", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 950, "min_taxa": 20, "min_aa": 80 },
+    { "canonical": "CYTB", "display_name": "CYTB", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1350, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "ND1", "display_name": "ND1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1150, "min_taxa": 20, "min_aa": 90 },
+    { "canonical": "ND2", "display_name": "ND2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1250, "min_taxa": 20, "min_aa": 90 },
+    { "canonical": "ND4", "display_name": "ND4", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1600, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "ND5", "display_name": "ND5", "is_protein_coding": true, "is_nuclear": false, "min_bp": 350, "max_bp": 2000, "min_taxa": 20, "min_aa": 110 },
+    { "canonical": "ATP6", "display_name": "ATP6", "is_protein_coding": true, "is_nuclear": false, "min_bp": 200, "max_bp": 900, "min_taxa": 18, "min_aa": 60 },
+    { "canonical": "rrnS_12S", "display_name": "12S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 180, "max_bp": 1200, "min_taxa": 18, "min_aa": 70 },
+    { "canonical": "rrnL_16S", "display_name": "16S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 220, "max_bp": 1800, "min_taxa": 18, "min_aa": 70 }
+  ],
+  "species_slots": [
+    { "tip_code": "A:T001", "sector_code": "[A] Teleostei & Clupeomorpha Outgroups", "family": "Osteoglossidae", "species": "Scleropages formosus", "synonyms": [] },
+    { "tip_code": "A:T002", "sector_code": "[A] Teleostei & Clupeomorpha Outgroups", "family": "Salmonidae", "species": "Salmo salar", "synonyms": [] },
+    { "tip_code": "A:T003", "sector_code": "[A] Teleostei & Clupeomorpha Outgroups", "family": "Esocidae", "species": "Esox lucius", "synonyms": [] },
+    { "tip_code": "A:T004", "sector_code": "[A] Teleostei & Clupeomorpha Outgroups", "family": "Denticipitidae", "species": "Denticeps clupeoides", "synonyms": [] },
+    { "tip_code": "A:T005", "sector_code": "[A] Teleostei & Clupeomorpha Outgroups", "family": "Clupeidae", "species": "Clupea harengus", "synonyms": [] },
+    { "tip_code": "A:T006", "sector_code": "[A] Teleostei & Clupeomorpha Outgroups", "family": "Alosidae", "species": "Alosa sapidissima", "synonyms": [] },
+    { "tip_code": "A:T007", "sector_code": "[A] Teleostei & Clupeomorpha Outgroups", "family": "Alosidae", "species": "Sardina pilchardus", "synonyms": [] },
+    { "tip_code": "A:T008", "sector_code": "[A] Teleostei & Clupeomorpha Outgroups", "family": "Engraulidae", "species": "Engraulis encrasicolus", "synonyms": [] },
+    { "tip_code": "B:T009", "sector_code": "[B] Anotophysi: Gonorynchiformes", "family": "Chanidae", "species": "Chanos chanos", "synonyms": [] },
+    { "tip_code": "B:T010", "sector_code": "[B] Anotophysi: Gonorynchiformes", "family": "Gonorynchidae", "species": "Gonorynchus abbreviatus", "synonyms": [], "genome_accession": "GCA_054828645.1" },
+    { "tip_code": "B:T011", "sector_code": "[B] Anotophysi: Gonorynchiformes", "family": "Gonorynchidae", "species": "Gonorynchus greyi", "synonyms": [] },
+    { "tip_code": "B:T012", "sector_code": "[B] Anotophysi: Gonorynchiformes", "family": "Phractolaemidae", "species": "Phractolaemus ansorgii", "synonyms": [] },
+    { "tip_code": "B:T013", "sector_code": "[B] Anotophysi: Gonorynchiformes", "family": "Kneriidae", "species": "Grasseichthys gabonensis", "synonyms": [] },
+    { "tip_code": "B:T014", "sector_code": "[B] Anotophysi: Gonorynchiformes", "family": "Kneriidae", "species": "Parakneria cameronensis", "synonyms": [] },
+    { "tip_code": "C:T015", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Danionidae", "species": "Danio rerio", "synonyms": [] },
+    { "tip_code": "C:T016", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Danionidae", "species": "Danionella dracula", "synonyms": ["Danionella cerebrum"] },
+    { "tip_code": "C:T017", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Cyprinidae", "species": "Cyprinus carpio", "synonyms": [] },
+    { "tip_code": "C:T018", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Cyprinidae", "species": "Carassius auratus", "synonyms": [] },
+    { "tip_code": "C:T019", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Cyprinidae", "species": "Sinocyclocheilus anshuiensis", "synonyms": [] },
+    { "tip_code": "C:T020", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Cyprinidae", "species": "Labeo rohita", "synonyms": [] },
+    { "tip_code": "C:T021", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Cyprinidae", "species": "Puntigrus tetrazona", "synonyms": [] },
+    { "tip_code": "C:T022", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Leuciscidae", "species": "Pimephales promelas", "synonyms": [] },
+    { "tip_code": "C:T023", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Xenocyprididae", "species": "Ctenopharyngodon idella", "synonyms": [] },
+    { "tip_code": "C:T024", "sector_code": "[C] Otophysi: Cypriniformes Cyprinoidei", "family": "Xenocyprididae", "species": "Megalobrama amblycephala", "synonyms": [] },
+    { "tip_code": "D:T025", "sector_code": "[D] Otophysi: Cypriniformes Cobitoidei", "family": "Catostomidae", "species": "Myxocyprinus asiaticus", "synonyms": [] },
+    { "tip_code": "D:T026", "sector_code": "[D] Otophysi: Cypriniformes Cobitoidei", "family": "Catostomidae", "species": "Xyrauchen texanus", "synonyms": [] },
+    { "tip_code": "D:T027", "sector_code": "[D] Otophysi: Cypriniformes Cobitoidei", "family": "Cobitidae", "species": "Misgurnus anguillicaudatus", "synonyms": [] },
+    { "tip_code": "D:T028", "sector_code": "[D] Otophysi: Cypriniformes Cobitoidei", "family": "Cobitidae", "species": "Paramisgurnus dabryanus", "synonyms": [] },
+    { "tip_code": "D:T029", "sector_code": "[D] Otophysi: Cypriniformes Cobitoidei", "family": "Nemacheilidae", "species": "Triplophysa rosa", "synonyms": [] },
+    { "tip_code": "D:T030", "sector_code": "[D] Otophysi: Cypriniformes Cobitoidei", "family": "Nemacheilidae", "species": "Triplophysa dalaica", "synonyms": [] },
+    { "tip_code": "D:T031", "sector_code": "[D] Otophysi: Cypriniformes Cobitoidei", "family": "Nemacheilidae", "species": "Barbatula barbatula", "synonyms": [] },
+    { "tip_code": "D:T032", "sector_code": "[D] Otophysi: Cypriniformes Cobitoidei", "family": "Gyrinocheilidae", "species": "Gyrinocheilus aymonieri", "synonyms": [] },
+    { "tip_code": "E:T033", "sector_code": "[E] Otophysi: Characiformes", "family": "Characidae", "species": "Astyanax mexicanus", "synonyms": [] },
+    { "tip_code": "E:T034", "sector_code": "[E] Otophysi: Characiformes", "family": "Serrasalmidae", "species": "Pygocentrus nattereri", "synonyms": [] },
+    { "tip_code": "E:T035", "sector_code": "[E] Otophysi: Characiformes", "family": "Serrasalmidae", "species": "Colossoma macropomum", "synonyms": [] },
+    { "tip_code": "E:T036", "sector_code": "[E] Otophysi: Characiformes", "family": "Bryconidae", "species": "Salminus brasiliensis", "synonyms": [] },
+    { "tip_code": "E:T037", "sector_code": "[E] Otophysi: Characiformes", "family": "Erythrinidae", "species": "Hoplias malabaricus", "synonyms": [] },
+    { "tip_code": "E:T038", "sector_code": "[E] Otophysi: Characiformes", "family": "Alestidae", "species": "Phenacogrammus interruptus", "synonyms": [], "genome_accession": "GCA_062099761.1" },
+    { "tip_code": "E:T039", "sector_code": "[E] Otophysi: Characiformes", "family": "Distichodontidae", "species": "Distichodus sexfasciatus", "synonyms": [], "genome_accession": "GCA_062099717.1" },
+    { "tip_code": "E:T040", "sector_code": "[E] Otophysi: Characiformes", "family": "Citharinidae", "species": "Citharinus gibbosus", "synonyms": [], "genome_accession": "GCA_056644775.1" },
+    { "tip_code": "E:T041", "sector_code": "[E] Otophysi: Characiformes", "family": "Serrasalmidae", "species": "Piaractus mesopotamicus", "synonyms": [] },
+    { "tip_code": "E:T042", "sector_code": "[E] Otophysi: Characiformes", "family": "Characidae", "species": "Paracheirodon innesi", "synonyms": [] },
+    { "tip_code": "F:T043", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Gymnotidae", "species": "Electrophorus electricus", "synonyms": [] },
+    { "tip_code": "F:T044", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Hypopomidae", "species": "Brachyhypopomus gauderio", "synonyms": [] },
+    { "tip_code": "F:T045", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Apteronotidae", "species": "Apteronotus albifrons", "synonyms": [], "genome_accession": "GCA_062051544.1" },
+    { "tip_code": "F:T046", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Gymnotidae", "species": "Electrophorus voltai", "synonyms": [] },
+    { "tip_code": "F:T047", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Hypopomidae", "species": "Brachyhypopomus occidentalis", "synonyms": [] },
+    { "tip_code": "F:T048", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Gymnotidae", "species": "Gymnotus sylvius", "synonyms": [] },
+    { "tip_code": "F:T049", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Sternopygidae", "species": "Sternopygus dariensis", "synonyms": [] },
+    { "tip_code": "F:T050", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Sternopygidae", "species": "Eigenmannia vicentespelaea", "synonyms": [] },
+    { "tip_code": "F:T051", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Apteronotidae", "species": "Apteronotus magdalenensis", "synonyms": [] },
+    { "tip_code": "F:T052", "sector_code": "[F] Otophysi: Gymnotiformes", "family": "Rhamphichthyidae", "species": "Gymnorhamphichthys rondoni", "synonyms": [] },
+    { "tip_code": "G:T053", "sector_code": "[G] Otophysi: Siluriformes", "family": "Ictaluridae", "species": "Ictalurus punctatus", "synonyms": [] },
+    { "tip_code": "G:T054", "sector_code": "[G] Otophysi: Siluriformes", "family": "Ictaluridae", "species": "Ictalurus furcatus", "synonyms": [] },
+    { "tip_code": "G:T055", "sector_code": "[G] Otophysi: Siluriformes", "family": "Pangasiidae", "species": "Pangasianodon hypophthalmus", "synonyms": [] },
+    { "tip_code": "G:T056", "sector_code": "[G] Otophysi: Siluriformes", "family": "Clariidae", "species": "Clarias gariepinus", "synonyms": [] },
+    { "tip_code": "G:T057", "sector_code": "[G] Otophysi: Siluriformes", "family": "Ariidae", "species": "Neoarius graeffei", "synonyms": [] },
+    { "tip_code": "G:T058", "sector_code": "[G] Otophysi: Siluriformes", "family": "Bagridae", "species": "Tachysurus fulvidraco", "synonyms": [] },
+    { "tip_code": "G:T059", "sector_code": "[G] Otophysi: Siluriformes", "family": "Bagridae", "species": "Tachysurus vachellii", "synonyms": [] },
+    { "tip_code": "G:T060", "sector_code": "[G] Otophysi: Siluriformes", "family": "Bagridae", "species": "Hemibagrus wyckioides", "synonyms": [] },
+    { "tip_code": "G:T061", "sector_code": "[G] Otophysi: Siluriformes", "family": "Siluridae", "species": "Silurus meridionalis", "synonyms": [] },
+    { "tip_code": "G:T062", "sector_code": "[G] Otophysi: Siluriformes", "family": "Siluridae", "species": "Silurus aristotelis", "synonyms": [] },
+    { "tip_code": "G:T063", "sector_code": "[G] Otophysi: Siluriformes", "family": "Loricariidae", "species": "Pterygoplichthys disjunctivus", "synonyms": [], "genome_accession": "GCA_059309555.1" },
+    { "tip_code": "G:T064", "sector_code": "[G] Otophysi: Siluriformes", "family": "Trichomycteridae", "species": "Trichomycterus rosablanca", "synonyms": [] }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "ATP-Gated Ion Channel Receptor (P2RX4 / PDB 4DW1)",
+      "physiological_role": "Trimeric extracellular-ATP-gated cation channel mediating mechanosensory, branchial, and neuro-inflammatory signaling across teleost lineages",
+      "gene_symbol": "P2RX4",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Danio rerio\"[Organism] OR \"Cyprinus carpio\"[Organism] OR \"Carassius auratus\"[Organism] OR \"Labeo rohita\"[Organism] OR \"Pimephales promelas\"[Organism] OR \"Ctenopharyngodon idella\"[Organism] OR \"Misgurnus anguillicaudatus\"[Organism] OR \"Astyanax mexicanus\"[Organism] OR \"Pygocentrus nattereri\"[Organism] OR \"Colossoma macropomum\"[Organism] OR \"Electrophorus electricus\"[Organism] OR \"Ictalurus punctatus\"[Organism] OR \"Pangasianodon hypophthalmus\"[Organism] OR \"Clarias gariepinus\"[Organism] OR \"Chanos chanos\"[Organism] OR \"Clupea harengus\"[Organism]) AND (P2RX4[Gene] OR P2RX4A[Gene] OR \"P2X purinoceptor 4\"[Title]) AND biomol_mrna[PROP] AND 900:2800[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Ostariophysi[Organism]) AND (P2RX4[Gene] OR P2RX4A[Gene] OR \"P2X purinoceptor 4\"[Title]) AND biomol_mrna[PROP] AND 900:2800[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Teleostei[Organism]) AND (P2RX4[Gene] OR P2RX4A[Gene] OR \"P2X purinoceptor 4\"[Title]) AND biomol_mrna[PROP] AND 900:2800[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "ost38_fam01_p2rx4_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 2800,
+        "max_domain_bp": 1400,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Danio rerio",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.42,
+        "min_consensus_dayhoff6_sim": 0.58
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Inner-Ear Hair-Cell Motor Prestin (SLC26A5)",
+      "physiological_role": "Outer-ear and saccule/lagena anion-sensing motor co-evolving with Weberian ossicle high-frequency acoustic sensitivity across Otophysi",
+      "gene_symbol": "SLC26A5",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Danio rerio\"[Organism] OR \"Cyprinus carpio\"[Organism] OR \"Carassius auratus\"[Organism] OR \"Sinocyclocheilus anshuiensis\"[Organism] OR \"Ctenopharyngodon idella\"[Organism] OR \"Triplophysa rosa\"[Organism] OR \"Astyanax mexicanus\"[Organism] OR \"Pygocentrus nattereri\"[Organism] OR \"Electrophorus electricus\"[Organism] OR \"Ictalurus punctatus\"[Organism] OR \"Pangasianodon hypophthalmus\"[Organism] OR \"Clarias gariepinus\"[Organism] OR \"Chanos chanos\"[Organism] OR \"Clupea harengus\"[Organism]) AND SLC26A5[Gene] AND biomol_mrna[PROP] AND 1600:4800[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Ostariophysi[Organism]) AND SLC26A5[Gene] AND biomol_mrna[PROP] AND 1600:4800[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Teleostei[Organism]) AND SLC26A5[Gene] AND biomol_mrna[PROP] AND 1600:4800[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "ost38_fam02_slc26a5_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1400,
+        "max_bp": 4800,
+        "max_domain_bp": 2400,
+        "min_aa_len": 480,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.42,
+        "min_consensus_dayhoff6_sim": 0.58
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Electric-Organ Sodium Channel Alpha (SCN4AA / Nav1.4a)",
+      "physiological_role": "Teleost-specific WGD ohnolog repurposed from skeletal muscle into specialized electrocytes driving weakly and strongly electric discharges",
+      "gene_symbol": "SCN4AA",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Danio rerio\"[Organism] OR \"Cyprinus carpio\"[Organism] OR \"Carassius auratus\"[Organism] OR \"Ctenopharyngodon idella\"[Organism] OR \"Misgurnus anguillicaudatus\"[Organism] OR \"Astyanax mexicanus\"[Organism] OR \"Pygocentrus nattereri\"[Organism] OR \"Electrophorus electricus\"[Organism] OR \"Brachyhypopomus gauderio\"[Organism] OR \"Ictalurus punctatus\"[Organism] OR \"Pangasianodon hypophthalmus\"[Organism] OR \"Clarias gariepinus\"[Organism] OR \"Chanos chanos\"[Organism] OR \"Clupea harengus\"[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha-A\"[Title] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 4200:7500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Ostariophysi[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 4200:7500[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Teleostei[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND biomol_mrna[PROP] AND 4200:7500[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "ost38_fam03_scn4aa_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 3800,
+        "max_bp": 7500,
+        "max_domain_bp": 2400,
+        "min_aa_len": 1200,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.42,
+        "min_consensus_dayhoff6_sim": 0.58
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Weberian Ossicle Axial Morphogen (BMP2 / bmp2a)",
+      "physiological_role": "Endochondral axial growth factor patterning modified anterior vertebrae (tripus, intercalarium, scaphium, claustrum) in Otophysi",
+      "gene_symbol": "BMP2",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Danio rerio\"[Organism] OR \"Cyprinus carpio\"[Organism] OR \"Carassius auratus\"[Organism] OR \"Labeo rohita\"[Organism] OR \"Ctenopharyngodon idella\"[Organism] OR \"Misgurnus anguillicaudatus\"[Organism] OR \"Astyanax mexicanus\"[Organism] OR \"Pygocentrus nattereri\"[Organism] OR \"Electrophorus electricus\"[Organism] OR \"Ictalurus punctatus\"[Organism] OR \"Pangasianodon hypophthalmus\"[Organism] OR \"Clarias gariepinus\"[Organism] OR \"Chanos chanos\"[Organism] OR \"Clupea harengus\"[Organism]) AND (BMP2[Gene] OR BMP2A[Gene] OR BMP2B[Gene]) AND biomol_mrna[PROP] AND 900:3200[SLEN] NOT pseudogene[Title] NOT receptor[Title] NOT kinase[Title] NOT inhibitor[Title] NOT chromosome[Title]",
+        "(Ostariophysi[Organism]) AND (BMP2[Gene] OR BMP2A[Gene] OR BMP2B[Gene]) AND biomol_mrna[PROP] AND 900:3200[SLEN] NOT pseudogene[Title] NOT receptor[Title]"
+      ],
+      "fallback_queries": [
+        "(Teleostei[Organism]) AND (BMP2[Gene] OR BMP2A[Gene] OR BMP2B[Gene]) AND biomol_mrna[PROP] AND 900:3200[SLEN] NOT pseudogene[Title] NOT receptor[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "ost38_fam04_bmp2_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 3200,
+        "max_domain_bp": 1400,
+        "min_aa_len": 260,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.50,
+        "min_consensus_aa_identity": 0.42,
+        "min_consensus_dayhoff6_sim": 0.58
+      },
+      "msa_min_occ": 0.65
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "4DW1",
+    "chain_id": "A",
+    "het_resname": "ATP",
+    "het_resseq": 508,
+    "metal_resname": null,
+    "anchor_resname": "ARG",
+    "anchor_atom_name": "NH2",
+    "cys_site": 298,
+    "pdb_filename": "ostariophysi_p2rx4_4dw1.pdb",
+    "gene_symbol": "P2RX4",
+    "template_label": "4DW1 Chain A (2.80 A Danio rerio P2X4 Receptor + Ligand ATP A 508)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Arg298 / Arg{cys} NH2–O2G Salt Bridge ({fe_sg} A to ATP A 508)",
+      "Lys316 NZ & Asn296 ND2 Triphosphate Clamp (Orthosteric ATP Cleft)",
+      "Head, Dorsal Fin & Left/Right Flipper Conserved Disulfide Bridges",
+      "Arg143 & Lys69 Intersubunit Agonist-Gating Rim",
+      "TM1–TM2 Trimeric Cation Pore Vestibule"
+    ],
+    "srs1_range": [60, 100],
+    "fg_lid_range": [125, 175],
+    "i_helix_range": [210, 265],
+    "cys_loop_range": [280, 325],
+    "l_helix_range": [326, 360]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Conspecific Regional Ostariophysi mtDNA Skylines (R1-R6)",
+      "region_label": "Zebrafish (Danio rerio)",
+      "clade_lineage": "Danionidae Danio rerio",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P38-R1",
+      "locality": "Gangetic & Brahmaputra Floodplain Tributaries",
+      "cache_key": "ost38_pop_r1_drerio_coi",
+      "query": "\"Danio rerio\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Conspecific Regional Ostariophysi mtDNA Skylines (R1-R6)",
+      "region_label": "Common Carp (Cyprinus carpio)",
+      "clade_lineage": "Cyprinidae Cyprinus carpio",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P38-R2",
+      "locality": "Ponto-Caspian & East Asian River Aquaculture Basins",
+      "cache_key": "ost38_pop_r2_ccarpio_coi",
+      "query": "\"Cyprinus carpio\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Conspecific Regional Ostariophysi mtDNA Skylines (R1-R6)",
+      "region_label": "Goldfish (Carassius auratus)",
+      "clade_lineage": "Cyprinidae Carassius auratus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P38-R3",
+      "locality": "East Asian Yangtze Basins & Cosmopolitan Cultigens",
+      "cache_key": "ost38_pop_r3_cauratus_coi",
+      "query": "\"Carassius auratus\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Conspecific Regional Ostariophysi mtDNA Skylines (R1-R6)",
+      "region_label": "Mexican Tetra (Astyanax mexicanus)",
+      "clade_lineage": "Characidae Astyanax mexicanus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P38-R4",
+      "locality": "Sierra del Abra Karst Caves & Surface Rio Panuco",
+      "cache_key": "ost38_pop_r4_amexicanus_coi",
+      "query": "\"Astyanax mexicanus\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Conspecific Regional Ostariophysi mtDNA Skylines (R1-R6)",
+      "region_label": "Channel Catfish (Ictalurus punctatus)",
+      "clade_lineage": "Ictaluridae Ictalurus punctatus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P38-R5",
+      "locality": "Mississippi-Gulf Coastal Plain & Aquaculture Stocks",
+      "cache_key": "ost38_pop_r5_ipunctatus_cytb",
+      "query": "\"Ictalurus punctatus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 600:1300[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 600,
+      "max_bp": 1300
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Conspecific Regional Ostariophysi mtDNA Skylines (R1-R6)",
+      "region_label": "African Sharptooth Catfish (Clarias gariepinus)",
+      "clade_lineage": "Clariidae Clarias gariepinus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P38-R6",
+      "locality": "Pan-African Nile, Congo & Zambezi Drainages",
+      "cache_key": "ost38_pop_r6_cgariepinus_coi",
+      "query": "\"Clarias gariepinus\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Multi-Locus Ecological & Outgroup Controls (L1-L6)",
+      "region_label": "Grass Carp (Ctenopharyngodon idella)",
+      "clade_lineage": "Xenocyprididae Ctenopharyngodon idella",
+      "locus_name": "Mitochondrial CYTB (1Ne Herbivorous Cyprinid)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P38-L1",
+      "locality": "Amur-Yangtze Floodplains & Introduced Basins",
+      "cache_key": "ost38_pop_l1_cidella_cytb",
+      "query": "\"Ctenopharyngodon idella\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 600:1300[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 600,
+      "max_bp": 1300
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Multi-Locus Ecological & Outgroup Controls (L1-L6)",
+      "region_label": "Common Carp ITS1 rDNA (Cyprinus carpio)",
+      "clade_lineage": "Cyprinidae Cyprinus carpio ITS1",
+      "locus_name": "Nuclear ITS1 rDNA (4Ne Slow-Clock Control)",
+      "locus_tag": "ITS1",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0018,
+      "source_id": "P38-L2",
+      "locality": "Eurasian Nuclear rDNA Structural Control",
+      "cache_key": "ost38_pop_l2_ccarpio_its1",
+      "query": "\"Cyprinus carpio\"[Organism] AND (\"internal transcribed spacer 1\"[Title] OR ITS1[Title]) AND 250:1500[SLEN] NOT mitochondri*[Title]",
+      "fallback_query": "",
+      "min_bp": 250,
+      "max_bp": 1500
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Multi-Locus Ecological & Outgroup Controls (L1-L6)",
+      "region_label": "Electric Eel (Electrophorus electricus)",
+      "clade_lineage": "Gymnotidae Electrophorus electricus",
+      "locus_name": "Mitochondrial COX1 (1Ne Electrogenic Specialist)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P38-L3",
+      "locality": "Guiana Shield & Amazonian Blackwater Creeks",
+      "cache_key": "ost38_pop_l3_eelectricus_coi",
+      "query": "\"Electrophorus electricus\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Multi-Locus Ecological & Outgroup Controls (L1-L6)",
+      "region_label": "Pond Loach (Misgurnus anguillicaudatus)",
+      "clade_lineage": "Cobitidae Misgurnus anguillicaudatus",
+      "locus_name": "Mitochondrial CYTB (1Ne Benthic Cobitoid)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P38-L4",
+      "locality": "East Asian Paddy & Slow-Flowing Wetlands",
+      "cache_key": "ost38_pop_l4_misgurnus_cytb",
+      "query": "\"Misgurnus anguillicaudatus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 600:1300[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 600,
+      "max_bp": 1300
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Multi-Locus Ecological & Outgroup Controls (L1-L6)",
+      "region_label": "Milkfish (Chanos chanos)",
+      "clade_lineage": "Chanidae Chanos chanos",
+      "locus_name": "Mitochondrial COX1 (1Ne Anotophysi)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.013,
+      "source_id": "P38-L5",
+      "locality": "Indo-Pacific Lagoons & Euryhaline Estuaries",
+      "cache_key": "ost38_pop_l5_cchanos_coi",
+      "query": "\"Chanos chanos\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Multi-Locus Ecological & Outgroup Controls (L1-L6)",
+      "region_label": "Atlantic Herring (Clupea harengus)",
+      "clade_lineage": "Clupeidae Clupea harengus",
+      "locus_name": "Mitochondrial COX1 (1Ne Clupeomorph Outgroup)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.013,
+      "source_id": "P38-L6",
+      "locality": "North Atlantic Pelagic Spawning Stocks",
+      "cache_key": "ost38_pop_l6_charengus_coi",
+      "query": "\"Clupea harengus\"[Organism] AND (COX1[Gene] OR COI[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:1600[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1600
+    }
+  ],
+  "skyline_epochs": [
+    { "label": "Epoch 1: Mid-Pleistocene River Drainages", "age_max_ka": 180, "age_min_ka": 90, "period_label": "180-90 ka (MIS 6-5)", "ecological_context": "Interglacial river-capture corridors across Eurasian, Amazonian, and North American basins" },
+    { "label": "Epoch 2: Late Pleistocene Pluvial Shifts", "age_max_ka": 90, "age_min_ka": 40, "period_label": "90-40 ka (MIS 5-3)", "ecological_context": "Hydrological connectivity and cave-karst isolation across Astyanax and cobitid populations" },
+    { "label": "Epoch 3: Last Glacial Maximum Lowstands", "age_max_ka": 40, "age_min_ka": 16, "period_label": "40-16 ka (MIS 2/LGM)", "ecological_context": "Shelf-exposure freshwater bottlenecks in Indo-Pacific lagoons and glaciated drainages" },
+    { "label": "Epoch 4: Early Holocene Meltwater Expansion", "age_max_ka": 16, "age_min_ka": 7, "period_label": "16-7 ka (Deglaciation)", "ecological_context": "Post-glacial recolonization of northern temperate basins by cyprinids and ictalurids" },
+    { "label": "Epoch 5: Mid-Holocene Domestication & Floodplains", "age_max_ka": 7, "age_min_ka": 0.5, "period_label": "7.0-0.5 ka (Holocene)", "ecological_context": "Early carp and goldfish domestication alongside monsoonal floodplain stabilization" },
+    { "label": "Epoch 6: Modern Aquaculture & Basin Fragmentation", "age_max_ka": 0.5, "age_min_ka": 0, "period_label": "Modern (500 yr-Present)", "ecological_context": "Global aquaculture translocations vs. localized karst and blackwater habitat pressure" }
+  ],
+  "supp_s2_cohort_code": "L2",
+  "haplotype_panels": [
+    {
+      "panel_id": "Ostariophysi Visual Rhodopsin (RH1) Photic-Guild Network",
+      "fasta_filename": "cohort_ost38_rh1_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "RH1",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "ost38_hap_rh1_gono",
+          "group_label": "Gonorynchiformes & Clupeiformes",
+          "target_n": 15,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "(Gonorynchiformes[Organism] OR Clupeiformes[Organism]) AND (RHO[Gene] OR RH1[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "ost38_hap_rh1_cypr",
+          "group_label": "Cypriniformes (Cyprinoidei & Cobitoidei)",
+          "target_n": 24,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "(Danionidae[Organism] OR Cyprinidae[Organism] OR Cobitidae[Organism] OR Nemacheilidae[Organism]) AND (RHO[Gene] OR RH1[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "ost38_hap_rh1_char",
+          "group_label": "Characiformes (Surface & Cave Tetras)",
+          "target_n": 20,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "Characiformes[Organism] AND (RHO[Gene] OR RH1[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "ost38_hap_rh1_gym",
+          "group_label": "Gymnotiformes (Electric Knifefishes)",
+          "target_n": 15,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "Gymnotiformes[Organism] AND (RHO[Gene] OR RH1[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "ost38_hap_rh1_sil",
+          "group_label": "Siluriformes (Benthic Catfishes)",
+          "target_n": 20,
+          "min_bp": 450,
+          "max_bp": 2400,
+          "query": "Siluriformes[Organism] AND (RHO[Gene] OR RH1[Gene] OR rhodopsin[Title]) AND 450:2400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Ostariophysi Electrogenic Sodium Channel (SCN4AA / Nav1.4a) Network",
+      "fasta_filename": "cohort_ost38_scn4aa_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "SCN4AA",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "ost38_hap_scn4aa_gym",
+          "group_label": "Gymnotiformes (Electrogenic Specialists)",
+          "target_n": 30,
+          "min_bp": 450,
+          "max_bp": 7500,
+          "query": "Gymnotiformes[Organism] AND (SCN4AA[Gene] OR SCN4AB[Gene] OR \"sodium channel\"[Title]) AND 450:7500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "ost38_hap_scn4aa_sil",
+          "group_label": "Siluriformes (Electroreceptive Catfishes)",
+          "target_n": 24,
+          "min_bp": 450,
+          "max_bp": 7500,
+          "query": "Siluriformes[Organism] AND (SCN4AA[Gene] OR SCN4AB[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND 450:7500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "ost38_hap_scn4aa_char",
+          "group_label": "Characiformes (Non-Electrogenic Tetras)",
+          "target_n": 18,
+          "min_bp": 450,
+          "max_bp": 7500,
+          "query": "Characiformes[Organism] AND (SCN4AA[Gene] OR SCN4AB[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND 450:7500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "ost38_hap_scn4aa_cypr",
+          "group_label": "Cypriniformes & Outgroups (Skeletal Control)",
+          "target_n": 20,
+          "min_bp": 450,
+          "max_bp": 7500,
+          "query": "(Cypriniformes[Organism] OR Clupeiformes[Organism]) AND (SCN4AA[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND 450:7500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Teleostei Root (Osteoglossomorpha Scleropages [A_T001] vs. Euteleosteomorpha + Otocephala [A_T002]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Permian-Triassic Crown Teleostei split (~245-315 Ma; Near et al. 2012 PNAS / Hughes et al. 2018 PNAS / Betancur-R et al. 2017)",
+      "target_age_ma": 285.0,
+      "ci_min_ma": 245.0,
+      "ci_max_ma": 315.0,
+      "trophic_guild": "Osteoglossomorpha outgroup vs. Euteleosteomorpha and Otocephala",
+      "key_enzymes_or_loci": "35-locus nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Teleost whole-genome duplication ohnolog retention and axial divergence",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001", "A_T002", "A_T003", "A_T004", "A_T005", "A_T006", "A_T007", "A_T008",
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042",
+        "F_T043", "F_T044", "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052",
+        "G_T053", "G_T054", "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Crown Cohort Otocephala (Clupeiformes [A_T004]-[A_T008] + Ostariophysi [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Triassic-Early Jurassic Otocephala Clupeiformes-Ostariophysi divergence (~195-255 Ma; Hughes et al. 2018 PNAS / Near et al. 2012)",
+      "target_age_ma": 225.0,
+      "ci_min_ma": 195.0,
+      "ci_max_ma": 255.0,
+      "trophic_guild": "Pelagic marine herrings/anchovies vs. freshwater ostariophysan radiations",
+      "key_enzymes_or_loci": "P2RX4 (4DW1) + SLC26A5 + RPB1 + RPB2 + RAG1",
+      "ecosystem_role": "Marine-to-freshwater otophysic swim-bladder connection transition",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T004", "A_T005", "A_T006", "A_T007", "A_T008",
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042",
+        "F_T043", "F_T044", "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052",
+        "G_T053", "G_T054", "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Crown Superorder Ostariophysi (Anotophysi Gonorynchiformes [B] + Otophysi [C]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Jurassic Ostariophysi Anotophysi-Otophysi divergence (~165-225 Ma; Arcila et al. 2017 / Hughes et al. 2018)",
+      "target_age_ma": 195.0,
+      "ci_min_ma": 165.0,
+      "ci_max_ma": 225.0,
+      "trophic_guild": "Milkfish/beaked sandfish vs. Weberian-apparatus Otophysi",
+      "key_enzymes_or_loci": "BMP2 + SLC26A5 + TMC1 + CDH23 + P2RX4 (4DW1)",
+      "ecosystem_role": "Evolution of Schreckstoff alarm signaling and continental freshwater dominance",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042",
+        "F_T043", "F_T044", "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052",
+        "G_T053", "G_T054", "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Crown Series Otophysi (Cypriniformes [C]-[D] + Characiphysi [E]-[G])",
+      "sector_code": "[C]-[G]",
+      "fossil_or_biogeo_anchor": "Late Jurassic-Early Cretaceous Otophysi split (~135-185 Ma; Arcila et al. 2017 / Chakrabarty et al. 2017 / Hughes et al. 2018)",
+      "target_age_ma": 160.0,
+      "ci_min_ma": 135.0,
+      "ci_max_ma": 185.0,
+      "trophic_guild": "Northern Holarctic-Asian Cypriniformes vs. Gondwanan Characiphysi",
+      "key_enzymes_or_loci": "BMP2 + SLC26A5 + TMC1 + SCN4AA + RAG1 + RAG2",
+      "ecosystem_role": "Origin of the full four-ossicle Weberian acoustic transmission chain",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042",
+        "F_T043", "F_T044", "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052",
+        "G_T053", "G_T054", "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Crown Order Cypriniformes (Cyprinoidei [C] + Cobitoidei/Gyrinocheilidae [D])",
+      "sector_code": "[C]-[D]",
+      "fossil_or_biogeo_anchor": "Cretaceous Cypriniformes crown divergence (~90-140 Ma; Saitoh et al. 2006 / Hughes et al. 2018)",
+      "target_age_ma": 115.0,
+      "ci_min_ma": 90.0,
+      "ci_max_ma": 140.0,
+      "trophic_guild": "Carps, minnows, danionins vs. loaches, hillstream loaches & suckers",
+      "key_enzymes_or_loci": "P2RX4 (4DW1) + BMP2 + FOXP2 + HOXD13 + RPB1",
+      "ecosystem_role": "Laurasian radiation featuring independent carp/sucker allotetraploidies",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Crown Superclade Characiphysi (Characiformes [E] + Gymnotiformes [F] + Siluriformes [G])",
+      "sector_code": "[E]-[G]",
+      "fossil_or_biogeo_anchor": "Early Cretaceous Gondwanan Characiphysi crown (~115-158 Ma; Arcila et al. 2017 / Chakrabarty et al. 2017)",
+      "target_age_ma": 135.0,
+      "ci_min_ma": 115.0,
+      "ci_max_ma": 158.0,
+      "trophic_guild": "Neotropical & African characins, electric knifefishes & catfishes",
+      "key_enzymes_or_loci": "SCN4AA + SLC26A5 + P2RX4 + RAG1 + EF2",
+      "ecosystem_role": "Gondwanan vicariance and divergent electroreceptive/electrogenic sensory axes",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042",
+        "F_T043", "F_T044", "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052",
+        "G_T053", "G_T054", "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Crown Order Gymnotiformes (Electrophorus + Brachyhypopomus + Apteronotus [F])",
+      "sector_code": "[F]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous-Paleocene Gymnotiformes electrogenic crown (~65-108 Ma; Arcila et al. 2017 / Hughes et al. 2018)",
+      "target_age_ma": 85.0,
+      "ci_min_ma": 65.0,
+      "ci_max_ma": 108.0,
+      "trophic_guild": "Active pulse- and wave-type electrogenic Neotropical knifefishes",
+      "key_enzymes_or_loci": "SCN4AA + ATP6 + CYTB + COX1 + RPB1",
+      "ecosystem_role": "Electrocytogenesis and high-voltage predatory/communicative EOD diversification",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "F_T043", "F_T044", "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Order Siluriformes (Ictaluridae + Pangasiidae + Clariidae + Bagridae + Loricariidae [G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous-Paleogene Siluriformes catfish crown (~82-128 Ma; Arcila et al. 2017 / Hughes et al. 2018)",
+      "target_age_ma": 105.0,
+      "ci_min_ma": 82.0,
+      "ci_max_ma": 128.0,
+      "trophic_guild": "Nocturnal ampullary-electroreceptive and benthic armored catfishes",
+      "key_enzymes_or_loci": "SLC26A5 + BMP2 + P2RX4 + SCN4AA + GHR",
+      "ecosystem_role": "Global freshwater and estuarine catfish radiation with passive electroreception",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T053", "G_T054", "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "F_T043",
+      "p2_tip": "F_T044",
+      "p3_tip": "G_T053",
+      "outgroup_tip": "E_T033",
+      "interpretation": "Siluriphysi vs. Characiphysi gene-tree discordance: Electrophorus + Brachyhypopomus vs. Ictalurus relative to Astyanax"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "E_T033",
+      "p2_tip": "E_T034",
+      "p3_tip": "F_T043",
+      "outgroup_tip": "G_T053",
+      "interpretation": "Characiphysi internal sorting: Astyanax + Pygocentrus vs. Electrophorus relative to Ictalurus"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "E_T033",
+      "p2_tip": "E_T038",
+      "p3_tip": "E_T039",
+      "outgroup_tip": "C_T015",
+      "interpretation": "Characiformes Gondwanan sorting: Neotropical Astyanax + African Phenacogrammus vs. Distichodus relative to Danio"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "C_T015",
+      "p2_tip": "C_T017",
+      "p3_tip": "D_T025",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Cypriniformes subordinal sorting: Danio + Cyprinus vs. Myxocyprinus relative to Chanos outgroup"
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Ostariophysi",
+    "Otophysi",
+    "Weberian Apparatus",
+    "P2RX4 PDB 4DW1",
+    "Electrogenesis SCN4AA",
+    "Prestin SLC26A5",
+    "Gondwanan Vicariance"
+  ],
+  "genetic_loci_summary": [
+    "RPB1", "RPB2", "EF2", "VMA1", "RAD51", "EIF5B", "RPL3", "FEN1", "PCNA", "MCM7",
+    "RAG1", "RAG2", "P2RX4", "SLC26A5", "SCN4AA", "BMP2", "FOXP2", "CDH23", "TMC1",
+    "HOXD13", "TBX5", "GHR", "IGF1R", "TP53", "COX1", "COX2", "COX3", "CYTB",
+    "ND1", "ND2", "ND4", "ND5", "ATP6", "12S mt-rRNA", "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Hattori, M., & Gouaux, E. (2012). Molecular mechanism of ATP binding and ion channel activation in P2X receptors. Nature, 485(7397), 207-212. DOI: 10.1038/nature11010",
+      "url": "https://doi.org/10.1038/nature11010"
+    },
+    {
+      "text": "Arcila, D., Orti, G., Vari, R., Armbruster, J. W., Stiassny, M. L. J., Ko, K. D., Sabaj, M. H., Lundberg, J., Revell, L. J., & Betancur-R, R. (2017). Genome-wide interrogation advances resolution of recalcitrant groups in the tree of life. Nature Ecology & Evolution, 1, 0020. DOI: 10.1038/s41559-016-0020",
+      "url": "https://doi.org/10.1038/s41559-016-0020"
+    },
+    {
+      "text": "Hughes, L. C., Orti, G., Huang, Y., Sun, Y., Baldwin, C. C., Thompson, A. W., et al. (2018). Comprehensive phylogeny of ray-finned fishes (Actinopterygii) based on transcriptomic and genomic data. Proceedings of the National Academy of Sciences, 115(24), 6249-6254. DOI: 10.1073/pnas.1719358115",
+      "url": "https://doi.org/10.1073/pnas.1719358115"
+    },
+    {
+      "text": "Betancur-R, R., Wiley, E. O., Arratia, G., Acero, A., Bailly, N., Miya, M., Lecointre, G., & Orti, G. (2017). Phylogenetic classification of bony fishes. BMC Evolutionary Biology, 17, 162. DOI: 10.1186/s12862-017-0958-3",
+      "url": "https://doi.org/10.1186/s12862-017-0958-3"
+    },
+    {
+      "text": "Chakrabarty, P., Faircloth, B. C., Alda, F., Ludt, W. B., McMahan, C. D., Near, T. J., et al. (2017). Phylogenomic Systematics of Ostariophysan Fishes: Ultraconserved Elements Support the Surprising Non-Monophyly of Characiformes. Systematic Biology, 66(6), 881-895. DOI: 10.1093/sysbio/syx038",
+      "url": "https://doi.org/10.1093/sysbio/syx038"
+    },
+    {
+      "text": "Near, T. J., Eytan, R. I., Dornburg, A., Kuhn, K. L., Moore, J. A., Davis, M. P., et al. (2012). Resolution of ray-finned fish phylogeny and timing of diversification. Proceedings of the National Academy of Sciences, 109(34), 13698-13703. DOI: 10.1073/pnas.1206625109",
+      "url": "https://doi.org/10.1073/pnas.1206625109"
+    },
+    {
+      "text": "Gallant, J. R., Traeger, L. L., Volkening, J. D., Moffett, H., Chen, P.-H., Novina, C. D., et al. (2014). Genomic basis for the convergent evolution of electric organs. Science, 344(6191), 1522-1525. DOI: 10.1126/science.1254432",
+      "url": "https://doi.org/10.1126/science.1254432"
+    },
+    {
+      "text": "Zakon, H. H., Lu, Y., Zwickl, D. J., & Hillis, D. M. (2006). Sodium channel genes and the evolution of diversity in communication signals of electric fishes: Convergent molecular evolution. Proceedings of the National Academy of Sciences, 103(10), 3675-3680. DOI: 10.1073/pnas.0600160103",
+      "url": "https://doi.org/10.1073/pnas.0600160103"
+    },
+    {
+      "text": "Bird, N. C., & Mabee, P. M. (2003). Developmental morphology of the axial skeleton of the zebrafish, Danio rerio (Ostariophysi: Cyprinidae). Developmental Dynamics, 228(3), 337-357. DOI: 10.1002/dvdy.10387",
+      "url": "https://doi.org/10.1002/dvdy.10387"
+    },
+    {
+      "text": "McGaugh, S. E., Gross, J. B., Aken, B., Blin, M., Borowsky, R., Chalopin, D., et al. (2014). The cavefish genome reveals candidate genes for eye loss. Nature Communications, 5, 5307. DOI: 10.1038/ncomms6307",
+      "url": "https://doi.org/10.1038/ncomms6307"
+    },
+    {
+      "text": "Saitoh, K., Sado, T., Mayden, R. L., Hanzawa, N., Nakamura, K., Nishida, M., & Miya, M. (2006). Mitogenomic Evolution and Interrelationships of the Cypriniformes (Actinopterygii: Ostariophysi): The First Evidence Toward Resolution of Higher-Level Relationships of the World's Largest Freshwater Fish Clade Based on 59 Whole Mitogenome Sequences. Journal of Molecular Evolution, 63(6), 826-841. DOI: 10.1007/s00239-005-0293-y",
+      "url": "https://doi.org/10.1007/s00239-005-0293-y"
+    },
+    {
+      "text": "Katoh, K., & Standley, D. M. (2013). MAFFT Multiple Sequence Alignment Software Version 7: Improvements in Performance and Usability. Molecular Biology and Evolution, 30(4), 772-780. DOI: 10.1093/molbev/mst010",
+      "url": "https://doi.org/10.1093/molbev/mst010"
+    },
+    {
+      "text": "To, T.-H., Jung, M., Lycett, S., & Gascuel, O. (2016). Fast Dating Using Least-Squares Criteria and Algorithms. Systematic Biology, 65(1), 82-97. DOI: 10.1093/sysbio/syv068",
+      "url": "https://doi.org/10.1093/sysbio/syv068"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian Coalescent Inference of Past Population Dynamics from Molecular Sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic Analysis by Maximum Likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    },
+    {
+      "text": "Phillips, M. J., Delsuc, F., & Penny, D. (2004). Genome-scale phylogeny and the detection of systematic biases. Molecular Biology and Evolution, 21(7), 1455-1458. DOI: 10.1093/molbev/msh137",
+      "url": "https://doi.org/10.1093/molbev/msh137"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [225.0, 120.0, 115.0, 95.0, 110.0, 85.0, 105.0],
+    "backbone_node_ages": [105.0, 120.0, 145.0, 175.0, 215.0, 285.0],
+    "fig1_max_ma": 325,
+    "fig1_eras": [
+      ["Permian", 325, 251.9, "#f1f5f9"],
+      ["Triassic", 251.9, 201.3, "#f8fafc"],
+      ["Jurassic", 201.3, 145.0, "#f1f5f9"],
+      ["Early Cretaceous", 145.0, 100.5, "#f8fafc"],
+      ["Late Cretaceous", 100.5, 66.0, "#f1f5f9"],
+      ["Cenozoic", 66.0, 0, "#f8fafc"]
+    ],
+    "fig1_ticks": [300, 252, 201, 145, 100, 66, 0],
+    "fig1_node_y_slots": [4.0, 7.5, 11.5, 17.0, 25.0, 35.0, 44.0, 54.0],
+    "fig1_clade_cards": [
+      ["[A]", 0, 7, "Outgroups (n=8)", "Scleropages, Salmo, Esox, Denticeps, Clupea", "Teleost & Clupeomorpha stems"],
+      ["[B]", 8, 13, "Gonorynchiformes (n=6)", "Chanos, Gonorynchus, Phractolaemus, Kneriidae", "Anotophysi (lacking full Weberian chain)"],
+      ["[C]", 14, 23, "Cyprinoidei (n=10)", "Danio, Cyprinus, Carassius, Labeo, Ctenopharyngodon", "Carps, minnows & polyploid cultigens"],
+      ["[D]", 24, 31, "Cobitoidei (n=8)", "Myxocyprinus, Xyrauchen, Misgurnus, Triplophysa", "Suckers, loaches & hillstream specialists"],
+      ["[E]", 32, 41, "Characiformes (n=10)", "Astyanax, Pygocentrus, Hoplias, Distichodus, Citharinus", "Neotropical & African tetras/characins"],
+      ["[F]", 42, 51, "Gymnotiformes (n=10)", "Electrophorus, Brachyhypopomus, Apteronotus, Gymnotus", "Active electrogenic Neotropical knifefishes"],
+      ["[G]", 52, 63, "Siluriformes (n=12)", "Ictalurus, Pangasianodon, Clarias, Tachysurus, Silurus", "Benthic & armored ampullary-sensing catfishes"]
+    ],
+    "fig1_web_svg": "ostariophysi-radiation-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Superorder Ostariophysi Across Teleostei (Nodes I-VIII)",
+    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred under edge-linked partitioned RY3 phylogenomics across Teleostei, Clupeomorpha, Gonorynchiformes, Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes ([A]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
+    "fig2_sec_ranges": [
+      ["[A]", 0, 7, "Outgroups (n=8)", ""],
+      ["[B]", 8, 13, "Gonorynchiformes (n=6)", "7,2"],
+      ["[C]", 14, 23, "Cyprinoidei (n=10)", "9,3,2,3"],
+      ["[D]", 24, 31, "Cobitoidei (n=8)", "7,2"],
+      ["[E]", 32, 41, "Characiformes (n=10)", "9,3,2,3"],
+      ["[F]", 42, 51, "Gymnotiformes (n=10)", "9,3,2,3"],
+      ["[G]", 52, 63, "Siluriformes (n=12)", "11,4,2,3"]
+    ],
+    "fig2_web_svg": "ostariophysi-radiation-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Superorder Ostariophysi Across Completeness-Gated Lineages",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Teleostei and Ostariophysi OTUs contrasting Outgroups ([A]), Gonorynchiformes ([B]), Cypriniformes ([C]-[D]), and Characiphysi ([E]-[G]).",
+    "fig3_sec_tip_anchors": [
+      ["Node I", "A:T001", 0],
+      ["Node II", "A:T004", 1],
+      ["Node III", "B:T009", 2],
+      ["Node IV", "C:T015", 3],
+      ["Node V", "D:T025", 4],
+      ["Node VI", "E:T033", 5],
+      ["Node VII", "F:T043", 6],
+      ["Node VIII", "G:T053", 7]
+    ],
+    "fig3_abba_arc_tips": ["F_T043", "G_T053"],
+    "fig3_web_svg": "ostariophysi-radiation-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Species Quartet Multispecies Coalescent Species Tree, q1 Concordance & Characiphysi Introgression Tests",
+    "fig3_caption": "Complete 64-species bifurcating multi-locus ASTRAL-equivalent quartet coalescent species tree evaluating incomplete lineage sorting across Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes alongside four-taxon Patterson's D contrasts.",
+    "fig4a_web_svg": "ostariophysi-radiation-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Regional Ostariophysi Mitochondrial Coalescent Skylines Across Six Lineages (R1-R6)",
+    "fig4a_caption": "Six single-species ostariophysan mitochondrial coalescent skylines (25,000 MCMC generations) spanning Danio rerio, Cyprinus carpio, Carassius auratus, Astyanax mexicanus, Ictalurus punctatus, and Clarias gariepinus.",
+    "fig4b_web_svg": "ostariophysi-radiation-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Multi-Locus Ecological & Genetic Guild Contrasts: Nuclear ITS1 rDNA vs. Electric Eel & Outgroup mtDNA (L1-L6)",
+    "fig4b_caption": "Six single-species multi-compartment skylines contrasting diploid nuclear ITS1 rDNA (Cyprinus carpio) against maternal mtDNA across Ctenopharyngodon idella, Electrophorus electricus, Misgurnus anguillicaudatus, Chanos chanos, and Clupea harengus.",
+    "fig5_short_fam_titles": [
+      "P2RX4 ATP Receptor (4DW1)",
+      "Prestin Motor (SLC26A5)",
+      "Nav1.4a Channel (SCN4AA)",
+      "Weberian Morphogen (BMP2)"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: P2RX4 (4DW1)",
+      "FAM-02: Prestin SLC26A5",
+      "FAM-03: Nav1.4a SCN4AA",
+      "FAM-04: Axial BMP2"
+    ],
+    "fig5_panel_d_header": "Panel D | Zebrafish P2X4 Receptor (PDB 4DW1) Orthosteric ATP Cleft & Arg298-O2G Anchor",
+    "fig5_panel_d_upper_subtitle": "Upper: Trimeric P2X4 Extracellular ATP-Gating Domain Threaded onto Danio rerio 4DW1 Chain A",
+    "fig5_web_svg": "ostariophysi-radiation-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Ostariophysi Coding Motif Alignments, 61-State Codon Selection & P2X4 (4DW1) Pocket Threading",
+    "fig5_caption": "Translated Vertebrate Code-1 amino-acid motif alignments across four ostariophysan sensory, electrogenic, and developmental gene families (P2RX4, SLC26A5, SCN4AA, BMP2), Goldman-Yang dN/dS estimates, 32-chain RuNIE sweeps, and 3D P2X4 structure threaded onto PDB 4DW1 Chain A bound to ATP A 508.",
+    "fig6_web_svg": "ostariophysi-radiation-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B (12 conspecific ostariophysan and outgroup skylines).",
+    "fig6_clade_label": "Superorder Ostariophysi",
+    "fig6_p450_label": "P2RX4 (4DW1) / SLC26A5 / SCN4AA / BMP2",
+    "fig6_its_label": "Cyprinus carpio ITS1 rDNA",
+    "supp_s1_fasta_name": "supp_s1_p2rx4_cds.fasta",
+    "supp_s1_title": "FAM-01 ATP-Gated Ion Channel P2X4 (P2RX4) Coding Sequence Alignment (Code 1)",
+    "supp_s1_source": "VAL-SET-077-OSTARIOPHYSI-RADIATION (FAM-01 P2RX4)",
+    "supp_s1_stem": "ostariophysi-radiation-supp-s1-p2rx4-alignview",
+    "supp_s2_title": "Cohort L2 Cyprinus carpio Single-Subunit ITS1 rDNA Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-077-OSTARIOPHYSI-RADIATION (Cohort L2 ITS1 rDNA)",
+    "supp_s2_stem": "ostariophysi-radiation-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Ostariophysi & Teleostei Mitochondrial COX1 (Vertebrate Code 2 RY3) Alignment Across Clades A-G",
+    "supp_s3_source": "VAL-SET-077-OSTARIOPHYSI-RADIATION (Mitochondrial COX1 Code 2)",
+    "supp_s3_stem": "ostariophysi-radiation-supp-s3-cox1-ry3-alignview"
+  },
+  "manuscript_prose": {
+    "section1_title": "Weberian Hearing, Electrogenesis, and Continental Diversification Across Superorder Ostariophysi",
+    "section1_paragraphs": [
+      "Superorder Ostariophysi encompasses roughly two-thirds of all freshwater fish species globally, uniting the marine and freshwater Gonorynchiformes (Anotophysi) with the hyperdiverse Weberian-ossicle Otophysi orders Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes [6, 7, 8]. Across this radiation, key innovations including otophysic swim-bladder sound conduction via modified anterior vertebrae, epidermal club-cell alarm signaling (Schreckstoff), cyprinid allopolyploidy, and convergent myogenic electrogenesis enabled dominance across Eurasian, African, North American, and Neotropical river basins [11, 12, 13, 14].",
+      "Resolving the deep evolutionary branching order among Characiformes, Gymnotiformes, and Siluriformes within Otophysi remains sensitive to rapid Mesozoic divergence, teleost mitochondrial rate heterogeneity, and African versus Neotropical characiform paralogy (the Characiphysi versus Siluriphysi and Citharinoidei versus Characoidei debates) [6, 9]. Addressing these systematic challenges requires edge-linked partitioned ModelTest over third-position RY3-recoded nuclear and mitochondrial supermatrices paired with genome-assisted exon extraction, Seo two-stage multilocus GENESITE bootstrapping, and 64-species quartet coalescent reconciliation [1, 2, 3, 4].",
+      "Here we analyze verified NCBI RefSeq, GenBank, and chromosome/scaffold assembly records across 64 teleost and ostariophysan species spanning Osteoglossomorpha, Salmoniformes, Esociformes, Clupeomorpha, Gonorynchiformes, Cyprinoidei, Cobitoidei, Characiformes, Gymnotiformes, and Siluriformes [7, 8]. Four analytical compartments integrate 24 nuclear exons and 11 COX1-phased mitochondrial loci, four functional coding families threaded onto the 2.80 A Danio rerio P2X4 crystal structure (PDB 4DW1), twelve conspecific population skylines, and dense visual RH1 and electrogenic SCN4AA haplotype networks [1, 5, 11, 12]."
+    ],
+    "section1_p1": "Twenty-four nuclear loci paired with full COX1-phased mitogenomes and P2RX4, SLC26A5, SCN4AA, and BMP2 coding families evaluate deep Otocephala relationships, Weberian ossicle evolution, and electrogenic adaptation across Ostariophysi.",
+    "section1_p2": "Partitioned RY3 phylogenomics, 64-species quartet coalescent inference, and dense RH1 and SCN4AA networks trace evolutionary divergence across Gonorynchiformes, Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes.",
+    "section2_title": "Partitioned Nuclear and Mitogenome Supermatrix and Relaxed-Clock Chronogram",
+    "section2_paragraphs": [
+      "Placeholder summary awaiting initial run metrics.",
+      "Placeholder chronogram text awaiting initial run metrics."
+    ],
+    "section3_title": "Sixty-Four-Taxon Quartet Multispecies Coalescent and Discordance Tests",
+    "section3_paragraphs": [
+      "Placeholder MSC summary awaiting initial run metrics.",
+      "Placeholder ABBA-BABA summary awaiting initial run metrics."
+    ],
+    "section4_title": "Goldman-Yang Codon Selection on P2RX4 (PDB 4DW1), SLC26A5, SCN4AA, and BMP2",
+    "section4_body": "Translated Vertebrate Nuclear Code-1 alignments quantify purifying constraint and site-level evolution across purinergic receptor P2RX4, auditory motor prestin SLC26A5, electrogenic sodium channel SCN4AA, and axial morphogen BMP2.",
+    "section4_paragraphs": [
+      "Placeholder codon selection summary awaiting initial run metrics.",
+      "Placeholder 3D structural summary awaiting initial run metrics."
+    ],
+    "section5_title": "Conspecific Ostariophysi Population Skylines and Multi-Cluster RH1 and SCN4AA Networks",
+    "section5_paragraphs": [
+      "Placeholder skyline summary awaiting initial run metrics.",
+      "Placeholder haplotype summary awaiting initial run metrics."
+    ],
+    "section6_intro": "Sequence-hygiene logs, calibrated divergence dates, partitioned BIC model budgets, 32-chain RuNIE comparisons, Goldman-Yang codon parameters, single-species coalescent skyline metrics, and focal RH1 and SCN4AA haplotype network metrics are compiled across Tables 1 through 4C.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Deep Ostariophysi Relationships, Characiphysi Sorting, and Mesozoic Radiations.** Placeholder awaiting exact empirical figures.",
+      "**Weberian Apparatus Remodeling and Electrogenic Specialization.** Placeholder awaiting exact empirical figures.",
+      "**Visual Adaptation and Purinergic Receptor Constraint.** Placeholder awaiting exact empirical figures.",
+      "**Study Limitations.** Placeholder awaiting exact empirical figures."
+    ],
+    "abstract_context": "Resolving the phylogenomic diversification, Weberian hearing apparatus, electrogenic SCN4AA remodeling, and aquaculture population history of Superorder Ostariophysi across Teleostei.",
+    "executive_summary_lead": "tracks 24 conserved and functional nuclear loci, full COX1-phased mitogenomes, RH1 and SCN4AA allelic networks, and P2RX4/SLC26A5/SCN4AA/BMP2 evolution across 64 teleost and ostariophysan species",
+    "latex_intro": "Partitioned 35-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 teleost and ostariophysan species evaluating P2RX4 (PDB 4DW1), SLC26A5, SCN4AA, and BMP2 evolution.",
+    "seed_base": 20261238,
+    "abstract_override": "Superorder Ostariophysi encompasses roughly two-thirds of freshwater fishes, pairing gonorynchiform stems with Weberian-ossicle Otophysi across Cypriniformes, Characiformes, Gymnotiformes, and Siluriformes."
+  }
+}

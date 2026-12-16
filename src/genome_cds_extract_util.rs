@@ -537,24 +537,23 @@ pub fn chain_exons_and_extract_cds(
         return None;
     }
 
-    // Deduplicate identical/subsumed chunk-overlap HSPs keeping highest bitscore
+    // Deduplicate identical/subsumed chunk-overlap HSPs keeping highest bitscore (O(H))
     let mut dedup: Vec<DiamondHsp> = Vec::with_capacity(hsps.len());
+    let mut dedup_idx: HashMap<(bool, usize, usize, usize, usize), usize> =
+        HashMap::with_capacity(hsps.len());
     for h in hsps {
         if h.g_end <= h.g_start || h.p_end < h.p_start || h.g_end > contig_seq.len() {
             continue;
         }
-        if let Some(existing) = dedup.iter_mut().find(|e| {
-            e.strand_plus == h.strand_plus
-                && e.g_start == h.g_start
-                && e.g_end == h.g_end
-                && e.p_start == h.p_start
-                && e.p_end == h.p_end
-        }) {
-            if h.bitscore > existing.bitscore {
-                *existing = h.clone();
+        let key = (h.strand_plus, h.g_start, h.g_end, h.p_start, h.p_end);
+        if let Some(&idx) = dedup_idx.get(&key) {
+            if h.bitscore > dedup[idx].bitscore {
+                dedup[idx] = h.clone();
             }
         } else {
+            let idx = dedup.len();
             dedup.push(h.clone());
+            dedup_idx.insert(key, idx);
         }
     }
     if dedup.is_empty() {
@@ -2244,6 +2243,30 @@ pub(crate) fn fetch_entrez_ref_proteins_for_loci(
             "AK" => "(ArgK[Gene] OR AK[Gene] OR \"arginine kinase\"[Title]) AND 300:450[SLEN]".into(),
             "GS2" | "GLNS" => "(Gs2[Gene] OR GLNS[Gene] OR \"glutamine synthetase 2\"[Title] OR \"glutamine synthetase\"[Title]) AND 330:450[SLEN] NOT \"synthetase-like\"[Title]".into(),
             "ACE1" => "(ace1[Gene] OR \"ace-1\"[Gene] OR \"acetylcholinesterase\"[Title]) AND 550:760[SLEN] NOT \"acetylcholinesterase 2\"[Title] NOT \"acetylcholinesterase-2\"[Title]".into(),
+            "UNIV_RPB1" => "(polr2a[Gene] OR rpb1[Gene] OR \"DNA-directed RNA polymerase II subunit RPB1\"[Title]) AND 1600:2200[SLEN] NOT mediator[Title]".into(),
+            "UNIV_RPB2" => "(polr2b[Gene] OR rpb2[Gene] OR \"DNA-directed RNA polymerase II subunit RPB2\"[Title]) AND 1000:1350[SLEN]".into(),
+            "UNIV_EF2" => "(eef2[Gene] OR eef2b[Gene] OR eef2a.1[Gene] OR ef2[Gene] OR \"elongation factor 2\"[Title]) AND 750:960[SLEN]".into(),
+            "UNIV_VMAA" => "(atp6v1a[Gene] OR vma1[Gene] OR \"V-type proton ATPase catalytic subunit A\"[Title]) AND 550:700[SLEN]".into(),
+            "UNIV_RAD51" => "(rad51[Gene] OR \"DNA repair protein RAD51\"[Title]) AND 300:400[SLEN] NOT \"RAD51-like\"[Title] NOT \"RAD51C\"[Title] NOT \"RAD51D\"[Title] NOT \"RAD51B\"[Title]".into(),
+            "UNIV_EIF5B" => "(eif5b[Gene] OR \"eukaryotic translation initiation factor 5B\"[Title]) AND 1000:1450[SLEN]".into(),
+            "UNIV_RPL3" => "(rpl3[Gene] OR \"60S ribosomal protein L3\"[Title] OR \"large ribosomal subunit protein uL3\"[Title]) AND 360:440[SLEN] NOT \"L3-like\"[Title]".into(),
+            "UNIV_FEN1" => "(fen1[Gene] OR \"flap endonuclease 1\"[Title]) AND 340:440[SLEN]".into(),
+            "UNIV_PCNA" => "(pcna[Gene] OR \"proliferating cell nuclear antigen\"[Title]) AND 240:300[SLEN]".into(),
+            "UNIV_MCM7" => "(mcm7[Gene] OR \"DNA replication licensing factor MCM7\"[Title]) AND 660:800[SLEN]".into(),
+            "RAG1" => "(rag1[Gene] OR \"recombination activating 1\"[Title]) AND 900:1200[SLEN]".into(),
+            "RAG2" => "(rag2[Gene] OR \"recombination activating 2\"[Title]) AND 480:620[SLEN]".into(),
+            "P2RX4" => "(p2rx4[Gene] OR p2rx4a[Gene] OR p2rx4b[Gene] OR \"P2X purinoceptor 4\"[Title]) AND 350:460[SLEN]".into(),
+            "SLC26A5" => "(slc26a5[Gene] OR \"prestin\"[Title]) AND 650:820[SLEN]".into(),
+            "SCN4AA" => "(scn4aa[Gene] OR scn4ab[Gene] OR scn4a[Gene] OR \"sodium channel protein type 4 subunit alpha\"[Title]) AND 1600:2100[SLEN]".into(),
+            "BMP2" => "(bmp2[Gene] OR bmp2a[Gene] OR bmp2b[Gene] OR \"bone morphogenetic protein 2\"[Title]) AND 340:480[SLEN] NOT receptor[Title]".into(),
+            "FOXP2" => "(foxp2[Gene] OR \"forkhead box protein P2\"[Title]) AND 620:820[SLEN]".into(),
+            "CDH23" => "(cdh23[Gene] OR \"cadherin-23\"[Title]) AND 2800:3600[SLEN]".into(),
+            "TMC1" => "(tmc1[Gene] OR \"transmembrane channel-like protein 1\"[Title]) AND 680:1100[SLEN]".into(),
+            "HOXD13" => "(hoxd13[Gene] OR hoxd13a[Gene] OR \"homeobox protein Hox-D13\"[Title]) AND 240:400[SLEN]".into(),
+            "TBX5" => "(tbx5[Gene] OR tbx5a[Gene] OR \"T-box transcription factor TBX5\"[Title]) AND 420:600[SLEN]".into(),
+            "GHR" => "(ghr[Gene] OR ghra[Gene] OR ghrb[Gene] OR \"growth hormone receptor\"[Title]) AND 520:720[SLEN]".into(),
+            "IGF1R" => "(igf1r[Gene] OR igf1ra[Gene] OR igf1rb[Gene] OR \"insulin-like growth factor 1 receptor\"[Title]) AND 1250:1550[SLEN]".into(),
+            "TP53" => "(tp53[Gene] OR \"cellular tumor antigen p53\"[Title]) AND 340:450[SLEN]".into(),
             _ => format!("({}[Gene] OR \"{}\"[Title])", ld.canonical, ld.display_name),
         };
 

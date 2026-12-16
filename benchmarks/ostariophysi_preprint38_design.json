@@ -1,0 +1,282 @@
+{
+  "benchmark_id": "ostariophysi-preprint38-design-v1",
+  "title": "Radiation of Superorder Ostariophysi Across Otocephala (Anotophysi [B] + Otophysi [C]-[G]) 64-species x 24-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-12-15",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep at PREPRINT-38 dimensions (64 teleost and ostariophysan species x 24 conserved & sensory/electrogenic nuclear loci + 11 full COX1-phased mitochondrial loci under Vertebrate Code 2 + PDB 4DW1 P2X4 ATP-cleft + 12 conspecific skylines + dense RH1/SCN4AA networks) scored against established Ostariophysi clades (VAL-SET-077).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-38",
+    "species": 64,
+    "loci": 35
+  },
+  "sources": [
+    {
+      "key": "Arcila2017",
+      "citation": "Arcila et al. (2017) Nature Ecology & Evolution 1: 0020",
+      "doi": "10.1038/s41559-016-0020"
+    },
+    {
+      "key": "Chakrabarty2017",
+      "citation": "Chakrabarty et al. (2017) Systematic Biology 66(6): 881-895",
+      "doi": "10.1093/sysbio/syx038"
+    },
+    {
+      "key": "Betancur2017",
+      "citation": "Betancur-R et al. (2017) BMC Evolutionary Biology 17: 162",
+      "doi": "10.1186/s12862-017-0958-3"
+    },
+    {
+      "key": "Hughes2018",
+      "citation": "Hughes et al. (2018) PNAS 115(24): 6249-6254",
+      "doi": "10.1073/pnas.1719358115"
+    },
+    {
+      "key": "Near2012",
+      "citation": "Near et al. (2012) PNAS 109(34): 13698-13703",
+      "doi": "10.1073/pnas.1206625109"
+    },
+    {
+      "key": "Hattori2012",
+      "citation": "Hattori & Gouaux (2012) Nature 485(7397): 207-212 (PDB 4DW1)",
+      "doi": "10.1038/nature11010"
+    },
+    {
+      "key": "Gallant2014",
+      "citation": "Gallant et al. (2014) Science 344(6191): 1522-1525",
+      "doi": "10.1126/science.1254432"
+    },
+    {
+      "key": "McGaugh2014",
+      "citation": "McGaugh et al. (2014) Nature Communications 5: 5307",
+      "doi": "10.1038/ncomms6307"
+    }
+  ],
+  "taxon_group": "Ostariophysi",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "univ_rpb1",
+    "univ_rpb2",
+    "univ_ef2",
+    "univ_vmaA",
+    "univ_rad51",
+    "univ_eif5b",
+    "univ_rpl3",
+    "univ_fen1",
+    "univ_pcna",
+    "univ_mcm7",
+    "RAG1",
+    "RAG2",
+    "P2RX4",
+    "SLC26A5",
+    "SCN4AA",
+    "BMP2",
+    "FOXP2",
+    "CDH23",
+    "TMC1",
+    "HOXD13",
+    "TBX5",
+    "GHR",
+    "IGF1R",
+    "TP53",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Osteoglossidae",
+      "Salmonidae",
+      "Esocidae",
+      "Denticipitidae",
+      "Clupeidae",
+      "Alosidae",
+      "Engraulidae"
+    ],
+    "Sector_B": [
+      "Chanidae",
+      "Gonorynchidae",
+      "Phractolaemidae",
+      "Kneriidae"
+    ],
+    "Sector_C": [
+      "Danionidae",
+      "Cyprinidae",
+      "Leuciscidae",
+      "Xenocyprididae"
+    ],
+    "Sector_D": [
+      "Catostomidae",
+      "Cobitidae",
+      "Nemacheilidae",
+      "Gyrinocheilidae"
+    ],
+    "Sector_E": [
+      "Characidae",
+      "Serrasalmidae",
+      "Bryconidae",
+      "Erythrinidae",
+      "Alestidae",
+      "Distichodontidae",
+      "Citharinidae"
+    ],
+    "Sector_F": [
+      "Gymnotidae",
+      "Hypopomidae",
+      "Apteronotidae",
+      "Sternopygidae",
+      "Rhamphichthyidae"
+    ],
+    "Sector_G": [
+      "Ictaluridae",
+      "Pangasiidae",
+      "Clariidae",
+      "Ariidae",
+      "Bagridae",
+      "Siluridae",
+      "Loricariidae",
+      "Trichomycteridae"
+    ]
+  },
+  "species_per_family": {
+    "Osteoglossidae": 1,
+    "Salmonidae": 1,
+    "Esocidae": 1,
+    "Denticipitidae": 1,
+    "Clupeidae": 1,
+    "Alosidae": 2,
+    "Engraulidae": 1,
+    "Chanidae": 1,
+    "Gonorynchidae": 2,
+    "Phractolaemidae": 1,
+    "Kneriidae": 2,
+    "Danionidae": 2,
+    "Cyprinidae": 5,
+    "Leuciscidae": 1,
+    "Xenocyprididae": 2,
+    "Catostomidae": 2,
+    "Cobitidae": 2,
+    "Nemacheilidae": 3,
+    "Gyrinocheilidae": 1,
+    "Characidae": 2,
+    "Serrasalmidae": 3,
+    "Bryconidae": 1,
+    "Erythrinidae": 1,
+    "Alestidae": 1,
+    "Distichodontidae": 1,
+    "Citharinidae": 1,
+    "Gymnotidae": 3,
+    "Hypopomidae": 2,
+    "Apteronotidae": 2,
+    "Sternopygidae": 2,
+    "Rhamphichthyidae": 1,
+    "Ictaluridae": 2,
+    "Pangasiidae": 1,
+    "Clariidae": 1,
+    "Ariidae": 1,
+    "Bagridae": 3,
+    "Siluridae": 2,
+    "Loricariidae": 1,
+    "Trichomycteridae": 1
+  },
+  "scored_clades": [
+    {
+      "id": "otocephala",
+      "name": "Cohort Otocephala (Clupeiformes + Ostariophysi [A_T004]-[G])",
+      "families": [
+        "Denticipitidae", "Clupeidae", "Alosidae", "Engraulidae",
+        "Chanidae", "Gonorynchidae", "Phractolaemidae", "Kneriidae",
+        "Danionidae", "Cyprinidae", "Leuciscidae", "Xenocyprididae",
+        "Catostomidae", "Cobitidae", "Nemacheilidae", "Gyrinocheilidae",
+        "Characidae", "Serrasalmidae", "Bryconidae", "Erythrinidae", "Alestidae", "Distichodontidae", "Citharinidae",
+        "Gymnotidae", "Hypopomidae", "Apteronotidae", "Sternopygidae", "Rhamphichthyidae",
+        "Ictaluridae", "Pangasiidae", "Clariidae", "Ariidae", "Bagridae", "Siluridae", "Loricariidae", "Trichomycteridae"
+      ]
+    },
+    {
+      "id": "ostariophysi",
+      "name": "Superorder Ostariophysi (Anotophysi + Otophysi [B]-[G])",
+      "families": [
+        "Chanidae", "Gonorynchidae", "Phractolaemidae", "Kneriidae",
+        "Danionidae", "Cyprinidae", "Leuciscidae", "Xenocyprididae",
+        "Catostomidae", "Cobitidae", "Nemacheilidae", "Gyrinocheilidae",
+        "Characidae", "Serrasalmidae", "Bryconidae", "Erythrinidae", "Alestidae", "Distichodontidae", "Citharinidae",
+        "Gymnotidae", "Hypopomidae", "Apteronotidae", "Sternopygidae", "Rhamphichthyidae",
+        "Ictaluridae", "Pangasiidae", "Clariidae", "Ariidae", "Bagridae", "Siluridae", "Loricariidae", "Trichomycteridae"
+      ]
+    },
+    {
+      "id": "otophysi",
+      "name": "Series Otophysi (Weberian-Ossicle Clade [C]-[G])",
+      "families": [
+        "Danionidae", "Cyprinidae", "Leuciscidae", "Xenocyprididae",
+        "Catostomidae", "Cobitidae", "Nemacheilidae", "Gyrinocheilidae",
+        "Characidae", "Serrasalmidae", "Bryconidae", "Erythrinidae", "Alestidae", "Distichodontidae", "Citharinidae",
+        "Gymnotidae", "Hypopomidae", "Apteronotidae", "Sternopygidae", "Rhamphichthyidae",
+        "Ictaluridae", "Pangasiidae", "Clariidae", "Ariidae", "Bagridae", "Siluridae", "Loricariidae", "Trichomycteridae"
+      ]
+    },
+    {
+      "id": "cypriniformes",
+      "name": "Order Cypriniformes (Cyprinoidei + Cobitoidei + Gyrinocheilidae [C]-[D])",
+      "families": [
+        "Danionidae", "Cyprinidae", "Leuciscidae", "Xenocyprididae",
+        "Catostomidae", "Cobitidae", "Nemacheilidae", "Gyrinocheilidae"
+      ]
+    },
+    {
+      "id": "cyprinoidei",
+      "name": "Suborder Cyprinoidei (Danionidae + Cyprinidae + Leuciscidae + Xenocyprididae [C])",
+      "families": [
+        "Danionidae", "Cyprinidae", "Leuciscidae", "Xenocyprididae"
+      ]
+    },
+    {
+      "id": "characiphysi",
+      "name": "Superclade Characiphysi / Siluriphysi-Characoidei (Characiformes + Gymnotiformes + Siluriformes [E]-[G])",
+      "families": [
+        "Characidae", "Serrasalmidae", "Bryconidae", "Erythrinidae", "Alestidae", "Distichodontidae", "Citharinidae",
+        "Gymnotidae", "Hypopomidae", "Apteronotidae", "Sternopygidae", "Rhamphichthyidae",
+        "Ictaluridae", "Pangasiidae", "Clariidae", "Ariidae", "Bagridae", "Siluridae", "Loricariidae", "Trichomycteridae"
+      ]
+    },
+    {
+      "id": "gymnotiformes",
+      "name": "Order Gymnotiformes (Neotropical Electric Knifefishes [F])",
+      "families": [
+        "Gymnotidae", "Hypopomidae", "Apteronotidae", "Sternopygidae", "Rhamphichthyidae"
+      ]
+    },
+    {
+      "id": "siluriformes",
+      "name": "Order Siluriformes (Catfishes [G])",
+      "families": [
+        "Ictaluridae", "Pangasiidae", "Clariidae", "Ariidae", "Bagridae", "Siluridae", "Loricariidae", "Trichomycteridae"
+      ]
+    }
+  ],
+  "report_only_clades": [
+    {
+      "id": "characiformes",
+      "name": "Order Characiformes sensu lato (Citharinoidei + Characoidei [E])",
+      "families": [
+        "Characidae", "Serrasalmidae", "Bryconidae", "Erythrinidae", "Alestidae", "Distichodontidae", "Citharinidae"
+      ]
+    },
+    {
+      "id": "siluriphysi",
+      "name": "Siluriphysi Hypothesis (Gymnotiformes + Siluriformes [F]-[G])",
+      "families": [
+        "Gymnotidae", "Hypopomidae", "Apteronotidae", "Sternopygidae", "Rhamphichthyidae",
+        "Ictaluridae", "Pangasiidae", "Clariidae", "Ariidae", "Bagridae", "Siluridae", "Loricariidae", "Trichomycteridae"
+      ]
+    }
+  ]
+}

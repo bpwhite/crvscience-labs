@@ -107,6 +107,53 @@ pub fn build_codon_table(genetic_code: u8) -> [u8; 64] {
     lut
 }
 
+#[inline]
+fn is_low_complexity_seed(c: [u8; 6]) -> bool {
+    let mut mask = 0u16;
+    let mut counts = [0u8; 10];
+    for &x in &c {
+        let idx = x as usize;
+        mask |= 1u16 << idx;
+        counts[idx] += 1;
+        if counts[idx] >= 4 {
+            return true;
+        }
+    }
+    mask.count_ones() <= 2
+}
+
+#[inline]
+fn is_low_complexity_aa(seg: &[u8]) -> bool {
+    let mut counts = [0u16; 26];
+    let mut total = 0usize;
+    for &b in seg {
+        let u = b.to_ascii_uppercase();
+        if u.is_ascii_uppercase() {
+            counts[(u - b'A') as usize] += 1;
+            total += 1;
+        }
+    }
+    if total == 0 {
+        return true;
+    }
+    let mut distinct = 0usize;
+    let mut max1 = 0usize;
+    let mut max2 = 0usize;
+    for &cnt in &counts {
+        if cnt > 0 {
+            distinct += 1;
+            let c = cnt as usize;
+            if c >= max1 {
+                max2 = max1;
+                max1 = c;
+            } else if c > max2 {
+                max2 = c;
+            }
+        }
+    }
+    distinct <= 3 || max1 * 100 >= total * 50 || (total >= 12 && (max1 + max2) * 100 >= total * 75)
+}
+
 const SEED_SHAPES: [[usize; 6]; 4] = [
     [0, 1, 2, 3, 4, 5],
     [0, 1, 3, 4, 6, 7],
@@ -175,6 +222,9 @@ impl RunieBlastxIndex {
                     let c4 = red[pos + shape[4]];
                     let c5 = red[pos + shape[5]];
                     if c0 >= 10 || c1 >= 10 || c2 >= 10 || c3 >= 10 || c4 >= 10 || c5 >= 10 {
+                        continue;
+                    }
+                    if is_low_complexity_seed([c0, c1, c2, c3, c4, c5]) {
                         continue;
                     }
                     let code = (((((c0 as u32 * 10 + c1 as u32) * 10 + c2 as u32) * 10 + c3 as u32)
@@ -419,6 +469,9 @@ pub fn search_slice_native_blastx(
                     if bits < 26.0 && !(align_len >= 8 && pident >= 75.0 && bits >= 20.0) {
                         continue;
                     }
+                    if is_low_complexity_aa(&aa_buf[best_ql..best_qr]) {
+                        continue;
+                    }
                     let evalue = db_aa_f * q_aa_f * 2.0f64.powf(-bits);
 
                     let (g_start, g_end) = if strand_plus {
@@ -506,6 +559,10 @@ pub fn search_fna_gz_native_blastx(
             .collect();
         all_hsps.extend(batch_hits);
         batch.clear();
+        if all_hsps.len() > 250_000 {
+            let compacted = prune_redundant_hsps(std::mem::take(all_hsps));
+            *all_hsps = compacted;
+        }
     };
 
     let mut reader = open_fasta_reader(fna_path)?;
@@ -623,8 +680,9 @@ fn prune_redundant_hsps(mut all_hsps: Vec<DiamondHsp>) -> Vec<DiamondHsp> {
             .then_with(|| a.g_start.cmp(&b.g_start))
     });
 
-    let mut kept: Vec<DiamondHsp> = Vec::with_capacity(all_hsps.len());
+    let mut kept: Vec<DiamondHsp> = Vec::with_capacity(all_hsps.len().min(65_536));
     let mut group_start = 0usize;
+    let mut exact_seen: HashSet<(usize, usize, usize, usize)> = HashSet::new();
     for h in all_hsps {
         if let Some(first) = kept.get(group_start) {
             if first.contig_idx != h.contig_idx
@@ -632,17 +690,18 @@ fn prune_redundant_hsps(mut all_hsps: Vec<DiamondHsp>) -> Vec<DiamondHsp> {
                 || first.strand_plus != h.strand_plus
             {
                 group_start = kept.len();
+                exact_seen.clear();
             }
+        }
+        if kept.len() - group_start >= 512 {
+            continue;
+        }
+        let exact_key = (h.g_start, h.g_end, h.p_start, h.p_end);
+        if !exact_seen.insert(exact_key) {
+            continue;
         }
         let h_len = h.g_end.saturating_sub(h.g_start);
         let redundant = kept[group_start..].iter().any(|k| {
-            let exact = k.g_start == h.g_start
-                && k.g_end == h.g_end
-                && k.p_start == h.p_start
-                && k.p_end == h.p_end;
-            if exact {
-                return true;
-            }
             if h_len == 0 {
                 return true;
             }

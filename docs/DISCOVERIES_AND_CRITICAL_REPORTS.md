@@ -5,13 +5,13 @@
 ---
 
 <!-- AUTO-LABS-SUMMARY:START -->
-## Validated Preprints (`38`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`99` Total Reports)
+## Validated Preprints (`38`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`100` Total Reports)
 
-- **Total Lab Discovery Entries**: **99** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
+- **Total Lab Discovery Entries**: **100** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
   - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-38`, `v2.0.12`)**: **38** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
   - **✅ Validated Head-to-Head Tool Calibrations**: **38** native-vs-external tool calibration benchmarks (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`)
-  - **🔬 Pipeline & Model-Calibration Benchmarks**: **0** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
-  - **Curated Validation Dataset Registry**: **77** datasets (`VAL-SET-001` through `VAL-SET-077`)
+  - **🔬 Pipeline & Model-Calibration Benchmarks**: **1** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
+  - **Curated Validation Dataset Registry**: **78** datasets (`VAL-SET-001` through `VAL-SET-078`)
 
 #### ✅ 38 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-38`, `v2.0.12`)
 
@@ -56,10 +56,11 @@
 | **#109** `✅ Verified Preprint` | **[Archosauria-to-Crown-Aves Divergence, K–Pg Neoaves Radiation, and Convergent Ratite Flight Loss Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/theropoda-crown-aves-timetree-kpg)** | [`10.5281/zenodo.23971260`](https://doi.org/10.5281/zenodo.23971260) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-042-THEROPODA-CROWN-AVES-TIMETREE-114RECORDS` |
 | **#108** `✅ Verified Preprint` | **[Phylogenomic Divergence, Hominoid Rate Slowdown, and Pleistocene Tip-Dating Across Primates Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/primate-evolution-timetree-chronogram)** | [`10.5281/zenodo.23971921`](https://doi.org/10.5281/zenodo.23971921) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-041-PRIMATE-EUARCHONTOGLIRES-TIMETREE-116RECORDS` |
 
-#### Latest 12 Lab Discovery Entries (`#141`–`#153`)
+#### Latest 12 Lab Discovery Entries (`#142`–`#154`)
 
 | # & Validation Status | Entry Title | Scope Tier | Beaker Signal | Date |
 | :--- | :--- | :--- | :--- | :--- |
+| **#154** `🔬 Pipeline Benchmark` | [Pleistocene Hominin Admixture Networks Across Catarrhini via 27-Locus Phylogenomics, OAS1 (PDB 4IG8) Antiviral Threading, and Enamel-Neurodevelopmental Selection](https://crvscience.com/labs/discoveries/hominin-admixture-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 17, 2026 |
 | **#153** `✅ Verified Preprint` | [Mesozoic Radiation of Ostariophysi via 31-Locus Partitioned Phylogenomics, P2X4 (PDB 4DW1) ATP-Cleft Modeling, and Weberian-Electrogenic Adaptation](https://crvscience.com/labs/discoveries/ostariophysi-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 16, 2026 |
 | **#152** `✅ Verified Preprint` | [Mesozoic-Cenozoic Radiation of Aphidoidea via 23-Locus Partitioned Phylogenomics, OBP3 (PDB 4Z39) Semiochemical Pocket Threading, and Insecticide-Target Selection](https://crvscience.com/labs/discoveries/aphidoidea-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 9, 2026 |
 | **#151** `✅ Verified Preprint` | [Origin of Chiroptera Across Boreoeutheria via 35-Locus Partitioned Phylogenomics, Prestin (PDB 7LGU) Anion Pocket Modeling, and Antiviral Innate Remodeling](https://crvscience.com/labs/discoveries/chiroptera-origin-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 30, 2026 |
@@ -71,9 +72,8 @@
 | **#145** `✅ Verified Preprint` | [Partitioned ModelTest Phylogenomics, Insecticide-Target Selection, and Bayesian Coalescent Dynamics Across 64 U.S. Agricultural Arthropod Pests](https://crvscience.com/labs/discoveries/us-agricultural-arthropod-pests) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 16, 2026 |
 | **#144** `✅ Verified Preprint` | [Phylogenomics, Xenobiotic Resistance Selection, and Trans-Hemispheric Invasion Networks of China and Australia Arthropod Crop Pests](https://crvscience.com/labs/discoveries/china-australia-arthropod-pests) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 15, 2026 |
 | **#142** `✅ Verified Preprint` | [Global Phylogenomics, Biomineralization Selection, Coalescent Skylines, and Haplotype Cluster Networks Across Acanthochitonidae and Polyplacophora](https://crvscience.com/labs/discoveries/acanthochitonidae-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 15, 2026 |
-| **#141** `🔬 Pipeline Benchmark` | [Neural Networks: Foundations, Core Architectures, Training Principles, and Scientific Applications](https://crvscience.com/labs/discoveries/neural-networks-foundations-architectures-synthesis) | `Tier 1` | Unrated (`0/5`) | Nov 15, 2026 |
 
-#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-077`)
+#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-078`)
 
 | Validation Set ID | Biological & Mathematical Domain | Benchmark Command | Dev / Reserve Split | Published Discovery Reports |
 | :--- | :--- | :--- | :--- | :--- |
@@ -154,4 +154,5 @@
 | `VAL-SET-075-CHIROPTERA-ORIGIN-TIMETREE` | Order Chiroptera, Boreoeutheria & Laurasiatheria Evolution, Cochlear Motor Prestin (SLC26A5 / PDB 7LGU), Wing Morphogen BMP2, Hair-Cell Channel TMC1 & Antiviral Adaptor STING1 Selection, Partitioned BIC ModelTest + RY3 Compositional Recoding, Nuclear-Clock Calibration, Quartet MSC & ABBA-BABA Introgression, & Conspecific Coalescent Skylines | `chiroptera-origin-phylogenomics` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 35 partitioned loci (RCFV = 0.0021 RY3 vs. 0.0183 unrecoded and 0.0695 raw control) | [`chiroptera-origin-phylogenomics`](https://crvscience.com/labs/discoveries/chiroptera-origin-phylogenomics) |
 | `VAL-SET-076-APHIDOIDEA-RADIATION` | Superfamily Aphidoidea & Hemiptera Outgroup Evolution, Buchnera Host Nitrogen Recycling (GS2 / HSP90), Alarm-Pheromone Odorant-Binding Protein 3 (OBP3 / PDB 4Z39), Acetylcholinesterase (ACE1) & Visual Opsin / Channel (LWO / VGSC) Selection, Partitioned BIC ModelTest + RY3 Compositional Recoding, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA Introgression, & Conspecific Coalescent Skylines | `aphidoidea-radiation-phylogenomics` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 23 partitioned loci (RCFV = 0.0028 RY3 vs. 0.0161 Codon12, 0.0394 unrecoded, and 0.0589 0-Beaker control) | [`aphidoidea-radiation-phylogenomics`](https://crvscience.com/labs/discoveries/aphidoidea-radiation-phylogenomics) |
 | `VAL-SET-077-OSTARIOPHYSI-RADIATION` | Superorder Ostariophysi & Teleost Outgroup Evolution, Weberian Hearing Ossicles (BMP2 / SLC26A5 / TMC1), Purinergic Signaling (P2RX4 / PDB 4DW1), Electrogenic Sodium Channels (SCN4AA), Visual Rhodopsin (RH1) Divergence, Partitioned BIC ModelTest + RY3 Compositional Recoding, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA Introgression, & Conspecific Coalescent Skylines | `ostariophysi-radiation-phylogenomics` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 31 partitioned loci (RCFV = 0.0030 RY3 vs. 0.0113 Codon12, 0.0291 unrecoded, and 0.0611 0-Beaker control) | [`ostariophysi-radiation-phylogenomics`](https://crvscience.com/labs/discoveries/ostariophysi-radiation-phylogenomics) |
+| `VAL-SET-078-HOMININ-ADMIXTURE-NETWORK` | Pleistocene Hominin Network & Catarrhini Evolution, Antiviral Oligoadenylate Synthetase 1 (OAS1 / PDB 4IG8), Enamel Matrix Proteins (AMBN / AMELX), Hypoxia-Inducible Factor (EPAS1), Neuro-Metabolic Factors (TKTL1 / FOXP2 / NOVA1), Partitioned BIC ModelTest + RY3 Compositional Recoding, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA Introgression, & Conspecific Coalescent Skylines | `hominin-admixture-phylogenomics` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 27 partitioned loci (RCFV = 0.0026 RY3 vs. 0.0075 Codon12, 0.0150 unrecoded, and 0.0952 0-Beaker control) | [`hominin-admixture-phylogenomics`](https://crvscience.com/labs/discoveries/hominin-admixture-phylogenomics) |
 <!-- AUTO-LABS-SUMMARY:END -->

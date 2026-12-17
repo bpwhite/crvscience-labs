@@ -183,7 +183,12 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
     let cache_path = cache_dir.join(format!("vert_nuc_panel_v5_{}.json", safe_k));
     if let Ok(raw) = fs::read_to_string(&cache_path) {
         if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-            if !parsed.is_empty() {
+            if !parsed.is_empty()
+                || cache_dir
+                    .join("genome_cds")
+                    .join(format!("{}_attempted_v1.json", safe_k))
+                    .exists()
+            {
                 return parsed;
             }
         }
@@ -510,7 +515,12 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
     let cache_path = cache_dir.join(format!("decl_nuc_panel_v2_{}.json", safe_k));
     if let Ok(raw) = fs::read_to_string(&cache_path) {
         if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-            if !parsed.is_empty() {
+            if !parsed.is_empty()
+                || cache_dir
+                    .join("genome_cds")
+                    .join(format!("{}_attempted_v1.json", safe_k))
+                    .exists()
+            {
                 return parsed;
             }
         }

@@ -1,0 +1,163 @@
+{
+  "benchmark_id": "hominin-admixture-preprint39-design-v1",
+  "title": "Pleistocene Hominin Admixture Networks Across Catarrhini: 64-species x 16-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-12-16",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep at PREPRINT-39 dimensions (64 Catarrhini and Platyrrhini species including Homo sapiens, Homo neanderthalensis, Denisovan, and Sima de los Huesos x 16 universal/functional nuclear loci + 11 full COX1-phased mitochondrial loci under Vertebrate Code 2 + PDB 4IG8 OAS1 antiviral pocket + 12 conspecific skylines + dense OAS1/AMBN haplotype networks) scored against established Simiiformes clades (VAL-SET-078).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-39",
+    "species": 64,
+    "loci": 27
+  },
+  "sources": [
+    {
+      "key": "Fu2026",
+      "citation": "Fu et al. (2026) Nature: Enamel proteins from six Homo erectus specimens across China",
+      "doi": "10.1038/s41586-026-10478-8"
+    },
+    {
+      "key": "Fu2025",
+      "citation": "Fu et al. (2025) Cell: Denisovan mitochondrial DNA from dental calculus of the >146,000-year-old Harbin cranium",
+      "doi": "10.1016/j.cell.2025.05.040"
+    },
+    {
+      "key": "Villanea2025",
+      "citation": "Villanea et al. (2025) Science: The MUC19 gene: An evolutionary history of recurrent introgression and natural selection",
+      "doi": "10.1126/science.adl0882"
+    },
+    {
+      "key": "Mylopotamitaki2024",
+      "citation": "Mylopotamitaki et al. (2024) Nature: Homo sapiens reached the higher latitudes of Europe by 45,000 years ago",
+      "doi": "10.1038/s41586-023-06923-7"
+    },
+    {
+      "key": "Kuderna2023",
+      "citation": "Kuderna et al. (2023) Science 380: eabn7829",
+      "doi": "10.1126/science.abn7829"
+    },
+    {
+      "key": "Donovan2013",
+      "citation": "Donovan et al. (2013) PNAS 110(5): 1652-1657 (PDB 4IG8 OAS1)",
+      "doi": "10.1073/pnas.1218528110"
+    },
+    {
+      "key": "Zeberg2021",
+      "citation": "Zeberg & Paabo (2021) PNAS 118(9): e2026309118 (Neanderthal OAS1)",
+      "doi": "10.1073/pnas.2026309118"
+    },
+    {
+      "key": "HuertaSanchez2014",
+      "citation": "Huerta-Sanchez et al. (2014) Nature 512: 194-197 (Denisovan EPAS1)",
+      "doi": "10.1038/nature13408"
+    }
+  ],
+  "taxon_group": "Simiiformes",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "univ_rpb1",
+    "univ_rpb2",
+    "univ_ef2",
+    "univ_vmaA",
+    "univ_eif5b",
+    "univ_rad51",
+    "univ_mcm7",
+    "univ_fen1",
+    "OAS1",
+    "AMBN",
+    "AMELX",
+    "EPAS1",
+    "TKTL1",
+    "FOXP2",
+    "NOVA1",
+    "SLC24A5",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": ["Cebidae", "Callitrichidae", "Aotidae", "Atelidae", "Pitheciidae"],
+    "Sector_B": ["Colobinae"],
+    "Sector_C": ["Cercopithecinae_Macacina"],
+    "Sector_D": ["Cercopithecinae_Papionini", "Cercopithecinae_Cercopithecini"],
+    "Sector_E": ["Hylobatidae"],
+    "Sector_F": ["Ponginae", "Gorillini"],
+    "Sector_G": ["Hominini"]
+  },
+  "species_per_family": {
+    "Cebidae": 3,
+    "Callitrichidae": 2,
+    "Aotidae": 1,
+    "Atelidae": 3,
+    "Pitheciidae": 1,
+    "Colobinae": 10,
+    "Cercopithecinae_Macacina": 10,
+    "Cercopithecinae_Papionini": 9,
+    "Cercopithecinae_Cercopithecini": 3,
+    "Hylobatidae": 11,
+    "Ponginae": 3,
+    "Gorillini": 2,
+    "Hominini": 6
+  },
+  "scored_clades": [
+    {
+      "id": "platyrrhini",
+      "name": "Parvorder Platyrrhini Outgroups ([A])",
+      "families": ["Cebidae", "Callitrichidae", "Aotidae", "Atelidae", "Pitheciidae"]
+    },
+    {
+      "id": "catarrhini",
+      "name": "Parvorder Catarrhini (Cercopithecoidea + Hominoidea [B]-[G])",
+      "families": ["Colobinae", "Cercopithecinae", "Hylobatidae", "Ponginae", "Gorillini", "Hominini"]
+    },
+    {
+      "id": "cercopithecoidea",
+      "name": "Superfamily Cercopithecoidea (Colobinae + Cercopithecinae [B]-[D])",
+      "families": ["Colobinae", "Cercopithecinae"]
+    },
+    {
+      "id": "cercopithecinae",
+      "name": "Subfamily Cercopithecinae (Macacina + Papionini + Cercopithecini [C]-[D])",
+      "families": ["Cercopithecinae"]
+    },
+    {
+      "id": "hominoidea",
+      "name": "Superfamily Hominoidea (Hylobatidae + Hominidae [E]-[G])",
+      "families": ["Hylobatidae", "Ponginae", "Gorillini", "Hominini"]
+    },
+    {
+      "id": "hominidae",
+      "name": "Family Hominidae (Ponginae + Homininae [F]-[G])",
+      "families": ["Ponginae", "Gorillini", "Hominini"]
+    },
+    {
+      "id": "homininae",
+      "name": "Subfamily Homininae (Gorillini + Hominini [F_T057]-[G])",
+      "families": ["Gorillini", "Hominini"]
+    },
+    {
+      "id": "hominini",
+      "name": "Tribe Hominini (Pan + Modern & Archaic Homo [G])",
+      "families": ["Hominini"]
+    }
+  ],
+  "report_only_clades": [
+    {
+      "id": "colobinae",
+      "name": "Subfamily Colobinae ([B])",
+      "families": ["Colobinae"]
+    },
+    {
+      "id": "ponginae",
+      "name": "Subfamily Ponginae ([F_T054]-[F_T056])",
+      "families": ["Ponginae"]
+    }
+  ]
+}

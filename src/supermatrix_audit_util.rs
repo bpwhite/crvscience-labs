@@ -5644,7 +5644,12 @@ fn fetch_universal_archaea_eukarya_panel(
     let cache_path = cache_dir.join(format!("univ_ae_panel_{}_{}.json", cache_ver, safe_k));
     if let Ok(raw) = fs::read_to_string(&cache_path) {
         if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-            if !parsed.is_empty() {
+            if !parsed.is_empty()
+                || cache_dir
+                    .join("genome_cds")
+                    .join(format!("{}_attempted_v1.json", safe_k))
+                    .exists()
+            {
                 return parsed;
             }
         }

@@ -9,11 +9,107 @@ use std::fs;
 use std::path::Path;
 
 use bio_suite_seqnet::coding_ortholog::{extract_best_sense_orf_with_table, translate_cds_with_table};
+use serde::{Deserialize, Serialize};
 
 use crate::supermatrix_audit_util::{
     clean_acgt_only, discover_entrez_with_retry_shared, extract_bracket_tag,
     supermatrix_entrez_get_retry, url_encode_sm, DeclarativeLocusDef, StudySlotSpec,
 };
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct NegativePanelCacheSentinel {
+    negative_cache: bool,
+    status: String,
+    #[serde(default)]
+    requested_loci: Vec<String>,
+    #[serde(default)]
+    entries: Vec<(String, String, String)>,
+}
+
+fn read_nuclear_panel_cache(
+    cache_path: &Path,
+    cache_dir: &Path,
+    safe_k: &str,
+    requested_loci: &[String],
+) -> Option<Vec<(String, String, String)>> {
+    let raw = fs::read_to_string(cache_path).ok()?;
+    if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
+        if !parsed.is_empty()
+            || cache_dir
+                .join("genome_cds")
+                .join(format!("{}_attempted_v1.json", safe_k))
+                .exists()
+        {
+            return Some(parsed);
+        }
+        return None;
+    }
+    if let Ok(sentinel) = serde_json::from_str::<NegativePanelCacheSentinel>(&raw) {
+        if sentinel.negative_cache
+            && sentinel.entries.is_empty()
+            && (sentinel.requested_loci.is_empty()
+                || requested_loci
+                    .iter()
+                    .all(|loc| sentinel.requested_loci.iter().any(|cached| cached == loc)))
+        {
+            return Some(Vec::new());
+        }
+    }
+    None
+}
+
+fn write_nuclear_panel_cache(
+    cache_path: &Path,
+    out: &[(String, String, String)],
+    requested_loci: &[String],
+    had_transient_error: bool,
+) {
+    if !out.is_empty() {
+        if let Ok(js) = serde_json::to_string(out) {
+            let _ = fs::write(cache_path, js);
+        }
+    } else if !had_transient_error && !requested_loci.is_empty() {
+        let mut sorted_loci = requested_loci.to_vec();
+        sorted_loci.sort();
+        sorted_loci.dedup();
+        let sentinel = NegativePanelCacheSentinel {
+            negative_cache: true,
+            status: "no_hits".to_string(),
+            requested_loci: sorted_loci,
+            entries: Vec::new(),
+        };
+        if let Ok(js) = serde_json::to_string(&sentinel) {
+            let _ = fs::write(cache_path, js);
+        }
+    }
+}
+
+fn parse_esearch_idlist_strict(es_txt: &str) -> Result<Vec<String>, String> {
+    let js: serde_json::Value =
+        serde_json::from_str(es_txt).map_err(|e| format!("esearch JSON parse error: {}", e))?;
+    if let Some(err) = js.get("error").and_then(|v| v.as_str()) {
+        return Err(format!("esearch API error: {}", err));
+    }
+    let es = js
+        .get("esearchresult")
+        .ok_or_else(|| "esearch response missing esearchresult".to_string())?;
+    if let Some(err) = es.get("ERROR").and_then(|v| v.as_str()) {
+        return Err(format!("esearchresult ERROR: {}", err));
+    }
+    let arr = es
+        .get("idlist")
+        .and_then(|a| a.as_array())
+        .ok_or_else(|| "esearchresult missing idlist array".to_string())?;
+    Ok(arr
+        .iter()
+        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+        .collect())
+}
+
+fn is_error_fasta_payload(fa_txt: &str) -> bool {
+    let t = fa_txt.trim_start();
+    t.starts_with('<') || t.starts_with("{\"error\"")
+}
 
 pub(crate) fn is_non_canonical_splice_isoform(prot_or_hdr: &str) -> bool {
     let p = prot_or_hdr.to_ascii_lowercase();
@@ -180,25 +276,52 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
     requested_loci: &[&str],
     cache_dir: &Path,
 ) -> Vec<(String, String, String)> {
-    let cache_path = cache_dir.join(format!("vert_nuc_panel_v5_{}.json", safe_k));
-    if let Ok(raw) = fs::read_to_string(&cache_path) {
-        if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-            if !parsed.is_empty()
-                || cache_dir
-                    .join("genome_cds")
-                    .join(format!("{}_attempted_v1.json", safe_k))
-                    .exists()
-            {
-                return parsed;
-            }
-        }
-    }
+    let mut get_url = |url: &str| supermatrix_entrez_get_retry(url);
+    let mut discover_nuc =
+        |key: &str, term: &str, target: usize, min_l: usize, max_l: usize, dir: &Path| {
+            discover_entrez_with_retry_shared(key, term, target, min_l, max_l, dir).map(|items| {
+                items
+                    .into_iter()
+                    .map(|(sm, raw_s)| (sm.accession, sm.title, raw_s))
+                    .collect()
+            })
+        };
+    fetch_vertebrate_squamate_nuclear_panel_with(
+        safe_k,
+        slot,
+        org_clause,
+        requested_loci,
+        cache_dir,
+        &mut get_url,
+        &mut discover_nuc,
+    )
+    .unwrap_or_default()
+}
 
+fn fetch_vertebrate_squamate_nuclear_panel_with<FGet, FNuc>(
+    safe_k: &str,
+    slot: &StudySlotSpec,
+    org_clause: &str,
+    requested_loci: &[&str],
+    cache_dir: &Path,
+    get_url: &mut FGet,
+    discover_nuc: &mut FNuc,
+) -> Result<Vec<(String, String, String)>, String>
+where
+    FGet: FnMut(&str) -> Option<String>,
+    FNuc: FnMut(&str, &str, usize, usize, usize, &Path) -> Result<Vec<(String, String, String)>, String>,
+{
     let req_sq: Vec<&str> = requested_loci
         .iter()
         .copied()
         .filter(|l| is_vertebrate_squamate_nuclear_locus(l))
         .collect();
+    let req_sq_owned: Vec<String> = req_sq.iter().map(|s| (*s).to_string()).collect();
+
+    let cache_path = cache_dir.join(format!("vert_nuc_panel_v5_{}.json", safe_k));
+    if let Some(cached) = read_nuclear_panel_cache(&cache_path, cache_dir, safe_k, &req_sq_owned) {
+        return Ok(cached);
+    }
 
     let mut best: HashMap<&'static str, (String, String)> = HashMap::new();
     let record_hit = |best: &mut HashMap<&'static str, (String, String)>,
@@ -281,105 +404,114 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
         if let Ok(js) = serde_json::to_string(&out) {
             let _ = fs::write(&cache_path, js);
         }
-        return out;
+        return Ok(out);
     }
 
-    let fetch_prot_cds_query = |best: &mut HashMap<&'static str, (String, String)>, prot_q: &str, rmax: usize| {
-        let es_url = format!(
-            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&retmode=json&retmax={}&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
-            rmax,
-            url_encode_sm(prot_q)
-        );
-        if let Some(es_txt) = supermatrix_entrez_get_retry(&es_url) {
-            if let Ok(js) = serde_json::from_str::<serde_json::Value>(&es_txt) {
-                let ids: Vec<String> = js
-                    .get("esearchresult")
-                    .and_then(|e| e.get("idlist"))
-                    .and_then(|a| a.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if !ids.is_empty() {
-                    let ef_url = format!(
-                        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
-                        url_encode_sm(&ids.join(","))
-                    );
-                    if let Some(fa_txt) = supermatrix_entrez_get_retry(&ef_url) {
-                        let mut cur_hdr = String::new();
-                        let mut cur_seq = String::new();
-                        let flush_batch = |best: &mut HashMap<&'static str, (String, String)>,
-                                           hdr: &str,
-                                           seq: &str| {
-                            if hdr.is_empty() || hdr.contains("[pseudo=true]") {
-                                return;
-                            }
-                            let mut c: String = seq
-                                .bytes()
-                                .filter(|b| b.is_ascii_alphabetic())
-                                .map(|b| match b.to_ascii_uppercase() {
-                                    b'A' | b'C' | b'G' | b'T' => b.to_ascii_uppercase() as char,
-                                    b'R' | b'M' | b'W' | b'D' | b'H' | b'V' | b'N' => 'A',
-                                    b'Y' | b'S' | b'B' => 'C',
-                                    b'K' => 'G',
-                                    other => other as char,
-                                })
-                                .collect();
-                            let frame_drop = if hdr.contains("[frame=2]") {
-                                1
-                            } else if hdr.contains("[frame=3]") {
-                                2
-                            } else {
-                                0
-                            };
-                            if frame_drop > 0 && c.len() > frame_drop + 240 {
-                                c = c[frame_drop..].to_string();
-                            }
-                            if c.len() < 240 {
-                                return;
-                            }
-                            let gene = extract_bracket_tag(hdr, "gene");
-                            let prot = extract_bracket_tag(hdr, "protein");
-                            if let Some(loc) =
-                                classify_vertebrate_squamate_locus_title(&gene, &prot, hdr, c.len())
-                            {
-                                if is_non_canonical_splice_isoform(&prot)
-                                    && best
-                                        .get(loc)
-                                        .is_some_and(|(_, prev_s)| prev_s.len() * 10 >= c.len() * 9)
-                                {
-                                    return;
-                                }
-                                let prot_id = extract_bracket_tag(hdr, "protein_id");
-                                let acc = if !prot_id.is_empty() {
-                                    prot_id
-                                } else {
-                                    hdr.trim_start_matches('>')
-                                        .split_whitespace()
-                                        .next()
-                                        .unwrap_or("PROT_CDS")
-                                        .to_string()
-                                };
-                                record_hit(best, loc, acc, c);
-                            }
-                        };
-                        for line in fa_txt.lines() {
-                            if line.starts_with('>') {
-                                flush_batch(best, &cur_hdr, &cur_seq);
-                                cur_hdr = line.to_string();
-                                cur_seq.clear();
-                            } else {
-                                cur_seq.push_str(line.trim());
-                            }
+    let mut last_err: Option<String> = None;
+    let fetch_prot_cds_query =
+        |best: &mut HashMap<&'static str, (String, String)>,
+         prot_q: &str,
+         rmax: usize,
+         get_url: &mut FGet,
+         last_err: &mut Option<String>| {
+            let es_url = format!(
+                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&retmode=json&retmax={}&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
+                rmax,
+                url_encode_sm(prot_q)
+            );
+            let Some(es_txt) = get_url(&es_url) else {
+                *last_err = Some("vertebrate esearch HTTP/network failure".to_string());
+                return;
+            };
+            let ids = match parse_esearch_idlist_strict(&es_txt) {
+                Ok(ids) => ids,
+                Err(err) => {
+                    *last_err = Some(err);
+                    return;
+                }
+            };
+            if !ids.is_empty() {
+                let ef_url = format!(
+                    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
+                    url_encode_sm(&ids.join(","))
+                );
+                let Some(fa_txt) = get_url(&ef_url) else {
+                    *last_err = Some("vertebrate efetch HTTP/network failure".to_string());
+                    return;
+                };
+                if is_error_fasta_payload(&fa_txt) {
+                    *last_err = Some("vertebrate efetch error payload".to_string());
+                    return;
+                }
+                let mut cur_hdr = String::new();
+                let mut cur_seq = String::new();
+                let flush_batch = |best: &mut HashMap<&'static str, (String, String)>,
+                                   hdr: &str,
+                                   seq: &str| {
+                    if hdr.is_empty() || hdr.contains("[pseudo=true]") {
+                        return;
+                    }
+                    let mut c: String = seq
+                        .bytes()
+                        .filter(|b| b.is_ascii_alphabetic())
+                        .map(|b| match b.to_ascii_uppercase() {
+                            b'A' | b'C' | b'G' | b'T' => b.to_ascii_uppercase() as char,
+                            b'R' | b'M' | b'W' | b'D' | b'H' | b'V' | b'N' => 'A',
+                            b'Y' | b'S' | b'B' => 'C',
+                            b'K' => 'G',
+                            other => other as char,
+                        })
+                        .collect();
+                    let frame_drop = if hdr.contains("[frame=2]") {
+                        1
+                    } else if hdr.contains("[frame=3]") {
+                        2
+                    } else {
+                        0
+                    };
+                    if frame_drop > 0 && c.len() > frame_drop + 240 {
+                        c = c[frame_drop..].to_string();
+                    }
+                    if c.len() < 240 {
+                        return;
+                    }
+                    let gene = extract_bracket_tag(hdr, "gene");
+                    let prot = extract_bracket_tag(hdr, "protein");
+                    if let Some(loc) =
+                        classify_vertebrate_squamate_locus_title(&gene, &prot, hdr, c.len())
+                    {
+                        if is_non_canonical_splice_isoform(&prot)
+                            && best
+                                .get(loc)
+                                .is_some_and(|(_, prev_s)| prev_s.len() * 10 >= c.len() * 9)
+                        {
+                            return;
                         }
+                        let prot_id = extract_bracket_tag(hdr, "protein_id");
+                        let acc = if !prot_id.is_empty() {
+                            prot_id
+                        } else {
+                            hdr.trim_start_matches('>')
+                                .split_whitespace()
+                                .next()
+                                .unwrap_or("PROT_CDS")
+                                .to_string()
+                        };
+                        record_hit(best, loc, acc, c);
+                    }
+                };
+                for line in fa_txt.lines() {
+                    if line.starts_with('>') {
                         flush_batch(best, &cur_hdr, &cur_seq);
+                        cur_hdr = line.to_string();
+                        cur_seq.clear();
+                    } else {
+                        cur_seq.push_str(line.trim());
                     }
                 }
+                flush_batch(best, &cur_hdr, &cur_seq);
             }
-        }
-    };
+        };
 
     // 0. Per-missing-locus RefSeq protein priority so variant-heavy genes cannot crowd out RAG2/BMP2
     for &loc in &req_sq {
@@ -404,7 +536,7 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
         } else {
             format!("({}) AND {}[Gene] AND refseq[Filter] NOT mitochondri*[Title] NOT pseudo*[Title]", org_clause, loc_clause)
         };
-        fetch_prot_cds_query(&mut best, &q, 16);
+        fetch_prot_cds_query(&mut best, &q, 16, get_url, &mut last_err);
     }
 
     // 1. Fast multiplexed db=protein -> fasta_cds_na sweep if any squamate loci remain missing
@@ -413,7 +545,7 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
             "({}) AND (CMOS[All Fields] OR MOS[Gene] OR \"c-mos\"[All Fields] OR BDNF[All Fields] OR NTF3[All Fields] OR NT3[All Fields] OR RAG1[All Fields] OR RAG2[All Fields] OR PRLR[All Fields] OR PNN[All Fields] OR pinin[All Fields] OR GPR149[All Fields] OR R35[All Fields] OR DNAH3[All Fields] OR BMP2[All Fields] OR ZEB2[All Fields] OR ZFHX1B[All Fields] OR PTGER4[All Fields] OR \"oocyte maturation\"[Title] OR \"brain-derived\"[Title] OR \"neurotrophin\"[Title] OR \"recombination activating\"[Title] OR \"prolactin receptor\"[Title] OR \"dynein\"[Title] OR \"bone morphogenetic\"[Title] OR \"prostaglandin E receptor 4\"[Title]) NOT mitochondri*[Title]",
             org_clause
         );
-        fetch_prot_cds_query(&mut best, &batch_prot_q, 120);
+        fetch_prot_cds_query(&mut best, &batch_prot_q, 120, get_url, &mut last_err);
     }
 
     // 2. Single multiplexed db=nuccore sweep if any squamate loci remain missing
@@ -422,7 +554,7 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
             "({}) AND (CMOS[Gene] OR MOS[Gene] OR \"c-mos\"[Title] OR \"oocyte maturation factor\"[Title] OR BDNF[Gene] OR \"brain-derived neurotrophic factor\"[Title] OR NTF3[Gene] OR NT3[Gene] OR \"neurotrophin-3\"[Title] OR \"neurotrophin 3\"[Title] OR RAG1[Gene] OR \"recombination activating\"[Title] OR RAG2[Gene] OR PRLR[Gene] OR \"prolactin receptor\"[Title] OR PNN[Gene] OR pinin[Title] OR GPR149[Gene] OR R35[Gene] OR \"R35\"[Title] OR DNAH3[Gene] OR \"dynein axonemal heavy chain 3\"[Title] OR BMP2[Gene] OR \"bone morphogenetic protein 2\"[Title] OR ZEB2[Gene] OR ZFHX1B[Gene] OR PTGER4[Gene] OR \"prostaglandin E receptor 4\"[Title]) AND 280:6500[SLEN] NOT \"complete genome\"[Title] NOT \"whole genome shotgun\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT pseudogene[Title] NOT microsat*[Title]",
             org_clause
         );
-        if let Ok(items) = discover_entrez_with_retry_shared(
+        match discover_nuc(
             &format!("vert_nuc_batch_v4_{}", safe_k),
             &q_nuc,
             48,
@@ -430,13 +562,18 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
             6500,
             cache_dir,
         ) {
-            for (sm, raw_s) in items {
-                let c = clean_acgt_only(&raw_s);
-                if let Some(loc) =
-                    classify_vertebrate_squamate_locus_title("", "", &sm.title, c.len())
-                {
-                    record_hit(&mut best, loc, sm.accession, c);
+            Ok(items) => {
+                for (acc, title, raw_s) in items {
+                    let c = clean_acgt_only(&raw_s);
+                    if let Some(loc) =
+                        classify_vertebrate_squamate_locus_title("", "", &title, c.len())
+                    {
+                        record_hit(&mut best, loc, acc, c);
+                    }
                 }
+            }
+            Err(err) => {
+                last_err = Some(err);
             }
         }
     }
@@ -445,11 +582,8 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
         .into_iter()
         .map(|(loc, (acc, seq))| (loc.to_string(), acc, seq))
         .collect();
-    if !out.is_empty() {
-        if let Ok(js) = serde_json::to_string(&out) {
-            let _ = fs::write(&cache_path, js);
-        }
-    }
+    let had_transient_error = last_err.is_some();
+    write_nuclear_panel_cache(&cache_path, &out, &req_sq_owned, had_transient_error);
     eprintln!(
         "  [Squamate Nuclear Panel] {} ({}) -> {}/{} loci",
         slot.tip_code,
@@ -457,7 +591,12 @@ pub(crate) fn fetch_vertebrate_squamate_nuclear_panel(
         out.len(),
         requested_loci.len()
     );
-    out
+    if out.is_empty() {
+        if let Some(err) = last_err {
+            return Err(err);
+        }
+    }
+    Ok(out)
 }
 
 fn declarative_custom_locus_aliases(canonical: &str) -> &'static [&'static str] {
@@ -499,6 +638,41 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
     locus_defs: &[DeclarativeLocusDef],
     cache_dir: &Path,
 ) -> Vec<(String, String, String)> {
+    let mut get_url = |url: &str| supermatrix_entrez_get_retry(url);
+    let mut discover_nuc =
+        |key: &str, term: &str, target: usize, min_l: usize, max_l: usize, dir: &Path| {
+            discover_entrez_with_retry_shared(key, term, target, min_l, max_l, dir).map(|items| {
+                items
+                    .into_iter()
+                    .map(|(sm, raw_s)| (sm.accession, sm.title, raw_s))
+                    .collect()
+            })
+        };
+    fetch_declarative_nuclear_gene_panel_with(
+        safe_k,
+        slot,
+        org_clause,
+        locus_defs,
+        cache_dir,
+        &mut get_url,
+        &mut discover_nuc,
+    )
+    .unwrap_or_default()
+}
+
+fn fetch_declarative_nuclear_gene_panel_with<FGet, FNuc>(
+    safe_k: &str,
+    slot: &StudySlotSpec,
+    org_clause: &str,
+    locus_defs: &[DeclarativeLocusDef],
+    cache_dir: &Path,
+    get_url: &mut FGet,
+    discover_nuc: &mut FNuc,
+) -> Result<Vec<(String, String, String)>, String>
+where
+    FGet: FnMut(&str) -> Option<String>,
+    FNuc: FnMut(&str, &str, usize, usize, usize, &Path) -> Result<Vec<(String, String, String)>, String>,
+{
     let custom_loci: Vec<&DeclarativeLocusDef> = locus_defs
         .iter()
         .filter(|ld| {
@@ -509,21 +683,15 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
         })
         .collect();
     if custom_loci.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
+    let req_custom_owned: Vec<String> = custom_loci.iter().map(|ld| ld.canonical.clone()).collect();
 
     let cache_path = cache_dir.join(format!("decl_nuc_panel_v2_{}.json", safe_k));
-    if let Ok(raw) = fs::read_to_string(&cache_path) {
-        if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-            if !parsed.is_empty()
-                || cache_dir
-                    .join("genome_cds")
-                    .join(format!("{}_attempted_v1.json", safe_k))
-                    .exists()
-            {
-                return parsed;
-            }
-        }
+    if let Some(cached) =
+        read_nuclear_panel_cache(&cache_path, cache_dir, safe_k, &req_custom_owned)
+    {
+        return Ok(cached);
     }
 
     let mut best: HashMap<String, (bool, String, String)> = HashMap::new();
@@ -557,7 +725,7 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
         if let Ok(js) = serde_json::to_string(&out) {
             let _ = fs::write(&cache_path, js);
         }
-        return out;
+        return Ok(out);
     }
 
     let record_hit = |best: &mut HashMap<String, (bool, String, String)>,
@@ -627,98 +795,107 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
             None
         };
 
-    let run_decl_prot_batch = |best: &mut HashMap<String, (bool, String, String)>, prot_q: &str, rmax: usize| {
-        let es_url = format!(
-            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&retmode=json&retmax={}&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
-            rmax,
-            url_encode_sm(prot_q)
-        );
-        if let Some(es_txt) = supermatrix_entrez_get_retry(&es_url) {
-            if let Ok(js) = serde_json::from_str::<serde_json::Value>(&es_txt) {
-                let ids: Vec<String> = js
-                    .get("esearchresult")
-                    .and_then(|e| e.get("idlist"))
-                    .and_then(|a| a.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if !ids.is_empty() {
-                    let ef_url = format!(
-                        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
-                        url_encode_sm(&ids.join(","))
-                    );
-                    if let Some(fa_txt) = supermatrix_entrez_get_retry(&ef_url) {
-                        let mut cur_hdr = String::new();
-                        let mut cur_seq = String::new();
-                        let flush_batch =
-                            |best: &mut HashMap<String, (bool, String, String)>, hdr: &str, seq: &str| {
-                                if hdr.is_empty() || hdr.contains("[pseudo=true]") {
-                                    return;
-                                }
-                                let mut c: String = seq
-                                    .bytes()
-                                    .filter(|b| b.is_ascii_alphabetic())
-                                    .map(|b| match b.to_ascii_uppercase() {
-                                        b'A' | b'C' | b'G' | b'T' => b.to_ascii_uppercase() as char,
-                                        b'R' | b'M' | b'W' | b'D' | b'H' | b'V' | b'N' => 'A',
-                                        b'Y' | b'S' | b'B' => 'C',
-                                        b'K' => 'G',
-                                        other => other as char,
-                                    })
-                                    .collect();
-                                let frame_drop = if hdr.contains("[frame=2]") {
-                                    1
-                                } else if hdr.contains("[frame=3]") {
-                                    2
-                                } else {
-                                    0
-                                };
-                                if frame_drop > 0 && c.len() > frame_drop + 240 {
-                                    c = c[frame_drop..].to_string();
-                                }
-                                let gene = extract_bracket_tag(hdr, "gene");
-                                let prot = extract_bracket_tag(hdr, "protein");
-                                if let Some(ld) = match_locus(&gene, &prot, hdr, c.len()) {
-                                    let prot_id = extract_bracket_tag(hdr, "protein_id");
-                                    let acc = if !prot_id.is_empty() {
-                                        prot_id
-                                    } else {
-                                        hdr.trim_start_matches('>')
-                                            .split_whitespace()
-                                            .next()
-                                            .unwrap_or("PROT_CDS")
-                                            .to_string()
-                                    };
-                                    let is_refseq =
-                                        acc.starts_with("NP_") || acc.starts_with("XP_");
-                                    if is_non_canonical_splice_isoform(&prot)
-                                        && best.get(&ld.canonical).is_some_and(|(prev_ref, _, prev_s)| {
-                                            *prev_ref && prev_s.len() * 10 >= c.len() * 9
-                                        })
-                                    {
-                                        return;
-                                    }
-                                    record_hit(best, ld, acc, c, is_refseq);
-                                }
-                            };
-                        for line in fa_txt.lines() {
-                            if line.starts_with('>') {
-                                flush_batch(best, &cur_hdr, &cur_seq);
-                                cur_hdr = line.to_string();
-                                cur_seq.clear();
-                            } else {
-                                cur_seq.push_str(line.trim());
-                            }
+    let mut last_err: Option<String> = None;
+    let run_decl_prot_batch =
+        |best: &mut HashMap<String, (bool, String, String)>,
+         prot_q: &str,
+         rmax: usize,
+         get_url: &mut FGet,
+         last_err: &mut Option<String>| {
+            let es_url = format!(
+                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&retmode=json&retmax={}&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
+                rmax,
+                url_encode_sm(prot_q)
+            );
+            let Some(es_txt) = get_url(&es_url) else {
+                *last_err = Some("declarative esearch HTTP/network failure".to_string());
+                return;
+            };
+            let ids = match parse_esearch_idlist_strict(&es_txt) {
+                Ok(ids) => ids,
+                Err(err) => {
+                    *last_err = Some(err);
+                    return;
+                }
+            };
+            if !ids.is_empty() {
+                let ef_url = format!(
+                    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
+                    url_encode_sm(&ids.join(","))
+                );
+                let Some(fa_txt) = get_url(&ef_url) else {
+                    *last_err = Some("declarative efetch HTTP/network failure".to_string());
+                    return;
+                };
+                if is_error_fasta_payload(&fa_txt) {
+                    *last_err = Some("declarative efetch error payload".to_string());
+                    return;
+                }
+                let mut cur_hdr = String::new();
+                let mut cur_seq = String::new();
+                let flush_batch =
+                    |best: &mut HashMap<String, (bool, String, String)>, hdr: &str, seq: &str| {
+                        if hdr.is_empty() || hdr.contains("[pseudo=true]") {
+                            return;
                         }
+                        let mut c: String = seq
+                            .bytes()
+                            .filter(|b| b.is_ascii_alphabetic())
+                            .map(|b| match b.to_ascii_uppercase() {
+                                b'A' | b'C' | b'G' | b'T' => b.to_ascii_uppercase() as char,
+                                b'R' | b'M' | b'W' | b'D' | b'H' | b'V' | b'N' => 'A',
+                                b'Y' | b'S' | b'B' => 'C',
+                                b'K' => 'G',
+                                other => other as char,
+                            })
+                            .collect();
+                        let frame_drop = if hdr.contains("[frame=2]") {
+                            1
+                        } else if hdr.contains("[frame=3]") {
+                            2
+                        } else {
+                            0
+                        };
+                        if frame_drop > 0 && c.len() > frame_drop + 240 {
+                            c = c[frame_drop..].to_string();
+                        }
+                        let gene = extract_bracket_tag(hdr, "gene");
+                        let prot = extract_bracket_tag(hdr, "protein");
+                        if let Some(ld) = match_locus(&gene, &prot, hdr, c.len()) {
+                            let prot_id = extract_bracket_tag(hdr, "protein_id");
+                            let acc = if !prot_id.is_empty() {
+                                prot_id
+                            } else {
+                                hdr.trim_start_matches('>')
+                                    .split_whitespace()
+                                    .next()
+                                    .unwrap_or("PROT_CDS")
+                                    .to_string()
+                            };
+                            let is_refseq =
+                                acc.starts_with("NP_") || acc.starts_with("XP_");
+                            if is_non_canonical_splice_isoform(&prot)
+                                && best.get(&ld.canonical).is_some_and(|(prev_ref, _, prev_s)| {
+                                    *prev_ref && prev_s.len() * 10 >= c.len() * 9
+                                })
+                            {
+                                return;
+                            }
+                            record_hit(best, ld, acc, c, is_refseq);
+                        }
+                    };
+                for line in fa_txt.lines() {
+                    if line.starts_with('>') {
                         flush_batch(best, &cur_hdr, &cur_seq);
+                        cur_hdr = line.to_string();
+                        cur_seq.clear();
+                    } else {
+                        cur_seq.push_str(line.trim());
                     }
                 }
+                flush_batch(best, &cur_hdr, &cur_seq);
             }
-        }
-    };
+        };
 
     // 1. Batched RefSeq db=protein -> fasta_cds_na lookup for missing or short-isoform custom loci
     let build_gene_terms = |loci: &[&DeclarativeLocusDef]| -> Vec<String> {
@@ -751,7 +928,7 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
             org_clause,
             gt.join(" OR ")
         );
-        run_decl_prot_batch(&mut best, &q_ref, 120);
+        run_decl_prot_batch(&mut best, &q_ref, 120, get_url, &mut last_err);
     }
 
     // 1b. Per-locus RefSeq db=protein rescue if isoform/variant floods crowded any locus
@@ -768,7 +945,7 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
             org_clause,
             gt.join(" OR ")
         );
-        run_decl_prot_batch(&mut best, &q_one, 32);
+        run_decl_prot_batch(&mut best, &q_one, 32, get_url, &mut last_err);
     }
 
     // 1c. Unfiltered GenBank db=protein fallback if any locus lacks RefSeq protein annotation
@@ -784,7 +961,7 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
             org_clause,
             gt.join(" OR ")
         );
-        run_decl_prot_batch(&mut best, &q_gb, 120);
+        run_decl_prot_batch(&mut best, &q_gb, 120, get_url, &mut last_err);
     }
 
     // 2. Fallback batched db=nuccore biomol_mrna[PROP] sweep (RefSeq first, then general mRNA)
@@ -799,7 +976,7 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
             org_clause,
             missing_terms.join(" OR ")
         );
-        if let Ok(items) = discover_entrez_with_retry_shared(
+        match discover_nuc(
             &format!("decl_nuc_mrna_ref_v2_{}", safe_k),
             &q_mrna_ref,
             24,
@@ -807,13 +984,17 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
             16500,
             cache_dir,
         ) {
-            for (sm, raw_s) in items {
-                let c = clean_acgt_only(&raw_s);
-                if let Some(ld) = match_locus("", "", &sm.title, c.len()) {
-                    let is_refseq =
-                        sm.accession.starts_with("NM_") || sm.accession.starts_with("XM_");
-                    record_hit(&mut best, ld, sm.accession, c, is_refseq);
+            Ok(items) => {
+                for (acc, title, raw_s) in items {
+                    let c = clean_acgt_only(&raw_s);
+                    if let Some(ld) = match_locus("", "", &title, c.len()) {
+                        let is_refseq = acc.starts_with("NM_") || acc.starts_with("XM_");
+                        record_hit(&mut best, ld, acc, c, is_refseq);
+                    }
                 }
+            }
+            Err(err) => {
+                last_err = Some(err);
             }
         }
     }
@@ -828,7 +1009,7 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
             org_clause,
             missing_terms2.join(" OR ")
         );
-        if let Ok(items) = discover_entrez_with_retry_shared(
+        match discover_nuc(
             &format!("decl_nuc_mrna_v2_{}", safe_k),
             &q_mrna,
             40,
@@ -836,13 +1017,17 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
             16500,
             cache_dir,
         ) {
-            for (sm, raw_s) in items {
-                let c = clean_acgt_only(&raw_s);
-                if let Some(ld) = match_locus("", "", &sm.title, c.len()) {
-                    let is_refseq =
-                        sm.accession.starts_with("NM_") || sm.accession.starts_with("XM_");
-                    record_hit(&mut best, ld, sm.accession, c, is_refseq);
+            Ok(items) => {
+                for (acc, title, raw_s) in items {
+                    let c = clean_acgt_only(&raw_s);
+                    if let Some(ld) = match_locus("", "", &title, c.len()) {
+                        let is_refseq = acc.starts_with("NM_") || acc.starts_with("XM_");
+                        record_hit(&mut best, ld, acc, c, is_refseq);
+                    }
                 }
+            }
+            Err(err) => {
+                last_err = Some(err);
             }
         }
     }
@@ -851,11 +1036,8 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
         .into_iter()
         .map(|(loc, (_, acc, seq))| (loc, acc, seq))
         .collect();
-    if !out.is_empty() {
-        if let Ok(js) = serde_json::to_string(&out) {
-            let _ = fs::write(&cache_path, js);
-        }
-    }
+    let had_transient_error = last_err.is_some();
+    write_nuclear_panel_cache(&cache_path, &out, &req_custom_owned, had_transient_error);
     eprintln!(
         "  [Declarative Nuclear Panel] {} ({}) -> {}/{} custom loci",
         slot.tip_code,
@@ -863,7 +1045,12 @@ pub(crate) fn fetch_declarative_nuclear_gene_panel(
         out.len(),
         custom_loci.len()
     );
-    out
+    if out.is_empty() {
+        if let Some(err) = last_err {
+            return Err(err);
+        }
+    }
+    Ok(out)
 }
 
 /// Fetches a per-species complete mitogenome (`RefSeq` first, then GenBank fallback) when pooled
@@ -918,4 +1105,424 @@ pub(crate) fn fetch_missing_slot_mitogenome(
         let _ = fs::write(&cache_path, js);
     }
     best_hit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn make_temp_dir(label: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "crv_nuc_panel_test_{}_{}_{}",
+            std::process::id(),
+            label,
+            nanos
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    fn sample_slot() -> StudySlotSpec {
+        StudySlotSpec {
+            tip_code: "T01".to_string(),
+            sector_code: "S1".to_string(),
+            family: "Colubridae".to_string(),
+            species: "Example species".to_string(),
+            synonyms: Vec::new(),
+            genome_accession: None,
+        }
+    }
+
+    fn sample_custom_locus(canonical: &str) -> DeclarativeLocusDef {
+        DeclarativeLocusDef {
+            canonical: canonical.to_string(),
+            display_name: canonical.to_string(),
+            is_protein_coding: true,
+            is_nuclear: true,
+            min_bp: 240,
+            max_bp: 2400,
+            min_taxa: 4,
+            min_aa: 80,
+            min_aa_identity: None,
+            min_dayhoff6_sim: None,
+        }
+    }
+
+    const EMPTY_ESEARCH_JSON: &str =
+        r#"{"header":{"type":"esearch","version":"0.3"},"esearchresult":{"count":"0","idlist":[]}}"#;
+
+    #[test]
+    fn vertebrate_negative_cache_persists_sentinel_and_skips_entrez_on_warm_run() {
+        let dir = make_temp_dir("vert_neg");
+        let slot = sample_slot();
+        let req = ["RAG1", "CMOS"];
+
+        let mut get_calls = 0usize;
+        let mut nuc_calls = 0usize;
+        let mut get_url = |_u: &str| {
+            get_calls += 1;
+            Some(EMPTY_ESEARCH_JSON.to_string())
+        };
+        let mut discover_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            nuc_calls += 1;
+            Ok(Vec::new())
+        };
+        let first = fetch_vertebrate_squamate_nuclear_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &req,
+            &dir,
+            &mut get_url,
+            &mut discover_nuc,
+        )
+        .expect("clean zero-hit run should return Ok");
+        assert!(first.is_empty());
+        assert!(get_calls > 0);
+        assert_eq!(nuc_calls, 1);
+
+        let cache_path = dir.join("vert_nuc_panel_v5_t01.json");
+        let raw = fs::read_to_string(&cache_path).expect("sentinel cache should be written");
+        let sentinel: NegativePanelCacheSentinel =
+            serde_json::from_str(&raw).expect("sentinel JSON must deserialize cleanly");
+        assert!(sentinel.negative_cache);
+        assert!(sentinel.entries.is_empty());
+        assert_eq!(sentinel.requested_loci, vec!["CMOS", "RAG1"]);
+        // Positive Vec decoder must not mistake sentinel for a positive array
+        assert!(serde_json::from_str::<Vec<(String, String, String)>>(&raw).is_err());
+
+        // Warm-cache run must return Ok(Vec::new()) with zero Entrez calls.
+        let mut warm_get_calls = 0usize;
+        let mut warm_nuc_calls = 0usize;
+        let mut warm_get = |_u: &str| {
+            warm_get_calls += 1;
+            panic!("warm negative cache must not call get_url");
+        };
+        let mut warm_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            warm_nuc_calls += 1;
+            panic!("warm negative cache must not call discover_nuc");
+        };
+        let second = fetch_vertebrate_squamate_nuclear_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &req,
+            &dir,
+            &mut warm_get,
+            &mut warm_nuc,
+        )
+        .expect("warm negative cache hit should return Ok");
+        assert!(second.is_empty());
+        assert_eq!(warm_get_calls, 0);
+        assert_eq!(warm_nuc_calls, 0);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn declarative_negative_cache_persists_sentinel_and_skips_entrez_on_warm_run() {
+        let dir = make_temp_dir("decl_neg");
+        let slot = sample_slot();
+        let loci = vec![sample_custom_locus("TP53"), sample_custom_locus("GHR")];
+
+        let mut get_calls = 0usize;
+        let mut nuc_calls = 0usize;
+        let mut get_url = |_u: &str| {
+            get_calls += 1;
+            Some(EMPTY_ESEARCH_JSON.to_string())
+        };
+        let mut discover_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            nuc_calls += 1;
+            Ok(Vec::new())
+        };
+        let first = fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &loci,
+            &dir,
+            &mut get_url,
+            &mut discover_nuc,
+        )
+        .expect("clean zero-hit declarative run should return Ok");
+        assert!(first.is_empty());
+        assert!(get_calls > 0);
+        assert_eq!(nuc_calls, 2);
+
+        let cache_path = dir.join("decl_nuc_panel_v2_t01.json");
+        let raw = fs::read_to_string(&cache_path).expect("sentinel cache should be written");
+        let sentinel: NegativePanelCacheSentinel =
+            serde_json::from_str(&raw).expect("sentinel JSON must deserialize cleanly");
+        assert!(sentinel.negative_cache);
+        assert!(sentinel.entries.is_empty());
+        assert_eq!(sentinel.requested_loci, vec!["GHR", "TP53"]);
+
+        // Warm-cache run must skip Entrez completely.
+        let mut warm_get = |_u: &str| -> Option<String> {
+            panic!("warm negative cache must not call get_url");
+        };
+        let mut warm_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            panic!("warm negative cache must not call discover_nuc");
+        };
+        let second = fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &loci,
+            &dir,
+            &mut warm_get,
+            &mut warm_nuc,
+        )
+        .expect("warm negative cache hit should return Ok");
+        assert!(second.is_empty());
+
+        // Requesting an uncovered locus must NOT be suppressed by the earlier sentinel.
+        let expanded_loci = vec![sample_custom_locus("TP53"), sample_custom_locus("FOXP2")];
+        let mut expanded_get_calls = 0usize;
+        let mut exp_get = |_u: &str| {
+            expanded_get_calls += 1;
+            Some(EMPTY_ESEARCH_JSON.to_string())
+        };
+        let mut exp_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            Ok(Vec::new())
+        };
+        let third = fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &expanded_loci,
+            &dir,
+            &mut exp_get,
+            &mut exp_nuc,
+        )
+        .expect("expanded locus query should succeed cleanly");
+        assert!(third.is_empty());
+        assert!(expanded_get_calls > 0);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn positive_legacy_vec_cache_files_load_normally_without_entrez() {
+        let dir = make_temp_dir("positive_compat");
+        let slot = sample_slot();
+        let expected_vert = vec![(
+            "CMOS".to_string(),
+            "XM_0001".to_string(),
+            "ATG".repeat(120),
+        )];
+        let expected_decl = vec![(
+            "TP53".to_string(),
+            "XM_0002".to_string(),
+            "ATG".repeat(150),
+        )];
+        fs::write(
+            dir.join("vert_nuc_panel_v5_t01.json"),
+            serde_json::to_string(&expected_vert).expect("serialize vert"),
+        )
+        .expect("write vert cache");
+        fs::write(
+            dir.join("decl_nuc_panel_v2_t01.json"),
+            serde_json::to_string(&expected_decl).expect("serialize decl"),
+        )
+        .expect("write decl cache");
+
+        let mut never_get = |_u: &str| -> Option<String> {
+            panic!("positive cache hit must not call get_url");
+        };
+        let mut never_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            panic!("positive cache hit must not call discover_nuc");
+        };
+
+        let got_vert = fetch_vertebrate_squamate_nuclear_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &["CMOS"],
+            &dir,
+            &mut never_get,
+            &mut never_nuc,
+        )
+        .expect("load vert positive cache");
+        assert_eq!(got_vert, expected_vert);
+
+        let loci = vec![sample_custom_locus("TP53")];
+        let got_decl = fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &loci,
+            &dir,
+            &mut never_get,
+            &mut never_nuc,
+        )
+        .expect("load decl positive cache");
+        assert_eq!(got_decl, expected_decl);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn transient_http_and_api_errors_are_not_cached_as_negative_sentinels() {
+        let dir = make_temp_dir("transient_err");
+        let slot = sample_slot();
+        let req = ["RAG1"];
+        let loci = vec![sample_custom_locus("TP53")];
+
+        // 1. Transport failure (None / Err)
+        let mut fail_get = |_u: &str| -> Option<String> { None };
+        let mut fail_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            Err("HTTP 503 Service Unavailable".to_string())
+        };
+        assert!(fetch_vertebrate_squamate_nuclear_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &req,
+            &dir,
+            &mut fail_get,
+            &mut fail_nuc,
+        )
+        .is_err());
+        assert!(!dir.join("vert_nuc_panel_v5_t01.json").exists());
+
+        assert!(fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &loci,
+            &dir,
+            &mut fail_get,
+            &mut fail_nuc,
+        )
+        .is_err());
+        assert!(!dir.join("decl_nuc_panel_v2_t01.json").exists());
+
+        // 2. Partial transient error (esearch succeeds cleanly with 0 hits on one step,
+        //    but HTTP/rate-limit JSON error occurs on nuccore discovery)
+        let mut ok_empty_get = |_u: &str| Some(EMPTY_ESEARCH_JSON.to_string());
+        assert!(fetch_vertebrate_squamate_nuclear_panel_with(
+            "t02",
+            &slot,
+            "Example species[Organism]",
+            &req,
+            &dir,
+            &mut ok_empty_get,
+            &mut fail_nuc,
+        )
+        .is_err());
+        assert!(!dir.join("vert_nuc_panel_v5_t02.json").exists());
+
+        // 3. Rate-limit JSON error payload returned with HTTP 200
+        let mut rate_limit_get =
+            |_u: &str| Some(r#"{"error":"API rate limit exceeded","count":"11"}"#.to_string());
+        let mut ok_empty_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            Ok(Vec::new())
+        };
+        assert!(fetch_declarative_nuclear_gene_panel_with(
+            "t03",
+            &slot,
+            "Example species[Organism]",
+            &loci,
+            &dir,
+            &mut rate_limit_get,
+            &mut ok_empty_nuc,
+        )
+        .is_err());
+        assert!(!dir.join("decl_nuc_panel_v2_t03.json").exists());
+
+        // 4. HTML error payload returned by efetch
+        let mut html_efetch_get = |u: &str| {
+            if u.contains("esearch.fcgi") {
+                Some(r#"{"esearchresult":{"count":"1","idlist":["12345"]}}"#.to_string())
+            } else {
+                Some("<html><body>502 Bad Gateway</body></html>".to_string())
+            }
+        };
+        assert!(fetch_vertebrate_squamate_nuclear_panel_with(
+            "t04",
+            &slot,
+            "Example species[Organism]",
+            &req,
+            &dir,
+            &mut html_efetch_get,
+            &mut ok_empty_nuc,
+        )
+        .is_err());
+        assert!(!dir.join("vert_nuc_panel_v5_t04.json").exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_bare_empty_array_without_attempted_marker_requeries_and_upgrades() {
+        let dir = make_temp_dir("legacy_empty");
+        let slot = sample_slot();
+        let cache_path = dir.join("vert_nuc_panel_v5_t01.json");
+        fs::write(&cache_path, "[]").expect("write legacy empty array");
+
+        let mut get_calls = 0usize;
+        let mut get_url = |_u: &str| {
+            get_calls += 1;
+            Some(EMPTY_ESEARCH_JSON.to_string())
+        };
+        let mut ok_empty_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            Ok(Vec::new())
+        };
+        let res = fetch_vertebrate_squamate_nuclear_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &["CMOS"],
+            &dir,
+            &mut get_url,
+            &mut ok_empty_nuc,
+        )
+        .expect("should succeed cleanly");
+        assert!(res.is_empty());
+        assert!(get_calls > 0);
+        let upgraded: NegativePanelCacheSentinel = serde_json::from_str(
+            &fs::read_to_string(&cache_path).expect("read upgraded cache"),
+        )
+        .expect("legacy bare [] must upgrade to sentinel");
+        assert!(upgraded.negative_cache);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_bare_empty_array_with_attempted_marker_is_respected() {
+        let dir = make_temp_dir("legacy_attempted");
+        let slot = sample_slot();
+        fs::write(dir.join("decl_nuc_panel_v2_t01.json"), "[]").expect("write bare empty");
+        let gcds_dir = dir.join("genome_cds");
+        fs::create_dir_all(&gcds_dir).expect("create genome_cds dir");
+        fs::write(gcds_dir.join("t01_attempted_v1.json"), "{}").expect("write attempted marker");
+
+        let mut never_get = |_u: &str| -> Option<String> {
+            panic!("attempted_v1 marker + bare [] should return cached empty without Entrez");
+        };
+        let mut never_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            panic!("attempted_v1 marker + bare [] should return cached empty without Entrez");
+        };
+        let res = fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "Example species[Organism]",
+            &[sample_custom_locus("TP53")],
+            &dir,
+            &mut never_get,
+            &mut never_nuc,
+        )
+        .expect("should honor attempted_v1");
+        assert!(res.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

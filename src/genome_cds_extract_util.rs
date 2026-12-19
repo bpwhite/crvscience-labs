@@ -203,20 +203,49 @@ const BLOSUM62_MAT: [[i32; 21]; 21] = [
     [-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4, 1], // *
 ];
 
-fn aa_idx(c: u8) -> Option<usize> {
-    let u = c.to_ascii_uppercase();
-    BLOSUM62_ALPHABET.iter().position(|&x| x == u)
-}
+const AA_IDX_LUT: [u8; 256] = {
+    let mut lut = [255u8; 256];
+    let mut i = 0usize;
+    while i < BLOSUM62_ALPHABET.len() {
+        let ch = BLOSUM62_ALPHABET[i];
+        lut[ch as usize] = i as u8;
+        if ch >= b'A' && ch <= b'Z' {
+            lut[(ch + 32) as usize] = i as u8;
+        }
+        i += 1;
+    }
+    lut
+};
 
+const DNA_BASE_LUT: [u8; 256] = {
+    let mut lut = [255u8; 256];
+    lut[b'A' as usize] = 0;
+    lut[b'a' as usize] = 0;
+    lut[b'C' as usize] = 1;
+    lut[b'c' as usize] = 1;
+    lut[b'G' as usize] = 2;
+    lut[b'g' as usize] = 2;
+    lut[b'T' as usize] = 3;
+    lut[b't' as usize] = 3;
+    lut[b'U' as usize] = 3;
+    lut[b'u' as usize] = 3;
+    lut
+};
+
+#[inline]
 pub fn blosum62(a: u8, b: u8) -> i32 {
-    match (aa_idx(a), aa_idx(b)) {
-        (Some(i), Some(j)) => BLOSUM62_MAT[i][j],
-        _ => -1,
+    let i = AA_IDX_LUT[a as usize];
+    let j = AA_IDX_LUT[b as usize];
+    if i < 21 && j < 21 {
+        BLOSUM62_MAT[i as usize][j as usize]
+    } else {
+        -1
     }
 }
 
-/// Pairwise affine-gap global protein alignment (Gotoh DP for standard proteins; k-mer banded
-/// projection for very long proteins > 1,800 aa). Returns `(aa_identity, ref_coverage)`.
+/// Pairwise affine-gap global protein alignment (Gotoh DP with rolling rows for proteins up to
+/// `m * n <= 6,500,000`, covering large multi-exon loci such as RPB1; k-mer banded projection
+/// above that). Returns `(aa_identity, ref_coverage)`.
 pub fn compute_aa_identity_and_coverage(query_aa: &str, ref_aa: &str) -> (f64, f64) {
     let q: Vec<u8> = query_aa
         .bytes()
@@ -228,22 +257,26 @@ pub fn compute_aa_identity_and_coverage(query_aa: &str, ref_aa: &str) -> (f64, f
         .filter(|b| b.is_ascii_alphabetic() || *b == b'*')
         .map(|b| b.to_ascii_uppercase())
         .collect();
-    let m = q.len();
-    let n = r.len();
+    compute_aa_identity_and_coverage_bytes(&q, &r)
+}
+
+fn compute_aa_identity_and_coverage_bytes(q_raw: &[u8], r_raw: &[u8]) -> (f64, f64) {
+    let m = q_raw.len();
+    let n = r_raw.len();
     if m == 0 || n == 0 {
         return (0.0, 0.0);
     }
     // Trim terminal stop if present on either side for fair comparison
-    let m_eff = if q.last() == Some(&b'*') { m - 1 } else { m };
-    let n_eff = if r.last() == Some(&b'*') { n - 1 } else { n };
+    let m_eff = if q_raw.last() == Some(&b'*') { m - 1 } else { m };
+    let n_eff = if r_raw.last() == Some(&b'*') { n - 1 } else { n };
     if m_eff == 0 || n_eff == 0 {
         return (0.0, 0.0);
     }
-    let q = &q[..m_eff];
-    let r = &r[..n_eff];
+    let q = &q_raw[..m_eff];
+    let r = &r_raw[..n_eff];
 
-    if m_eff.saturating_mul(n_eff) > 3_500_000 {
-        // K-mer anchored fast coverage & identity estimate for giant proteins (>1,850 aa)
+    if m_eff.saturating_mul(n_eff) > 6_500_000 {
+        // K-mer anchored fast coverage & identity estimate for very giant proteins (>2,550 aa)
         let k = 5usize;
         if m_eff < k || n_eff < k {
             let eq = q.iter().zip(r.iter()).filter(|(a, b)| a == b).count();
@@ -255,6 +288,7 @@ pub fn compute_aa_identity_and_coverage(query_aa: &str, ref_aa: &str) -> (f64, f
         }
         let mut matched_q = vec![false; m_eff];
         let mut matched_r = vec![false; n_eff];
+        let mut aligned_r = vec![false; n_eff];
         let mut diag_counts: HashMap<isize, usize> = HashMap::new();
         for i in 0..=(m_eff - k) {
             if let Some(js) = r_idx.get(&q[i..i + k]) {
@@ -265,7 +299,10 @@ pub fn compute_aa_identity_and_coverage(query_aa: &str, ref_aa: &str) -> (f64, f
         }
         let mut best_diags: Vec<(isize, usize)> = diag_counts.into_iter().collect();
         best_diags.sort_by(|a, b| b.1.cmp(&a.1));
-        for &(d, _) in best_diags.iter().take(6) {
+        for &(d, cnt) in best_diags.iter().take(16) {
+            if cnt < 2 && matched_r.iter().any(|&v| v) {
+                break;
+            }
             for i in 0..m_eff {
                 let j = i as isize + d;
                 if j >= 0 && (j as usize) < n_eff {
@@ -273,61 +310,90 @@ pub fn compute_aa_identity_and_coverage(query_aa: &str, ref_aa: &str) -> (f64, f
                     if q[i] == r[ju] {
                         matched_q[i] = true;
                         matched_r[ju] = true;
+                        aligned_r[ju] = true;
+                        // Count conservative flanking matches around exact anchor residues
+                        for off in -3isize..=3 {
+                            let ni = i as isize + off;
+                            let nj = ju as isize + off;
+                            if ni >= 0
+                                && (ni as usize) < m_eff
+                                && nj >= 0
+                                && (nj as usize) < n_eff
+                                && blosum62(q[ni as usize], r[nj as usize]) > 0
+                            {
+                                aligned_r[nj as usize] = true;
+                            }
+                        }
                     }
                 }
             }
         }
-        let cov = matched_r.iter().filter(|&&v| v).count() as f64 / n_eff as f64;
+        let cov = aligned_r.iter().filter(|&&v| v).count() as f64 / n_eff as f64;
         let id = matched_q.iter().filter(|&&v| v).count() as f64 / m_eff.max(1) as f64;
         return (id.min(1.0), cov.min(1.0));
     }
 
-    // Standard Needleman-Wunsch with semi-global end-gap tracking & Gotoh affine gaps
+    // Standard Needleman-Wunsch with Gotoh affine gaps using rolling score rows
+    // (~10x lower peak RAM and tighter L1/L2 cache locality on giant loci like RPB1).
     let gap_open = -11i32;
     let gap_ext = -1i32;
     let neg_inf = -1_000_000_000i32;
     let w = n_eff + 1;
-    let mut dp_m = vec![neg_inf; (m_eff + 1) * w];
-    let mut dp_x = vec![neg_inf; (m_eff + 1) * w];
-    let mut dp_y = vec![neg_inf; (m_eff + 1) * w];
+    let mut prev_m = vec![neg_inf; w];
+    let mut prev_x = vec![neg_inf; w];
+    let mut prev_y = vec![neg_inf; w];
+    let mut cur_m = vec![neg_inf; w];
+    let mut cur_x = vec![neg_inf; w];
+    let mut cur_y = vec![neg_inf; w];
     let mut trace = vec![0u8; (m_eff + 1) * w];
+    let r_lut: Vec<u8> = r.iter().map(|&b| AA_IDX_LUT[b as usize]).collect();
 
-    dp_m[0] = 0;
-    for i in 1..=m_eff {
-        dp_x[i * w] = gap_open + (i as i32 - 1) * gap_ext;
-        dp_m[i * w] = dp_x[i * w];
-        trace[i * w] = 1;
-    }
+    prev_m[0] = 0;
     for j in 1..=n_eff {
-        dp_y[j] = gap_open + (j as i32 - 1) * gap_ext;
-        dp_m[j] = dp_y[j];
+        prev_y[j] = gap_open + (j as i32 - 1) * gap_ext;
+        prev_m[j] = prev_y[j];
         trace[j] = 2;
     }
 
     for i in 1..=m_eff {
         let row = i * w;
-        let prev = (i - 1) * w;
+        let qi = AA_IDX_LUT[q[i - 1] as usize];
+        let q_row = if qi < 21 {
+            Some(&BLOSUM62_MAT[qi as usize])
+        } else {
+            None
+        };
+        cur_m[0] = gap_open + (i as i32 - 1) * gap_ext;
+        cur_x[0] = cur_m[0];
+        cur_y[0] = neg_inf;
+        trace[row] = 1;
+
         for j in 1..=n_eff {
-            let sub = blosum62(q[i - 1], r[j - 1]);
-            let best_m_prev = dp_m[prev + j - 1]
-                .max(dp_x[prev + j - 1])
-                .max(dp_y[prev + j - 1]);
+            let rj = r_lut[j - 1];
+            let sub = match q_row {
+                Some(qr) if rj < 21 => qr[rj as usize],
+                _ => -1,
+            };
+            let best_m_prev = prev_m[j - 1].max(prev_x[j - 1]).max(prev_y[j - 1]);
             let m_val = best_m_prev + sub;
-            let x_val = (dp_m[prev + j] + gap_open).max(dp_x[prev + j] + gap_ext);
-            let y_val = (dp_m[row + j - 1] + gap_open).max(dp_y[row + j - 1] + gap_ext);
-            dp_x[row + j] = x_val;
-            dp_y[row + j] = y_val;
+            let x_val = (prev_m[j] + gap_open).max(prev_x[j] + gap_ext);
+            let y_val = (cur_m[j - 1] + gap_open).max(cur_y[j - 1] + gap_ext);
+            cur_x[j] = x_val;
+            cur_y[j] = y_val;
             if m_val >= x_val && m_val >= y_val {
-                dp_m[row + j] = m_val;
+                cur_m[j] = m_val;
                 trace[row + j] = 0;
             } else if x_val >= y_val {
-                dp_m[row + j] = x_val;
+                cur_m[j] = x_val;
                 trace[row + j] = 1;
             } else {
-                dp_m[row + j] = y_val;
+                cur_m[j] = y_val;
                 trace[row + j] = 2;
             }
         }
+        std::mem::swap(&mut prev_m, &mut cur_m);
+        std::mem::swap(&mut prev_x, &mut cur_x);
+        std::mem::swap(&mut prev_y, &mut cur_y);
     }
 
     let mut i = m_eff;
@@ -372,13 +438,30 @@ pub fn compute_aa_identity_and_coverage(query_aa: &str, ref_aa: &str) -> (f64, f
     (aa_id, ref_cov.min(1.0))
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 struct LocalHsp {
     l_start: usize,
     l_end: usize,
     p_start: usize,
     p_end: usize,
     bitscore: f64,
+}
+
+#[inline]
+fn translate_codon_lut(c0: u8, c1: u8, c2: u8, codon_lut: &[u8; 64]) -> u8 {
+    let b0 = DNA_BASE_LUT[c0 as usize];
+    let b1 = DNA_BASE_LUT[c1 as usize];
+    let b2 = DNA_BASE_LUT[c2 as usize];
+    if b0 < 4 && b1 < 4 && b2 < 4 {
+        codon_lut[((b0 as usize) << 4) | ((b1 as usize) << 2) | (b2 as usize)]
+    } else {
+        b'X'
+    }
+}
+
+#[inline]
+fn is_stop_codon_lut(cod: &[u8], codon_lut: &[u8; 64]) -> bool {
+    cod.len() >= 3 && translate_codon_lut(cod[0], cod[1], cod[2], codon_lut) == b'*'
 }
 
 fn splice_dinuc_bonus(donor: &[u8], acceptor: &[u8]) -> (f64, &'static str) {
@@ -402,7 +485,7 @@ fn refine_splice_junction(
     prev: &LocalHsp,
     next: &LocalHsp,
     ref_bytes: &[u8],
-    genetic_code: u8,
+    codon_lut: &[u8; 64],
 ) -> Option<(usize, usize, String)> {
     let w = local_bytes.len();
     if next.l_end <= prev.l_start + 30 {
@@ -411,9 +494,20 @@ fn refine_splice_junction(
     let f_prev = prev.l_start % 3;
     let f_next = next.l_start % 3;
 
+    let expected_bridge_nt = (next.p_start as isize - 1 - prev.p_end as isize) * 3;
+    // Adapt search window dynamically to unaligned protein gaps between divergent exon edges
+    // (350-450 Ma orthologs) while keeping strict stop-free clamps below.
+    let ext_margin = (expected_bridge_nt.max(0) as usize + 30).clamp(60, 180);
+
     let d_lo = prev.l_end.saturating_sub(60).max(prev.l_start + 9);
-    let d_hi_raw = (prev.l_end + 60).min(w.saturating_sub(24));
-    let a_lo_raw = next.l_start.saturating_sub(60).max(24);
+    let d_hi_raw = (prev.l_end + ext_margin)
+        .min(w.saturating_sub(24))
+        .min(next.l_end.saturating_sub(24));
+    let a_lo_raw = next
+        .l_start
+        .saturating_sub(ext_margin)
+        .max(24)
+        .max(prev.l_start + 24);
     let a_hi = (next.l_start + 60).min(next.l_end.saturating_sub(9));
     if d_lo >= d_hi_raw || a_lo_raw >= a_hi {
         return None;
@@ -423,7 +517,7 @@ fn refine_splice_junction(
     let mut d_hi = d_hi_raw;
     let mut p = prev.l_end + ((f_prev + 3 - (prev.l_end % 3)) % 3);
     while p + 3 <= d_hi_raw && p + 3 <= w {
-        if is_stop_codon_gc(&local_bytes[p..p + 3], genetic_code) {
+        if is_stop_codon_lut(&local_bytes[p..p + 3], codon_lut) {
             d_hi = (p + 2).min(d_hi_raw);
             break;
         }
@@ -434,7 +528,7 @@ fn refine_splice_junction(
     let mut q = next.l_start;
     while q >= a_lo_raw + 3 {
         q -= 3;
-        if q + 3 <= w && is_stop_codon_gc(&local_bytes[q..q + 3], genetic_code) {
+        if q + 3 <= w && is_stop_codon_lut(&local_bytes[q..q + 3], codon_lut) {
             a_lo = (q + 1).max(a_lo_raw);
             break;
         }
@@ -443,9 +537,9 @@ fn refine_splice_junction(
         return None;
     }
 
-    let expected_bridge_nt = (next.p_start as isize - 1 - prev.p_end as isize) * 3;
     let mut best_score = f64::NEG_INFINITY;
-    let mut best_pair: Option<(usize, usize, String)> = None;
+    let mut best_pair: Option<(usize, usize, &'static str)> = None;
+    let mut junc_nt = [0u8; 15];
 
     for d in d_lo..=d_hi {
         let prefix_phase = (d + 3 - f_prev) % 3;
@@ -456,43 +550,74 @@ fn refine_splice_junction(
         }
         let c_start = d_codon_anchor - 6;
         let ref_idx_0 = (prev.p_end as isize) + (c_start as isize - prev.l_end as isize) / 3;
-
         let donor_slice = &local_bytes[d..d + 2];
+        let d_canon = matches!(
+            (
+                donor_slice[0].to_ascii_uppercase(),
+                donor_slice[1].to_ascii_uppercase(),
+            ),
+            (b'G', b'T') | (b'G', b'C') | (b'A', b'T')
+        );
+        if !d_canon && best_pair.is_some() && best_score > 0.0 {
+            continue;
+        }
 
-        for a in a_lo..=a_hi {
-            if a < d + 20 {
-                continue;
-            }
-            if (a + suffix_need) % 3 != f_next {
-                continue;
-            }
+        // Start at the first acceptor index >= max(a_lo, d + 20) satisfying frame phase, then step by 3
+        let a_min = a_lo.max(d + 20);
+        if a_min > a_hi {
+            continue;
+        }
+        let a_adj = (f_next + 3 - ((a_min + suffix_need) % 3)) % 3;
+        let mut a = a_min + a_adj;
+        while a <= a_hi {
             let a_codon_end = a + suffix_need + 6;
-            if a_codon_end > w || a < 2 {
+            if a_codon_end > w {
+                break;
+            }
+            if a < 2 {
+                a += 3;
                 continue;
             }
 
             let (motif_score, motif_name) = splice_dinuc_bonus(donor_slice, &local_bytes[a - 2..a]);
             if motif_score < 0.0 && best_pair.is_some() && best_score > 0.0 {
+                a += 3;
                 continue;
             }
 
-            // Build 4-codon straddling junction window (12 bp)
-            let mut junc_nt = Vec::with_capacity(12);
-            junc_nt.extend_from_slice(&local_bytes[c_start..d]);
-            junc_nt.extend_from_slice(&local_bytes[a..a_codon_end]);
-            let junc_str = String::from_utf8_lossy(&junc_nt);
-            let aa = translate_dna(&junc_str, genetic_code);
-            if aa.contains('*') {
+            // Stack-allocated 4-codon (phase-0, 12 bp) or 5-codon (phase-1/2, 15 bp) straddling junction window
+            let p_len = d - c_start;
+            let s_len = a_codon_end - a;
+            let total_len = p_len + s_len;
+            if (total_len != 12 && total_len != 15) || total_len > junc_nt.len() {
+                a += 3;
                 continue;
             }
+            junc_nt[..p_len].copy_from_slice(&local_bytes[c_start..d]);
+            junc_nt[p_len..total_len].copy_from_slice(&local_bytes[a..a_codon_end]);
 
+            let n_codons = total_len / 3;
             let mut blos_sum = 0i32;
-            let aa_bytes = aa.as_bytes();
-            for (k, &ab) in aa_bytes.iter().enumerate() {
+            let mut has_stop = false;
+            for k in 0..n_codons {
+                let aa = translate_codon_lut(
+                    junc_nt[k * 3],
+                    junc_nt[k * 3 + 1],
+                    junc_nt[k * 3 + 2],
+                    codon_lut,
+                );
+                if aa == b'*' {
+                    has_stop = true;
+                    break;
+                }
                 let rpos = ref_idx_0 + k as isize;
                 if rpos >= 0 && (rpos as usize) < ref_bytes.len() {
-                    blos_sum += blosum62(ab, ref_bytes[rpos as usize]);
+                    blos_sum += blosum62(aa, ref_bytes[rpos as usize]);
                 }
+            }
+            if has_stop {
+                a += 3;
+                continue;
             }
 
             let actual_bridge_nt =
@@ -508,17 +633,13 @@ fn refine_splice_junction(
             let total_score = motif_score + (blos_sum as f64) * 0.45 - bridge_pen - dist_bias;
             if total_score > best_score {
                 best_score = total_score;
-                best_pair = Some((d, a, motif_name.to_string()));
+                best_pair = Some((d, a, motif_name));
             }
+            a += 3;
         }
     }
 
-    best_pair
-}
-
-fn is_stop_codon_gc(cod: &[u8], genetic_code: u8) -> bool {
-    let s = String::from_utf8_lossy(cod);
-    translate_dna(&s, genetic_code) == "*"
+    best_pair.map(|(d, a, m)| (d, a, m.to_string()))
 }
 
 fn is_start_codon(cod: &[u8]) -> bool {
@@ -537,8 +658,8 @@ pub fn chain_exons_and_extract_cds(
         return None;
     }
 
-    // Deduplicate identical/subsumed chunk-overlap HSPs keeping highest bitscore (O(H))
-    let mut dedup: Vec<DiamondHsp> = Vec::with_capacity(hsps.len());
+    // Deduplicate identical/subsumed chunk-overlap HSPs keeping highest bitscore (O(H), zero HSP clones)
+    let mut dedup: Vec<&DiamondHsp> = Vec::with_capacity(hsps.len());
     let mut dedup_idx: HashMap<(bool, usize, usize, usize, usize), usize> =
         HashMap::with_capacity(hsps.len());
     for h in hsps {
@@ -548,11 +669,11 @@ pub fn chain_exons_and_extract_cds(
         let key = (h.strand_plus, h.g_start, h.g_end, h.p_start, h.p_end);
         if let Some(&idx) = dedup_idx.get(&key) {
             if h.bitscore > dedup[idx].bitscore {
-                dedup[idx] = h.clone();
+                dedup[idx] = h;
             }
         } else {
             let idx = dedup.len();
-            dedup.push(h.clone());
+            dedup.push(h);
             dedup_idx.insert(key, idx);
         }
     }
@@ -560,22 +681,27 @@ pub fn chain_exons_and_extract_cds(
         return None;
     }
 
-    let ref_clean: String = ref_aa
+    let codon_lut = crate::runie_blastx::build_codon_table(cfg.genetic_code);
+    let ref_bytes: Vec<u8> = ref_aa
         .bytes()
         .filter(|b| b.is_ascii_alphabetic())
-        .map(|b| b.to_ascii_uppercase() as char)
+        .map(|b| b.to_ascii_uppercase())
         .collect();
-    let ref_bytes = ref_clean.as_bytes();
-    let locus_name = dedup[0].locus.clone();
-    let contig_name = dedup[0].contig_name.clone();
+    let locus_name = dedup[0].locus.as_str();
+    let contig_name = dedup[0].contig_name.as_str();
 
     let mut best_overall: Option<(f64, ExtractedCdsHit)> = None;
+    let mut s_hsps: Vec<&DiamondHsp> = Vec::with_capacity(dedup.len());
+    let mut alive: Vec<bool> = Vec::new();
+    let mut active_indices: Vec<usize> = Vec::new();
+    let mut dp: Vec<f64> = Vec::new();
+    let mut prev_idx: Vec<Option<usize>> = Vec::new();
+    let mut chain: Vec<LocalHsp> = Vec::new();
+    let mut chain_orig_indices: Vec<usize> = Vec::new();
 
     for strand_plus in [true, false] {
-        let mut s_hsps: Vec<&DiamondHsp> = dedup
-            .iter()
-            .filter(|h| h.strand_plus == strand_plus)
-            .collect();
+        s_hsps.clear();
+        s_hsps.extend(dedup.iter().copied().filter(|h| h.strand_plus == strand_plus));
         if s_hsps.is_empty() {
             continue;
         }
@@ -587,9 +713,11 @@ pub fn chain_exons_and_extract_cds(
             s_hsps.sort_by(|a, b| b.g_end.cmp(&a.g_end).then_with(|| a.p_start.cmp(&b.p_start)));
         }
 
-        // Partition into candidate genomic locus clusters within max_intron_bp
+        // Partition into candidate genomic locus clusters within max_intron_bp.
+        // For large vertebrate loci (e.g., RPB1, GPRC6A), allow spanning a skipped-exon gap
+        // up to 2 * max_intron_bp only when a genuine multi-aa protein gap is present.
         let mut clusters: Vec<Vec<&DiamondHsp>> = Vec::new();
-        for h in s_hsps {
+        for &h in &s_hsps {
             let mut placed = false;
             for cl in clusters.iter_mut().rev().take(4) {
                 let last = cl.last().unwrap();
@@ -598,7 +726,13 @@ pub fn chain_exons_and_extract_cds(
                 } else {
                     last.g_start.saturating_sub(h.g_end)
                 };
-                if gen_gap <= cfg.max_intron_bp {
+                let p_gap = h.p_start.saturating_sub(last.p_end);
+                let eff_max_gap = if cfg.max_intron_bp >= 20_000 && p_gap > 15 && p_gap <= 350 {
+                    cfg.max_intron_bp.saturating_mul(2)
+                } else {
+                    cfg.max_intron_bp
+                };
+                if gen_gap <= eff_max_gap {
                     cl.push(h);
                     placed = true;
                     break;
@@ -659,45 +793,57 @@ pub fn chain_exons_and_extract_cds(
                     .then_with(|| crate::prng_util::cmp_f64_desc_nan_last(a.bitscore, b.bitscore))
             });
 
-            // Iterative DP peeling with surgical stop-exon peeling: when an internal stop '*' appears,
-            // remove only the offending HSP(s) in the stop-bearing exon so intact flanking exons survive.
-            let drop_indices = |v: Vec<LocalHsp>, drop_set: &HashSet<usize>| -> Vec<LocalHsp> {
-                v.into_iter()
-                    .enumerate()
-                    .filter(|(i, _)| !drop_set.contains(i))
-                    .map(|(_, h)| h)
-                    .collect()
-            };
-            let mut avail_hsps = local_hsps.clone();
+            // Iterative DP peeling with surgical stop-exon peeling (in-place alive mask, zero clones):
+            // when an internal stop '*' appears, peel only the offending HSP(s) in the stop-bearing
+            // exon so intact flanking exons survive across large multi-exon loci (e.g., RPB1).
+            alive.clear();
+            alive.resize(local_hsps.len(), true);
             let mut cl_found_valid = false;
             let mut tried_hi_conf_fallback = false;
-            for _peel in 0..7 {
-                if avail_hsps.is_empty() || _peel == 6 {
+            let mut peels_done = 0usize;
+
+            loop {
+                active_indices.clear();
+                for (idx, &is_on) in alive.iter().enumerate() {
+                    if is_on {
+                        active_indices.push(idx);
+                    }
+                }
+                if active_indices.is_empty() || peels_done >= 12 {
                     if !cl_found_valid
                         && !tried_hi_conf_fallback
                         && local_hsps.iter().any(|h| h.bitscore < 42.0)
                     {
                         tried_hi_conf_fallback = true;
-                        avail_hsps = local_hsps
-                            .iter()
-                            .filter(|h| h.bitscore >= 40.0)
-                            .cloned()
-                            .collect();
-                        if avail_hsps.is_empty() {
+                        active_indices.clear();
+                        for (idx, h) in local_hsps.iter().enumerate() {
+                            let keep = h.bitscore >= 40.0;
+                            alive[idx] = keep;
+                            if keep {
+                                active_indices.push(idx);
+                            }
+                        }
+                        if active_indices.is_empty() {
                             break;
                         }
+                        peels_done = 0;
                     } else {
                         break;
                     }
                 }
-                let m = avail_hsps.len();
-                let mut dp = vec![0.0f64; m];
-                let mut prev_idx: Vec<Option<usize>> = vec![None; m];
+                peels_done += 1;
+
+                let m = active_indices.len();
+                dp.clear();
+                dp.resize(m, 0.0f64);
+                prev_idx.clear();
+                prev_idx.resize(m, None);
                 for i in 0..m {
-                    dp[i] = avail_hsps[i].bitscore;
+                    let bi = active_indices[i];
+                    let b = &local_hsps[bi];
+                    dp[i] = b.bitscore;
                     for j in 0..i {
-                        let a = &avail_hsps[j];
-                        let b = &avail_hsps[i];
+                        let a = &local_hsps[active_indices[j]];
                         if b.bitscore < 35.0
                             && b.l_end.saturating_sub(b.l_start) < 45
                             && a.p_end > b.p_start + 6
@@ -708,13 +854,23 @@ pub fn chain_exons_and_extract_cds(
                             && b.l_end > a.l_end
                             && b.p_start + 30 >= a.p_end
                             && b.p_end > a.p_end
-                            && b.l_start.saturating_sub(a.l_end) <= cfg.max_intron_bp
                         {
-                            let p_overlap = a.p_end.saturating_sub(b.p_start) as f64;
-                            let score = dp[j] + b.bitscore - p_overlap * 2.0;
-                            if score > dp[i] {
-                                dp[i] = score;
-                                prev_idx[i] = Some(j);
+                            let gen_gap = b.l_start.saturating_sub(a.l_end);
+                            let p_gap = b.p_start.saturating_sub(a.p_end);
+                            let eff_max_intron =
+                                if cfg.max_intron_bp >= 20_000 && p_gap > 15 && p_gap <= 350 {
+                                    cfg.max_intron_bp.saturating_mul(2)
+                                } else {
+                                    cfg.max_intron_bp
+                                };
+                            if gen_gap <= eff_max_intron {
+                                let p_overlap = a.p_end.saturating_sub(b.p_start) as f64;
+                                let span_pen = if gen_gap > cfg.max_intron_bp { 8.0 } else { 0.0 };
+                                let score = dp[j] + b.bitscore - p_overlap * 2.0 - span_pen;
+                                if score > dp[i] {
+                                    dp[i] = score;
+                                    prev_idx[i] = Some(j);
+                                }
                             }
                         }
                     }
@@ -722,21 +878,19 @@ pub fn chain_exons_and_extract_cds(
                 let best_end = (0..m)
                     .max_by(|&i, &j| crate::prng_util::cmp_f64_asc_nan_first(dp[i], dp[j]))
                     .unwrap_or(0);
-                let mut chain = Vec::new();
-                let mut chain_orig_indices = Vec::new();
-                let mut used_indices = HashSet::new();
+                chain.clear();
+                chain_orig_indices.clear();
                 let mut cur = Some(best_end);
-                while let Some(idx) = cur {
-                    used_indices.insert(idx);
-                    chain_orig_indices.push(idx);
-                    chain.push(avail_hsps[idx].clone());
-                    cur = prev_idx[idx];
+                while let Some(pos) = cur {
+                    let orig_i = active_indices[pos];
+                    chain_orig_indices.push(orig_i);
+                    chain.push(local_hsps[orig_i]);
+                    cur = prev_idx[pos];
                 }
                 chain.reverse();
                 chain_orig_indices.reverse();
                 if chain.is_empty() {
-                    avail_hsps = drop_indices(avail_hsps, &used_indices);
-                    continue;
+                    break;
                 }
 
                 // Refine splice junctions between consecutive chained HSPs
@@ -748,15 +902,17 @@ pub fn chain_exons_and_extract_cds(
                 let first_p_start = chain[0].p_start;
                 let last_p_end = chain.last().unwrap().p_end;
 
-                let mut cur_hsp = chain[0].clone();
-                for (ci_rel, nxt) in chain.iter().enumerate().skip(1) {
+                let mut cur_hsp = chain[0];
+                for (ci_rel, &nxt) in chain.iter().enumerate().skip(1) {
                     let same_frame = ((nxt.l_start as isize - cur_hsp.l_start as isize).rem_euclid(3)) == 0;
                     let gen_gap_signed = nxt.l_start as isize - cur_hsp.l_end as isize;
                     let exp_prot_nt = (nxt.p_start as isize - cur_hsp.p_end as isize) * 3;
                     let same_exon_indel_bridge = same_frame
                         && gen_gap_signed >= -30
-                        && gen_gap_signed <= 150
-                        && (gen_gap_signed - exp_prot_nt).abs() <= 36;
+                        && ((gen_gap_signed <= 150 && (gen_gap_signed - exp_prot_nt).abs() <= 36)
+                            || (gen_gap_signed > 150
+                                && gen_gap_signed <= 240
+                                && (gen_gap_signed - exp_prot_nt).abs() <= 18));
                     let check_stop_free_bridge = |a: &LocalHsp, b: &LocalHsp| -> bool {
                         let bridge_lo = a.l_end.min(b.l_start);
                         let bridge_hi = b.l_start.max(a.l_end);
@@ -764,7 +920,7 @@ pub fn chain_exons_and_extract_cds(
                         let check_lo = bridge_lo.saturating_sub((bridge_lo + 3 - f_anchor) % 3);
                         let mut p = check_lo;
                         while p + 3 <= bridge_hi.min(local_bytes.len()) {
-                            if is_stop_codon_gc(&local_bytes[p..p + 3], cfg.genetic_code) {
+                            if is_stop_codon_lut(&local_bytes[p..p + 3], &codon_lut) {
                                 return false;
                             }
                             p += 3;
@@ -772,7 +928,7 @@ pub fn chain_exons_and_extract_cds(
                         true
                     };
                     if ((nxt.l_start < cur_hsp.l_end + 25 && same_frame) || same_exon_indel_bridge)
-                        && check_stop_free_bridge(&cur_hsp, nxt)
+                        && check_stop_free_bridge(&cur_hsp, &nxt)
                     {
                         cur_hsp.l_end = cur_hsp.l_end.max(nxt.l_end);
                         cur_hsp.p_end = cur_hsp.p_end.max(nxt.p_end);
@@ -780,7 +936,7 @@ pub fn chain_exons_and_extract_cds(
                     }
 
                     if let Some((donor, acceptor, motif)) =
-                        refine_splice_junction(local_bytes, &cur_hsp, nxt, ref_bytes, cfg.genetic_code)
+                        refine_splice_junction(local_bytes, &cur_hsp, &nxt, &ref_bytes, &codon_lut)
                     {
                         if donor > cur_start {
                             exon_bounds.push((cur_start, donor));
@@ -794,7 +950,10 @@ pub fn chain_exons_and_extract_cds(
                         let f_prev = cur_hsp.l_start % 3;
                         let donor = cur_hsp.l_end - ((cur_hsp.l_end + 3 - f_prev) % 3);
                         let f_next = nxt.l_start % 3;
-                        if nxt.l_start <= donor + 20 && f_prev == f_next && check_stop_free_bridge(&cur_hsp, nxt) {
+                        if nxt.l_start <= donor + 20
+                            && f_prev == f_next
+                            && check_stop_free_bridge(&cur_hsp, &nxt)
+                        {
                             cur_hsp.l_end = cur_hsp.l_end.max(nxt.l_end);
                             cur_hsp.p_end = cur_hsp.p_end.max(nxt.p_end);
                             continue;
@@ -819,14 +978,16 @@ pub fn chain_exons_and_extract_cds(
                             cur_start = acceptor;
                         }
                     }
-                    cur_hsp = nxt.clone();
+                    cur_hsp = nxt;
                 }
                 if cur_hsp.l_end > cur_start {
                     exon_bounds.push((cur_start, cur_hsp.l_end));
                     exon_chain_range.push((cur_chain_lo, chain.len()));
                 }
                 if exon_bounds.is_empty() {
-                    avail_hsps = drop_indices(avail_hsps, &used_indices);
+                    for &idx in &chain_orig_indices {
+                        alive[idx] = false;
+                    }
                     continue;
                 }
 
@@ -846,7 +1007,7 @@ pub fn chain_exons_and_extract_cds(
                     while pos >= 3 && steps < max_up {
                         pos -= 3;
                         steps += 3;
-                        if is_stop_codon_gc(&local_bytes[pos..pos + 3], cfg.genetic_code) {
+                        if is_stop_codon_lut(&local_bytes[pos..pos + 3], &codon_lut) {
                             break;
                         }
                         if is_start_codon(&local_bytes[pos..pos + 3]) {
@@ -871,7 +1032,7 @@ pub fn chain_exons_and_extract_cds(
                     let mut pos = exon_bounds[last_idx].1;
                     let mut steps = 0usize;
                     while pos + 3 <= local_bytes.len() && steps < max_dn {
-                        if is_stop_codon_gc(&local_bytes[pos..pos + 3], cfg.genetic_code) {
+                        if is_stop_codon_lut(&local_bytes[pos..pos + 3], &codon_lut) {
                             exon_bounds[last_idx].1 = pos;
                             break;
                         }
@@ -881,7 +1042,11 @@ pub fn chain_exons_and_extract_cds(
                 }
 
                 // Concatenate exons
-                let mut cds = String::new();
+                let total_cds_cap: usize = exon_bounds
+                    .iter()
+                    .map(|&(s, e)| e.saturating_sub(s))
+                    .sum();
+                let mut cds = String::with_capacity(total_cds_cap);
                 for &(s, e) in &exon_bounds {
                     if e > s && e <= local_bytes.len() {
                         cds.push_str(&local_seq[s..e]);
@@ -890,7 +1055,9 @@ pub fn chain_exons_and_extract_cds(
                 let trim_mod = cds.len() - (cds.len() % 3);
                 cds.truncate(trim_mod);
                 if cds.len() < cfg.min_cds_bp {
-                    avail_hsps = drop_indices(avail_hsps, &used_indices);
+                    for &idx in &chain_orig_indices {
+                        alive[idx] = false;
+                    }
                     continue;
                 }
 
@@ -912,48 +1079,52 @@ pub fn chain_exons_and_extract_cds(
                         }
                         cum_nt += elen;
                     }
-                    let mut peel_set: HashSet<usize> = HashSet::new();
+                    let mut peel_one: Option<usize> = None;
                     if let Some(&(c_lo, c_hi)) = exon_chain_range.get(bad_ex_idx) {
                         if c_lo < c_hi && c_hi <= chain_orig_indices.len() {
                             if c_hi - c_lo == 1 {
-                                peel_set.insert(chain_orig_indices[c_lo]);
-                            } else if let Some(&worst_orig) = (c_lo..c_hi)
-                                .map(|k| &chain_orig_indices[k])
-                                .min_by(|&&ia, &&ib| {
-                                    crate::prng_util::cmp_f64_asc_nan_last(
-                                        avail_hsps[ia].bitscore,
-                                        avail_hsps[ib].bitscore,
-                                    )
-                                })
-                            {
-                                peel_set.insert(worst_orig);
+                                peel_one = Some(chain_orig_indices[c_lo]);
+                            } else {
+                                peel_one = (c_lo..c_hi)
+                                    .map(|k| chain_orig_indices[k])
+                                    .min_by(|&ia, &ib| {
+                                        crate::prng_util::cmp_f64_asc_nan_last(
+                                            local_hsps[ia].bitscore,
+                                            local_hsps[ib].bitscore,
+                                        )
+                                    });
                             }
                         }
                     }
-                    if peel_set.is_empty() {
-                        if let Some(&worst_orig) = chain_orig_indices.iter().min_by(|&&ia, &&ib| {
+                    if peel_one.is_none() {
+                        peel_one = chain_orig_indices.iter().copied().min_by(|&ia, &ib| {
                             crate::prng_util::cmp_f64_asc_nan_last(
-                                avail_hsps[ia].bitscore,
-                                avail_hsps[ib].bitscore,
+                                local_hsps[ia].bitscore,
+                                local_hsps[ib].bitscore,
                             )
-                        }) {
-                            peel_set.insert(worst_orig);
+                        });
+                    }
+                    if let Some(p_idx) = peel_one {
+                        alive[p_idx] = false;
+                    } else {
+                        for &idx in &chain_orig_indices {
+                            alive[idx] = false;
                         }
                     }
-                    avail_hsps = if peel_set.is_empty() {
-                        drop_indices(avail_hsps, &used_indices)
-                    } else {
-                        drop_indices(avail_hsps, &peel_set)
-                    };
                     continue;
                 }
                 if cds.len() < cfg.min_cds_bp {
-                    avail_hsps = drop_indices(avail_hsps, &used_indices);
+                    for &idx in &chain_orig_indices {
+                        alive[idx] = false;
+                    }
                     continue;
                 }
 
-                let (aa_id, ref_cov) = compute_aa_identity_and_coverage(&aa, &ref_clean);
-                avail_hsps = drop_indices(avail_hsps, &used_indices);
+                let (aa_id, ref_cov) =
+                    compute_aa_identity_and_coverage_bytes(aa.as_bytes(), &ref_bytes);
+                for &idx in &chain_orig_indices {
+                    alive[idx] = false;
+                }
                 if aa_id < cfg.min_aa_identity || ref_cov < cfg.min_ref_coverage {
                     continue;
                 }
@@ -985,9 +1156,9 @@ pub fn chain_exons_and_extract_cds(
                 let rank_score = aa_id * ref_cov * (cds.len() as f64) * (1.0 + 0.05 * can_ratio);
 
                 let hit = ExtractedCdsHit {
-                    locus: locus_name.clone(),
+                    locus: locus_name.to_string(),
                     assembly_accession: String::new(),
-                    contig_id: contig_name.clone(),
+                    contig_id: contig_name.to_string(),
                     strand: if strand_plus { "+" } else { "-" }.to_string(),
                     exon_count: exon_bounds.len(),
                     exon_coords: fwd_exons,
@@ -2864,4 +3035,239 @@ pub fn run_extract_cds_cli(
         hits,
         rescued_mitogenome: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk_hsp(
+        locus: &str,
+        g_start: usize,
+        g_end: usize,
+        p_start: usize,
+        p_end: usize,
+        strand_plus: bool,
+        bitscore: f64,
+        ref_len: usize,
+    ) -> DiamondHsp {
+        DiamondHsp {
+            chunk_id: "C0|0".to_string(),
+            contig_idx: 0,
+            contig_name: "CONTIG_UNIT".to_string(),
+            chunk_offset: 0,
+            locus: locus.to_string(),
+            ref_id: format!("{}|REF", locus),
+            pident: 85.0,
+            align_len: p_end.saturating_sub(p_start) + 1,
+            g_start,
+            g_end,
+            strand_plus,
+            p_start,
+            p_end,
+            evalue: 1e-20,
+            bitscore,
+            ref_len,
+        }
+    }
+
+    fn synth_cds(n_codons: usize, seed: u64) -> String {
+        const POOL: [&str; 28] = [
+            "GCT", "GCC", "GGT", "GGC", "ATT", "ATC", "CTT", "CTG", "GTT", "GTG", "ACT", "ACC",
+            "TCT", "AGT", "AAA", "AAG", "GAA", "GAG", "GAT", "GAC", "AAT", "AAC", "CAA", "CAG",
+            "TAT", "TAC", "TTC", "CGT",
+        ];
+        let mut s = String::with_capacity(n_codons * 3);
+        s.push_str("ATG");
+        let mut x = seed ^ 0x9E37_79B9_7F4A_7C15;
+        for _ in 1..n_codons {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            s.push_str(POOL[(x as usize) % POOL.len()]);
+        }
+        s
+    }
+
+    #[test]
+    fn test_blosum62_lut_and_exact_gotoh_giant_rpb1_scale() {
+        assert_eq!(blosum62(b'W', b'W'), 11);
+        assert_eq!(blosum62(b'w', b'W'), 11);
+        assert_eq!(blosum62(b'A', b'R'), -1);
+        assert_eq!(blosum62(b'X', b'A'), -1);
+        assert_eq!(blosum62(b'*', b'*'), 1);
+
+        // Build a 1,970-aa RPB1-scale protein (m * n = 3,880,900 > old 3.5M cap)
+        const ALPH: &[u8] = b"ACDEFGHIKLMNPQRSTVWY";
+        let mut ref_aa = String::with_capacity(1970);
+        let mut x = 0xCAFE_BABE_1234_5678u64;
+        for _ in 0..1970 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            ref_aa.push(ALPH[(x as usize) % ALPH.len()] as char);
+        }
+
+        // Introduce 10 two-aa deletions (11 diagonals) and ~30% substitutions (~70% AA id)
+        let mut query_aa = String::with_capacity(1950);
+        let rb = ref_aa.as_bytes();
+        for (i, &c) in rb.iter().enumerate() {
+            if i > 50 && i < 1850 && i % 180 < 2 {
+                continue;
+            }
+            if i % 10 == 0 || i % 10 == 3 || i % 10 == 7 {
+                let alt = ALPH[((c as usize) + 5) % ALPH.len()];
+                query_aa.push(alt as char);
+            } else {
+                query_aa.push(c as char);
+            }
+        }
+        let (aa_id, ref_cov) = compute_aa_identity_and_coverage(&query_aa, &ref_aa);
+        assert!(
+            ref_cov > 0.90,
+            "RPB1-scale exact Gotoh must yield high ref coverage across 11 diagonals, got {}",
+            ref_cov
+        );
+        assert!(
+            (0.60..=0.76).contains(&aa_id),
+            "Expected ~0.69 AA identity on RPB1-scale test, got {}",
+            aa_id
+        );
+    }
+
+    #[test]
+    fn test_adaptive_splice_window_distant_exon_boundary() {
+        let true_cds = synth_cds(160, 42);
+        let ref_aa = translate_dna(&true_cds, 1);
+        let e1 = &true_cds[0..240];
+        let e2 = &true_cds[240..480];
+        let intron = "GTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTTTCTCTCTCTAG";
+        let pad = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+        let contig = format!("{}{}{}{}TAA{}", pad, e1, intron, e2, pad);
+        let e1_s = pad.len();
+        let e1_e = e1_s + e1.len();
+        let e2_s = e1_e + intron.len();
+        let e2_e = e2_s + e2.len();
+
+        // Trim HSPs 84 bp (28 aa) short of the true GT..AG intron on BOTH sides (exceeds old ±60 bp window)
+        let hsps = vec![
+            mk_hsp("DIST_SPL", e1_s, e1_e - 84, 1, 52, true, 140.0, 160),
+            mk_hsp("DIST_SPL", e2_s + 84, e2_e, 109, 160, true, 140.0, 160),
+        ];
+        let cfg = CdsExtractionConfig::default();
+        let hit = chain_exons_and_extract_cds(&contig, &hsps, &ref_aa, &cfg)
+            .expect("Adaptive splice window must recover GT..AG boundary 84 bp from HSP edge");
+        assert_eq!(hit.exon_count, 2);
+        assert_eq!(hit.splice_motifs, vec!["GT..AG"]);
+        assert_eq!(hit.cds_seq, true_cds);
+        assert!(!translate_dna(&hit.cds_seq, 1).contains('*'));
+    }
+
+    #[test]
+    fn test_same_exon_divergent_loop_and_skipped_exon_bridge() {
+        // 1. Same exon with 180 bp (60 aa) stop-free divergent loop gap between HSPs
+        let loop_cds = synth_cds(200, 777);
+        let loop_ref = translate_dna(&loop_cds, 1);
+        let pad = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+        let contig_loop = format!("{}{}TAA{}", pad, loop_cds, pad);
+        let cs = pad.len();
+        let hsps_loop = vec![
+            mk_hsp("LOOP_EX", cs, cs + 210, 1, 70, true, 160.0, 200),
+            // 180 bp gap matching 60 aa protein gap exactly (old limit was 150 bp)
+            mk_hsp("LOOP_EX", cs + 390, cs + 600, 131, 200, true, 160.0, 200),
+        ];
+        let cfg = CdsExtractionConfig::default();
+        let hit_loop = chain_exons_and_extract_cds(&contig_loop, &hsps_loop, &loop_ref, &cfg)
+            .expect("Same-exon 180 bp divergent loop must bridge cleanly");
+        assert_eq!(hit_loop.exon_count, 1, "Must not fabricate a fake intron inside a stop-free ORF");
+        assert_eq!(hit_loop.cds_seq, loop_cds);
+        assert!(!translate_dna(&hit_loop.cds_seq, 1).contains('*'));
+
+        // 2. Large vertebrate locus with 75 kb gap across a skipped 30-aa exon (max_intron_bp = 60,000)
+        let big_cds = synth_cds(240, 888);
+        let big_ref = translate_dna(&big_cds, 1);
+        let ex1 = &big_cds[0..300];   // 100 aa
+        let ex3 = &big_cds[390..720]; // 110 aa (skipping 30 aa exon 2)
+        let huge_intron = format!("GT{}AG", "T".repeat(75_000));
+        let contig_big = format!("{}{}{}{}TAA{}", pad, ex1, huge_intron, ex3, pad);
+        let b_ex1_s = pad.len();
+        let b_ex1_e = b_ex1_s + ex1.len();
+        let b_ex3_s = b_ex1_e + huge_intron.len();
+        let b_ex3_e = b_ex3_s + ex3.len();
+        let hsps_big = vec![
+            mk_hsp("RPB1_SKIP", b_ex1_s, b_ex1_e, 1, 100, true, 220.0, 240),
+            mk_hsp("RPB1_SKIP", b_ex3_s, b_ex3_e, 131, 240, true, 240.0, 240),
+        ];
+        let hit_big = chain_exons_and_extract_cds(&contig_big, &hsps_big, &big_ref, &cfg)
+            .expect("Skipped-exon bridge must link flanking exons across 75 kb when p_gap > 15 aa");
+        assert_eq!(hit_big.exon_count, 2);
+        assert!(hit_big.ref_coverage >= 0.85);
+        assert!(!translate_dna(&hit_big.cds_seq, 1).contains('*'));
+    }
+
+    #[test]
+    fn test_surgical_peel_budget_and_strict_stop_rejection() {
+        let true_cds = synth_cds(180, 999);
+        let ref_aa = translate_dna(&true_cds, 1);
+        let pad = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+        let intron = "GTAAGTCTTCGTTCCTTCTGATCACTCTCTGTTGCACTCTGATTGTTCTCTGCAG";
+        let mut contig = String::from(pad);
+        let mut decoy_hsps = Vec::new();
+        // Insert 8 noisy stop-bearing decoy exons (exceeds old peel budget of 6)
+        for i in 0..8usize {
+            let start = contig.len();
+            let mut seg = true_cds[i * 30..(i + 1) * 30].to_string();
+            seg.replace_range(12..15, "TAA");
+            contig.push_str(&seg);
+            contig.push_str("CCCCCCCCC");
+            decoy_hsps.push(mk_hsp(
+                "PEEL_TEST",
+                start,
+                start + 30,
+                i * 10 + 1,
+                (i + 1) * 10,
+                true,
+                38.0 + i as f64,
+                180,
+            ));
+        }
+        let ex1_s = contig.len();
+        contig.push_str(&true_cds[0..270]);
+        let ex1_e = contig.len();
+        contig.push_str(intron);
+        let ex2_s = contig.len();
+        contig.push_str(&true_cds[270..]);
+        let ex2_e = contig.len();
+        contig.push_str("TAA");
+        contig.push_str(pad);
+
+        let mut all_hsps = decoy_hsps;
+        all_hsps.push(mk_hsp("PEEL_TEST", ex1_s, ex1_e, 1, 90, true, 190.0, 180));
+        all_hsps.push(mk_hsp("PEEL_TEST", ex2_s, ex2_e, 91, 180, true, 190.0, 180));
+
+        let cfg = CdsExtractionConfig::default();
+        let hit = chain_exons_and_extract_cds(&contig, &all_hsps, &ref_aa, &cfg)
+            .expect("Surgical peeling must remove 8 stop-bearing decoys and rescue intact exons");
+        assert_eq!(hit.cds_seq, true_cds);
+        assert!(!translate_dna(&hit.cds_seq, 1).contains('*'));
+
+        // Strict rejection: when the sole locus contains an internal stop, must return None
+        let mut bad_cds = true_cds.clone();
+        bad_cds.replace_range(240..243, "TAG");
+        let bad_contig = format!("{}{}TAA{}", pad, bad_cds, pad);
+        let bad_hsps = vec![mk_hsp(
+            "BAD_STOP",
+            pad.len(),
+            pad.len() + bad_cds.len(),
+            1,
+            180,
+            true,
+            400.0,
+            180,
+        )];
+        assert!(
+            chain_exons_and_extract_cds(&bad_contig, &bad_hsps, &ref_aa, &cfg).is_none(),
+            "Must strictly reject stop-bearing CDS with zero false positives"
+        );
+    }
 }

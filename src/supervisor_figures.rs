@@ -4375,7 +4375,20 @@ fn render_bemisia_fig5_selection_and_sweep(
                 ));
             }
 
-            let is_non_heme = !pdb.het_atoms.is_empty() && !pdb.het_atoms.iter().any(|h| h.atom_name == "FE");
+            let is_metal_het = |h: &crate::supervisor::PdbHetAtom| -> bool {
+                matches!(h.atom_name.as_str(), "FE" | "MG" | "MN" | "ZN")
+                    || h.res_name.eq_ignore_ascii_case("CA")
+                    || matches!(
+                        h.element.trim().to_ascii_uppercase().as_str(),
+                        "FE" | "MG" | "MN" | "ZN" | "CA"
+                    )
+            };
+            let is_non_heme = !pdb
+                .het_atoms
+                .iter()
+                .any(|h| h.atom_name == "FE" || h.element.eq_ignore_ascii_case("FE"))
+                && !pdb.template_pdb_code.contains("1TQN")
+                && !pdb.template_pdb_code.contains("1BU7");
             // Buried 3D ligand + metal cofactor + catalytic residue inside the 3D fold
             let rot_hets: Vec<(f64, f64, f64)> = pdb
                 .het_atoms
@@ -4383,9 +4396,15 @@ fn render_bemisia_fig5_selection_and_sweep(
                 .map(|h| rot_fold(h.x, h.y, h.z))
                 .collect();
             for hi in 0..pdb.het_atoms.len() {
-                if pdb.het_atoms[hi].atom_name == "FE" || pdb.het_atoms[hi].atom_name == "MG" {
+                if is_metal_het(&pdb.het_atoms[hi]) {
                     let pf = rot_hets[hi];
-                    let m_col = if pdb.het_atoms[hi].atom_name == "MG" { "#10b981" } else { "#dc2626" };
+                    let m_col = if pdb.het_atoms[hi].atom_name == "FE"
+                        || pdb.het_atoms[hi].element.eq_ignore_ascii_case("FE")
+                    {
+                        "#dc2626"
+                    } else {
+                        "#10b981"
+                    };
                     z_prims.push((
                         pf.2 + 0.5,
                         format!(
@@ -4413,7 +4432,7 @@ fn render_bemisia_fig5_selection_and_sweep(
                     continue;
                 }
                 for hj in (hi + 1)..pdb.het_atoms.len() {
-                    if pdb.het_atoms[hj].atom_name == "FE" || pdb.het_atoms[hj].atom_name == "MG" {
+                    if is_metal_het(&pdb.het_atoms[hj]) {
                         continue;
                     }
                     let dx = pdb.het_atoms[hi].x - pdb.het_atoms[hj].x;
@@ -4447,7 +4466,6 @@ fn render_bemisia_fig5_selection_and_sweep(
         }
 
         let is_bacterial = theme.supp_s3_source.contains("Bacterial");
-        let is_universal_ae = theme.supp_s3_source.contains("Universal");
         let is_col4_1li1 = pdb.template_pdb_code.contains("1LI1");
         let is_pipt_4j05 = pdb.template_pdb_code.contains("4J05");
         let is_abo_1lzi = pdb.template_pdb_code.contains("1LZI");
@@ -4456,7 +4474,84 @@ fn render_bemisia_fig5_selection_and_sweep(
         let is_obp3_4z39 = pdb.template_pdb_code.contains("4Z39");
         let is_p2x4_4dw1 = pdb.template_pdb_code.contains("4DW1");
         let is_tlr1_2z7x = pdb.template_pdb_code.contains("2Z7X");
-        let is_non_heme = !pdb.het_atoms.is_empty() && !pdb.het_atoms.iter().any(|h| h.atom_name == "FE");
+        let is_casr_5k5s = pdb.template_pdb_code.contains("5K5S");
+        let is_oas1_4ig8 = pdb.template_pdb_code.contains("4IG8");
+        let is_gtpase_1byu = pdb.template_pdb_code.contains("1BYU")
+            || pdb.het_atoms.iter().any(|h| {
+                matches!(
+                    h.res_name.trim().to_ascii_uppercase().as_str(),
+                    "GDP" | "GTP" | "GNP" | "GSP"
+                )
+            });
+        let has_fe_het = pdb
+            .het_atoms
+            .iter()
+            .any(|h| h.atom_name == "FE" || h.element.eq_ignore_ascii_case("FE"));
+        let is_explicit_non_heme = is_col4_1li1
+            || is_pipt_4j05
+            || is_abo_1lzi
+            || is_rh1_1u19
+            || is_prestin_7lgu
+            || is_obp3_4z39
+            || is_p2x4_4dw1
+            || is_tlr1_2z7x
+            || is_casr_5k5s
+            || is_oas1_4ig8
+            || is_gtpase_1byu;
+        let is_non_heme = is_explicit_non_heme
+            || (!has_fe_het
+                && !pdb.template_pdb_code.contains("1TQN")
+                && !pdb.template_pdb_code.contains("1BU7"));
+        let is_metal_het = |h: &crate::supervisor::PdbHetAtom| -> bool {
+            matches!(h.atom_name.as_str(), "FE" | "MG" | "MN" | "ZN")
+                || h.res_name.eq_ignore_ascii_case("CA")
+                || matches!(
+                    h.element.trim().to_ascii_uppercase().as_str(),
+                    "FE" | "MG" | "MN" | "ZN" | "CA"
+                )
+        };
+        let is_ion_or_metal_het = |h: &crate::supervisor::PdbHetAtom| -> bool {
+            is_metal_het(h) || h.atom_name == "CL" || h.element.eq_ignore_ascii_case("CL")
+        };
+        let generic_short_code = pdb
+            .template_pdb_code
+            .split(" (")
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("PDB");
+        let mut generic_het_res: Vec<String> = Vec::new();
+        let mut generic_elems: Vec<String> = Vec::new();
+        for h in &pdb.het_atoms {
+            let r = h.res_name.trim().to_ascii_uppercase();
+            if !r.is_empty() && !generic_het_res.iter().any(|x| x == &r) {
+                generic_het_res.push(r);
+            }
+            let e = h.element.trim().to_ascii_uppercase();
+            if !e.is_empty() && !generic_elems.iter().any(|x| x == &e) {
+                generic_elems.push(e);
+            }
+        }
+        let generic_het_label = if generic_het_res.is_empty() {
+            "HET".to_string()
+        } else {
+            generic_het_res
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("/")
+        };
+        let generic_elem_legend = if generic_elems.is_empty() {
+            "● Active-Site Backbone  ● Pocket Cavity".to_string()
+        } else {
+            generic_elems
+                .iter()
+                .take(5)
+                .map(|e| format!("● {e}"))
+                .collect::<Vec<_>>()
+                .join("  ")
+        };
         // Domain legend callouts in Upper Viewport corners
         if is_col4_1li1 {
             svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● C4-1 Disulfide Core (Cys20–111)</text>"##);
@@ -4498,11 +4593,42 @@ fn render_bemisia_fig5_selection_and_sweep(
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● LRR9–LRR12 Central Horseshoe (N248)</text>"##);
             svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Lipid-Channel Rim (Phe312 / Ser317 ω₂)</text>"##);
             svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Gln316–PLM Amide-Lipid Clamp</text>"##);
-        } else if is_universal_ae || is_non_heme {
+        } else if is_casr_5k5s {
+            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● VFT Lobe I–II Hinge (5K5S Chain A)</text>"##);
+            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Structural Ca²⁺ Pocket (Asp234 / Ca²⁺ A 707)</text>"##);
+            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● L-Tryptophan Cleft (Ser147 / Ala168 / Ser170)</text>"##);
+            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Orthosteric Counter-Ion (Glu297)</text>"##);
+        } else if is_oas1_4ig8 {
+            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● OAS1 Core &amp; dsRNA Cleft (Lys42 / Arg195 / Lys199)</text>"##);
+            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Catalytic Triad (Asp75 / Asp77 / Asp148)</text>"##);
+            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Dual-Metal Clamp (Mg²⁺ A 401/402)</text>"##);
+            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● 2&apos;-dATP Donor Pocket (DTP A 403)</text>"##);
+        } else if is_gtpase_1byu {
             svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● P-Loop / Switch I (Thr24 Mg²⁺)</text>"##);
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● C-Term / Switch Core</text>"##);
             svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Switch II (DTAGQE GTPase Motif)</text>"##);
             svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● G4/G5 Base Pocket (NKVD)</text>"##);
+        } else if is_non_heme {
+            svg.push_str(&format!(
+                r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● Template {} Fold Core</text>"##,
+                xml_esc(generic_short_code)
+            ));
+            svg.push_str(&format!(
+                r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● {} Cα Modeled Residues</text>"##,
+                pdb.atoms.len()
+            ));
+            svg.push_str(&format!(
+                r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Active-Site Pocket ({})</text>"##,
+                xml_esc(&generic_het_label)
+            ));
+            let anchor_corner = match pdb.proximal_cys_sg {
+                Some((_, _, _, res_num, dist)) => format!("Anchor Res {res_num} ({dist:.2} Å)"),
+                None => format!("{} HETATM Records", pdb.het_atoms.len()),
+            };
+            svg.push_str(&format!(
+                r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● {}</text>"##,
+                xml_esc(&anchor_corner)
+            ));
         } else {
             svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● SRS1 B'-Loop (BEB ω₂)</text>"##);
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● F/G Substrate Lid</text>"##);
@@ -4534,8 +4660,24 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound ATP Agonist (ATP A 508, 31 Atoms) &amp; Arg298–O2G Salt Bridge</text>"##);
             } else if is_tlr1_2z7x {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Pam3CSK4 Lipid (PLM C 101, 17 Atoms) &amp; Gln316–NE2 Clamp</text>"##);
-            } else {
+            } else if is_casr_5k5s {
+                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound L-Tryptophan (TRP A 701) + Ca²⁺ Clamp &amp; Ser147–Oγ Anchor</text>"##);
+            } else if is_oas1_4ig8 {
+                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site 2&apos;-dATP (DTP A 403) + Mg²⁺ A 401 &amp; Asp148–Oδ2 Triad</text>"##);
+            } else if is_gtpase_1byu {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site GDP (28 Atoms) + Mg²⁺ A 221 &amp; Thr24–Oγ1 Bond</text>"##);
+            } else {
+                let anchor_hdr = match pdb.proximal_cys_sg {
+                    Some((_, _, _, res_num, _)) => format!(" &amp; Anchor Res {res_num}"),
+                    None => String::new(),
+                };
+                svg.push_str(&format!(
+                    r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site {} ({} Atoms) — {}{}</text>"##,
+                    xml_esc(&generic_het_label),
+                    pdb.het_atoms.len(),
+                    xml_esc(generic_short_code),
+                    anchor_hdr
+                ));
             }
             let find_het = |nm: &str| -> Option<(f64, f64, f64)> {
                 pdb.het_atoms
@@ -4591,37 +4733,49 @@ fn render_bemisia_fig5_selection_and_sweep(
                 r##"<rect x="{:.1}" y="844" width="320" height="20" rx="10" fill="#e0f2fe" fill-opacity="0.82" stroke="#0284c7" stroke-width="1.1" stroke-dasharray="4,2.5"/>"##,
                 h_cx - 160.0
             ));
+            let generic_banner_esc = xml_esc(&format!(
+                "Binding Pocket: {} ({}) | {} HETATMs",
+                generic_het_label,
+                generic_short_code,
+                pdb.het_atoms.len()
+            ));
+            let banner_lbl: &str = if is_col4_1li1 {
+                "Met93–Hyl211 Sulfilimine Pocket &amp; C4 Disulfide Core"
+            } else if is_pipt_4j05 {
+                "MFS H⁺–Pᵢ Symport Core (Gln177 / Tyr150 / Asp324 / Asn431)"
+            } else if is_abo_1lzi {
+                "DXD Motif (Asp211–Asp213) &amp; Leu266 / Gly268 A/B Specificity Pocket"
+            } else if is_rh1_1u19 {
+                "Protonated Schiff Base (Lys296=C15) &amp; Glu113 Counterion Pocket"
+            } else if is_prestin_7lgu {
+                "TM3–TM10 Helical Dipole (Ser396–Leu397–Ser398) &amp; Chloride Cavity"
+            } else if is_obp3_4z39 {
+                "6-Cysteine OBP3 Hydrophobic (E)-β-Farnesene Cavity &amp; Thr7/Thr27 Rim"
+            } else if is_p2x4_4dw1 {
+                "P2X4 Orthosteric ATP Cleft (Arg298 / Lys316 / Asn296) &amp; Pore-Gating Vestibule"
+            } else if is_tlr1_2z7x {
+                "TLR1 Hydrophobic Channel (Phe312 / Gln316 / Ser317 / Phe323) &amp; TLR2 Interface"
+            } else if is_casr_5k5s {
+                "CaSR VFT Cleft: Ser147 / Ala168 / Ser170 / Glu297 &amp; Ca²⁺ A 707"
+            } else if is_oas1_4ig8 {
+                "OAS1 Catalytic Triad (Asp75 / Asp77 / Asp148) &amp; dsRNA Activation Cleft"
+            } else if is_gtpase_1byu {
+                "P-Loop Walker A (GDGGTGKT) &amp; Switch II (DTAGQE)"
+            } else {
+                &generic_banner_esc
+            };
             svg.push_str(&format!(
                 r##"<text x="{:.1}" y="857" text-anchor="middle" font-size="8.0" font-weight="800" fill="#0369a1">{}</text>"##,
-                h_cx,
-                if is_col4_1li1 {
-                    "Met93–Hyl211 Sulfilimine Pocket &amp; C4 Disulfide Core"
-                } else if is_pipt_4j05 {
-                    "MFS H⁺–Pᵢ Symport Core (Gln177 / Tyr150 / Asp324 / Asn431)"
-                } else if is_abo_1lzi {
-                    "DXD Motif (Asp211–Asp213) &amp; Leu266 / Gly268 A/B Specificity Pocket"
-                } else if is_rh1_1u19 {
-                    "Protonated Schiff Base (Lys296=C15) &amp; Glu113 Counterion Pocket"
-                } else if is_prestin_7lgu {
-                    "TM3–TM10 Helical Dipole (Ser396–Leu397–Ser398) &amp; Chloride Cavity"
-                } else if is_obp3_4z39 {
-                    "6-Cysteine OBP3 Hydrophobic (E)-β-Farnesene Cavity &amp; Thr7/Thr27 Rim"
-                } else if is_p2x4_4dw1 {
-                    "P2X4 Orthosteric ATP Cleft (Arg298 / Lys316 / Asn296) &amp; Pore-Gating Vestibule"
-                } else if is_tlr1_2z7x {
-                    "TLR1 Hydrophobic Channel (Phe312 / Gln316 / Ser317 / Phe323) &amp; TLR2 Interface"
-                } else {
-                    "P-Loop Walker A (GDGGTGKT) &amp; Switch II (DTAGQE)"
-                }
+                h_cx, banner_lbl
             ));
 
             // 1. Ligand covalent bonds (C-C, C-N, C-O, P-O)
             for i in 0..pdb.het_atoms.len() {
-                if matches!(pdb.het_atoms[i].atom_name.as_str(), "MG" | "MN") {
+                if is_metal_het(&pdb.het_atoms[i]) {
                     continue;
                 }
                 for j in (i + 1)..pdb.het_atoms.len() {
-                    if matches!(pdb.het_atoms[j].atom_name.as_str(), "MG" | "MN") {
+                    if is_metal_het(&pdb.het_atoms[j]) {
                         continue;
                     }
                     let dx = pdb.het_atoms[i].x - pdb.het_atoms[j].x;
@@ -4637,13 +4791,13 @@ fn render_bemisia_fig5_selection_and_sweep(
                 }
             }
 
-            // 2. Mg2+/Mn2+ octahedral coordination bonds & active-site anchor bond
+            // 2. Metal coordination bonds & active-site anchor bond
             let mut thr24_pill_info: Option<(f64, f64, usize, f64)> = None;
             if let Some((mg_idx, mg_atom)) = pdb
                 .het_atoms
                 .iter()
                 .enumerate()
-                .find(|(_, h)| matches!(h.atom_name.as_str(), "MG" | "MN"))
+                .find(|(_, h)| is_metal_het(h))
             {
                 let mg_xy = het_xy[mg_idx];
                 svg.push_str(&format!(
@@ -4677,19 +4831,25 @@ fn render_bemisia_fig5_selection_and_sweep(
                         r##"<circle cx="{:.1}" cy="{:.1}" r="6.0" fill="#eab308" stroke="#713f12" stroke-width="1.2"/>"##,
                         ox, oy
                     ));
-                    let anchor_circ_lbl = if is_abo_1lzi { "Oδ" } else { "Oγ" };
+                    let anchor_circ_lbl = if is_abo_1lzi || is_oas1_4ig8 {
+                        "Oδ"
+                    } else if is_casr_5k5s || is_gtpase_1byu {
+                        "Oγ"
+                    } else {
+                        "Anc"
+                    };
                     svg.push_str(&format!(
-                        r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.4" font-weight="900" fill="#422006">{}</text>"##,
+                        r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.0" font-weight="900" fill="#422006">{}</text>"##,
                         ox, oy + 2.2, anchor_circ_lbl
                     ));
                     thr24_pill_info = Some((ox, oy, cys_num, mg_dist));
                 }
             }
 
-            // 3. Atom spheres (`MG`/`MN`/`CL`, `P`, `N`, `O`, `C`)
+            // 3. Atom spheres (`MG`/`MN`/`CA`/`ZN`/`CL`, `P`, `N`, `O`, `C`)
             for (idx, h) in pdb.het_atoms.iter().enumerate() {
                 let (ax, ay) = het_xy[idx];
-                if matches!(h.atom_name.as_str(), "MG" | "MN" | "CL") || h.element == "CL" {
+                if is_ion_or_metal_het(h) {
                     continue;
                 } else if h.element == "P" || h.atom_name.starts_with('P') {
                     svg.push_str(&format!(
@@ -4717,13 +4877,17 @@ fn render_bemisia_fig5_selection_and_sweep(
                 .het_atoms
                 .iter()
                 .enumerate()
-                .find(|(_, h)| matches!(h.atom_name.as_str(), "MG" | "MN" | "CL") || h.element == "CL")
+                .find(|(_, h)| is_ion_or_metal_het(h))
             {
                 let (mx, my) = het_xy[mg_idx];
-                let metal_lbl = if mg_atom.atom_name == "CL" || mg_atom.element == "CL" {
+                let metal_lbl = if mg_atom.atom_name == "CL" || mg_atom.element.eq_ignore_ascii_case("CL") {
                     "Cl⁻"
-                } else if mg_atom.atom_name == "MN" {
+                } else if mg_atom.atom_name == "MN" || mg_atom.element.eq_ignore_ascii_case("MN") {
                     "Mn"
+                } else if mg_atom.res_name.eq_ignore_ascii_case("CA") || mg_atom.element.eq_ignore_ascii_case("CA") {
+                    "Ca"
+                } else if mg_atom.atom_name == "ZN" || mg_atom.element.eq_ignore_ascii_case("ZN") {
+                    "Zn"
                 } else {
                     "Mg"
                 };
@@ -4733,7 +4897,7 @@ fn render_bemisia_fig5_selection_and_sweep(
                     mx, my, rad, mx, my + 2.3, metal_lbl
                 ));
             }
-            if (is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19 || is_prestin_7lgu || is_obp3_4z39 || is_p2x4_4dw1 || is_tlr1_2z7x) && thr24_pill_info.is_none() {
+            if !is_gtpase_1byu && thr24_pill_info.is_none() {
                 if let Some((sgx, sgy, sgz, cys_num, nz_dist)) = pdb.proximal_cys_sg {
                     let og_raw = proj_lig(sgx, sgy, sgz);
                     let ox = og_raw.0.clamp(1136.0, 1290.0);
@@ -4746,22 +4910,28 @@ fn render_bemisia_fig5_selection_and_sweep(
                         "NH2"
                     } else if is_tlr1_2z7x {
                         "NE2"
-                    } else if is_prestin_7lgu || is_obp3_4z39 {
+                    } else if is_prestin_7lgu || is_obp3_4z39 || is_casr_5k5s {
                         "Oγ"
+                    } else if is_oas1_4ig8 || is_abo_1lzi {
+                        "Oδ"
                     } else if is_pipt_4j05 {
                         "Nδ"
-                    } else {
+                    } else if is_col4_1li1 || is_rh1_1u19 {
                         "Nζ"
+                    } else {
+                        "Anc"
                     };
                     let (a_fill, a_stroke) = if is_p2x4_4dw1 {
                         ("#2563eb", "#1e3a8a")
-                    } else if is_prestin_7lgu || is_obp3_4z39 {
+                    } else if is_prestin_7lgu || is_obp3_4z39 || is_casr_5k5s || is_oas1_4ig8 {
                         ("#dc2626", "#7f1d1d")
-                    } else {
+                    } else if is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19 || is_tlr1_2z7x {
                         ("#2563eb", "#1e3a8a")
+                    } else {
+                        ("#d97706", "#78350f")
                     };
                     svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="6.2" fill="{}" stroke="{}" stroke-width="1.2"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.2" font-weight="900" fill="#ffffff">{}</text>"##,
+                        r##"<circle cx="{:.1}" cy="{:.1}" r="6.2" fill="{}" stroke="{}" stroke-width="1.2"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.0" font-weight="900" fill="#ffffff">{}</text>"##,
                         ox, oy, a_fill, a_stroke, ox, oy + 2.2, atom_lbl
                     ));
                     thr24_pill_info = Some((ox, oy, cys_num, nz_dist));
@@ -4794,14 +4964,20 @@ fn render_bemisia_fig5_selection_and_sweep(
                     format!("Arg298 (ORF {}) NH2–ATP = {:.2} Å", cys_num, mg_dist)
                 } else if is_tlr1_2z7x {
                     format!("Gln316 (ORF {}) NE2–PLM = {:.2} Å", cys_num, mg_dist)
-                } else {
+                } else if is_casr_5k5s {
+                    format!("Ser147 (ORF {}) Oγ–TRP = {:.2} Å", cys_num, mg_dist)
+                } else if is_oas1_4ig8 {
+                    format!("Asp148 (ORF {}) Oδ2–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
+                } else if is_gtpase_1byu {
                     format!("Thr24 (ORF {}) Oγ1–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
+                } else {
+                    format!("Anchor (ORF {})–{} = {:.2} Å", cys_num, generic_het_label, mg_dist)
                 };
                 svg.push_str(&format!(
                     r##"<text x="{:.1}" y="{:.1}" font-size="8.0" font-weight="800" fill="#92400e">{}</text>"##,
                     bx + 6.0,
                     ly + 3.0,
-                    bond_lbl
+                    xml_esc(&bond_lbl)
                 ));
             }
             if is_col4_1li1 {
@@ -4820,8 +4996,23 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● ATP Triphosphate P  ● Ribose/Phosphate O⁻  ● Adenine N  ● Arg298 NH2 Salt Bridge</text>"##);
             } else if is_tlr1_2z7x {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Palmitoyl Acyl C1–C16  ● Ester/Amide O2  ● Gln316 NE2 H-Bond  ● TLR1 Lipid Channel</text>"##);
-            } else {
+            } else if is_casr_5k5s {
+                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Ca²⁺ Ion  ● L-Tryptophan C  ● α-Amino N  ● Carboxylate O⁻  ● Ser147 Oγ</text>"##);
+            } else if is_oas1_4ig8 {
+                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺ Cofactor  ● Triphosphate P  ● Adenine N  ● Ribose/Phosphate O⁻  ● Asp148 Oδ2</text>"##);
+            } else if is_gtpase_1byu {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺  ● α/β-PO₄ P  ● Guanine N  ● Phosphate/Ribose O⁻  ● Thr24 Oγ1</text>"##);
+            } else {
+                let anchor_suffix = if pdb.proximal_cys_sg.is_some() {
+                    "  ● Anchor"
+                } else {
+                    ""
+                };
+                svg.push_str(&format!(
+                    r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">{}{}</text>"##,
+                    xml_esc(&generic_elem_legend),
+                    anchor_suffix
+                ));
             }
         } else {
             if is_bacterial {
@@ -5030,8 +5221,14 @@ fn render_bemisia_fig5_selection_and_sweep(
             (pdb.template_pdb_code.split(" (").next().unwrap_or("4DW1 Chain A"), "ATP")
         } else if is_tlr1_2z7x {
             (pdb.template_pdb_code.split(" (").next().unwrap_or("2Z7X Chain B"), "PLM")
-        } else if is_non_heme {
+        } else if is_casr_5k5s {
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("5K5S Chain A"), "TRP/CA")
+        } else if is_oas1_4ig8 {
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("4IG8 Chain A"), "DTP/MG")
+        } else if is_gtpase_1byu {
             (pdb.template_pdb_code.split(" (").next().unwrap_or("1BYU_A"), "GDP/MG")
+        } else if is_non_heme {
+            (generic_short_code, generic_het_label.as_str())
         } else if is_bacterial {
             ("1BU7_A (1.65 Å)", "HEM")
         } else {
@@ -5059,7 +5256,10 @@ fn render_bemisia_fig5_selection_and_sweep(
             Some(p) if is_obp3_4z39 => format!(" | Thr27 Oγ1–GOL = {:.2} Å", p.4),
             Some(p) if is_p2x4_4dw1 => format!(" | Arg298 NH2–ATP = {:.2} Å", p.4),
             Some(p) if is_tlr1_2z7x => format!(" | Gln316 NE2–PLM = {:.2} Å", p.4),
-            Some(p) if is_non_heme => format!(" | Mg²⁺–Oγ1 = {:.2} Å", p.4),
+            Some(p) if is_casr_5k5s => format!(" | Ser147 Oγ–TRP = {:.2} Å", p.4),
+            Some(p) if is_oas1_4ig8 => format!(" | Asp148 Oδ2–Mg²⁺ = {:.2} Å", p.4),
+            Some(p) if is_gtpase_1byu => format!(" | Mg²⁺–Oγ1 = {:.2} Å", p.4),
+            Some(p) if is_non_heme => format!(" | Anchor Res {} = {:.2} Å", p.3, p.4),
             Some(p) => format!(" | Fe–Sγ = {:.2} Å", p.4),
             None => String::new(),
         };
@@ -8051,5 +8251,187 @@ mod tests {
             }
         }
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_fig5_panel_d_5k5s_4ig8_and_generic_non_gtpase_labels() {
+        let mk_ca = |seq: usize, res3: &str, aa: char, x: f64| crate::supervisor::PdbCaAtom {
+            residue_seq: seq,
+            residue_name_3: res3.to_string(),
+            residue_aa_1: aa,
+            chain_id: 'A',
+            x,
+            y: 0.0,
+            z: 0.0,
+            template_x: x,
+            template_y: 0.0,
+            template_z: 0.0,
+            per_residue_rmsd_angstrom: 0.25,
+            b_factor_conservation: 0.9,
+            secondary_structure: "HELIX".to_string(),
+        };
+        let mk_het = |atom: &str, res: &str, elem: &str, x: f64, y: f64, z: f64| {
+            crate::supervisor::PdbHetAtom {
+                atom_name: atom.to_string(),
+                res_name: res.to_string(),
+                element: elem.to_string(),
+                x,
+                y,
+                z,
+            }
+        };
+        let render_for_pdb = |tag: &str,
+                              template_pdb_code: &str,
+                              het_atoms: Vec<crate::supervisor::PdbHetAtom>,
+                              proximal_cys_sg: Option<(f64, f64, f64, usize, f64)>,
+                              supp_s3_source: &str|
+         -> String {
+            let (mut manifest, study) = make_test_manifest_and_study();
+            manifest.pdb_structures.push(crate::supervisor::SupervisedPdbStructure {
+                structure_id: format!("TEST-{tag}"),
+                target_protein: tag.to_string(),
+                template_pdb_code: template_pdb_code.to_string(),
+                organism: "Testus".to_string(),
+                num_residues: 3,
+                kabsch_rmsd_angstrom: 0.9,
+                tm_score: 0.92,
+                pocket_center_xyz: (0.0, 0.0, 0.0),
+                pocket_radius_angstrom: 8.0,
+                pocket_volume_a3: 410.0,
+                docking_affinity_kcal_mol: -7.1,
+                catalytic_residues: Vec::new(),
+                pdb_file_rel_path: format!("{tag}.pdb"),
+                atoms: vec![mk_ca(147, "SER", 'S', 0.0), mk_ca(148, "ALA", 'A', 3.8)],
+                het_atoms,
+                proximal_cys_sg,
+            });
+            let mut theme = FigureStudyTheme::from(&BEMISIA_THEME);
+            theme.supp_s3_source = supp_s3_source.to_string();
+            let tmp_dir = std::env::temp_dir().join(format!(
+                "crv_fig5_pdb_{tag}_{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&tmp_dir);
+            let _ = fs::create_dir_all(&tmp_dir);
+            let art =
+                render_bemisia_fig5_selection_and_sweep(&manifest, &study, &theme, &tmp_dir, None)
+                    .expect("render Figure 5");
+            let svg = fs::read_to_string(tmp_dir.join(&art.svg_rel_path)).expect("read Fig 5 SVG");
+            let _ = fs::remove_dir_all(&tmp_dir);
+            svg
+        };
+
+        // 1. 5K5S (Class C GPCR CaSR Venus-Flytrap domain + TRP alpha-carbon "CA" + Ca2+ ion "CA")
+        let svg_5k5s = render_for_pdb(
+            "5k5s",
+            "5K5S Chain A (2.60 A Class C GPCR VFT Domain Bound to L-Tryptophan TRP A 701 + Ca2+ Ions)",
+            vec![
+                mk_het("N", "TRP", "N", 0.0, 0.0, 0.0),
+                mk_het("CA", "TRP", "C", 1.45, 0.0, 0.0),
+                mk_het("O", "TRP", "O", 2.2, 1.1, 0.0),
+                mk_het("CA", "CA", "CA", 4.1, 0.5, 0.0),
+            ],
+            Some((-1.5, 0.8, 0.2, 147, 2.75)),
+            "Universal Eukaryota Panel",
+        );
+        for forbidden in ["GDP (28 Atoms)", "P-Loop Walker A", "Thr24–Oγ1", "Guanine N"] {
+            assert!(
+                !svg_5k5s.contains(forbidden),
+                "5K5S must never emit GTPase label '{forbidden}'"
+            );
+        }
+        for required in ["L-Tryptophan", "Ser147", "5K5S", "Ala168", "Ser170", "Glu297", ">Ca</text>"] {
+            assert!(
+                svg_5k5s.contains(required),
+                "5K5S must emit '{required}'"
+            );
+        }
+
+        // 2. 4IG8 (Human OAS1 catalytic triad & dsRNA cleft)
+        let svg_4ig8 = render_for_pdb(
+            "4ig8",
+            "4IG8 Chain A (2.70 A Human OAS1 Bound to 2'-dATP DTP A 403 + Mg2+ A 401/402)",
+            vec![
+                mk_het("MG", "MG", "MG", 0.0, 0.0, 0.0),
+                mk_het("PG", "DTP", "P", 2.5, 0.0, 0.0),
+                mk_het("O1G", "DTP", "O", 1.9, 0.9, 0.0),
+                mk_het("N9", "DTP", "N", 4.2, -0.4, 0.0),
+            ],
+            Some((-1.8, -0.4, 0.1, 148, 2.21)),
+            "Universal Eukaryota Panel",
+        );
+        for forbidden in ["GDP (28 Atoms)", "P-Loop Walker A", "Thr24–Oγ1", "Guanine N"] {
+            assert!(
+                !svg_4ig8.contains(forbidden),
+                "4IG8 must never emit GTPase label '{forbidden}'"
+            );
+        }
+        for required in ["4IG8", "OAS1", "Asp148", "dsRNA", "DTP"] {
+            assert!(
+                svg_4ig8.contains(required),
+                "4IG8 must emit '{required}'"
+            );
+        }
+
+        // 3. Generic non-GTPase PDB with HETATMs (even if theme.supp_s3_source mentions "Universal")
+        let svg_gen = render_for_pdb(
+            "9xyz",
+            "9XYZ Chain A (1.80 Å Generic Hydrolase)",
+            vec![
+                mk_het("ZN", "ZN", "ZN", 0.0, 0.0, 0.0),
+                mk_het("C1", "LIG", "C", 2.2, 0.4, 0.0),
+                mk_het("O1", "LIG", "O", 1.8, 1.3, 0.0),
+            ],
+            Some((-1.6, 0.5, 0.0, 205, 2.15)),
+            "Universal Eukaryota Panel",
+        );
+        for forbidden in ["GDP (28 Atoms)", "P-Loop Walker A", "Thr24–Oγ1", "Guanine N", "HEM A 508"] {
+            assert!(
+                !svg_gen.contains(forbidden),
+                "Generic non-GTPase PDB must never emit '{forbidden}'"
+            );
+        }
+        for required in ["9XYZ", "ZN", "LIG", "Res 205"] {
+            assert!(
+                svg_gen.contains(required),
+                "Generic non-GTPase PDB must emit '{required}'"
+            );
+        }
+
+        // 4. Generic non-GTPase PDB with empty het_atoms must not fall through to GTPase or Heme
+        let svg_empty = render_for_pdb(
+            "8abc",
+            "8ABC Chain B (2.10 Å Apo Scaffold)",
+            Vec::new(),
+            None,
+            "Universal Eukaryota Panel",
+        );
+        for forbidden in ["GDP (28 Atoms)", "P-Loop Walker A", "Thr24–Oγ1", "Guanine N", "HEM A 508"] {
+            assert!(
+                !svg_empty.contains(forbidden),
+                "Apo generic non-GTPase PDB must never emit '{forbidden}'"
+            );
+        }
+        assert!(svg_empty.contains("8ABC Chain B"));
+
+        // 5. Genuine GTPase template (1BYU) retains GTPase annotations
+        let svg_1byu = render_for_pdb(
+            "1byu",
+            "1BYU_A (2.15 Å Ran GTPase)",
+            vec![
+                mk_het("MG", "MG", "MG", 0.0, 0.0, 0.0),
+                mk_het("PB", "GDP", "P", 2.5, 0.0, 0.0),
+                mk_het("O1B", "GDP", "O", 1.9, 0.9, 0.0),
+                mk_het("N9", "GDP", "N", 4.5, -0.5, 0.0),
+            ],
+            Some((-1.5, 0.4, 0.0, 24, 2.09)),
+            "Universal Eukaryota Panel",
+        );
+        for required in ["GDP (28 Atoms)", "P-Loop Walker A", "Thr24–Oγ1"] {
+            assert!(
+                svg_1byu.contains(required),
+                "1BYU GTPase must retain '{required}'"
+            );
+        }
     }
 }

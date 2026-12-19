@@ -3,7 +3,7 @@
 //! Calibration (`Table 3B`), `COI-5P` Haplotype Network Export (`Figure 7A/7B`), and
 //! Manuscript Formatting Normalization Utilities for `PREPRINT-25` through `PREPRINT-30`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
@@ -1101,14 +1101,15 @@ pub(crate) fn run_partitioned_4regime_stage3(
     let all_32_bics: Vec<f64> = eval_results.iter().map(|x| x.5).collect();
     let bic_weights_32 = compute_bic_posterior_weights(&all_32_bics);
 
+    let global_best_lnl = eval_results
+        .iter()
+        .map(|x| x.3)
+        .filter(|v| v.is_finite())
+        .fold(f64::NEG_INFINITY, f64::max);
+
     let mut combinatorial_sweep_32_chains = Vec::with_capacity(32);
     let mut supervisor_sweep_entries = Vec::with_capacity(32);
     for (ri, &(r_long, rshort, pats_len, r_rcfv, r_boot)) in reg_defs.iter().enumerate() {
-        let best_r_lnl = eval_results
-            .iter()
-            .filter(|x| x.0 == ri)
-            .map(|x| x.3)
-            .fold(f64::NEG_INFINITY, f64::max);
         let b_eff = if ri == 3 {
             boot_rep_raw0.b_replicates
         } else {
@@ -1129,7 +1130,11 @@ pub(crate) fn run_partitioned_4regime_stage3(
                 model_name: mname.to_string(),
                 k_free_params: entry.2,
                 marginal_ln_l: entry.3,
-                delta_ln_l_vs_best: round4(entry.3 - best_r_lnl),
+                delta_ln_l_vs_best: if global_best_lnl.is_finite() && entry.3.is_finite() {
+                    round4(entry.3 - global_best_lnl)
+                } else {
+                    0.0
+                },
                 aic: entry.4,
                 bic: entry.5,
                 rcfv: r_rcfv,
@@ -5632,6 +5637,73 @@ fn universal_ae_min_bp(loc: &str) -> usize {
     }
 }
 
+const UNIV_AE_NEGATIVE_CACHE_STATUS: &str = "clean_empty";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct UnivAePanelNegativeCache {
+    crv_panel_cache_status: String,
+    entries: Vec<(String, String, String)>,
+}
+
+fn is_likely_entrez_error_body(txt: &str) -> bool {
+    let low = txt.to_ascii_lowercase();
+    low.contains("failed to retrieve")
+        || low.contains("error occurred")
+        || low.contains("<error>")
+        || low.contains("\"error\"")
+}
+
+/// Reads `univ_ae_panel_{ver}_{safe_k}.json` supporting both legacy positive arrays
+/// (`Vec<(String, String, String)>`) and the explicit clean 0-hit negative-cache sentinel.
+/// Returns `Some(vec![])` for a clean negative hit (or legacy `[]` when `allow_legacy_empty` is true).
+fn read_univ_ae_panel_cache(
+    cache_path: &Path,
+    allow_legacy_empty: bool,
+) -> Option<Vec<(String, String, String)>> {
+    let raw = fs::read_to_string(cache_path).ok()?;
+    if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
+        if !parsed.is_empty() || allow_legacy_empty {
+            return Some(parsed);
+        }
+        return None;
+    }
+    if let Ok(sentinel) = serde_json::from_str::<UnivAePanelNegativeCache>(&raw) {
+        if sentinel.crv_panel_cache_status == UNIV_AE_NEGATIVE_CACHE_STATUS {
+            return Some(sentinel.entries);
+        }
+    }
+    None
+}
+
+/// Persists `univ_ae_panel_{ver}_{safe_k}.json`:
+/// - Non-empty results are always stored as a plain JSON array `Vec<(String, String, String)>`.
+/// - Clean 0-hit results (`out.is_empty() && !had_transient_error`) are stored as an explicit
+///   negative-cache sentinel so warm-cache runs skip repeated 0-hit Entrez queries.
+/// - Transient HTTP/network failures (`out.is_empty() && had_transient_error`) are NOT cached.
+fn persist_univ_ae_panel_cache(
+    cache_path: &Path,
+    out: &[(String, String, String)],
+    had_transient_error: bool,
+) -> bool {
+    if !out.is_empty() {
+        if let Ok(js) = serde_json::to_string(out) {
+            return fs::write(cache_path, js).is_ok();
+        }
+        return false;
+    }
+    if had_transient_error {
+        return false;
+    }
+    let sentinel = UnivAePanelNegativeCache {
+        crv_panel_cache_status: UNIV_AE_NEGATIVE_CACHE_STATUS.to_string(),
+        entries: Vec::new(),
+    };
+    if let Ok(js) = serde_json::to_string(&sentinel) {
+        return fs::write(cache_path, js).is_ok();
+    }
+    false
+}
+
 fn fetch_universal_archaea_eukarya_panel(
     safe_k: &str,
     slot: &StudySlotSpec,
@@ -5651,17 +5723,12 @@ fn fetch_universal_archaea_eukarya_panel(
         "v5"
     };
     let cache_path = cache_dir.join(format!("univ_ae_panel_{}_{}.json", cache_ver, safe_k));
-    if let Ok(raw) = fs::read_to_string(&cache_path) {
-        if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-            if !parsed.is_empty()
-                || cache_dir
-                    .join("genome_cds")
-                    .join(format!("{}_attempted_v1.json", safe_k))
-                    .exists()
-            {
-                return parsed;
-            }
-        }
+    let genome_cds_attempted = cache_dir
+        .join("genome_cds")
+        .join(format!("{}_attempted_v1.json", safe_k))
+        .exists();
+    if let Some(parsed) = read_univ_ae_panel_cache(&cache_path, genome_cds_attempted) {
+        return parsed;
     }
     let v4_cache_path = cache_dir.join(format!("univ_ae_panel_v4_{}.json", safe_k));
     let v3_cache_path = cache_dir.join(format!("univ_ae_panel_v3_{}.json", safe_k));
@@ -5727,36 +5794,16 @@ fn fetch_universal_archaea_eukarya_panel(
 
     let mut best: HashMap<&'static str, (String, String)> = HashMap::new();
     let mut minor_iso_loci: HashSet<&'static str> = HashSet::new();
+    let mut had_transient_error = false;
+    const ALL_UNIV_LOCI: [&str; 24] = [
+        "univ_rpb2", "univ_rpb1", "univ_ef1a", "univ_ef2", "univ_vmaA", "univ_vmaB",
+        "univ_rad51", "univ_cct", "univ_hsp70", "univ_hsp90", "univ_eif5b", "univ_sec61a",
+        "univ_rpl2", "univ_rpl3", "univ_rps3", "univ_fen1", "univ_pcna", "univ_thrrs",
+        "univ_act1", "univ_tub2", "univ_pgk1", "univ_mcm7", "univ_ssu", "univ_lsu",
+    ];
     if let Some(prev_entries) = preseeded_prev {
         for (loc, acc, seq) in prev_entries {
-            let static_loc: Option<&'static str> = match loc.as_str() {
-                "univ_rpb2" => Some("univ_rpb2"),
-                "univ_rpb1" => Some("univ_rpb1"),
-                "univ_ef1a" => Some("univ_ef1a"),
-                "univ_ef2" => Some("univ_ef2"),
-                "univ_vmaA" => Some("univ_vmaA"),
-                "univ_vmaB" => Some("univ_vmaB"),
-                "univ_rad51" => Some("univ_rad51"),
-                "univ_cct" => Some("univ_cct"),
-                "univ_hsp70" => Some("univ_hsp70"),
-                "univ_hsp90" => Some("univ_hsp90"),
-                "univ_eif5b" => Some("univ_eif5b"),
-                "univ_sec61a" => Some("univ_sec61a"),
-                "univ_rpl2" => Some("univ_rpl2"),
-                "univ_rpl3" => Some("univ_rpl3"),
-                "univ_rps3" => Some("univ_rps3"),
-                "univ_fen1" => Some("univ_fen1"),
-                "univ_pcna" => Some("univ_pcna"),
-                "univ_thrrs" => Some("univ_thrrs"),
-                "univ_act1" => Some("univ_act1"),
-                "univ_tub2" => Some("univ_tub2"),
-                "univ_pgk1" => Some("univ_pgk1"),
-                "univ_mcm7" => Some("univ_mcm7"),
-                "univ_ssu" => Some("univ_ssu"),
-                "univ_lsu" => Some("univ_lsu"),
-                _ => None,
-            };
-            if let Some(k) = static_loc {
+            if let Some(&k) = ALL_UNIV_LOCI.iter().find(|&&u| u == loc.as_str()) {
                 if requested_loci.contains(&k) && seq.len() >= universal_ae_min_bp(k) {
                     best.entry(k).or_insert((acc, seq));
                 }
@@ -5764,21 +5811,45 @@ fn fetch_universal_archaea_eukarya_panel(
         }
     }
 
-    if let Some(ref g_acc) = slot.genome_accession {
-        let cds_cache = cache_dir.join(format!("cds_{}.fasta", g_acc));
-        let cds_txt = if cds_cache.is_file() {
-            fs::read_to_string(&cds_cache).unwrap_or_default()
-        } else {
-            let url = format!(
-                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id={}&rettype=fasta_cds_na&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
-                url_encode_sm(g_acc)
-            );
-            let txt = supermatrix_entrez_get_retry(&url).unwrap_or_default();
-            if txt.contains('>') {
-                let _ = fs::write(&cds_cache, &txt);
-            }
-            txt
+    const EUTILS: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
+    const TOOL_EM: &str = "&tool=bio-suite-supervisor&email=labs@crvscience.com";
+    const NOT_ORG: &str = " NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title]";
+    const SRC_OK: &str = " AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP])";
+    fn es_ids(txt: &str, err: &mut bool) -> Vec<String> {
+        let Ok(js) = serde_json::from_str::<serde_json::Value>(txt) else {
+            *err = true;
+            return Vec::new();
         };
+        if js.get("error").is_some() || js.get("esearchresult").is_none() {
+            *err = true;
+            return Vec::new();
+        }
+        js.get("esearchresult")
+            .and_then(|e| e.get("idlist"))
+            .and_then(|a| a.as_array())
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+            .unwrap_or_default()
+    }
+    fn fetch_cached_entrez(url: &str, marker: &str, cache: &Path, err: &mut bool) -> String {
+        if cache.is_file() {
+            return fs::read_to_string(cache).unwrap_or_default();
+        }
+        match supermatrix_entrez_get_retry(url) {
+            Some(txt) => {
+                if txt.contains(marker) {
+                    let _ = fs::write(cache, &txt);
+                } else if is_likely_entrez_error_body(&txt) {
+                    *err = true;
+                }
+                txt
+            }
+            None => { *err = true; String::new() }
+        }
+    }
+
+    if let Some(ref g_acc) = slot.genome_accession {
+        let cds_url = format!("{}efetch.fcgi?db=nuccore&id={}&rettype=fasta_cds_na&retmode=text{}", EUTILS, url_encode_sm(g_acc), TOOL_EM);
+        let cds_txt = fetch_cached_entrez(&cds_url, ">", &cache_dir.join(format!("cds_{}.fasta", g_acc)), &mut had_transient_error);
         let mut cur_hdr = String::new();
         let mut cur_seq = String::new();
         let flush_cds = |best: &mut HashMap<&'static str, (String, String)>,
@@ -5828,20 +5899,8 @@ fn fetch_universal_archaea_eukarya_panel(
         flush_cds(&mut best, &mut minor_iso_loci, &cur_hdr, &cur_seq);
 
         if !best.contains_key("univ_ssu") || !best.contains_key("univ_lsu") {
-            let ft_cache = cache_dir.join(format!("ft_{}.txt", g_acc));
-            let ft_txt = if ft_cache.is_file() {
-                fs::read_to_string(&ft_cache).unwrap_or_default()
-            } else {
-                let url = format!(
-                    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id={}&rettype=ft&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
-                    url_encode_sm(g_acc)
-                );
-                let txt = supermatrix_entrez_get_retry(&url).unwrap_or_default();
-                if txt.contains(">Feature") {
-                    let _ = fs::write(&ft_cache, &txt);
-                }
-                txt
-            };
+            let ft_url = format!("{}efetch.fcgi?db=nuccore&id={}&rettype=ft&retmode=text{}", EUTILS, url_encode_sm(g_acc), TOOL_EM);
+            let ft_txt = fetch_cached_entrez(&ft_url, ">Feature", &cache_dir.join(format!("ft_{}.txt", g_acc)), &mut had_transient_error);
             let mut pending_rrna: Option<(u64, u64, u8)> = None;
             let mut rrna_coords: HashMap<&'static str, (u64, u64, u8)> = HashMap::new();
             for line in ft_txt.lines() {
@@ -5886,16 +5945,23 @@ fn fetch_universal_archaea_eukarya_panel(
                     hi,
                     strand
                 );
-                if let Some(fa) = supermatrix_entrez_get_retry(&ef_url) {
-                    let mut body = String::with_capacity(fa.len());
-                    for l in fa.lines() {
-                        if !l.starts_with('>') {
-                            body.push_str(l.trim());
+                match supermatrix_entrez_get_retry(&ef_url) {
+                    Some(fa) => {
+                        let mut body = String::with_capacity(fa.len());
+                        for l in fa.lines() {
+                            if !l.starts_with('>') {
+                                body.push_str(l.trim());
+                            }
+                        }
+                        let c = clean_acgt_only(&body);
+                        if c.len() >= 600 {
+                            record_universal_hit(&mut best, &mut minor_iso_loci, loc, g_acc.clone(), c, false, false);
+                        } else if !fa.contains('>') && is_likely_entrez_error_body(&fa) {
+                            had_transient_error = true;
                         }
                     }
-                    let c = clean_acgt_only(&body);
-                    if c.len() >= 600 {
-                        record_universal_hit(&mut best, &mut minor_iso_loci, loc, g_acc.clone(), c, false, false);
+                    None => {
+                        had_transient_error = true;
                     }
                 }
             }
@@ -5923,260 +5989,49 @@ fn fetch_universal_archaea_eukarya_panel(
         ]
         .iter()
         .any(|k| slot.sector_code.contains(k));
-        let rpl2_mrna_q = if is_fungal_slot {
-            format!(
-                "{} AND biomol_mrna[PROP] AND (RPL2[Gene] OR RPL2A[Gene] OR RPL2B[Gene] OR \"60S ribosomal protein L2\"[Title] OR \"large ribosomal subunit protein uL2\"[Title]) AND 480:1400[SLEN] NOT mitochondri*[Title] NOT mitoribosom*[Title] NOT MRPL*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT L20[Title] NOT L21[Title] NOT L22[Title] NOT L23[Title] NOT L24[Title] NOT L27[Title] NOT \"like\"[Title]",
-                org_clause
-            )
-        } else {
-            format!(
-                "{} AND biomol_mrna[PROP] AND (RPL8[Gene] OR RPL2[Gene] OR RPL2A[Gene] OR RPL2B[Gene] OR \"60S ribosomal protein L8\"[Title] OR \"60S ribosomal protein L2\"[Title] OR \"large ribosomal subunit protein uL2\"[Title]) AND 480:1400[SLEN] NOT mitochondri*[Title] NOT mitoribosom*[Title] NOT MRPL*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT L20[Title] NOT L21[Title] NOT L22[Title] NOT L23[Title] NOT L24[Title] NOT L27[Title] NOT \"like\"[Title]",
-                org_clause
-            )
+        let mrna_q = |expr: &str, lo: usize, hi: usize, tail: &str| {
+            format!("{} AND biomol_mrna[PROP] AND ({}) AND {}:{}[SLEN]{}{}", org_clause, expr, lo, hi, NOT_ORG, tail)
         };
-        let rpl2_prot_q = if is_fungal_slot {
-            format!(
-                "{} AND (RPL2[Gene] OR RPL2A[Gene] OR RPL2B[Gene] OR \"60S ribosomal protein L2\"[All Fields] OR \"large ribosomal subunit protein uL2\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT mitoribosom*[Title] NOT MRPL*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT partial[Title]",
-                org_clause
-            )
-        } else {
-            format!(
-                "{} AND (RPL8[Gene] OR RPL2[Gene] OR \"60S ribosomal protein L8\"[All Fields] OR \"60S ribosomal protein L2\"[All Fields] OR \"large ribosomal subunit protein uL2\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT mitoribosom*[Title] NOT MRPL*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT partial[Title]",
-                org_clause
-            )
+        let prot_q = |expr: &str, tail: &str| {
+            format!("{} AND ({}){}{}{}", org_clause, expr, SRC_OK, NOT_ORG, tail)
         };
+        let rpl2_mrna_expr = if is_fungal_slot {
+            "RPL2[Gene] OR RPL2A[Gene] OR RPL2B[Gene] OR \"60S ribosomal protein L2\"[Title] OR \"large ribosomal subunit protein uL2\"[Title]"
+        } else {
+            "RPL8[Gene] OR RPL2[Gene] OR RPL2A[Gene] OR RPL2B[Gene] OR \"60S ribosomal protein L8\"[Title] OR \"60S ribosomal protein L2\"[Title] OR \"large ribosomal subunit protein uL2\"[Title]"
+        };
+        let rpl2_prot_expr = if is_fungal_slot {
+            "RPL2[Gene] OR RPL2A[Gene] OR RPL2B[Gene] OR \"60S ribosomal protein L2\"[All Fields] OR \"large ribosomal subunit protein uL2\"[All Fields]"
+        } else {
+            "RPL8[Gene] OR RPL2[Gene] OR \"60S ribosomal protein L8\"[All Fields] OR \"60S ribosomal protein L2\"[All Fields] OR \"large ribosomal subunit protein uL2\"[All Fields]"
+        };
+        let rpl2_mrna_q = mrna_q(rpl2_mrna_expr, 480, 1400, " NOT mitoribosom*[Title] NOT MRPL*[Title] NOT L20[Title] NOT L21[Title] NOT L22[Title] NOT L23[Title] NOT L24[Title] NOT L27[Title] NOT \"like\"[Title]");
+        let rpl2_prot_q = prot_q(rpl2_prot_expr, " NOT mitoribosom*[Title] NOT MRPL*[Title] NOT partial[Title]");
         let per_locus_queries: [(&'static str, String, usize, usize, bool); 24] = [
-            (
-                "univ_rpb2",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (RPB2[Gene] OR POLR2B[Gene] OR NRPB2[Gene] OR RpII140[Gene] OR \"RNA polymerase II second\"[Title] OR \"RNA polymerase II subunit B\"[Title] OR \"DNA-directed RNA polymerase II subunit RPB2\"[Title]) AND 1200:5500[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title]",
-                    org_clause
-                ),
-                1200,
-                5500,
-                true,
-            ),
-            (
-                "univ_rpb1",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (RPB1[Gene] OR POLR2A[Gene] OR RPO21[Gene] OR NRPB1[Gene] OR RpII215[Gene] OR \"RNA polymerase II largest\"[Title] OR \"DNA-directed RNA polymerase II subunit RPB1\"[Title]) AND 1600:8500[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title]",
-                    org_clause
-                ),
-                1600,
-                8500,
-                true,
-            ),
-            (
-                "univ_ef1a",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (EEF1A[Gene] OR EEF1A1[Gene] OR TEF1[Gene] OR TEF2[Gene] OR EF1A[Gene] OR \"elongation factor 1-alpha\"[Title] OR \"elongation factor 1 alpha\"[Title] OR \"elongation factor-1 alpha\"[Title]) AND 900:2800[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"1-beta\"[Title] NOT \"1-delta\"[Title] NOT \"1-gamma\"[Title] NOT \"epsilon\"[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                900,
-                2800,
-                true,
-            ),
-            (
-                "univ_ef2",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (EEF2[Gene] OR EFT1[Gene] OR EFT2[Gene] OR EF2[Gene] OR \"elongation factor 2\"[Title]) AND 1600:4500[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT kinase[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                1600,
-                4500,
-                true,
-            ),
-            (
-                "univ_vmaA",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (VMA1[Gene] OR ATP6V1A[Gene] OR VHA-A[Gene] OR \"V-type proton ATPase catalytic subunit A\"[Title] OR \"vacuolar ATP synthase catalytic subunit A\"[Title] OR \"V-type ATPase subunit A\"[Title] OR \"V-type proton ATPase subunit A\"[Title]) AND 1200:5500[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"subunit B\"[Title]",
-                    org_clause
-                ),
-                1200,
-                5500,
-                true,
-            ),
-            (
-                "univ_vmaB",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (VMA2[Gene] OR ATP6V1B[Gene] OR ATP6V1B1[Gene] OR ATP6V1B2[Gene] OR VHA-B[Gene] OR \"V-type proton ATPase subunit B\"[Title] OR \"vacuolar ATP synthase subunit B\"[Title] OR \"V-type ATPase subunit B\"[Title]) AND 1000:3400[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"subunit A\"[Title]",
-                    org_clause
-                ),
-                1000,
-                3400,
-                true,
-            ),
-            (
-                "univ_rad51",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (RAD51[Gene] OR \"DNA repair protein RAD51\"[Title] OR \"recombinase RAD51\"[Title]) AND 700:3800[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT RAD51B[Title] NOT RAD51C[Title] NOT RAD51D[Title] NOT \"like\"[Title] NOT associated[Title]",
-                    org_clause
-                ),
-                700,
-                3800,
-                true,
-            ),
-            (
-                "univ_cct",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (TCP1[Gene] OR CCT1[Gene] OR CCT2[Gene] OR CCT3[Gene] OR CCT4[Gene] OR CCT5[Gene] OR \"T-complex protein 1\"[Title]) AND 1100:3200[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title]",
-                    org_clause
-                ),
-                1100,
-                3200,
-                true,
-            ),
-            (
-                "univ_hsp70",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (HSPA8[Gene] OR HSPA1A[Gene] OR HSP70[Gene] OR HSC70[Gene] OR SSA1[Gene] OR \"heat shock cognate 71\"[Title] OR \"heat shock 70 kDa protein\"[Title] OR \"heat shock protein 70\"[Title]) AND 1400:3600[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT HSPA5[Title] NOT BiP[Title] NOT HSPA9[Title] NOT DnaJ[Title] NOT \"binding protein\"[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                1400,
-                3600,
-                true,
-            ),
-            (
-                "univ_hsp90",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (HSP90AA1[Gene] OR HSP90AB1[Gene] OR HSP90[Gene] OR HSP83[Gene] OR HSP82[Gene] OR \"heat shock protein 90\"[Title] OR \"heat shock protein HSP 90\"[Title]) AND 1500:3200[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT endoplasmin[Title] NOT gp96[Title] NOT HSP90B1[Title] NOT TRAP1[Title] NOT \"co-chaperone\"[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                1500,
-                3200,
-                true,
-            ),
-            (
-                "univ_eif5b",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (EIF5B[Gene] OR FUN12[Gene] OR \"translation initiation factor 5B\"[Title] OR \"eukaryotic translation initiation factor 5B\"[Title]) AND 900:4500[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"subunit\"[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                900,
-                4500,
-                true,
-            ),
-            (
-                "univ_sec61a",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (SEC61A1[Gene] OR SEC61[Gene] OR \"protein transport protein Sec61\"[Title] OR \"Sec61 subunit alpha\"[Title] OR \"Sec61 alpha\"[Title]) AND 700:2600[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT beta[Title] NOT gamma[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                700,
-                2600,
-                true,
-            ),
+            ("univ_rpb2", mrna_q("RPB2[Gene] OR POLR2B[Gene] OR NRPB2[Gene] OR RpII140[Gene] OR \"RNA polymerase II second\"[Title] OR \"RNA polymerase II subunit B\"[Title] OR \"DNA-directed RNA polymerase II subunit RPB2\"[Title]", 1200, 5500, ""), 1200, 5500, true),
+            ("univ_rpb1", mrna_q("RPB1[Gene] OR POLR2A[Gene] OR RPO21[Gene] OR NRPB1[Gene] OR RpII215[Gene] OR \"RNA polymerase II largest\"[Title] OR \"DNA-directed RNA polymerase II subunit RPB1\"[Title]", 1600, 8500, ""), 1600, 8500, true),
+            ("univ_ef1a", mrna_q("EEF1A[Gene] OR EEF1A1[Gene] OR TEF1[Gene] OR TEF2[Gene] OR EF1A[Gene] OR \"elongation factor 1-alpha\"[Title] OR \"elongation factor 1 alpha\"[Title] OR \"elongation factor-1 alpha\"[Title]", 900, 2800, " NOT \"1-beta\"[Title] NOT \"1-delta\"[Title] NOT \"1-gamma\"[Title] NOT \"epsilon\"[Title] NOT \"like\"[Title]"), 900, 2800, true),
+            ("univ_ef2", mrna_q("EEF2[Gene] OR EFT1[Gene] OR EFT2[Gene] OR EF2[Gene] OR \"elongation factor 2\"[Title]", 1600, 4500, " NOT kinase[Title] NOT \"like\"[Title]"), 1600, 4500, true),
+            ("univ_vmaA", mrna_q("VMA1[Gene] OR ATP6V1A[Gene] OR VHA-A[Gene] OR \"V-type proton ATPase catalytic subunit A\"[Title] OR \"vacuolar ATP synthase catalytic subunit A\"[Title] OR \"V-type ATPase subunit A\"[Title] OR \"V-type proton ATPase subunit A\"[Title]", 1200, 5500, " NOT \"subunit B\"[Title]"), 1200, 5500, true),
+            ("univ_vmaB", mrna_q("VMA2[Gene] OR ATP6V1B[Gene] OR ATP6V1B1[Gene] OR ATP6V1B2[Gene] OR VHA-B[Gene] OR \"V-type proton ATPase subunit B\"[Title] OR \"vacuolar ATP synthase subunit B\"[Title] OR \"V-type ATPase subunit B\"[Title]", 1000, 3400, " NOT \"subunit A\"[Title]"), 1000, 3400, true),
+            ("univ_rad51", mrna_q("RAD51[Gene] OR \"DNA repair protein RAD51\"[Title] OR \"recombinase RAD51\"[Title]", 700, 3800, " NOT RAD51B[Title] NOT RAD51C[Title] NOT RAD51D[Title] NOT \"like\"[Title] NOT associated[Title]"), 700, 3800, true),
+            ("univ_cct", mrna_q("TCP1[Gene] OR CCT1[Gene] OR CCT2[Gene] OR CCT3[Gene] OR CCT4[Gene] OR CCT5[Gene] OR \"T-complex protein 1\"[Title]", 1100, 3200, ""), 1100, 3200, true),
+            ("univ_hsp70", mrna_q("HSPA8[Gene] OR HSPA1A[Gene] OR HSP70[Gene] OR HSC70[Gene] OR SSA1[Gene] OR \"heat shock cognate 71\"[Title] OR \"heat shock 70 kDa protein\"[Title] OR \"heat shock protein 70\"[Title]", 1400, 3600, " NOT HSPA5[Title] NOT BiP[Title] NOT HSPA9[Title] NOT DnaJ[Title] NOT \"binding protein\"[Title] NOT \"like\"[Title]"), 1400, 3600, true),
+            ("univ_hsp90", mrna_q("HSP90AA1[Gene] OR HSP90AB1[Gene] OR HSP90[Gene] OR HSP83[Gene] OR HSP82[Gene] OR \"heat shock protein 90\"[Title] OR \"heat shock protein HSP 90\"[Title]", 1500, 3200, " NOT endoplasmin[Title] NOT gp96[Title] NOT HSP90B1[Title] NOT TRAP1[Title] NOT \"co-chaperone\"[Title] NOT \"like\"[Title]"), 1500, 3200, true),
+            ("univ_eif5b", mrna_q("EIF5B[Gene] OR FUN12[Gene] OR \"translation initiation factor 5B\"[Title] OR \"eukaryotic translation initiation factor 5B\"[Title]", 900, 4500, " NOT \"subunit\"[Title] NOT \"like\"[Title]"), 900, 4500, true),
+            ("univ_sec61a", mrna_q("SEC61A1[Gene] OR SEC61[Gene] OR \"protein transport protein Sec61\"[Title] OR \"Sec61 subunit alpha\"[Title] OR \"Sec61 alpha\"[Title]", 700, 2600, " NOT beta[Title] NOT gamma[Title] NOT \"like\"[Title]"), 700, 2600, true),
             ("univ_rpl2", rpl2_mrna_q, 480, 1400, true),
-            (
-                "univ_rpl3",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (RPL3[Gene] OR RPL3A[Gene] OR TCM1[Gene] OR \"60S ribosomal protein L3\"[Title] OR \"large ribosomal subunit protein uL3\"[Title]) AND 600:1800[SLEN] NOT mitochondri*[Title] NOT mitoribosom*[Title] NOT MRPL*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT L30[Title] NOT L31[Title] NOT L32[Title] NOT L34[Title] NOT L35[Title] NOT L36[Title] NOT L37[Title] NOT L38[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                600,
-                1800,
-                true,
-            ),
-            (
-                "univ_rps3",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (RPS3[Gene] OR RPS3A[Gene] OR \"40S ribosomal protein S3\"[Title] OR \"small ribosomal subunit protein uS3\"[Title]) AND 480:1500[SLEN] NOT mitochondri*[Title] NOT mitoribosom*[Title] NOT MRPS*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT S3A[Title] NOT S3a[Title] NOT S30[Title] NOT S31[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                480,
-                1500,
-                true,
-            ),
-            (
-                "univ_fen1",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (FEN1[Gene] OR RAD27[Gene] OR \"flap endonuclease 1\"[Title] OR \"flap endonuclease-1\"[Title]) AND 600:2000[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT GEN1[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                600,
-                2000,
-                true,
-            ),
-            (
-                "univ_pcna",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (PCNA[Gene] OR POL30[Gene] OR \"proliferating cell nuclear antigen\"[Title]) AND 480:1500[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT \"clamp loader\"[Title] NOT \"like\"[Title] NOT associated[Title]",
-                    org_clause
-                ),
-                480,
-                1500,
-                true,
-            ),
-            (
-                "univ_thrrs",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (TARS[Gene] OR TARS1[Gene] OR THS1[Gene] OR \"threonine--tRNA ligase\"[Title] OR \"threonyl-tRNA synthetase\"[Title]) AND 800:3200[SLEN] NOT mitochondri*[Title] NOT TARS2[Title] NOT chloroplast[Title] NOT plastid[Title] NOT editing[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                800,
-                3200,
-                true,
-            ),
-            (
-                "univ_act1",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (ACT1[Gene] OR ACTB[Gene] OR ACTG1[Gene] OR \"actin\"[Title]) AND 750:1650[SLEN] NOT \"actin-related\"[Title] NOT \"actin related\"[Title] NOT \"actin-binding\"[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                750,
-                1650,
-                true,
-            ),
-            (
-                "univ_tub2",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (TUB2[Gene] OR TUBB[Gene] OR benA[Gene] OR \"tubulin beta\"[Title] OR \"beta-tubulin\"[Title]) AND 850:2000[SLEN] NOT alpha[Title] NOT gamma[Title] NOT folding[Title] NOT cofactor[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                850,
-                2000,
-                true,
-            ),
-            (
-                "univ_pgk1",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (PGK1[Gene] OR PGK[Gene] OR \"phosphoglycerate kinase\"[Title]) AND 900:1800[SLEN] NOT mutase[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                900,
-                1800,
-                true,
-            ),
-            (
-                "univ_mcm7",
-                format!(
-                    "{} AND biomol_mrna[PROP] AND (MCM7[Gene] OR CDC47[Gene] OR \"DNA replication licensing factor MCM7\"[Title] OR \"minichromosome maintenance protein 7\"[Title]) AND 1500:3400[SLEN] NOT mitochondri*[Title] NOT chloroplast[Title] NOT \"like\"[Title]",
-                    org_clause
-                ),
-                1500,
-                3400,
-                true,
-            ),
-            (
-                "univ_ssu",
-                format!(
-                    "{} AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title] OR \"small subunit ribosomal RNA\"[Title]) AND 900:2400[SLEN] NOT \"complete genome\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT 28S[Title] NOT ITS1[Title]",
-                    org_clause
-                ),
-                900,
-                2400,
-                false,
-            ),
-            (
-                "univ_lsu",
-                format!(
-                    "{} AND (\"28S ribosomal RNA\"[Title] OR \"26S ribosomal RNA\"[Title] OR \"25S ribosomal RNA\"[Title] OR \"28S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND 1200:4500[SLEN] NOT \"complete genome\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT 18S[Title]",
-                    org_clause
-                ),
-                1200,
-                4500,
-                false,
-            ),
+            ("univ_rpl3", mrna_q("RPL3[Gene] OR RPL3A[Gene] OR TCM1[Gene] OR \"60S ribosomal protein L3\"[Title] OR \"large ribosomal subunit protein uL3\"[Title]", 600, 1800, " NOT mitoribosom*[Title] NOT MRPL*[Title] NOT L30[Title] NOT L31[Title] NOT L32[Title] NOT L34[Title] NOT L35[Title] NOT L36[Title] NOT L37[Title] NOT L38[Title] NOT \"like\"[Title]"), 600, 1800, true),
+            ("univ_rps3", mrna_q("RPS3[Gene] OR RPS3A[Gene] OR \"40S ribosomal protein S3\"[Title] OR \"small ribosomal subunit protein uS3\"[Title]", 480, 1500, " NOT mitoribosom*[Title] NOT MRPS*[Title] NOT S3A[Title] NOT S3a[Title] NOT S30[Title] NOT S31[Title] NOT \"like\"[Title]"), 480, 1500, true),
+            ("univ_fen1", mrna_q("FEN1[Gene] OR RAD27[Gene] OR \"flap endonuclease 1\"[Title] OR \"flap endonuclease-1\"[Title]", 600, 2000, " NOT GEN1[Title] NOT \"like\"[Title]"), 600, 2000, true),
+            ("univ_pcna", mrna_q("PCNA[Gene] OR POL30[Gene] OR \"proliferating cell nuclear antigen\"[Title]", 480, 1500, " NOT \"clamp loader\"[Title] NOT \"like\"[Title] NOT associated[Title]"), 480, 1500, true),
+            ("univ_thrrs", mrna_q("TARS[Gene] OR TARS1[Gene] OR THS1[Gene] OR \"threonine--tRNA ligase\"[Title] OR \"threonyl-tRNA synthetase\"[Title]", 800, 3200, " NOT TARS2[Title] NOT editing[Title] NOT \"like\"[Title]"), 800, 3200, true),
+            ("univ_act1", mrna_q("ACT1[Gene] OR ACTB[Gene] OR ACTG1[Gene] OR \"actin\"[Title]", 750, 1650, " NOT \"actin-related\"[Title] NOT \"actin related\"[Title] NOT \"actin-binding\"[Title] NOT \"like\"[Title]"), 750, 1650, true),
+            ("univ_tub2", mrna_q("TUB2[Gene] OR TUBB[Gene] OR benA[Gene] OR \"tubulin beta\"[Title] OR \"beta-tubulin\"[Title]", 850, 2000, " NOT alpha[Title] NOT gamma[Title] NOT folding[Title] NOT cofactor[Title] NOT \"like\"[Title]"), 850, 2000, true),
+            ("univ_pgk1", mrna_q("PGK1[Gene] OR PGK[Gene] OR \"phosphoglycerate kinase\"[Title]", 900, 1800, " NOT mutase[Title] NOT \"like\"[Title]"), 900, 1800, true),
+            ("univ_mcm7", mrna_q("MCM7[Gene] OR CDC47[Gene] OR \"DNA replication licensing factor MCM7\"[Title] OR \"minichromosome maintenance protein 7\"[Title]", 1500, 3400, " NOT \"like\"[Title]"), 1500, 3400, true),
+            ("univ_ssu", format!("{} AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title] OR \"small subunit ribosomal RNA\"[Title]) AND 900:2400[SLEN] NOT \"complete genome\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT 28S[Title] NOT ITS1[Title]", org_clause), 900, 2400, false),
+            ("univ_lsu", format!("{} AND (\"28S ribosomal RNA\"[Title] OR \"26S ribosomal RNA\"[Title] OR \"25S ribosomal RNA\"[Title] OR \"28S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND 1200:4500[SLEN] NOT \"complete genome\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT 18S[Title]", org_clause), 1200, 4500, false),
         ];
         const PARALOG_BLOCKERS: [&str; 25] = [
             "mitochondri",
@@ -6249,105 +6104,52 @@ fn fetch_universal_archaea_eukarya_panel(
                 "{} AND (RPB2[Gene] OR POLR2B[Gene] OR NRPB2[Gene] OR RPB1[Gene] OR POLR2A[Gene] OR NRPB1[Gene] OR EEF1A[Gene] OR EEF1A1[Gene] OR TEF1[Gene] OR EEF2[Gene] OR EFT1[Gene] OR VMA1[Gene] OR ATP6V1A[Gene] OR VMA2[Gene] OR ATP6V1B[Gene] OR RAD51[Gene] OR TCP1[Gene] OR CCT1[Gene] OR CCT2[Gene] OR HSPA8[Gene] OR HSP70[Gene] OR HSC70[Gene] OR HSP90AA1[Gene] OR HSP90AB1[Gene] OR HSP90[Gene] OR HSP83[Gene] OR EIF5B[Gene] OR FUN12[Gene] OR SEC61A1[Gene] OR SEC61[Gene] OR RPL8[Gene] OR RPL2[Gene] OR RPL3[Gene] OR TCM1[Gene] OR RPS3[Gene] OR FEN1[Gene] OR RAD27[Gene] OR PCNA[Gene] OR POL30[Gene] OR TARS[Gene] OR TARS1[Gene] OR ACT1[Gene] OR ACTB[Gene] OR TUB2[Gene] OR TUBB[Gene] OR PGK1[Gene] OR PGK[Gene] OR MCM7[Gene] OR CDC47[Gene] OR \"RNA polymerase II\"[Title] OR \"elongation factor 1-alpha\"[Title] OR \"elongation factor 2\"[Title] OR \"V-type proton ATPase\"[Title] OR \"DNA repair protein RAD51\"[Title] OR \"T-complex protein 1\"[Title] OR \"heat shock cognate 71\"[Title] OR \"heat shock protein 90\"[Title] OR \"translation initiation factor 5B\"[Title] OR \"Sec61\"[Title] OR \"60S ribosomal protein L8\"[Title] OR \"60S ribosomal protein L3\"[Title] OR \"40S ribosomal protein S3\"[Title] OR \"flap endonuclease 1\"[Title] OR \"proliferating cell nuclear antigen\"[Title] OR \"threonine--tRNA ligase\"[Title] OR \"tubulin beta\"[Title] OR \"phosphoglycerate kinase\"[Title] OR \"MCM7\"[Title]) AND {} NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT partial[Title]",
                 org_clause, src_filter
             );
-            let es_batch_url = format!(
-                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&retmode=json&retmax=120&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
-                url_encode_sm(&batch_prot_q)
-            );
+            let es_batch_url = format!("{}esearch.fcgi?db=protein&retmode=json&retmax=120{}&term={}", EUTILS, TOOL_EM, url_encode_sm(&batch_prot_q));
             if let Some(es_txt) = supermatrix_entrez_get_retry(&es_batch_url) {
-                if let Ok(js) = serde_json::from_str::<serde_json::Value>(&es_txt) {
-                    let ids: Vec<String> = js
-                        .get("esearchresult")
-                        .and_then(|e| e.get("idlist"))
-                        .and_then(|a| a.as_array())
-                        .map(|arr| {
-                            arr.iter()
-                                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    if !ids.is_empty() {
-                        let ef_batch_url = format!(
-                            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
-                            url_encode_sm(&ids.join(","))
-                        );
-                        if let Some(fa_txt) = supermatrix_entrez_get_retry(&ef_batch_url) {
-                            let mut cur_hdr = String::new();
-                            let mut cur_seq = String::new();
-                            let flush_batch = |best: &mut HashMap<&'static str, (String, String)>,
-                                               minor_iso_loci: &mut HashSet<&'static str>,
-                                               hdr: &str,
-                                               seq: &str| {
-                                if hdr.is_empty() || hdr.contains("[pseudo=true]") {
-                                    return;
-                                }
-                                let c = clean_acgt_only(seq);
-                                if c.len() < 480 {
-                                    return;
-                                }
-                                let gene = extract_bracket_tag(hdr, "gene");
-                                let prot = extract_bracket_tag(hdr, "protein");
-                                if let Some(loc) = classify_universal_ae_cds_header(&gene, &prot, hdr, c.len()) {
-                                    if !requested_loci.contains(&loc) || c.len() < universal_ae_min_bp(loc) {
-                                        return;
-                                    }
-                                    let hdr_low = hdr.to_ascii_lowercase();
-                                    if loc == "univ_rpl2" && is_fungal_slot && hdr_low.contains("l8") {
-                                        return;
-                                    }
-                                    let prot_id = extract_bracket_tag(hdr, "protein_id");
-                                    let acc = if !prot_id.is_empty() {
-                                        prot_id
-                                    } else {
-                                        hdr.trim_start_matches('>')
-                                            .split_whitespace()
-                                            .next()
-                                            .unwrap_or("PROT_CDS")
-                                            .to_string()
-                                    };
-                                    record_universal_hit(
-                                        best,
-                                        minor_iso_loci,
-                                        loc,
-                                        acc,
-                                        c,
-                                        !matches!(loc, "univ_ssu" | "univ_lsu"),
-                                        crate::nuclear_panel_util::is_non_canonical_splice_isoform(&prot),
-                                    );
-                                }
-                            };
-                            for line in fa_txt.lines() {
-                                if line.starts_with('>') {
-                                    flush_batch(&mut best, &mut minor_iso_loci, &cur_hdr, &cur_seq);
-                                    cur_hdr = line.to_string();
-                                    cur_seq.clear();
-                                } else {
-                                    cur_seq.push_str(line.trim());
-                                }
+                let ids = es_ids(&es_txt, &mut had_transient_error);
+                if !ids.is_empty() {
+                    let ef_batch_url = format!("{}efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text{}", EUTILS, url_encode_sm(&ids.join(",")), TOOL_EM);
+                    if let Some(fa_txt) = supermatrix_entrez_get_retry(&ef_batch_url) {
+                        let mut cur_hdr = String::new();
+                        let mut cur_seq = String::new();
+                        let flush_batch = |best: &mut HashMap<&'static str, (String, String)>, minor_iso_loci: &mut HashSet<&'static str>, hdr: &str, seq: &str| {
+                            if hdr.is_empty() || hdr.contains("[pseudo=true]") { return; }
+                            let c = clean_acgt_only(seq);
+                            if c.len() < 480 { return; }
+                            let gene = extract_bracket_tag(hdr, "gene");
+                            let prot = extract_bracket_tag(hdr, "protein");
+                            if let Some(loc) = classify_universal_ae_cds_header(&gene, &prot, hdr, c.len()) {
+                                if !requested_loci.contains(&loc) || c.len() < universal_ae_min_bp(loc) { return; }
+                                if loc == "univ_rpl2" && is_fungal_slot && hdr.to_ascii_lowercase().contains("l8") { return; }
+                                let pid = extract_bracket_tag(hdr, "protein_id");
+                                let acc = if !pid.is_empty() { pid } else { hdr.trim_start_matches('>').split_whitespace().next().unwrap_or("PROT_CDS").to_string() };
+                                record_universal_hit(best, minor_iso_loci, loc, acc, c, !matches!(loc, "univ_ssu" | "univ_lsu"), crate::nuclear_panel_util::is_non_canonical_splice_isoform(&prot));
                             }
-                            flush_batch(&mut best, &mut minor_iso_loci, &cur_hdr, &cur_seq);
+                        };
+                        for line in fa_txt.lines() {
+                            if line.starts_with('>') {
+                                flush_batch(&mut best, &mut minor_iso_loci, &cur_hdr, &cur_seq);
+                                cur_hdr = line.to_string();
+                                cur_seq.clear();
+                            } else {
+                                cur_seq.push_str(line.trim());
+                            }
                         }
-                    }
+                        flush_batch(&mut best, &mut minor_iso_loci, &cur_hdr, &cur_seq);
+                    } else { had_transient_error = true; }
                 }
-            }
+            } else { had_transient_error = true; }
         }
 
         // Fast-path 2: Check once if this organism has any `biomol_mrna[PROP]` records in `nuccore`
         let has_any_mrna = {
-            let mrna_chk_q = format!("{} AND biomol_mrna[PROP]", org_clause);
-            let chk_url = format!(
-                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=nuccore&retmode=json&retmax=1&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
-                url_encode_sm(&mrna_chk_q)
-            );
+            let chk_url = format!("{}esearch.fcgi?db=nuccore&retmode=json&retmax=1{}&term={}", EUTILS, TOOL_EM, url_encode_sm(&format!("{} AND biomol_mrna[PROP]", org_clause)));
             supermatrix_entrez_get_retry(&chk_url)
                 .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-                .and_then(|js| {
-                    js.get("esearchresult")
-                        .and_then(|e| e.get("count"))
-                        .and_then(|c| c.as_str())
-                        .and_then(|s| s.parse::<usize>().ok())
-                })
-                .unwrap_or(1)
-                > 0
+                .filter(|js| js.get("error").is_none())
+                .and_then(|js| js.get("esearchresult")?.get("count")?.as_str()?.parse::<usize>().ok())
+                .map(|cnt| cnt > 0)
+                .unwrap_or_else(|| { had_transient_error = true; true })
         };
 
         for (target_loc, qterm, min_bp, max_bp, is_coding) in per_locus_queries {
@@ -6358,7 +6160,7 @@ fn fetch_universal_archaea_eukarya_panel(
             {
                 continue;
             }
-            if let Ok(items) = discover_entrez_with_retry_shared(
+            match discover_entrez_with_retry_shared(
                 &format!("univ2_{}_{}", safe_k, target_loc),
                 &qterm,
                 4,
@@ -6366,274 +6168,86 @@ fn fetch_universal_archaea_eukarya_panel(
                 max_bp,
                 cache_dir,
             ) {
-                for (sm, raw_s) in items {
-                    let c = clean_acgt_only(&raw_s);
-                    let title_low = sm.title.to_ascii_lowercase();
-                    let cls_hit =
-                        classify_universal_ae_cds_header("", "", &sm.title, c.len())
-                            == Some(target_loc);
-                    let rpl2_ok = target_loc != "univ_rpl2"
-                        || (is_fungal_slot
-                            && (title_low.contains("protein l2") || title_low.contains("ul2")))
-                        || (!is_fungal_slot
-                            && (title_low.contains("protein l8")
-                                || title_low.contains("protein l2")
-                                || title_low.contains("ul2")));
-                    let fallback_hit = is_coding
-                        && c.len() >= min_bp
-                        && c.len() <= max_bp
-                        && rpl2_ok
-                        && !PARALOG_BLOCKERS.iter().any(|b| title_low.contains(b))
-                        && !(target_loc == "univ_vmaA" && title_low.contains("subunit b"))
-                        && !(target_loc == "univ_vmaB" && title_low.contains("subunit a"))
-                        && (!title_low.contains("hypothetical")
-                            || CODING_GENES.iter().any(|g| title_low.contains(g)));
-                    if cls_hit || fallback_hit {
-                        record_universal_hit(
-                            &mut best,
-                            &mut minor_iso_loci,
-                            target_loc,
-                            sm.accession,
-                            c,
-                            is_coding,
-                            crate::nuclear_panel_util::is_non_canonical_splice_isoform(&sm.title),
-                        );
+                Ok(items) => {
+                    for (sm, raw_s) in items {
+                        let c = clean_acgt_only(&raw_s);
+                        let title_low = sm.title.to_ascii_lowercase();
+                        let cls_hit =
+                            classify_universal_ae_cds_header("", "", &sm.title, c.len())
+                                == Some(target_loc);
+                        let rpl2_ok = target_loc != "univ_rpl2"
+                            || (is_fungal_slot
+                                && (title_low.contains("protein l2") || title_low.contains("ul2")))
+                            || (!is_fungal_slot
+                                && (title_low.contains("protein l8")
+                                    || title_low.contains("protein l2")
+                                    || title_low.contains("ul2")));
+                        let fallback_hit = is_coding
+                            && c.len() >= min_bp
+                            && c.len() <= max_bp
+                            && rpl2_ok
+                            && !PARALOG_BLOCKERS.iter().any(|b| title_low.contains(b))
+                            && !(target_loc == "univ_vmaA" && title_low.contains("subunit b"))
+                            && !(target_loc == "univ_vmaB" && title_low.contains("subunit a"))
+                            && (!title_low.contains("hypothetical")
+                                || CODING_GENES.iter().any(|g| title_low.contains(g)));
+                        if cls_hit || fallback_hit {
+                            record_universal_hit(
+                                &mut best,
+                                &mut minor_iso_loci,
+                                target_loc,
+                                sm.accession,
+                                c,
+                                is_coding,
+                                crate::nuclear_panel_util::is_non_canonical_splice_isoform(&sm.title),
+                            );
+                        }
                     }
+                }
+                Err(_) => {
+                    had_transient_error = true;
                 }
             }
         }
 
         let protein_backfill_queries: [(&'static str, String, usize, usize); 22] = [
-            (
-                "univ_rpb2",
-                format!(
-                    "{} AND (RPB2[Gene] OR POLR2B[Gene] OR NRPB2[Gene] OR RpII140[Gene] OR \"RNA polymerase II second\"[All Fields] OR \"RNA polymerase II subunit B\"[All Fields] OR \"subunit RPB2\"[All Fields] OR (\"DNA-directed RNA polymerase II\"[All Fields] AND (\"second largest\"[All Fields] OR \"140 kDa\"[All Fields] OR \"subunit 2\"[All Fields] OR \"subunit B\"[All Fields]))) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT associated[Title] NOT mediator[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1200,
-                5500,
-            ),
-            (
-                "univ_rpb1",
-                format!(
-                    "{} AND (RPB1[Gene] OR POLR2A[Gene] OR RPO21[Gene] OR NRPB1[Gene] OR RpII215[Gene] OR \"RNA polymerase II largest\"[All Fields] OR \"subunit RPB1\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT associated[Title] NOT mediator[Title] NOT phosphatase[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1600,
-                8500,
-            ),
-            (
-                "univ_ef1a",
-                format!(
-                    "{} AND (EEF1A[Gene] OR EEF1A1[Gene] OR TEF1[Gene] OR TEF2[Gene] OR EF1A[Gene] OR \"elongation factor 1-alpha\"[All Fields] OR \"elongation factor 1 alpha\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"like\"[Title] NOT \"1-beta\"[Title] NOT \"1-delta\"[Title] NOT \"1-gamma\"[Title] NOT \"epsilon\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                900,
-                2800,
-            ),
-            (
-                "univ_ef2",
-                format!(
-                    "{} AND (EEF2[Gene] OR EFT1[Gene] OR EFT2[Gene] OR LOS1[Gene] OR \"elongation factor 2\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT kinase[Title] NOT \"like\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1600,
-                4500,
-            ),
-            (
-                "univ_vmaA",
-                format!(
-                    "{} AND (VMA1[Gene] OR ATP6V1A[Gene] OR \"VHA-A\"[Gene] OR \"V-type proton ATPase catalytic subunit A\"[All Fields] OR \"vacuolar ATP synthase catalytic subunit A\"[All Fields] OR \"V-type proton ATPase subunit A\"[All Fields] OR \"V-type ATPase subunit A\"[All Fields] OR ((\"V-ATPase\"[All Fields] OR \"vacuolar ATPase\"[All Fields] OR \"vacuolar H+-ATPase\"[All Fields] OR \"V-type\"[All Fields]) AND (\"subunit A\"[All Fields] OR \"catalytic subunit A\"[All Fields]))) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"subunit B\"[Title] NOT F1[Title] NOT F0F1[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1200,
-                4000,
-            ),
-            (
-                "univ_vmaB",
-                format!(
-                    "{} AND (VMA2[Gene] OR ATP6V1B[Gene] OR ATP6V1B1[Gene] OR ATP6V1B2[Gene] OR \"VHA-B\"[Gene] OR \"V-type proton ATPase subunit B\"[All Fields] OR \"vacuolar ATP synthase subunit B\"[All Fields] OR \"V-type ATPase subunit B\"[All Fields] OR ((\"V-ATPase\"[All Fields] OR \"vacuolar ATPase\"[All Fields] OR \"vacuolar H+-ATPase\"[All Fields] OR \"V-type\"[All Fields]) AND \"subunit B\"[All Fields])) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"subunit A\"[Title] NOT F1[Title] NOT F0F1[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1000,
-                3400,
-            ),
-            (
-                "univ_rad51",
-                format!(
-                    "{} AND (RAD51[Gene] OR \"DNA repair protein RAD51\"[All Fields] OR \"recombinase RAD51\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT RAD51B[Title] NOT RAD51C[Title] NOT RAD51D[Title] NOT \"like\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                700,
-                2800,
-            ),
-            (
-                "univ_cct",
-                format!(
-                    "{} AND (TCP1[Gene] OR CCT1[Gene] OR CCT2[Gene] OR CCT3[Gene] OR CCT4[Gene] OR CCT5[Gene] OR \"T-complex protein 1\"[All Fields] OR \"chaperonin containing TCP1\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1100,
-                3200,
-            ),
-            (
-                "univ_hsp70",
-                format!(
-                    "{} AND (HSPA8[Gene] OR HSPA1A[Gene] OR HSP70[Gene] OR HSC70[Gene] OR SSA1[Gene] OR \"heat shock cognate 71\"[All Fields] OR \"heat shock 70 kDa protein\"[All Fields] OR \"heat shock protein 70\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT BiP[Title] NOT HSPA5[Title] NOT HSPA9[Title] NOT DnaJ[Title] NOT \"binding protein\"[Title] NOT \"like\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1400,
-                3600,
-            ),
-            (
-                "univ_hsp90",
-                format!(
-                    "{} AND (HSP90AA1[Gene] OR HSP90AB1[Gene] OR HSP90[Gene] OR HSP83[Gene] OR \"heat shock protein HSP 90\"[All Fields] OR \"heat shock protein 90\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT endoplasmin[Title] NOT gp96[Title] NOT HSP90B1[Title] NOT TRAP1[Title] NOT \"co-chaperone\"[Title] NOT \"like\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1500,
-                3200,
-            ),
-            (
-                "univ_eif5b",
-                format!(
-                    "{} AND (EIF5B[Gene] OR FUN12[Gene] OR \"translation initiation factor 5B\"[All Fields] OR \"eukaryotic translation initiation factor 5B\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT \"subunit\"[Title] NOT \"like\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                900,
-                4500,
-            ),
-            (
-                "univ_sec61a",
-                format!(
-                    "{} AND (SEC61A1[Gene] OR SEC61[Gene] OR \"protein transport protein Sec61\"[All Fields] OR \"Sec61 subunit alpha\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT beta[Title] NOT gamma[Title] NOT \"like\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                700,
-                2600,
-            ),
+            ("univ_rpb2", prot_q("RPB2[Gene] OR POLR2B[Gene] OR NRPB2[Gene] OR RpII140[Gene] OR \"RNA polymerase II second\"[All Fields] OR \"RNA polymerase II subunit B\"[All Fields] OR \"subunit RPB2\"[All Fields] OR (\"DNA-directed RNA polymerase II\"[All Fields] AND (\"second largest\"[All Fields] OR \"140 kDa\"[All Fields] OR \"subunit 2\"[All Fields] OR \"subunit B\"[All Fields]))", " NOT associated[Title] NOT mediator[Title] NOT partial[Title]"), 1200, 5500),
+            ("univ_rpb1", prot_q("RPB1[Gene] OR POLR2A[Gene] OR RPO21[Gene] OR NRPB1[Gene] OR RpII215[Gene] OR \"RNA polymerase II largest\"[All Fields] OR \"subunit RPB1\"[All Fields]", " NOT associated[Title] NOT mediator[Title] NOT phosphatase[Title] NOT partial[Title]"), 1600, 8500),
+            ("univ_ef1a", prot_q("EEF1A[Gene] OR EEF1A1[Gene] OR TEF1[Gene] OR TEF2[Gene] OR EF1A[Gene] OR \"elongation factor 1-alpha\"[All Fields] OR \"elongation factor 1 alpha\"[All Fields]", " NOT \"1-beta\"[Title] NOT \"1-delta\"[Title] NOT \"1-gamma\"[Title] NOT \"epsilon\"[Title] NOT partial[Title]"), 900, 2800),
+            ("univ_ef2", prot_q("EEF2[Gene] OR EFT1[Gene] OR EFT2[Gene] OR LOS1[Gene] OR \"elongation factor 2\"[All Fields]", " NOT kinase[Title] NOT partial[Title]"), 1600, 4500),
+            ("univ_vmaA", prot_q("VMA1[Gene] OR ATP6V1A[Gene] OR \"VHA-A\"[Gene] OR \"V-type proton ATPase catalytic subunit A\"[All Fields] OR \"vacuolar ATP synthase catalytic subunit A\"[All Fields] OR \"V-type proton ATPase subunit A\"[All Fields] OR \"V-type ATPase subunit A\"[All Fields] OR ((\"V-ATPase\"[All Fields] OR \"vacuolar ATPase\"[All Fields] OR \"vacuolar H+-ATPase\"[All Fields] OR \"V-type\"[All Fields]) AND (\"subunit A\"[All Fields] OR \"catalytic subunit A\"[All Fields]))", " NOT \"subunit B\"[Title] NOT F1[Title] NOT F0F1[Title] NOT partial[Title]"), 1200, 4000),
+            ("univ_vmaB", prot_q("VMA2[Gene] OR ATP6V1B[Gene] OR ATP6V1B1[Gene] OR ATP6V1B2[Gene] OR \"VHA-B\"[Gene] OR \"V-type proton ATPase subunit B\"[All Fields] OR \"vacuolar ATP synthase subunit B\"[All Fields] OR \"V-type ATPase subunit B\"[All Fields] OR ((\"V-ATPase\"[All Fields] OR \"vacuolar ATPase\"[All Fields] OR \"vacuolar H+-ATPase\"[All Fields] OR \"V-type\"[All Fields]) AND \"subunit B\"[All Fields])", " NOT \"subunit A\"[Title] NOT F1[Title] NOT F0F1[Title] NOT partial[Title]"), 1000, 3400),
+            ("univ_rad51", prot_q("RAD51[Gene] OR \"DNA repair protein RAD51\"[All Fields] OR \"recombinase RAD51\"[All Fields]", " NOT RAD51B[Title] NOT RAD51C[Title] NOT RAD51D[Title] NOT partial[Title]"), 700, 2800),
+            ("univ_cct", prot_q("TCP1[Gene] OR CCT1[Gene] OR CCT2[Gene] OR CCT3[Gene] OR CCT4[Gene] OR CCT5[Gene] OR \"T-complex protein 1\"[All Fields] OR \"chaperonin containing TCP1\"[All Fields]", " NOT partial[Title]"), 1100, 3200),
+            ("univ_hsp70", prot_q("HSPA8[Gene] OR HSPA1A[Gene] OR HSP70[Gene] OR HSC70[Gene] OR SSA1[Gene] OR \"heat shock cognate 71\"[All Fields] OR \"heat shock 70 kDa protein\"[All Fields] OR \"heat shock protein 70\"[All Fields]", " NOT BiP[Title] NOT HSPA5[Title] NOT HSPA9[Title] NOT DnaJ[Title] NOT \"binding protein\"[Title] NOT partial[Title]"), 1400, 3600),
+            ("univ_hsp90", prot_q("HSP90AA1[Gene] OR HSP90AB1[Gene] OR HSP90[Gene] OR HSP83[Gene] OR \"heat shock protein HSP 90\"[All Fields] OR \"heat shock protein 90\"[All Fields]", " NOT endoplasmin[Title] NOT gp96[Title] NOT HSP90B1[Title] NOT TRAP1[Title] NOT \"co-chaperone\"[Title] NOT partial[Title]"), 1500, 3200),
+            ("univ_eif5b", prot_q("EIF5B[Gene] OR FUN12[Gene] OR \"translation initiation factor 5B\"[All Fields] OR \"eukaryotic translation initiation factor 5B\"[All Fields]", " NOT \"subunit\"[Title] NOT partial[Title]"), 900, 4500),
+            ("univ_sec61a", prot_q("SEC61A1[Gene] OR SEC61[Gene] OR \"protein transport protein Sec61\"[All Fields] OR \"Sec61 subunit alpha\"[All Fields]", " NOT beta[Title] NOT gamma[Title] NOT partial[Title]"), 700, 2600),
             ("univ_rpl2", rpl2_prot_q, 480, 1400),
-            (
-                "univ_rpl3",
-                format!(
-                    "{} AND (RPL3[Gene] OR RPL3A[Gene] OR TCM1[Gene] OR \"60S ribosomal protein L3\"[All Fields] OR \"large ribosomal subunit protein uL3\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT mitoribosom*[Title] NOT MRPL*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                600,
-                1800,
-            ),
-            (
-                "univ_rps3",
-                format!(
-                    "{} AND (RPS3[Gene] OR \"40S ribosomal protein S3\"[All Fields] OR \"small ribosomal subunit protein uS3\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT mitoribosom*[Title] NOT MRPS*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT S3A[Title] NOT S3a[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                480,
-                1500,
-            ),
-            (
-                "univ_fen1",
-                format!(
-                    "{} AND (FEN1[Gene] OR RAD27[Gene] OR \"flap endonuclease 1\"[All Fields] OR \"flap endonuclease-1\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT GEN1[Title] NOT \"like\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                600,
-                2000,
-            ),
-            (
-                "univ_pcna",
-                format!(
-                    "{} AND (PCNA[Gene] OR POL30[Gene] OR \"proliferating cell nuclear antigen\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT chloroplast[Title] NOT \"clamp loader\"[Title] NOT \"like\"[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                480,
-                1500,
-            ),
-            (
-                "univ_thrrs",
-                format!(
-                    "{} AND (TARS[Gene] OR TARS1[Gene] OR THS1[Gene] OR \"threonine--tRNA ligase\"[All Fields] OR \"threonyl-tRNA synthetase\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mitochondri*[Title] NOT TARS2[Title] NOT chloroplast[Title] NOT plastid[Title] NOT editing[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                800,
-                3200,
-            ),
-            (
-                "univ_act1",
-                format!(
-                    "{} AND (ACT1[Gene] OR ACTB[Gene] OR ACTG1[Gene] OR \"cytoplasmic actin\"[All Fields] OR \"actin\"[Title]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT \"actin-related\"[Title] NOT \"actin related\"[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                750,
-                1650,
-            ),
-            (
-                "univ_tub2",
-                format!(
-                    "{} AND (TUB2[Gene] OR TUBB[Gene] OR benA[Gene] OR \"tubulin beta\"[All Fields] OR \"beta-tubulin\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT alpha[Title] NOT gamma[Title] NOT folding[Title] NOT cofactor[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                850,
-                2000,
-            ),
-            (
-                "univ_pgk1",
-                format!(
-                    "{} AND (PGK1[Gene] OR PGK[Gene] OR \"phosphoglycerate kinase\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mutase[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT plastid[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                900,
-                1800,
-            ),
-            (
-                "univ_mcm7",
-                format!(
-                    "{} AND (MCM7[Gene] OR CDC47[Gene] OR \"DNA replication licensing factor MCM7\"[All Fields] OR \"minichromosome maintenance protein 7\"[All Fields]) AND (srcdb_refseq[PROP] OR srcdb_genbank[PROP]) NOT mcm2[Title] NOT mcm3[Title] NOT mcm4[Title] NOT mcm5[Title] NOT mcm6[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT partial[Title]",
-                    org_clause
-                ),
-                1500,
-                3400,
-            ),
+            ("univ_rpl3", prot_q("RPL3[Gene] OR RPL3A[Gene] OR TCM1[Gene] OR \"60S ribosomal protein L3\"[All Fields] OR \"large ribosomal subunit protein uL3\"[All Fields]", " NOT mitoribosom*[Title] NOT MRPL*[Title] NOT partial[Title]"), 600, 1800),
+            ("univ_rps3", prot_q("RPS3[Gene] OR \"40S ribosomal protein S3\"[All Fields] OR \"small ribosomal subunit protein uS3\"[All Fields]", " NOT mitoribosom*[Title] NOT MRPS*[Title] NOT S3A[Title] NOT S3a[Title] NOT partial[Title]"), 480, 1500),
+            ("univ_fen1", prot_q("FEN1[Gene] OR RAD27[Gene] OR \"flap endonuclease 1\"[All Fields] OR \"flap endonuclease-1\"[All Fields]", " NOT GEN1[Title] NOT partial[Title]"), 600, 2000),
+            ("univ_pcna", prot_q("PCNA[Gene] OR POL30[Gene] OR \"proliferating cell nuclear antigen\"[All Fields]", " NOT \"clamp loader\"[Title] NOT partial[Title]"), 480, 1500),
+            ("univ_thrrs", prot_q("TARS[Gene] OR TARS1[Gene] OR THS1[Gene] OR \"threonine--tRNA ligase\"[All Fields] OR \"threonyl-tRNA synthetase\"[All Fields]", " NOT TARS2[Title] NOT editing[Title] NOT partial[Title]"), 800, 3200),
+            ("univ_act1", prot_q("ACT1[Gene] OR ACTB[Gene] OR ACTG1[Gene] OR \"cytoplasmic actin\"[All Fields] OR \"actin\"[Title]", " NOT \"actin-related\"[Title] NOT \"actin related\"[Title] NOT partial[Title]"), 750, 1650),
+            ("univ_tub2", prot_q("TUB2[Gene] OR TUBB[Gene] OR benA[Gene] OR \"tubulin beta\"[All Fields] OR \"beta-tubulin\"[All Fields]", " NOT alpha[Title] NOT gamma[Title] NOT folding[Title] NOT cofactor[Title] NOT partial[Title]"), 850, 2000),
+            ("univ_pgk1", prot_q("PGK1[Gene] OR PGK[Gene] OR \"phosphoglycerate kinase\"[All Fields]", " NOT mutase[Title] NOT partial[Title]"), 900, 1800),
+            ("univ_mcm7", prot_q("MCM7[Gene] OR CDC47[Gene] OR \"DNA replication licensing factor MCM7\"[All Fields] OR \"minichromosome maintenance protein 7\"[All Fields]", " NOT mcm2[Title] NOT mcm3[Title] NOT mcm4[Title] NOT mcm5[Title] NOT mcm6[Title] NOT partial[Title]"), 1500, 3400),
         ];
 
-        for &(target_loc, ref qterm_base, min_bp, max_bp) in &protein_backfill_queries {
+        for &(target_loc, ref qterm, min_bp, max_bp) in &protein_backfill_queries {
             if !requested_loci.contains(&target_loc)
                 || best.contains_key(target_loc)
                 || (had_v4 && !is_new_ae_locus(target_loc))
             {
                 continue;
             }
-            let qterm = qterm_base.replace(" NOT \"like\"[Title]", "");
-            let es_url = format!(
-                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&retmode=json&retmax=8&tool=bio-suite-supervisor&email=labs@crvscience.com&term={}",
-                url_encode_sm(&qterm)
-            );
-            let Some(es_txt) = supermatrix_entrez_get_retry(&es_url) else {
-                continue;
-            };
-            let Ok(js) = serde_json::from_str::<serde_json::Value>(&es_txt) else {
-                continue;
-            };
-            let ids: Vec<String> = js
-                .get("esearchresult")
-                .and_then(|e| e.get("idlist"))
-                .and_then(|a| a.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            if ids.is_empty() {
-                continue;
-            };
-            let ef_url = format!(
-                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text&tool=bio-suite-supervisor&email=labs@crvscience.com",
-                url_encode_sm(&ids.join(","))
-            );
-            let Some(fa_txt) = supermatrix_entrez_get_retry(&ef_url) else {
-                continue;
-            };
+            let es_url = format!("{}esearch.fcgi?db=protein&retmode=json&retmax=8{}&term={}", EUTILS, TOOL_EM, url_encode_sm(qterm));
+            let Some(es_txt) = supermatrix_entrez_get_retry(&es_url) else { had_transient_error = true; continue; };
+            let ids = es_ids(&es_txt, &mut had_transient_error);
+            if ids.is_empty() { continue; }
+            let ef_url = format!("{}efetch.fcgi?db=protein&id={}&rettype=fasta_cds_na&retmode=text{}", EUTILS, url_encode_sm(&ids.join(",")), TOOL_EM);
+            let Some(fa_txt) = supermatrix_entrez_get_retry(&ef_url) else { had_transient_error = true; continue; };
             let mut raw_prot_recs: Vec<(String, String)> = Vec::new();
             let mut cur_hdr = String::new();
             let mut cur_seq = String::new();
@@ -6726,7 +6340,7 @@ fn fetch_universal_archaea_eukarya_panel(
                 if best.contains_key(target_loc) {
                     continue;
                 }
-                if let Ok(items) = discover_entrez_with_retry_shared(
+                match discover_entrez_with_retry_shared(
                     &format!("univ3_{}_{}", safe_k, target_loc),
                     &qterm,
                     4,
@@ -6734,24 +6348,29 @@ fn fetch_universal_archaea_eukarya_panel(
                     max_bp,
                     cache_dir,
                 ) {
-                    for (sm, raw_s) in items {
-                        let c = clean_acgt_only(&raw_s);
-                        let title_low = sm.title.to_ascii_lowercase();
-                        if c.len() >= min_bp
-                            && c.len() <= max_bp
-                            && !["mitochondri", "chloroplast", "plastid", "apicoplast", "protein"]
-                                .iter()
-                                .any(|b| title_low.contains(b))
-                            && (target_loc != "univ_ssu"
-                                || (!title_low.contains("28s")
-                                    && !title_low.contains("26s")
-                                    && !title_low.contains("large subunit")))
-                            && (target_loc != "univ_lsu"
-                                || (!title_low.contains("18s")
-                                    && !title_low.contains("small subunit")))
-                        {
-                            record_universal_hit(&mut best, &mut minor_iso_loci, target_loc, sm.accession, c, false, false);
+                    Ok(items) => {
+                        for (sm, raw_s) in items {
+                            let c = clean_acgt_only(&raw_s);
+                            let title_low = sm.title.to_ascii_lowercase();
+                            if c.len() >= min_bp
+                                && c.len() <= max_bp
+                                && !["mitochondri", "chloroplast", "plastid", "apicoplast", "protein"]
+                                    .iter()
+                                    .any(|b| title_low.contains(b))
+                                && (target_loc != "univ_ssu"
+                                    || (!title_low.contains("28s")
+                                        && !title_low.contains("26s")
+                                        && !title_low.contains("large subunit")))
+                                && (target_loc != "univ_lsu"
+                                    || (!title_low.contains("18s")
+                                        && !title_low.contains("small subunit")))
+                            {
+                                record_universal_hit(&mut best, &mut minor_iso_loci, target_loc, sm.accession, c, false, false);
+                            }
                         }
+                    }
+                    Err(_) => {
+                        had_transient_error = true;
                     }
                 }
             }
@@ -6762,17 +6381,121 @@ fn fetch_universal_archaea_eukarya_panel(
         .into_iter()
         .map(|(loc, (acc, seq))| (loc.to_string(), acc, seq))
         .collect();
-    if let Ok(js) = serde_json::to_string(&out) {
-        let _ = fs::write(&cache_path, js);
-    }
+    let _ = persist_univ_ae_panel_cache(&cache_path, &out, had_transient_error || had_v4);
     eprintln!(
-        "  [Universal AE Panel] {} ({}) -> {}/{} loci",
+        "  [Universal AE Panel] {} ({}) -> {}/{} loci{}",
         slot.tip_code,
         crate::privacy::abbreviate_binomial_for_cli_log(&slot.species),
         out.len(),
-        requested_loci.len()
+        requested_loci.len(),
+        if out.is_empty() && !had_transient_error && !had_v4 {
+            " [negative-cached]"
+        } else if out.is_empty() && had_transient_error {
+            " [transient error; not cached]"
+        } else {
+            ""
+        }
     );
     out
+}
+
+/// Per-locus alignment and quarantine QC summary emitted in `supermatrix-qc-diagnostics.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SupermatrixLocusQcSummary {
+    pub canonical: String,
+    pub display_name: String,
+    pub is_protein_coding: bool,
+    pub is_nuclear: bool,
+    pub raw_input_taxa: usize,
+    pub aligned_taxa: usize,
+    pub aligned_cols_bp: usize,
+    pub min_taxa_required: usize,
+    pub retained_in_supermatrix: bool,
+    pub quarantined_count: usize,
+    pub quarantine_reason_counts: BTreeMap<String, usize>,
+    pub quarantined_hits: Vec<OrthologQuarantineHit>,
+}
+
+/// Per-taxon slot completeness record emitted in `supermatrix-qc-diagnostics.json`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SupermatrixSlotCompleteness {
+    pub tip_code: String,
+    pub safe_id: String,
+    pub sector_code: String,
+    pub species: String,
+    pub passed_gate: bool,
+    pub valid_bases: usize,
+    pub supermatrix_cols_bp: usize,
+    pub coverage_pct: f64,
+    pub loci_present_count: usize,
+    pub present_loci: Vec<String>,
+    pub missing_loci: Vec<String>,
+}
+
+/// Structured Stage 2 diagnostics persisted to `runs/<run_id>/supermatrix-qc-diagnostics.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SupermatrixQcDiagnostics {
+    pub run_id: String,
+    pub study_slug: String,
+    pub total_slots: usize,
+    pub gated_slots_passed: usize,
+    pub gated_slots_excluded: usize,
+    pub total_loci_configured: usize,
+    pub total_loci_retained: usize,
+    pub supermatrix_cols_bp: usize,
+    pub min_coverage_gate_pct: f64,
+    pub min_loci_gate: usize,
+    pub dynamic_coverage_gate: bool,
+    pub total_quarantined_hits: usize,
+    pub quarantine_reason_totals: BTreeMap<String, usize>,
+    pub per_locus: Vec<SupermatrixLocusQcSummary>,
+    pub per_slot: Vec<SupermatrixSlotCompleteness>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_supermatrix_qc_diagnostics(
+    run_id: &str,
+    study_slug: &str,
+    supermatrix_cols_bp: usize,
+    min_coverage_ratio: f64,
+    min_loci_gate: usize,
+    dynamic_coverage_gate: bool,
+    per_locus: Vec<SupermatrixLocusQcSummary>,
+    per_slot: Vec<SupermatrixSlotCompleteness>,
+) -> SupermatrixQcDiagnostics {
+    let mut quarantine_reason_totals: BTreeMap<String, usize> = BTreeMap::new();
+    let mut total_quarantined_hits = 0usize;
+    let mut total_loci_retained = 0usize;
+    for loc in &per_locus {
+        if loc.retained_in_supermatrix {
+            total_loci_retained += 1;
+        }
+        total_quarantined_hits += loc.quarantined_count;
+        for (reason, cnt) in &loc.quarantine_reason_counts {
+            *quarantine_reason_totals.entry(reason.clone()).or_insert(0) += *cnt;
+        }
+    }
+    let total_slots = per_slot.len();
+    let gated_slots_passed = per_slot.iter().filter(|s| s.passed_gate).count();
+    let gated_slots_excluded = total_slots.saturating_sub(gated_slots_passed);
+    let total_loci_configured = per_locus.len();
+    SupermatrixQcDiagnostics {
+        run_id: run_id.to_string(),
+        study_slug: study_slug.to_string(),
+        total_slots,
+        gated_slots_passed,
+        gated_slots_excluded,
+        total_loci_configured,
+        total_loci_retained,
+        supermatrix_cols_bp,
+        min_coverage_gate_pct: round4(min_coverage_ratio * 100.0),
+        min_loci_gate,
+        dynamic_coverage_gate,
+        total_quarantined_hits,
+        quarantine_reason_totals,
+        per_locus,
+        per_slot,
+    }
 }
 
 /// Executes a full 5-stage multi-compartment study driven strictly by a JSON `DeclarativeStudyConfig`
@@ -7034,18 +6757,21 @@ pub fn execute_declarative_study(
             }
         }
     }
+    let fmt_org_clause = |slot: &StudySlotSpec| -> String {
+        if slot.synonyms.is_empty() {
+            format!("\"{}\"[Organism]", slot.species)
+        } else {
+            let mut parts: Vec<String> = Vec::with_capacity(slot.synonyms.len() + 1);
+            parts.push(format!("\"{}\"[Organism]", slot.species));
+            parts.extend(slot.synonyms.iter().map(|s| format!("\"{}\"[Organism]", s)));
+            format!("({})", parts.join(" OR "))
+        }
+    };
     let mut fetched_missing_mitos: Vec<(&StudySlotSpec, String, String, String, String)> = Vec::new();
     for slot in &cfg.species_slots {
         if resolve_slot_mito(slot, &mito_by_sp_low, &mito_by_genus_low, &genus_slot_count).is_none() {
             let safe_k = slot.tip_code.replace(':', "_").to_ascii_lowercase();
-            let org_clause = if slot.synonyms.is_empty() {
-                format!("\"{}\"[Organism]", slot.species)
-            } else {
-                let mut parts: Vec<String> = Vec::with_capacity(slot.synonyms.len() + 1);
-                parts.push(format!("\"{}\"[Organism]", slot.species));
-                parts.extend(slot.synonyms.iter().map(|s| format!("\"{}\"[Organism]", s)));
-                format!("({})", parts.join(" OR "))
-            };
+            let org_clause = fmt_org_clause(slot);
             if let Some((acc, org, title, c)) = crate::nuclear_panel_util::fetch_missing_slot_mitogenome(
                 &safe_k,
                 &org_clause,
@@ -7083,14 +6809,7 @@ pub fn execute_declarative_study(
     for slot in &cfg.species_slots {
         let sp_k = norm_species_key(&slot.species);
         let genus_low = sp_k.split_whitespace().next().unwrap_or("").to_string();
-        let org_clause = if slot.synonyms.is_empty() {
-            format!("\"{}\"[Organism]", slot.species)
-        } else {
-            let mut parts: Vec<String> = Vec::with_capacity(slot.synonyms.len() + 1);
-            parts.push(format!("\"{}\"[Organism]", slot.species));
-            parts.extend(slot.synonyms.iter().map(|s| format!("\"{}\"[Organism]", s)));
-            format!("({})", parts.join(" OR "))
-        };
+        let org_clause = fmt_org_clause(slot);
         let safe_k = slot.tip_code.replace(':', "_").to_ascii_lowercase();
         if cfg.is_prokaryote {
             let panel = crate::supervisor_gram_positive::fetch_bacterial_refseq_gene_panel(
@@ -7371,14 +7090,7 @@ pub fn execute_declarative_study(
             {
                 let sp_k = norm_species_key(&slot.species);
                 let safe_k = slot.tip_code.replace(':', "_").to_ascii_lowercase();
-                let org_clause = if slot.synonyms.is_empty() {
-                    format!("\"{}\"[Organism]", slot.species)
-                } else {
-                    let mut parts: Vec<String> = Vec::with_capacity(slot.synonyms.len() + 1);
-                    parts.push(format!("\"{}\"[Organism]", slot.species));
-                    parts.extend(slot.synonyms.iter().map(|s| format!("\"{}\"[Organism]", s)));
-                    format!("({})", parts.join(" OR "))
-                };
+                let org_clause = fmt_org_clause(slot);
                 let q_coi = format!(
                     "{} AND (COI[Gene] OR COX1[Gene] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 400:1800[SLEN] NOT \"complete genome\"[Title] NOT COII[Title] NOT COX2[Title] NOT CYTB[Title] NOT PREDICTED",
                     org_clause
@@ -7595,7 +7307,7 @@ pub fn execute_declarative_study(
         .collect();
     let aligned_loci_results: Vec<_> = locus_jobs
         .into_par_iter()
-        .filter_map(|(loc_idx, ldef)| {
+        .map(|(loc_idx, ldef)| {
             let mut loc_recs: Vec<FastaRecord> = Vec::with_capacity(n_slots);
             let mut have_ids: HashSet<String> = HashSet::with_capacity(n_slots);
             for (idx, (tip_code, _, fam, sp_name, _, _, acc, _, _)) in slot_entries.iter().enumerate() {
@@ -7752,18 +7464,19 @@ pub fn execute_declarative_study(
                     }
                 }
             }
-            if loc_recs.len() < 8 {
-                return None;
+            let raw_input_taxa = loc_recs.len();
+            if raw_input_taxa < 8 {
+                return (loc_idx, ldef, 0usize, 0usize, raw_input_taxa, Vec::new(), 0usize, Vec::new());
             }
             let loc_raw_bp_sum: usize = loc_recs.iter().map(|r| r.sequence.len()).sum();
             let loc_raw_max_bp: usize = loc_recs.iter().map(|r| r.sequence.len()).max().unwrap_or(0);
-            let (aligned_pairs, plen) = if ldef.is_protein_coding {
+            let (aligned_pairs, plen, q_hits) = if ldef.is_protein_coding {
                 let loc_gcode = if !cfg.is_prokaryote && ldef.is_nuclear {
                     1
                 } else {
                     cfg.genetic_code_table
                 };
-                let (nt_p, _, bp, _, _) = align_and_trim_codon_core_with_qc(
+                let (nt_p, _, bp, _, qh) = align_and_trim_codon_core_with_qc(
                     &loc_recs,
                     loc_gcode,
                     cfg.is_prokaryote,
@@ -7773,19 +7486,59 @@ pub fn execute_declarative_study(
                     ldef.min_aa_identity.unwrap_or(0.18),
                     ldef.min_dayhoff6_sim.unwrap_or(0.35),
                 );
-                (nt_p, bp)
+                (nt_p, bp, qh)
             } else {
                 let (r_p, bp, _) = align_and_trim_rrna_core(&loc_recs, part_min_occ);
-                (r_p, bp)
+                let kept_ids: HashSet<&str> = r_p.iter().map(|(id, _)| id.as_str()).collect();
+                let mut qh = Vec::new();
+                for rec in &loc_recs {
+                    if !kept_ids.contains(rec.id.as_str()) {
+                        qh.push(OrthologQuarantineHit {
+                            id: rec.id.clone(),
+                            accession: rec.accession.clone(),
+                            organism: rec.taxon.clone(),
+                            reason: "RRNA_ALIGNMENT_DROPPED".to_string(),
+                            detail: "excluded during rRNA alignment or occupancy trimming".to_string(),
+                        });
+                    }
+                }
+                (r_p, bp, qh)
             };
-            Some((loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, aligned_pairs, plen))
+            (loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, raw_input_taxa, aligned_pairs, plen, q_hits)
         })
         .collect();
 
     let mut aligned_loci_sorted = aligned_loci_results;
     aligned_loci_sorted.sort_by_key(|r| r.0);
 
-    for (_loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, aligned_pairs, plen) in aligned_loci_sorted {
+    let mut locus_qc_summaries: Vec<SupermatrixLocusQcSummary> =
+        Vec::with_capacity(aligned_loci_sorted.len());
+    for (_loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, raw_input_taxa, aligned_pairs, plen, q_hits)
+        in aligned_loci_sorted
+    {
+        let mut quarantine_reason_counts: BTreeMap<String, usize> = BTreeMap::new();
+        for qh in &q_hits {
+            *quarantine_reason_counts.entry(qh.reason.clone()).or_insert(0) += 1;
+        }
+        let retained_in_supermatrix =
+            plen >= 120 && aligned_pairs.len() >= 8 && aligned_pairs.len() >= ldef.min_taxa;
+        locus_qc_summaries.push(SupermatrixLocusQcSummary {
+            canonical: ldef.canonical.clone(),
+            display_name: ldef.display_name.clone(),
+            is_protein_coding: ldef.is_protein_coding,
+            is_nuclear: ldef.is_nuclear,
+            raw_input_taxa,
+            aligned_taxa: aligned_pairs.len(),
+            aligned_cols_bp: plen,
+            min_taxa_required: ldef.min_taxa,
+            retained_in_supermatrix,
+            quarantined_count: q_hits.len(),
+            quarantine_reason_counts,
+            quarantined_hits: q_hits,
+        });
+        if raw_input_taxa < 8 {
+            continue;
+        }
         panel_raw_bp_sum += loc_raw_bp_sum;
         raw_seqnet_cols += loc_raw_max_bp;
         eprintln!(
@@ -8022,6 +7775,9 @@ pub fn execute_declarative_study(
     struct PreparedTaxonMatrixRow {
         idx: usize,
         sec_idx: usize,
+        tip_code: String,
+        sec_code: String,
+        species: String,
         safe_id: String,
         s_ry3: String,
         s_c12: String,
@@ -8029,6 +7785,8 @@ pub fn execute_declarative_study(
         raw0_s: String,
         valid_bases: usize,
         loci_present: usize,
+        present_loci: Vec<String>,
+        missing_loci: Vec<String>,
     }
     let mut prepared_rows: Vec<PreparedTaxonMatrixRow> = Vec::with_capacity(n_slots);
 
@@ -8040,7 +7798,9 @@ pub fn execute_declarative_study(
         let mut s_viz = String::with_capacity(supermatrix_cols_bp);
         let mut valid_bases = 0usize;
         let mut loci_present = 0usize;
-        for (_, is_pcg, _, plen, pmap) in &kept_partitions {
+        let mut present_loci: Vec<String> = Vec::with_capacity(kept_partitions.len());
+        let mut missing_loci: Vec<String> = Vec::new();
+        for (loc_name, is_pcg, _, plen, pmap) in &kept_partitions {
             if let Some(seq_p) = pmap.get(&safe_id) {
                 let mut fixed = seq_p.clone();
                 if fixed.len() < *plen {
@@ -8055,6 +7815,9 @@ pub fn execute_declarative_study(
                 valid_bases += vb;
                 if vb >= 10 {
                     loci_present += 1;
+                    present_loci.push(loc_name.clone());
+                } else {
+                    missing_loci.push(loc_name.clone());
                 }
                 s_unr.push_str(&fixed);
                 s_viz.push_str(&fixed);
@@ -8066,6 +7829,7 @@ pub fn execute_declarative_study(
                     s_c12.push_str(&fixed);
                 }
             } else {
+                missing_loci.push(loc_name.clone());
                 s_unr.push_str(&"-".repeat(*plen));
                 s_ry3.push_str(&"-".repeat(*plen));
                 s_c12.push_str(&"-".repeat(*plen));
@@ -8102,6 +7866,9 @@ pub fn execute_declarative_study(
         prepared_rows.push(PreparedTaxonMatrixRow {
             idx,
             sec_idx: sr,
+            tip_code: tip_code.clone(),
+            sec_code: sec_code.clone(),
+            species: sp_name.clone(),
             safe_id,
             s_ry3,
             s_c12,
@@ -8109,6 +7876,8 @@ pub fn execute_declarative_study(
             raw0_s,
             valid_bases,
             loci_present,
+            present_loci,
+            missing_loci,
         });
     }
 
@@ -8125,6 +7894,8 @@ pub fn execute_declarative_study(
         cfg.coverage_gate_floor_ratio.unwrap_or(0.55),
         cfg.coverage_gate_min_otus_per_sector.unwrap_or(4),
     );
+    let mut slot_completeness_rows: Vec<SupermatrixSlotCompleteness> =
+        Vec::with_capacity(prepared_rows.len());
     for row in prepared_rows {
         let passes = passes_supermatrix_phylogram_coverage_gate_with_thresholds(
             row.valid_bases,
@@ -8133,6 +7904,24 @@ pub fn execute_declarative_study(
             dyn_gate.min_coverage_ratio,
             dyn_gate.min_loci,
         );
+        let coverage_pct = if supermatrix_cols_bp > 0 {
+            round4((row.valid_bases as f64) * 100.0 / (supermatrix_cols_bp as f64))
+        } else {
+            0.0
+        };
+        slot_completeness_rows.push(SupermatrixSlotCompleteness {
+            tip_code: row.tip_code,
+            safe_id: row.safe_id.clone(),
+            sector_code: row.sec_code,
+            species: row.species,
+            passed_gate: passes,
+            valid_bases: row.valid_bases,
+            supermatrix_cols_bp,
+            coverage_pct,
+            loci_present_count: row.loci_present,
+            present_loci: row.present_loci,
+            missing_loci: row.missing_loci,
+        });
         if passes {
             gated_otu_by_sector[row.sec_idx] += 1;
             ry3_pairs.push((row.safe_id.clone(), row.s_ry3));
@@ -8143,6 +7932,19 @@ pub fn execute_declarative_study(
         if let Some(m) = sequences_manifest.get_mut(row.idx) {
             m.included_in_cleaned_cohort = passes;
         }
+    }
+    let qc_diagnostics = build_supermatrix_qc_diagnostics(
+        &spec.run_id,
+        &cfg.study_slug,
+        supermatrix_cols_bp,
+        dyn_gate.min_coverage_ratio,
+        dyn_gate.min_loci,
+        cfg.dynamic_coverage_gate,
+        locus_qc_summaries,
+        slot_completeness_rows,
+    );
+    if let Ok(qc_json) = serde_json::to_string_pretty(&qc_diagnostics) {
+        let _ = fs::write(run_dir.join("supermatrix-qc-diagnostics.json"), qc_json);
     }
     eprintln!(
         "[bio-suite-supervisor] Coverage gate resolved: >={:.0}% bases & >={} loci (dynamic={}) -> {} gated OTUs across sectors {:?}",
@@ -8612,7 +8414,9 @@ pub fn execute_declarative_study(
     let nuc_tot: usize = functional_families.iter().map(|f| f.num_records).sum();
     let total_records_on_disk = n_slots + nuc_tot + pop_iso_tot;
 
-    let manifest = SupervisorRunManifest {
+    let st3_part_ln_l = st3.part_res.partitioned_ln_l;
+    let st3_part_k = st3.part_res.partitioned_free_params_k;
+    let mut manifest = SupervisorRunManifest {
         run_id: spec.run_id.clone(),
         study_title: cfg.title.clone(),
         study_subtitle: format!(
@@ -8714,7 +8518,7 @@ pub fn execute_declarative_study(
 
     let _ = &emp_tip_bls;
 
-    let study_report = MultiCompartmentStudyReport {
+    let mut study_report = MultiCompartmentStudyReport {
         study_id: cfg.study_slug.clone(),
         validation_set_id: cfg.validation_set_id.clone(),
         run_id: spec.run_id.clone(),
@@ -8759,7 +8563,132 @@ pub fn execute_declarative_study(
         popset_skylines,
     };
 
+    sync_declarative_table3a_3c_and_regime1(
+        &mut study_report,
+        &mut manifest,
+        Some(st3_part_ln_l),
+        Some(st3_part_k),
+    );
+
     Ok((manifest, study_report))
+}
+
+fn apply_sweep_32_sync(
+    report: &mut MultiCompartmentStudyReport,
+    manifest: &mut SupervisorRunManifest,
+    target_part_ln_l: Option<f64>,
+    extra_k: usize,
+    fallback_k_opt: Option<usize>,
+) {
+    if report.combinatorial_sweep_32_chains.is_empty() {
+        return;
+    }
+    let best_r0_before = report
+        .combinatorial_sweep_32_chains
+        .iter()
+        .filter(|c| c.regime_id.contains("Partitioned") && !c.regime_id.contains("Unpartitioned"))
+        .map(|c| c.marginal_ln_l)
+        .filter(|v| v.is_finite())
+        .fold(f64::NEG_INFINITY, f64::max);
+    let shift = match target_part_ln_l {
+        Some(target_lnl) if target_lnl.is_finite() && best_r0_before.is_finite() => {
+            target_lnl - best_r0_before
+        }
+        _ => 0.0,
+    };
+    let n_ln_eff = (report.supermatrix_aligned_cols.max(2) as f64).ln();
+    let mut r1_k_by_model: HashMap<String, usize> = HashMap::with_capacity(8);
+    if shift.abs() > 1e-6 || extra_k > 0 {
+        for ch in &mut report.combinatorial_sweep_32_chains {
+            if ch.regime_id.contains("Partitioned") && !ch.regime_id.contains("Unpartitioned") {
+                ch.marginal_ln_l = round4(ch.marginal_ln_l + shift);
+                ch.k_free_params += extra_k;
+                ch.aic = round4(-2.0 * ch.marginal_ln_l + 2.0 * (ch.k_free_params as f64));
+                ch.bic = round4(-2.0 * ch.marginal_ln_l + (ch.k_free_params as f64) * n_ln_eff);
+                r1_k_by_model.insert(ch.model_name.clone(), ch.k_free_params);
+            }
+        }
+        let fallback_k = fallback_k_opt.unwrap_or(extra_k + 1).max(extra_k + 1);
+        for sw in &mut manifest.combinatorial_32chain_sweep {
+            if sw.chain_id.starts_with("R1-") {
+                let k_eff = r1_k_by_model
+                    .get(&sw.substitution_model)
+                    .copied()
+                    .unwrap_or(fallback_k) as f64;
+                sw.ln_l = round4(sw.ln_l + shift);
+                sw.aic = round4(-2.0 * sw.ln_l + 2.0 * k_eff);
+                sw.bic = round4(-2.0 * sw.ln_l + k_eff * n_ln_eff);
+            }
+        }
+    }
+    let new_r1_best = report
+        .combinatorial_sweep_32_chains
+        .iter()
+        .filter(|c| c.regime_id.contains("Partitioned") && !c.regime_id.contains("Unpartitioned"))
+        .map(|c| c.marginal_ln_l)
+        .filter(|v| v.is_finite())
+        .fold(f64::NEG_INFINITY, f64::max);
+    let global_best_lnl = report
+        .combinatorial_sweep_32_chains
+        .iter()
+        .map(|c| c.marginal_ln_l)
+        .filter(|v| v.is_finite())
+        .fold(f64::NEG_INFINITY, f64::max);
+    if global_best_lnl.is_finite() {
+        for ch in &mut report.combinatorial_sweep_32_chains {
+            if ch.marginal_ln_l.is_finite() {
+                ch.delta_ln_l_vs_best = round4(ch.marginal_ln_l - global_best_lnl);
+            }
+        }
+    }
+    let canonical_r1_lnl = if new_r1_best.is_finite() {
+        new_r1_best
+    } else {
+        global_best_lnl
+    };
+    if canonical_r1_lnl.is_finite() {
+        report.regime1_ry3_marginal_ln_l = canonical_r1_lnl;
+        if let Some(r0) = manifest.runie_9col_comparison_table.get_mut(0) {
+            r0.marginal_ln_l = canonical_r1_lnl;
+            r0.delta_ln_l_vs_best = 0.0;
+        }
+        for row in manifest.runie_9col_comparison_table.iter_mut().skip(1) {
+            if row.marginal_ln_l.is_finite() {
+                row.delta_ln_l_vs_best = round4(row.marginal_ln_l - canonical_r1_lnl);
+            }
+        }
+    }
+    let all_bics: Vec<f64> = report
+        .combinatorial_sweep_32_chains
+        .iter()
+        .map(|c| c.bic)
+        .collect();
+    let w32 = compute_bic_posterior_weights(&all_bics);
+    for (idx, ch) in report.combinatorial_sweep_32_chains.iter_mut().enumerate() {
+        ch.posterior_prob = w32[idx];
+    }
+    report
+        .combinatorial_sweep_32_chains
+        .sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
+    let mut per_regime_rank: HashMap<String, usize> = HashMap::with_capacity(4);
+    for (grk, ch) in report.combinatorial_sweep_32_chains.iter_mut().enumerate() {
+        ch.global_rank = grk + 1;
+        let entry = per_regime_rank.entry(ch.regime_id.clone()).or_insert(0);
+        *entry += 1;
+        ch.chain_rank_in_regime = *entry;
+    }
+}
+
+/// Synchronizes `report.combinatorial_sweep_32_chains`, `delta_ln_l_vs_best`,
+/// `report.regime1_ry3_marginal_ln_l`, and Table 3A/3C rank-1 likelihoods without
+/// double-adding partitioned `extra_k` parameters.
+pub fn sync_declarative_table3a_3c_and_regime1(
+    report: &mut MultiCompartmentStudyReport,
+    manifest: &mut SupervisorRunManifest,
+    target_part_ln_l: Option<f64>,
+    part_free_params_k: Option<usize>,
+) {
+    apply_sweep_32_sync(report, manifest, target_part_ln_l, 0, part_free_params_k);
 }
 
 /// Reconciles an existing run's 32-chain combinatorial sweep (`Table 3C` & `Supplemental Table S3`)
@@ -8800,7 +8729,6 @@ pub fn reconcile_sweep_32_partitioned_winner(
         && best_r0 > best_r1 + 5.0
         && (best_r0 - part_res.partitioned_ln_l).abs() > 0.5;
     if is_initial_upgrade || is_post_rebootstrap_resync {
-        let shift = part_res.partitioned_ln_l - best_r0;
         let extra_k = if is_initial_upgrade {
             part_res
                 .partitioned_free_params_k
@@ -8808,77 +8736,15 @@ pub fn reconcile_sweep_32_partitioned_winner(
         } else {
             0
         };
-        let n_ln_eff = (report.supermatrix_aligned_cols.max(2) as f64).ln();
-        let mut r1_k_by_model: HashMap<String, usize> = HashMap::with_capacity(8);
-        let mut new_r1_best = f64::NEG_INFINITY;
-        for ch in &mut report.combinatorial_sweep_32_chains {
-            if ch.regime_id.contains("Partitioned") && !ch.regime_id.contains("Unpartitioned") {
-                ch.marginal_ln_l = round4(ch.marginal_ln_l + shift);
-                ch.k_free_params += extra_k;
-                ch.aic = round4(-2.0 * ch.marginal_ln_l + 2.0 * (ch.k_free_params as f64));
-                ch.bic = round4(-2.0 * ch.marginal_ln_l + (ch.k_free_params as f64) * n_ln_eff);
-                r1_k_by_model.insert(ch.model_name.clone(), ch.k_free_params);
-                if ch.marginal_ln_l > new_r1_best {
-                    new_r1_best = ch.marginal_ln_l;
-                }
-            }
-        }
-        let global_best_lnl = report
-            .combinatorial_sweep_32_chains
-            .iter()
-            .map(|c| c.marginal_ln_l)
-            .filter(|v| v.is_finite())
-            .fold(f64::NEG_INFINITY, f64::max);
-        if global_best_lnl.is_finite() {
-            for ch in &mut report.combinatorial_sweep_32_chains {
-                if ch.marginal_ln_l.is_finite() {
-                    ch.delta_ln_l_vs_best = round4(ch.marginal_ln_l - global_best_lnl);
-                }
-            }
-        }
-        if new_r1_best.is_finite() {
-            report.regime1_ry3_marginal_ln_l = new_r1_best;
-            if let Some(r0) = manifest.runie_9col_comparison_table.get_mut(0) {
-                r0.marginal_ln_l = new_r1_best;
-                r0.delta_ln_l_vs_best = 0.0;
-            }
-            for row in manifest.runie_9col_comparison_table.iter_mut().skip(1) {
-                if row.marginal_ln_l.is_finite() {
-                    row.delta_ln_l_vs_best = round4(row.marginal_ln_l - new_r1_best);
-                }
-            }
-        }
-        let fallback_k = part_res.partitioned_free_params_k.max(extra_k + 1);
-        for sw in &mut manifest.combinatorial_32chain_sweep {
-            if sw.chain_id.starts_with("R1-") {
-                let k_eff = r1_k_by_model
-                    .get(&sw.substitution_model)
-                    .copied()
-                    .unwrap_or(fallback_k) as f64;
-                sw.ln_l = round4(sw.ln_l + shift);
-                sw.aic = round4(-2.0 * sw.ln_l + 2.0 * k_eff);
-                sw.bic = round4(-2.0 * sw.ln_l + k_eff * n_ln_eff);
-            }
-        }
-        let all_bics: Vec<f64> = report
-            .combinatorial_sweep_32_chains
-            .iter()
-            .map(|c| c.bic)
-            .collect();
-        let w32 = compute_bic_posterior_weights(&all_bics);
-        for (idx, ch) in report.combinatorial_sweep_32_chains.iter_mut().enumerate() {
-            ch.posterior_prob = w32[idx];
-        }
-        report
-            .combinatorial_sweep_32_chains
-            .sort_by(|a, b| crate::prng_util::cmp_f64_desc_nan_last(a.marginal_ln_l, b.marginal_ln_l));
-        let mut per_regime_rank: HashMap<String, usize> = HashMap::with_capacity(4);
-        for (grk, ch) in report.combinatorial_sweep_32_chains.iter_mut().enumerate() {
-            ch.global_rank = grk + 1;
-            let entry = per_regime_rank.entry(ch.regime_id.clone()).or_insert(0);
-            *entry += 1;
-            ch.chain_rank_in_regime = *entry;
-        }
+        apply_sweep_32_sync(
+            report,
+            manifest,
+            Some(part_res.partitioned_ln_l),
+            extra_k,
+            Some(part_res.partitioned_free_params_k),
+        );
+    } else {
+        apply_sweep_32_sync(report, manifest, None, 0, Some(part_res.partitioned_free_params_k));
     }
 }
 
@@ -8973,13 +8839,11 @@ pub fn refresh_declarative_stage5_skylines_in_place(
             let safe_k = slot.tip_code.replace(':', "_").to_ascii_lowercase();
             for ver in ["v7", "v6", "v5", "v4", "v3"] {
                 let p = val_cache_dir.join(format!("univ_ae_panel_{}_{}.json", ver, safe_k));
-                if let Ok(raw) = fs::read_to_string(&p) {
-                    if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-                        for (loc_tag, acc, seq) in parsed {
-                            by_sp_loc.entry((sp_k.clone(), loc_tag)).or_insert((acc, seq));
-                        }
-                        break;
+                if let Some(parsed) = read_univ_ae_panel_cache(&p, true) {
+                    for (loc_tag, acc, seq) in parsed {
+                        by_sp_loc.entry((sp_k.clone(), loc_tag)).or_insert((acc, seq));
                     }
+                    break;
                 }
             }
             for ver in ["v5", "v4", "v3", "v2", "v1"] {
@@ -9238,4 +9102,176 @@ pub fn refresh_declarative_stage4_families_in_place(
         new_total_recs, n_part, b_replicates
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk_temp_dir(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "crv_sm_audit_{}_{}_{}",
+            label,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp test dir");
+        dir
+    }
+
+    #[test]
+    fn univ_ae_panel_negative_cache_positive_legacy_and_transient_error() {
+        let tmp = mk_temp_dir("neg_cache");
+        let pos = vec![("univ_rpb2".into(), "NP_001001.1".into(), "ATGCATGCATGC".into())];
+        let (p_pos, p_part, p_neg, p_err, p_leg, p_bad) = (
+            tmp.join("univ_ae_panel_v7_a01.json"), tmp.join("univ_ae_panel_v7_a02.json"),
+            tmp.join("univ_ae_panel_v7_a03.json"), tmp.join("univ_ae_panel_v7_a04.json"),
+            tmp.join("univ_ae_panel_v7_a05.json"), tmp.join("univ_ae_panel_v7_a06.json"),
+        );
+        assert!(persist_univ_ae_panel_cache(&p_pos, &pos, false));
+        assert_eq!(read_univ_ae_panel_cache(&p_pos, false), Some(pos.clone()));
+        assert_eq!(read_univ_ae_panel_cache(&p_pos, true), Some(pos.clone()));
+        assert!(persist_univ_ae_panel_cache(&p_part, &pos, true));
+        assert_eq!(read_univ_ae_panel_cache(&p_part, false), Some(pos));
+        assert!(persist_univ_ae_panel_cache(&p_neg, &[], false));
+        assert!(fs::read_to_string(&p_neg).unwrap().contains("clean_empty"));
+        assert_eq!(read_univ_ae_panel_cache(&p_neg, false), Some(Vec::new()));
+        assert!(!persist_univ_ae_panel_cache(&p_err, &[], true));
+        assert!(!p_err.exists());
+        fs::write(&p_leg, "[]").unwrap();
+        assert_eq!(read_univ_ae_panel_cache(&p_leg, false), None);
+        assert_eq!(read_univ_ae_panel_cache(&p_leg, true), Some(Vec::new()));
+        fs::write(&p_bad, "{bad").unwrap();
+        assert_eq!(read_univ_ae_panel_cache(&p_bad, true), None);
+        assert!(is_likely_entrez_error_body("Failed to retrieve sequence"));
+        assert!(is_likely_entrez_error_body("{\"error\":\"API rate limit\"}"));
+        assert!(!is_likely_entrez_error_body("Nothing has been found."));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sync_declarative_table3a_3c_and_regime1_eliminates_drift_and_delta_warnings() {
+        let chains: Vec<CombinatorialSweepChain> = [
+            ("Partitioned-RY3", "GTR+F+I+G4", 46usize, -9_496.5_f64),
+            ("Partitioned-RY3", "HKY+F+I+G4", 42, -9_520.0),
+            ("Unpartitioned-RY3", "GTR+F+I+G4", 36, -9_800.0),
+            ("Unrecoded-4", "GTR+F+I+G4", 36, -10_200.0),
+        ].into_iter().map(|(r, m, k, l)| CombinatorialSweepChain {
+            regime_id: r.into(), chain_rank_in_regime: 1, global_rank: 0, tool_chain_summary: r.into(),
+            model_name: m.into(), k_free_params: k, marginal_ln_l: l, delta_ln_l_vs_best: 0.0,
+            aic: round4(-2.0 * l + 2.0 * k as f64), bic: round4(-2.0 * l + k as f64 * (2000.0_f64).ln()),
+            rcfv: 0.015, bootstrap_support_pct: 99.0, posterior_prob: 0.25,
+            msa_time_ms: 1, modeltest_time_ms: 1, tree_mcmc_time_ms: 1, total_cpu_time_ms: 3,
+        }).collect();
+        let msc = CoalescentEngineRunResult {
+            engine_name: "Native".into(), engine_mode: "Exact".into(), taxa_count: 4, gene_tree_count: 2,
+            total_quartets_evaluated: 2, satisfied_quartet_score: 2, normalized_quartet_score: 1.0,
+            mean_local_posterior_pp1: 0.99, mean_branch_length_cu: 1.0, wall_clock_ms: 1.0,
+            species_tree_newick: "((A:1,B:1):1,(C:1,D:1):1);".into(), focal_branches: Vec::new(),
+        };
+        let mut rep = MultiCompartmentStudyReport {
+            study_id: "s".into(), validation_set_id: "V".into(), run_id: "r".into(),
+            total_records_on_disk: 16, quarantined_records_on_disk: 0, total_raw_bp_on_disk: 32000,
+            mito_aligned_cols: 1000, nuclear_aligned_cols: 1000, supermatrix_aligned_cols: 2000,
+            distinct_patterns_ry3: 400, parsimony_informative_ry3: 200,
+            rcfv_ry3: 0.015, rcfv_codon12: 0.02, rcfv_unrec4: 0.03, rcfv_raw0: 0.05,
+            stage_fetch_audit_ms: 1, stage_msa_ms: 1, stage_modeltest_ms: 1, stage_ml_ufboot_ms: 1,
+            stage_quartet_msc_ms: 1, stage_codon_dnds_ms: 1, stage_supermatrix_mcmc_ms: 1, stage_popsets_mcmc_ms: 1,
+            total_wall_clock_ms: 8, regime1_ry3_marginal_ln_l: -9_512.0, regime1_ry3_post_mean_ln_l: -9_508.0,
+            regime2_codon12_marginal_ln_l: -9_800.0, regime3_unrec4_marginal_ln_l: -10_200.0, regime4_raw0_marginal_ln_l: -10_500.0,
+            supermatrix_ess: 500.0, supermatrix_rhat: 1.0,
+            solved_ry3_ml_newick: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".into(),
+            solved_timetree_newick: "((A:10,B:10):10,(C:10,D:10):10);".into(),
+            msc_regime1_ry3: msc.clone(), msc_regime2_codon12: msc.clone(), msc_regime3_unrec4: msc.clone(), msc_regime4_raw0: msc,
+            abba_baba_tests: Vec::new(), calibrated_nodes: Vec::new(), combinatorial_sweep_32_chains: chains,
+            functional_families: Vec::new(), popset_skylines: Vec::new(),
+        };
+        let mut man = SupervisorRunManifest {
+            run_id: "r".into(), study_title: "S".into(), study_subtitle: "S".into(), taxonomic_scope: "M".into(),
+            created_timestamp_utc: crate::supervisor_manuscript::format_utc_iso8601_now(),
+            model_design: ModelDesignMode::BioSuiteNativeOnly, model_design_label: "Native".into(),
+            input_source_summary: "Cache".into(), rayon_worker_threads: 4,
+            escalation_status: SupervisorEscalationStatus::AutonomousResolved, autonomous_resolution_rate_pct: 100.0,
+            total_wall_clock_ms: 8, stage_fetch_audit_ms: 1, stage_msa_ms: 1, stage_runie_phylo_ms: 2,
+            stage_skyline_pdb_ms: 2, stage_haplotype_clusters_ms: 1, stage_figures_tex_ms: 1,
+            initial_requested_count: 16, final_cleaned_cohort_count: 16, zero_beaker_control_count: 1, total_raw_bp_cleaned: 32000,
+            sequences: Vec::new(), ncbi_flagged_anomalies: Vec::new(), loop_back_iterations: Vec::new(),
+            native_mafft_aligned_cols_l: 2000, native_gotoh_aligned_cols_l: 2000, external_mafft_aligned_cols_l: 2000,
+            distinct_site_patterns: 400, parsimony_informative_sites: 200,
+            rcfv_4state_unrecoded: 0.03, rcfv_ry3_cleaned: 0.015, rcfv_dayhoff6_codon12: 0.02, rcfv_zero_beaker_raw: 0.05,
+            k2p_native_vs_external_r: 0.999, aligned_fasta_rel_path: "a.fasta".into(),
+            runie_9col_comparison_table: vec![
+                RunieComparisonRow { rank_label: "1st".into(), tool_chain: "Part".into(), model_summary: "Part".into(), marginal_ln_l: -9_496.5, delta_ln_l_vs_best: 0.0, rcfv: 0.015, runie_bootstrap: "99.0%".into(), posterior_z: 8.0, cpu_time_summary: "1s".into() },
+                RunieComparisonRow { rank_label: "2nd".into(), tool_chain: "Unpart".into(), model_summary: "Unpart".into(), marginal_ln_l: -9_800.0, delta_ln_l_vs_best: -303.5, rcfv: 0.015, runie_bootstrap: "95.0%".into(), posterior_z: 4.0, cpu_time_summary: "1s".into() },
+            ],
+            combinatorial_32chain_sweep: vec![RunieCombinatorialSweepEntry {
+                chain_id: "R1-M7".into(), regime_name: "Regime 1".into(), substitution_model: "GTR+F+I+G4".into(),
+                recoding_mode: "Partitioned-RY3".into(), aligned_cols_l: 2000, distinct_patterns: 400,
+                parsimony_informative: 200, ln_l: -9_496.5, aic: 19_085.0, bic: 19_342.6, rcfv: 0.015,
+                msa_cpu_ms: 1, tree_cpu_ms: 1, total_cpu_ms: 2,
+            }],
+            solved_newick_topology: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".into(),
+            calibrated_nodes: Vec::new(), gene_family_selection: Vec::new(), skyline_cohorts: Vec::new(),
+            haplotype_cohorts: Vec::new(), pdb_structures: Vec::new(), abba_baba_summary: "None".into(),
+            figures: Vec::new(), latex_main_tex_rel_path: "main.tex".into(),
+            html_manuscript_rel_path: "single-column-manuscript.html".into(), pdf_preprint_rel_path: "preprint.pdf".into(),
+        };
+        sync_declarative_table3a_3c_and_regime1(&mut rep, &mut man, Some(-9_500.0), Some(46));
+        assert!((rep.regime1_ry3_marginal_ln_l + 9_500.0).abs() < 1e-4);
+        assert!((man.runie_9col_comparison_table[0].marginal_ln_l + 9_500.0).abs() < 1e-4);
+        assert!((man.runie_9col_comparison_table[0].delta_ln_l_vs_best).abs() < 1e-4);
+        assert!((man.runie_9col_comparison_table[1].delta_ln_l_vs_best + 300.0).abs() < 1e-4);
+        assert!((man.combinatorial_32chain_sweep[0].ln_l + 9_500.0).abs() < 1e-4);
+        assert_eq!(rep.combinatorial_sweep_32_chains[0].k_free_params, 46);
+        for (i, ch) in rep.combinatorial_sweep_32_chains.iter().enumerate() {
+            assert_eq!(ch.global_rank, i + 1);
+            assert!((ch.delta_ln_l_vs_best - (ch.marginal_ln_l + 9_500.0)).abs() < 1e-3);
+        }
+        let audit = crate::supervisor_manuscript::audit_manuscript_tables_and_gates(&rep, &man);
+        for code in ["T3A_REPORT_REGIME1_DRIFT", "T3C_T3A_LNL_MISMATCH", "T3C_DELTA_LNL_MISMATCH"] {
+            assert!(!audit.issues.iter().any(|i| i.code == code), "unexpected {}: {:?}", code, audit.issues);
+        }
+        assert!(audit.passed && audit.warning_count == 0, "issues: {:?}", audit.issues);
+    }
+
+    #[test]
+    fn supermatrix_qc_diagnostics_json_serialization_roundtrip() {
+        let rc = BTreeMap::from([("INTERNAL_STOP_CODON".into(), 1usize), ("TRUNCATED_OR_EARLY_STOP".into(), 1usize)]);
+        let diag = build_supermatrix_qc_diagnostics(
+            "run-qc-01", "qc-study", 1200, 0.80, 2, false,
+            vec![
+                SupermatrixLocusQcSummary {
+                    canonical: "univ_rpb2".into(), display_name: "RPB2".into(), is_protein_coding: true, is_nuclear: true,
+                    raw_input_taxa: 10, aligned_taxa: 8, aligned_cols_bp: 1200, min_taxa_required: 8,
+                    retained_in_supermatrix: true, quarantined_count: 2, quarantine_reason_counts: rc,
+                    quarantined_hits: vec![
+                        OrthologQuarantineHit { id: "A_09".into(), accession: "XP_001".into(), organism: "Taxon A".into(), reason: "INTERNAL_STOP_CODON".into(), detail: "stop".into() },
+                        OrthologQuarantineHit { id: "A_10".into(), accession: "XP_002".into(), organism: "Taxon B".into(), reason: "TRUNCATED_OR_EARLY_STOP".into(), detail: "short".into() },
+                    ],
+                },
+                SupermatrixLocusQcSummary {
+                    canonical: "univ_rare".into(), display_name: "RARE".into(), is_protein_coding: true, is_nuclear: true,
+                    raw_input_taxa: 3, aligned_taxa: 0, aligned_cols_bp: 0, min_taxa_required: 8,
+                    retained_in_supermatrix: false, quarantined_count: 0, quarantine_reason_counts: BTreeMap::new(), quarantined_hits: Vec::new(),
+                },
+            ],
+            vec![
+                SupermatrixSlotCompleteness { tip_code: "A:01".into(), safe_id: "A_01".into(), sector_code: "SA".into(), species: "Alpha beta".into(), passed_gate: true, valid_bases: 1200, supermatrix_cols_bp: 1200, coverage_pct: 100.0, loci_present_count: 2, present_loci: vec!["RPB2".into(), "EF1A".into()], missing_loci: Vec::new() },
+                SupermatrixSlotCompleteness { tip_code: "A:02".into(), safe_id: "A_02".into(), sector_code: "SA".into(), species: "Gamma delta".into(), passed_gate: false, valid_bases: 600, supermatrix_cols_bp: 1200, coverage_pct: 50.0, loci_present_count: 1, present_loci: vec!["RPB2".into()], missing_loci: vec!["EF1A".into()] },
+            ],
+        );
+        let js = serde_json::to_string_pretty(&diag).unwrap();
+        for k in ["per_locus", "per_slot", "passed_gate", "coverage_pct", "present_loci", "missing_loci", "quarantine_reason_totals", "quarantined_hits"] {
+            assert!(js.contains(k), "missing {}", k);
+        }
+        let rt: SupermatrixQcDiagnostics = serde_json::from_str(&js).unwrap();
+        assert_eq!(serde_json::to_value(&rt).unwrap(), serde_json::to_value(&diag).unwrap());
+        assert_eq!((rt.total_slots, rt.gated_slots_passed, rt.gated_slots_excluded, rt.total_loci_configured, rt.total_loci_retained, rt.total_quarantined_hits), (2, 1, 1, 2, 1, 2));
+        assert_eq!(rt.quarantine_reason_totals.get("INTERNAL_STOP_CODON"), Some(&1));
+        assert_eq!(rt.quarantine_reason_totals.get("TRUNCATED_OR_EARLY_STOP"), Some(&1));
+    }
 }

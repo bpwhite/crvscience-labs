@@ -182,6 +182,132 @@ pub struct ParsedGeneTree {
     pub bipartition_masks: Vec<u64>,
 }
 
+/// Populates `out` on the stack with the unrooted connected-component leaf masks around
+/// internal node `u` of `gt` (each non-empty child clade plus `gt.full_mask ^ u.clade_mask`),
+/// returning the unrooted degree `k` (`0` for leaves, `2` for an artificial binary root, `>= 3`
+/// for true internal vertices) with zero heap allocations.
+#[inline]
+fn collect_node_unrooted_parts(
+    gt: &ParsedGeneTree,
+    u: &ParsedTreeNode,
+    out: &mut [u64; 64],
+) -> usize {
+    if u.children.is_empty() {
+        return 0;
+    }
+    let mut k = 0usize;
+    for &c_idx in &u.children {
+        let m = gt.nodes[c_idx].clade_mask;
+        if m != 0 && k < 64 {
+            out[k] = m;
+            k += 1;
+        }
+    }
+    let outside = gt.full_mask ^ u.clade_mask;
+    if outside != 0 && k < 64 {
+        out[k] = outside;
+        k += 1;
+    }
+    k
+}
+
+/// Evaluates `sum_{i, j, r distinct} a[i] * b[j] * w[r]` in exact `O(k)` unsigned arithmetic
+/// via non-negative inclusion-exclusion (`(S_B - b_i)(S_W - w_i) - (S_{BW} - b_i w_i)`),
+/// replacing `O(k^3)` nested polytomy loops with zero heap allocations.
+#[inline]
+fn sum_distinct_triples_u64(a: &[u64], b: &[u64], w: &[u64]) -> u64 {
+    let k = a.len();
+    if k < 3 {
+        return 0;
+    }
+    if k == 3 {
+        return a[0] * (b[1] * w[2] + b[2] * w[1])
+            + a[1] * (b[0] * w[2] + b[2] * w[0])
+            + a[2] * (b[0] * w[1] + b[1] * w[0]);
+    }
+    let mut s_b = 0u64;
+    let mut s_w = 0u64;
+    let mut s_bw = 0u64;
+    for p in 0..k {
+        s_b += b[p];
+        s_w += w[p];
+        s_bw += b[p] * w[p];
+    }
+    if s_b == 0 || s_w == 0 {
+        return 0;
+    }
+    let mut acc = 0u64;
+    for i in 0..k {
+        let ai = a[i];
+        if ai == 0 {
+            continue;
+        }
+        let rem_b = s_b - b[i];
+        let rem_w = s_w - w[i];
+        let rem_bw = s_bw - b[i] * w[i];
+        acc += ai * (rem_b * rem_w).saturating_sub(rem_bw);
+    }
+    acc
+}
+
+/// Rounds raw quartet frequencies `(q1, q2, q3)` to 4 decimal places onto the probability simplex
+/// (`10,000` integer basis points via largest-remainder Hare-Niemeyer allocation) so
+/// `q1_r + q2_r + q3_r == 1.0` holds identically for all Table 2A / MSC branch telemetry.
+#[inline]
+fn round4_quartet_simplex(q1: f64, q2: f64, q3: f64) -> (f64, f64, f64) {
+    let a1 = if q1.is_finite() { q1.max(0.0) } else { 0.0 };
+    let a2 = if q2.is_finite() { q2.max(0.0) } else { 0.0 };
+    let a3 = if q3.is_finite() { q3.max(0.0) } else { 0.0 };
+    let s = a1 + a2 + a3;
+    let (p1, p2, p3) = if s > 0.0 {
+        (a1 / s, a2 / s, a3 / s)
+    } else {
+        (1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0)
+    };
+    let scaled = [p1 * 10_000.0, p2 * 10_000.0, p3 * 10_000.0];
+    let mut units = [
+        scaled[0].floor() as i64,
+        scaled[1].floor() as i64,
+        scaled[2].floor() as i64,
+    ];
+    let rems = [
+        scaled[0] - (units[0] as f64),
+        scaled[1] - (units[1] as f64),
+        scaled[2] - (units[2] as f64),
+    ];
+    let mut deficit = 10_000 - (units[0] + units[1] + units[2]);
+    let mut used = [false; 3];
+    while deficit > 0 {
+        let mut best_idx = 0usize;
+        let mut best_rem = -1.0_f64;
+        for idx in 0..3 {
+            if !used[idx] && rems[idx] > best_rem {
+                best_rem = rems[idx];
+                best_idx = idx;
+            }
+        }
+        used[best_idx] = true;
+        units[best_idx] += 1;
+        deficit -= 1;
+    }
+    while deficit < 0 {
+        let mut best_idx = 2usize;
+        for idx in (0..3).rev() {
+            if units[idx] > 0 {
+                best_idx = idx;
+                break;
+            }
+        }
+        units[best_idx] -= 1;
+        deficit += 1;
+    }
+    (
+        (units[0] as f64) / 10_000.0,
+        (units[1] as f64) / 10_000.0,
+        (units[2] as f64) / 10_000.0,
+    )
+}
+
 fn canonicalize_split(mask: u64, full_mask: u64) -> u64 {
     let m = mask & full_mask;
     let comp = full_mask ^ m;
@@ -616,177 +742,116 @@ fn count_quartets_in_single_gene_tree(
     let mut q1 = 0u64;
     let mut q2 = 0u64;
     let mut q3 = 0u64;
+    let mut parts = [0u64; 64];
+    let mut a_cnt = [0u64; 64];
+    let mut b_cnt = [0u64; 64];
+    let mut c_cnt = [0u64; 64];
+    let mut w_cd = [0u64; 64];
+    let mut w_bd = [0u64; 64];
+    let mut w_ad = [0u64; 64];
 
-    for (u_idx, u) in gt.nodes.iter().enumerate() {
-        if u.children.is_empty() {
+    for u in &gt.nodes {
+        let k = collect_node_unrooted_parts(gt, u, &mut parts);
+        if k < 3 {
             continue;
         }
-        // Components of g \ {u}: each child's clade_mask, plus the outside mask (if non-empty).
-        // Wait: if the root node `root_idx` is a binary artificial root of an unrooted tree (degree 2),
-        // merging the two children of a degree-2 root avoids counting the root edge twice!
-        // Specifically, in a Newick tree `(L, R);` with 2 children at root, the root node has only 2 components
-        // (`L` and `R`, since `outside = 0`), which has `< 3` components anyway (`parts.len() == 2`), so it automatically contributes 0!
-        let outside = gt.full_mask ^ u.clade_mask;
-        let mut parts: Vec<u64> = Vec::with_capacity(u.children.len() + 1);
-        for &c_idx in &u.children {
-            let m = gt.nodes[c_idx].clade_mask;
-            if m != 0 {
-                parts.push(m);
-            }
+        for p in 0..k {
+            let m = parts[p];
+            let ap = (ga & m).count_ones() as u64;
+            let bp = (gb & m).count_ones() as u64;
+            let cp = (gc & m).count_ones() as u64;
+            let dp = (gd & m).count_ones() as u64;
+            a_cnt[p] = ap;
+            b_cnt[p] = bp;
+            c_cnt[p] = cp;
+            w_cd[p] = cp * dp;
+            w_bd[p] = bp * dp;
+            w_ad[p] = ap * dp;
         }
-        if outside != 0 {
-            // Note: if `gt.root_idx` has degree 2, say children `c0` and `c1`, then for `u = c0`,
-            // `outside` is `c1`'s clade mask, which properly gives `c0` degree 3 in the unrooted tree!
-            // And for `u = c1`, `outside` is `c0`'s clade mask.
-            let _ = u_idx;
-            parts.push(outside);
-        }
-        if parts.len() < 3 {
-            continue;
-        }
-
-        let k = parts.len();
-        for i in 0..k {
-            let ai = (ga & parts[i]).count_ones() as u64;
-            if ai == 0 {
-                continue;
-            }
-            let di = (gd & parts[i]).count_ones() as u64;
-            for j in 0..k {
-                if j == i {
-                    continue;
-                }
-                let bj = (gb & parts[j]).count_ones() as u64;
-                if bj == 0 {
-                    continue;
-                }
-                let dj = (gd & parts[j]).count_ones() as u64;
-                for r in 0..k {
-                    if r == i || r == j {
-                        continue;
-                    }
-                    let cr = (gc & parts[r]).count_ones() as u64;
-                    if cr == 0 {
-                        continue;
-                    }
-                    let dr = (gd & parts[r]).count_ones() as u64;
-                    q1 += ai * bj * cr * dr;
-                    q2 += ai * bj * cr * dj;
-                    q3 += ai * bj * cr * di;
-                }
-            }
-        }
+        q1 += sum_distinct_triples_u64(&a_cnt[..k], &b_cnt[..k], &w_cd[..k]);
+        q2 += sum_distinct_triples_u64(&a_cnt[..k], &c_cnt[..k], &w_bd[..k]);
+        q3 += sum_distinct_triples_u64(&b_cnt[..k], &c_cnt[..k], &w_ad[..k]);
     }
 
     (q1, q2, q3)
 }
 
 /// Computes the exact total quartet score of a candidate species tree `species_tree` against `gene_trees`
-/// using the exact median-tripartition identity:
-/// For every internal node `u` of `species_tree` (which is binary, so `g \ {u}` has 3 components `P_0, P_1, P_2`),
-/// every quartet of the species tree has `exactly two` median endpoints `u_1, u_2`.
-/// Summing the concordant quartets across all internal nodes `u` of `species_tree` and dividing by 2
-/// gives the exact total number of gene-tree quartets satisfied by `species_tree`!
+/// using the exact median-tripartition identity (with zero inner-loop heap allocations):
+/// For every internal node `u` of `species_tree`, every quartet of the species tree has `exactly two`
+/// median endpoints `u_1, u_2`. Summing the concordant quartets across all internal nodes `u` of
+/// `species_tree` and dividing by 2 gives the exact total number of gene-tree quartets satisfied by `species_tree`.
 fn compute_total_species_tree_quartet_score(
     species_tree: &ParsedGeneTree,
     gene_trees: &[ParsedGeneTree],
 ) -> u64 {
     let mut twice_total = 0u64;
+    let mut sp_parts = [0u64; 64];
 
     for u in &species_tree.nodes {
-        if u.children.is_empty() {
+        let k = collect_node_unrooted_parts(species_tree, u, &mut sp_parts);
+        if k < 3 {
             continue;
         }
-        let outside = species_tree.full_mask ^ u.clade_mask;
-        let mut parts: Vec<u64> = Vec::with_capacity(u.children.len() + 1);
-        for &c_idx in &u.children {
-            let m = species_tree.nodes[c_idx].clade_mask;
-            if m != 0 {
-                parts.push(m);
-            }
-        }
-        if outside != 0 {
-            parts.push(outside);
-        }
-        if parts.len() < 3 {
-            continue;
-        }
-        // In a binary species tree, `parts.len() == 3`: `(P0, P1, P2)`.
-        // A quartet has `u` as one of its two median endpoints iff 2 leaves are in one part `P_r`
-        // and 1 leaf each is in `P_i` and `P_j` (`i < j`, `r != i, j`).
+        let sp_slice = &sp_parts[..k];
         for gt in gene_trees {
-            twice_total += count_tripartition_shared_quartets(gt, &parts);
+            twice_total += count_tripartition_shared_quartets(gt, sp_slice);
         }
     }
 
     twice_total / 2
 }
 
-/// Counts how many quartets in `gt` match a species-tree node tripartition `parts = [P0, P1, P2]`
-/// (i.e. have 1 leaf in `P_i`, 1 leaf in `P_j`, and 2 leaves in `P_r` that are separated from `P_i, P_j` at a median node of `gt`).
+/// Counts how many quartets in `gt` match a species-tree node partition `sp_parts` (`>= 3` components)
+/// in `O(|V_g| * deg)` stack-only arithmetic with zero heap allocations.
 fn count_tripartition_shared_quartets(gt: &ParsedGeneTree, sp_parts: &[u64]) -> u64 {
     if sp_parts.len() < 3 {
         return 0;
     }
     let mut shared = 0u64;
     let m = sp_parts.len();
+    let mut gt_parts = [0u64; 64];
+    let mut a_cnt = [0u64; 64];
+    let mut b_cnt = [0u64; 64];
+    let mut c_pairs = [0u64; 64];
 
     for u in &gt.nodes {
-        if u.children.is_empty() {
+        let k = collect_node_unrooted_parts(gt, u, &mut gt_parts);
+        if k < 3 {
             continue;
         }
-        let outside = gt.full_mask ^ u.clade_mask;
-        let mut gt_parts: Vec<u64> = Vec::with_capacity(u.children.len() + 1);
-        for &c_idx in &u.children {
-            let mask = gt.nodes[c_idx].clade_mask;
-            if mask != 0 {
-                gt_parts.push(mask);
-            }
-        }
-        if outside != 0 {
-            gt_parts.push(outside);
-        }
-        if gt_parts.len() < 3 {
-            continue;
-        }
-        // For each unordered pair (a_idx < b_idx) and third part c_idx in sp_parts:
         for a_idx in 0..m {
+            let pa = sp_parts[a_idx] & gt.full_mask;
+            if pa == 0 {
+                continue;
+            }
             for b_idx in (a_idx + 1)..m {
+                let pb = sp_parts[b_idx] & gt.full_mask;
+                if pb == 0 {
+                    continue;
+                }
                 for c_idx in 0..m {
                     if c_idx == a_idx || c_idx == b_idx {
                         continue;
                     }
-                    let pa = sp_parts[a_idx] & gt.full_mask;
-                    let pb = sp_parts[b_idx] & gt.full_mask;
                     let pc = sp_parts[c_idx] & gt.full_mask;
-                    if pa == 0 || pb == 0 || pc.count_ones() < 2 {
+                    if pc.count_ones() < 2 {
                         continue;
                     }
-                    // At gene-tree node `u`, we want 1 leaf from `pa` in `gt_parts[i]`,
-                    // 1 leaf from `pb` in `gt_parts[j]`, and 2 leaves from `pc` in `gt_parts[r]` (i, j, r distinct):
-                    let k = gt_parts.len();
-                    for r in 0..k {
-                        let cr = (pc & gt_parts[r]).count_ones() as u64;
-                        if cr < 2 {
-                            continue;
+                    let mut any_pair = false;
+                    for p in 0..k {
+                        let gm = gt_parts[p];
+                        a_cnt[p] = (pa & gm).count_ones() as u64;
+                        b_cnt[p] = (pb & gm).count_ones() as u64;
+                        let cr = (pc & gm).count_ones() as u64;
+                        let cp = cr * cr.saturating_sub(1) / 2;
+                        c_pairs[p] = cp;
+                        if cp > 0 {
+                            any_pair = true;
                         }
-                        let c_pairs = cr * (cr - 1) / 2;
-                        for i in 0..k {
-                            if i == r {
-                                continue;
-                            }
-                            let ai = (pa & gt_parts[i]).count_ones() as u64;
-                            if ai == 0 {
-                                continue;
-                            }
-                            for j in 0..k {
-                                if j == r || j == i {
-                                    continue;
-                                }
-                                let bj = (pb & gt_parts[j]).count_ones() as u64;
-                                shared += ai * bj * c_pairs;
-                            }
-                        }
+                    }
+                    if any_pair {
+                        shared += sum_distinct_triples_u64(&a_cnt[..k], &b_cnt[..k], &c_pairs[..k]);
                     }
                 }
             }
@@ -796,48 +861,37 @@ fn count_tripartition_shared_quartets(gt: &ParsedGeneTree, sp_parts: &[u64]) -> 
     shared
 }
 
-/// Computes total number of resolved quartets across all `gene_trees`.
+/// Computes total number of resolved quartets across all `gene_trees` in `O(|V_g|)` stack-only arithmetic.
 fn compute_total_gene_tree_quartets(gene_trees: &[ParsedGeneTree]) -> u64 {
     let mut total = 0u64;
+    let mut part_masks = [0u64; 64];
+    let mut sizes = [0u64; 64];
+
     for gt in gene_trees {
-        // For a binary tree on n leaves, total quartets is C(n, 4).
-        // For general (possibly polytomous) gene trees, sum over all internal nodes u and divide by 2:
         let mut twice_gt = 0u64;
         for u in &gt.nodes {
-            if u.children.is_empty() {
+            let k = collect_node_unrooted_parts(gt, u, &mut part_masks);
+            if k < 3 {
                 continue;
             }
-            let outside = gt.full_mask ^ u.clade_mask;
-            let mut parts: Vec<u64> = Vec::with_capacity(u.children.len() + 1);
-            for &c_idx in &u.children {
-                let m = gt.nodes[c_idx].clade_mask;
-                if m != 0 {
-                    parts.push(m.count_ones() as u64);
-                }
+            let mut sum_s = 0u64;
+            let mut sum_s2 = 0u64;
+            for p in 0..k {
+                let sz = part_masks[p].count_ones() as u64;
+                sizes[p] = sz;
+                sum_s += sz;
+                sum_s2 += sz * sz;
             }
-            if outside != 0 {
-                parts.push(outside.count_ones() as u64);
-            }
-            if parts.len() < 3 {
-                continue;
-            }
-            let k = parts.len();
             for r in 0..k {
-                if parts[r] < 2 {
+                let sr = sizes[r];
+                if sr < 2 {
                     continue;
                 }
-                let pairs_r = parts[r] * (parts[r] - 1) / 2;
-                for i in 0..k {
-                    if i == r {
-                        continue;
-                    }
-                    for j in (i + 1)..k {
-                        if j == r {
-                            continue;
-                        }
-                        twice_gt += parts[i] * parts[j] * pairs_r;
-                    }
-                }
+                let pairs_r = sr * (sr - 1) / 2;
+                let rem_s = sum_s - sr;
+                let rem_s2 = sum_s2 - sr * sr;
+                let other_pairs = (rem_s * rem_s).saturating_sub(rem_s2) / 2;
+                twice_gt += pairs_r * other_pairs;
             }
         }
         total += twice_gt / 2;
@@ -897,7 +951,8 @@ pub(crate) fn eval_binary_tripartitions_cpu(
     total_w
 }
 
-/// CPU exact polytomy tripartition quartet weight evaluation across degree > 3 gene-tree parts.
+/// CPU exact polytomy tripartition quartet weight evaluation across degree > 3 gene-tree parts
+/// in `O(k)` stack-only arithmetic (zero heap allocations).
 fn eval_poly_tripartitions_cpu(
     poly_parts: &[(Vec<u64>, u64)],
     y: u64,
@@ -906,36 +961,38 @@ fn eval_poly_tripartitions_cpu(
 ) -> u64 {
     let mut total_w = 0u64;
     let sp = [y, z, out];
+    let mut a_cnt = [0u64; 64];
+    let mut b_cnt = [0u64; 64];
+    let mut c_pairs = [0u64; 64];
+
     for (gt_parts, mult) in poly_parts {
+        let k = gt_parts.len().min(64);
+        if k < 3 {
+            continue;
+        }
         let mut w = 0u64;
-        let k = gt_parts.len();
         for (pa, pb, pc) in [
             (sp[0], sp[1], sp[2]),
             (sp[0], sp[2], sp[1]),
             (sp[1], sp[2], sp[0]),
         ] {
-            for r in 0..k {
-                let cr = (pc & gt_parts[r]).count_ones() as u64;
-                if cr < 2 {
-                    continue;
+            if pa == 0 || pb == 0 || pc.count_ones() < 2 {
+                continue;
+            }
+            let mut any_pair = false;
+            for p in 0..k {
+                let gm = gt_parts[p];
+                a_cnt[p] = (pa & gm).count_ones() as u64;
+                b_cnt[p] = (pb & gm).count_ones() as u64;
+                let cr = (pc & gm).count_ones() as u64;
+                let cp = cr * cr.saturating_sub(1) / 2;
+                c_pairs[p] = cp;
+                if cp > 0 {
+                    any_pair = true;
                 }
-                let c_pairs = cr * (cr - 1) / 2;
-                for i in 0..k {
-                    if i == r {
-                        continue;
-                    }
-                    let ai = (pa & gt_parts[i]).count_ones() as u64;
-                    if ai == 0 {
-                        continue;
-                    }
-                    for j in 0..k {
-                        if j == r || j == i {
-                            continue;
-                        }
-                        let bj = (pb & gt_parts[j]).count_ones() as u64;
-                        w += ai * bj * c_pairs;
-                    }
-                }
+            }
+            if any_pair {
+                w += sum_distinct_triples_u64(&a_cnt[..k], &b_cnt[..k], &c_pairs[..k]);
             }
         }
         total_w += w * (*mult);
@@ -943,13 +1000,178 @@ fn eval_poly_tripartitions_cpu(
     total_w
 }
 
+/// 8 positive symmetric abscissae of 16-point Gauss-Legendre quadrature on `[-1, 1]`.
+const GL16_POS_NODES: [f64; 8] = [
+    0.095_012_509_837_637_44,
+    0.281_603_550_779_258_9,
+    0.458_016_777_657_227_37,
+    0.617_876_244_402_643_8,
+    0.755_404_408_355_003,
+    0.865_631_202_387_831_8,
+    0.944_575_023_073_232_6,
+    0.989_400_934_991_649_9,
+];
+
+/// 8 corresponding weights of 16-point Gauss-Legendre quadrature on `[-1, 1]` (`sum = 1.0`).
+const GL16_POS_WEIGHTS: [f64; 8] = [
+    0.189_450_610_455_068_47,
+    0.182_603_415_044_923_6,
+    0.169_156_519_395_002_56,
+    0.149_595_988_816_576_82,
+    0.124_628_971_255_533_95,
+    0.095_158_511_682_492_9,
+    0.062_253_523_938_647_776,
+    0.027_152_459_411_754_058,
+];
+
+/// Evaluates the Sayyari & Mirarab (2016 *MBE*) Yule-prior (`lambda = 0.5`, `f_D(d) = exp(-d)`)
+/// log-marginal quartet likelihood integral over `z = exp(-d) in [0, 1]`:
+/// `ln int_0^1 (1 - 2/3 z)^f_main * (z / 3)^f_other dz`
+/// using multi-scale mode-centered sub-intervals and 16-point Gauss-Legendre quadrature in
+/// max-shifted log-space (`ln_1p(-2/3 z)`), with zero heap allocations and zero underflow
+/// across `N_eff > 200` up to `N_eff > 10^8`.
+fn log_marginal_integral(f_main: f64, f_other: f64, n_eff: f64) -> f64 {
+    if !f_main.is_finite() || !f_other.is_finite() || !n_eff.is_finite() || n_eff <= 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    let fm = f_main.max(0.0);
+    let fo = f_other.max(0.0);
+    let n = (fm + fo).max(1e-12);
+
+    // Exact constrained mode z* in [0, 1] of ell(z) = fm * ln(1 - 2/3 z) + fo * ln(z / 3):
+    let z_star = ((1.5 * fo) / n).clamp(0.0, 1.0);
+
+    // Characteristic posterior width delta around z* covering boundary (z*=0, z*=1) and interior peaks:
+    let delta = if fo <= 1e-15 {
+        1.5 / fm.max(1.0)
+    } else if z_star >= 1.0 - 1e-12 {
+        let slope_1 = (fo - 2.0 * fm).max(1.0);
+        let curv_1 = (4.0 * fm + fo).max(1.0).sqrt();
+        (1.0 / slope_1).min(1.0 / curv_1)
+    } else {
+        let one_minus_two_thirds_z = (1.0 - (2.0 / 3.0) * z_star).max(1e-12);
+        let fisher_curv = ((4.0 / 9.0) * fm) / (one_minus_two_thirds_z * one_minus_two_thirds_z)
+            + fo / (z_star * z_star).max(1e-24);
+        (1.0 / fisher_curv.max(1.0).sqrt()).max(1.0 / n.max(1.0))
+    }
+    .clamp(1e-12, 0.5);
+
+    // Build sorted, deduplicated multi-scale breakpoints across [0, 1] on the stack.
+    let mut raw_breaks = [
+        0.0,
+        (z_star - 48.0 * delta).clamp(0.0, 1.0),
+        (z_star - 16.0 * delta).clamp(0.0, 1.0),
+        (z_star - 5.0 * delta).clamp(0.0, 1.0),
+        (z_star - 1.5 * delta).clamp(0.0, 1.0),
+        z_star,
+        (z_star + 1.5 * delta).clamp(0.0, 1.0),
+        (z_star + 5.0 * delta).clamp(0.0, 1.0),
+        (z_star + 16.0 * delta).clamp(0.0, 1.0),
+        (z_star + 48.0 * delta).clamp(0.0, 1.0),
+        1.0,
+    ];
+    for i in 1..raw_breaks.len() {
+        let key = raw_breaks[i];
+        let mut j = i;
+        while j > 0
+            && crate::prng_util::cmp_f64_asc_nan_last(raw_breaks[j - 1], key)
+                == std::cmp::Ordering::Greater
+        {
+            raw_breaks[j] = raw_breaks[j - 1];
+            j -= 1;
+        }
+        raw_breaks[j] = key;
+    }
+
+    let mut breaks = [0.0_f64; 11];
+    let mut nb = 0usize;
+    for &cand in &raw_breaks {
+        if nb == 0 || (cand - breaks[nb - 1]) > 1e-14 {
+            breaks[nb] = cand;
+            nb += 1;
+        }
+    }
+    if nb < 2 {
+        breaks[0] = 0.0;
+        breaks[1] = 1.0;
+        nb = 2;
+    } else {
+        breaks[0] = 0.0;
+        breaks[nb - 1] = 1.0;
+    }
+
+    // 10 max segments x 16 Gauss-Legendre points = at most 160 stack log-terms (zero heap allocs).
+    let mut log_terms = [f64::NEG_INFINITY; 160];
+    let mut n_terms = 0usize;
+    let mut max_log_term = f64::NEG_INFINITY;
+
+    let eval_ll = |z: f64| -> f64 {
+        let t_main = if fm > 0.0 {
+            fm * (-(2.0 / 3.0) * z).ln_1p()
+        } else {
+            0.0
+        };
+        let t_other = if fo > 0.0 {
+            fo * (z * (1.0 / 3.0)).ln()
+        } else {
+            0.0
+        };
+        t_main + t_other
+    };
+
+    for seg in 0..(nb - 1) {
+        let a = breaks[seg];
+        let b = breaks[seg + 1];
+        let half = 0.5 * (b - a);
+        if half <= 0.0 {
+            continue;
+        }
+        let mid = 0.5 * (a + b);
+        let ln_half = half.ln();
+        for m in 0..8 {
+            let dx = half * GL16_POS_NODES[m];
+            let ln_w = ln_half + GL16_POS_WEIGHTS[m].ln();
+
+            let z_lo = (mid - dx).clamp(1e-300, 1.0 - 1e-16);
+            let lt_lo = ln_w + eval_ll(z_lo);
+            if lt_lo > max_log_term {
+                max_log_term = lt_lo;
+            }
+            log_terms[n_terms] = lt_lo;
+            n_terms += 1;
+
+            let z_hi = (mid + dx).clamp(1e-300, 1.0 - 1e-16);
+            let lt_hi = ln_w + eval_ll(z_hi);
+            if lt_hi > max_log_term {
+                max_log_term = lt_hi;
+            }
+            log_terms[n_terms] = lt_hi;
+            n_terms += 1;
+        }
+    }
+
+    if !max_log_term.is_finite() || n_terms == 0 {
+        return f64::NEG_INFINITY;
+    }
+    let mut sum_exp = 0.0_f64;
+    for &lt in &log_terms[..n_terms] {
+        if lt.is_finite() {
+            sum_exp += (lt - max_log_term).exp();
+        }
+    }
+    if sum_exp > 0.0 && sum_exp.is_finite() {
+        max_log_term + sum_exp.ln()
+    } else {
+        max_log_term
+    }
+}
+
 /// Computes Bayesian Local Posterior Probability (`LPP = pp1`) following Sayyari & Mirarab (2016 *MBE*)
 /// given main quartet count `f1`, alternative counts `f2, f3`, and effective gene count `n = f1 + f2 + f3`.
 ///
-/// Evaluates the Yule-prior (`lambda = 0.5`) marginal likelihood integral over `theta in [1/3, 1]`
-/// via the singularity-removing substitution `u = (1 - theta)^(3/4)` (`(1 - theta)^(-1/4) dtheta = -(4/3) du`)
-/// and 3-region adaptive log-space quadrature around the `+-14 sigma` posterior mode bracket so
-/// both `f_other == 0` boundary peaks and sharp high-`n` interior peaks remain numerically exact.
+/// Evaluates the Yule-prior (`lambda = 0.5`) marginal likelihood integrals via multi-scale 16-point
+/// Gauss-Legendre log-space quadrature so high-quartet-count (`N_eff > 200` up to `10^8`), boundary
+/// (`f_other == 0`), and near-polytomy regimes remain free of underflow and tail truncation.
 pub fn compute_local_posterior_probability(f1: f64, f2: f64, f3: f64) -> f64 {
     if !f1.is_finite() || !f2.is_finite() || !f3.is_finite() {
         return 0.3333;
@@ -965,77 +1187,13 @@ pub fn compute_local_posterior_probability(f1: f64, f2: f64, f3: f64) -> f64 {
     let q2 = f2 / n;
     let q3 = f3 / n;
 
-    // Under u = (1 - theta)^(3/4), x = 1 - theta = u^(4/3), theta = 1 - u^(4/3), and
-    // the Yule prior (1 - theta)^(-1/4) cancels cleanly into a constant factor -(4/3) du.
-    fn log_marginal_integral(f_main: f64, f_other: f64, n_eff: f64) -> f64 {
-        let u_max = (2.0f64 / 3.0).powf(0.75);
-        let q_hat = (f_main / n_eff).clamp(1.0 / 3.0, 1.0);
-        let sigma = ((q_hat * (1.0 - q_hat)) / n_eff).sqrt() + (2.0 / n_eff);
-        let theta_lo = (q_hat - 14.0 * sigma).max(1.0 / 3.0);
-        let theta_hi = (q_hat + 14.0 * sigma).min(1.0);
-
-        let u_lo = (1.0 - theta_hi).max(0.0).powf(0.75);
-        let u_hi = (1.0 - theta_lo).max(0.0).powf(0.75).min(u_max);
-
-        let mut breaks = [0.0f64; 4];
-        let mut nb = 0usize;
-        for &cand in &[0.0, u_lo, u_hi, u_max] {
-            if nb == 0 || (cand - breaks[nb - 1]) > 1e-12 {
-                breaks[nb] = cand;
-                nb += 1;
-            }
-        }
-        if nb < 2 {
-            breaks[0] = 0.0;
-            breaks[1] = u_max;
-            nb = 2;
-        }
-
-        let steps_per_seg = 32usize;
-        let mut samples: Vec<(f64, f64)> = Vec::with_capacity((nb - 1) * steps_per_seg);
-        let mut max_ll = f64::NEG_INFINITY;
-
-        for seg in 0..(nb - 1) {
-            let a = breaks[seg];
-            let b = breaks[seg + 1];
-            let du = (b - a) / (steps_per_seg as f64);
-            if du <= 0.0 {
-                continue;
-            }
-            for s in 0..steps_per_seg {
-                let u = a + ((s as f64) + 0.5) * du;
-                let x = u.powf(4.0 / 3.0).clamp(1e-15, 2.0 / 3.0);
-                let theta = (1.0 - x).clamp(1.0 / 3.0, 1.0 - 1e-15);
-                let ll = (if f_main > 0.0 {
-                    f_main * theta.ln()
-                } else {
-                    0.0
-                }) + (if f_other > 0.0 {
-                    f_other * (x * 0.5).ln()
-                } else {
-                    0.0
-                });
-                if ll > max_ll {
-                    max_ll = ll;
-                }
-                samples.push((du, ll));
-            }
-        }
-
-        if !max_ll.is_finite() || samples.is_empty() {
-            return f64::NEG_INFINITY;
-        }
-        let mut sum = 0.0f64;
-        for (du, ll) in samples {
-            sum += du * (ll - max_ll).exp();
-        }
-        max_ll + sum.max(1e-300).ln()
-    }
-
     let l1 = log_marginal_integral(f1, f2 + f3, n);
     let l2 = log_marginal_integral(f2, f1 + f3, n);
     let l3 = log_marginal_integral(f3, f1 + f2, n);
     let m = l1.max(l2).max(l3);
+    if !m.is_finite() {
+        return 1.0 / 3.0;
+    }
     let w1 = (l1 - m).exp();
     let w2 = (l2 - m).exp();
     let w3 = (l3 - m).exp();
@@ -1605,6 +1763,14 @@ pub fn run_native_quartet_coalescent(
     // Stage 4: Compute branch-by-branch MSC metrics (`q1, q2, q3`, `f1, f2, f3`, `gCF`, `pp1`, `CU`, `asymmetry`)
     let mut branch_metrics: Vec<CoalescentBranchMetrics> = Vec::new();
     let mut node_branch_map: HashMap<usize, CoalescentBranchMetrics> = HashMap::new();
+    let mut parent_of: Vec<Option<usize>> = vec![None; sp_tree.nodes.len()];
+    for (p_idx, p_node) in sp_tree.nodes.iter().enumerate() {
+        for &c_idx in &p_node.children {
+            if c_idx < parent_of.len() {
+                parent_of[c_idx] = Some(p_idx);
+            }
+        }
+    }
 
     for (u_idx, u) in sp_tree.nodes.iter().enumerate() {
         if u_idx == sp_tree.root_idx || u.children.len() != 2 {
@@ -1614,15 +1780,12 @@ pub fn run_native_quartet_coalescent(
         if k < 2 || k > n_taxa - 2 {
             continue;
         }
-        // Find parent of `u_idx` to determine the sister clade `C` and outside clade `D`
-        let mut parent_opt = None;
-        for (p_idx, p_node) in sp_tree.nodes.iter().enumerate() {
-            if p_node.children.contains(&u_idx) {
-                parent_opt = Some(p_idx);
-                break;
-            }
+        let Some(p_idx) = parent_of[u_idx] else {
+            continue;
+        };
+        if sp_tree.nodes[p_idx].children.len() < 2 {
+            continue;
         }
-        let Some(p_idx) = parent_opt else { continue };
         let sib_idx = if sp_tree.nodes[p_idx].children[0] == u_idx {
             sp_tree.nodes[p_idx].children[1]
         } else {
@@ -1634,11 +1797,17 @@ pub fn run_native_quartet_coalescent(
         let mut mask_c = sp_tree.nodes[sib_idx].clade_mask;
         let mut mask_d = full_mask ^ sp_tree.nodes[p_idx].clade_mask;
 
-        // If `p_idx` is the artificial degree-2 root (`mask_d == 0`), split `sib_idx` into its two children `(C, D)`
+        // If `p_idx` is an unlabeled degree-2 sister root (`mask_d == 0`), partition `sib_idx` into `(C, D)`
         if mask_d == 0 {
-            if sp_tree.nodes[sib_idx].children.len() == 2 {
-                mask_c = sp_tree.nodes[sp_tree.nodes[sib_idx].children[0]].clade_mask;
-                mask_d = sp_tree.nodes[sp_tree.nodes[sib_idx].children[1]].clade_mask;
+            if sp_tree.nodes[sib_idx].children.len() >= 2 {
+                let first_c = sp_tree.nodes[sp_tree.nodes[sib_idx].children[0]].clade_mask;
+                let rest_d = sp_tree.nodes[sib_idx].clade_mask ^ first_c;
+                if first_c != 0 && rest_d != 0 {
+                    mask_c = first_c;
+                    mask_d = rest_d;
+                } else {
+                    continue;
+                }
             } else {
                 continue;
             }
@@ -1692,14 +1861,15 @@ pub fn run_native_quartet_coalescent(
             "High-Concordance Coalescent Split (> 1.00 CU)".to_string()
         };
 
+        let (q1_r, q2_r, q3_r) = round4_quartet_simplex(q1, q2, q3);
         let bm = CoalescentBranchMetrics {
             branch_id: format!("BR-{:02}", branch_metrics.len() + 1),
             clade_label,
             subset_size: k,
             total_taxa: n_taxa,
-            q1_main_freq: round4(q1),
-            q2_alt1_freq: round4(q2),
-            q3_alt2_freq: round4(q3),
+            q1_main_freq: q1_r,
+            q2_alt1_freq: q2_r,
+            q3_alt2_freq: q3_r,
             f1_quartet_weight: round4(eff_f1),
             f2_quartet_weight: round4(eff_f2),
             f3_quartet_weight: round4(eff_f3),
@@ -1933,14 +2103,15 @@ pub fn run_external_astral_v578(
                     }
                 }
             }
+            let (q1_r, q2_r, q3_r) = round4_quartet_simplex(q1, q2, q3);
             astral_branches.push(CoalescentBranchMetrics {
                 branch_id: format!("ASTRAL-BR-{:02}", astral_branches.len() + 1),
                 clade_label: format!("Internal Branch {}", astral_branches.len() + 1),
                 subset_size: 2,
                 total_taxa: idx_to_taxon.len(),
-                q1_main_freq: round4(q1),
-                q2_alt1_freq: round4(q2),
-                q3_alt2_freq: round4(q3),
+                q1_main_freq: q1_r,
+                q2_alt1_freq: q2_r,
+                q3_alt2_freq: q3_r,
                 f1_quartet_weight: round4(f1),
                 f2_quartet_weight: round4(f2),
                 f3_quartet_weight: round4(f3),
@@ -2826,5 +2997,152 @@ mod tests {
         assert!(cu_nan_en.is_finite() && cu_nan_en == 0.0);
         let cu_over = compute_coalescent_units_branch_length(1.0001, 10.0);
         assert!(cu_over.is_finite() && cu_over > 2.0);
+    }
+
+    #[test]
+    fn test_gauss_legendre_lpp_analytical_closed_form_monotonicity_and_astral_parity() {
+        use super::log_marginal_integral;
+
+        // 1. Exact closed-form analytical integral for unanimous counts (f2 = f3 = 0):
+        //    I(f1, 0) = (3 / (2 * (f1 + 1))) * (1 - 3^-(f1 + 1))
+        //    I(0, f1) = 3^-f1 / (f1 + 1)
+        //    LPP_exact(f1, 0, 0) = (3^(f1 + 1) - 1) / (3^(f1 + 1) + 3)
+        for &f1 in &[1.0_f64, 3.0, 8.0, 15.0] {
+            let p_pow = 3.0_f64.powf(f1 + 1.0);
+            let exact_lpp = (p_pow - 1.0) / (p_pow + 3.0);
+            let quad_lpp = compute_local_posterior_probability(f1, 0.0, 0.0);
+            assert!(
+                (quad_lpp - exact_lpp).abs() < 1e-13,
+                "closed-form LPP mismatch at f1={f1}: {quad_lpp} vs {exact_lpp}"
+            );
+        }
+
+        // High-N boundary log-integral accuracy (N_eff = 250 and 10,000, where 3^-(f1+1) == 0 in f64):
+        for &f1 in &[250.0_f64, 10_000.0, 250_000.0] {
+            let exact_l1 = 1.5_f64.ln() - (f1 + 1.0).ln();
+            let exact_l2 = -f1 * 3.0_f64.ln() - (f1 + 1.0).ln();
+            let q_l1 = log_marginal_integral(f1, 0.0, f1);
+            let q_l2 = log_marginal_integral(0.0, f1, f1);
+            assert!(
+                (q_l1 - exact_l1).abs() < 1e-10,
+                "high-N concordant boundary integral mismatch at f1={f1}: {q_l1} vs {exact_l1}"
+            );
+            assert!(
+                (q_l2 - exact_l2).abs() < 1e-10,
+                "high-N minority boundary integral mismatch at f1={f1}: {q_l2} vs {exact_l2}"
+            );
+        }
+
+        // 2. Partition-of-unity & strict monotonicity across N_eff = 20..250,000 at fixed q = (0.37, 0.32, 0.31)
+        let mut prev_lpp = 0.0_f64;
+        let mut prev_log_bf = f64::NEG_INFINITY;
+        for &n_eff in &[20.0_f64, 100.0, 300.0, 800.0, 2_000.0, 25_000.0, 250_000.0] {
+            let (f1, f2, f3) = (0.37 * n_eff, 0.32 * n_eff, 0.31 * n_eff);
+            let p1 = compute_local_posterior_probability(f1, f2, f3);
+            let p2 = compute_local_posterior_probability(f2, f1, f3);
+            let p3 = compute_local_posterior_probability(f3, f1, f2);
+            let l1 = log_marginal_integral(f1, f2 + f3, n_eff);
+            let l2 = log_marginal_integral(f2, f1 + f3, n_eff);
+            let log_bf = l1 - l2;
+            assert!(p1.is_finite() && p2.is_finite() && p3.is_finite() && log_bf.is_finite());
+            assert!(
+                ((p1 + p2 + p3) - 1.0).abs() < 1e-12,
+                "LPP partition-of-unity violated at N_eff={n_eff}: {p1} + {p2} + {p3}"
+            );
+            if n_eff <= 2_000.0 {
+                assert!(
+                    p1 > prev_lpp,
+                    "LPP failed strict monotonicity in N_eff at {n_eff}: {p1} <= {prev_lpp}"
+                );
+            } else {
+                assert!(p1 >= prev_lpp && (1.0 - p1) < 1e-14);
+            }
+            assert!(
+                log_bf > prev_log_bf,
+                "Log-Bayes-factor l1-l2 failed strict monotonicity at N_eff={n_eff}: {log_bf} <= {prev_log_bf}"
+            );
+            prev_lpp = p1;
+            prev_log_bf = log_bf;
+        }
+
+        // 3. Direct parity against ASTRAL v5.7.8 Mammalia 424-locus ILS benchmark branches:
+        for &(label, q1, q2, q3, astral_ref) in &[
+            ("Atlantogenata", 0.4082, 0.2811, 0.3107, 0.9977),
+            ("Scrotifera", 0.4068, 0.3131, 0.2800, 0.9972),
+            ("Fereuungulata", 0.3756, 0.3172, 0.3072, 0.9044),
+            ("Gliriformes", 0.3888, 0.3555, 0.2556, 0.9247),
+        ] {
+            let lpp = compute_local_posterior_probability(q1 * 424.0, q2 * 424.0, q3 * 424.0);
+            assert!(
+                (lpp - astral_ref).abs() <= 5e-4,
+                "ASTRAL v5.7.8 LPP parity drift on {label}: got {lpp:.4}, expected {astral_ref:.4}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_stack_quartet_counters_identities_and_table2a_simplex_invariants() {
+        use super::{
+            compute_total_gene_tree_quartets, compute_total_species_tree_quartet_score,
+            count_quartets_in_single_gene_tree,
+        };
+
+        // 12-taxon ensemble combining binary trees, unlabeled sister-root trees, and a high-degree polytomy
+        let gts = vec![
+            "(((T01,T02),(T03,T04)),(((T05,T06),(T07,T08)),((T09,T10),(T11,T12))));".to_string(),
+            "(((T01,T02),(T03,T04)),(((T05,T07),(T06,T08)),((T09,T10),(T11,T12))));".to_string(),
+            "((T01,T02,T03),(T04,T05),T06,T07,(T08,T09,T10,T11,T12));".to_string(),
+        ];
+
+        let mut tmap = BTreeMap::new();
+        let mut tlist = Vec::new();
+        let parsed: Vec<_> = gts
+            .iter()
+            .filter_map(|s| parse_newick_to_bitset_tree(s, &mut tmap, &mut tlist))
+            .collect();
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(tlist.len(), 12);
+
+        // Binary 12-taxon tree must have exactly C(12, 4) = 495 resolved quartets
+        assert_eq!(compute_total_gene_tree_quartets(&parsed[..1]), 495);
+        assert_eq!(
+            compute_total_species_tree_quartet_score(&parsed[0], &parsed[..1]),
+            495
+        );
+
+        // Partition 12 taxa into 4 disjoint 3-taxon subsets (3^4 = 81 4-tuples):
+        let (ga, gb, gc, gd) = (0b111_u64, 0b111_u64 << 3, 0b111_u64 << 6, 0b111_u64 << 9);
+        let (q1_b, q2_b, q3_b) = count_quartets_in_single_gene_tree(&parsed[0], ga, gb, gc, gd);
+        assert_eq!(
+            q1_b + q2_b + q3_b,
+            81,
+            "every 4-tuple across 4 disjoint clades in a binary tree must resolve cleanly"
+        );
+        let (q1_p, q2_p, q3_p) = count_quartets_in_single_gene_tree(&parsed[2], ga, gb, gc, gd);
+        assert!(
+            q1_p + q2_p + q3_p < 81 && q1_p + q2_p + q3_p > 0,
+            "partial 5-way polytomy must resolve a strict proper subset of quartets"
+        );
+
+        // Verify Table 2A invariants across all reconstructed species-tree branches:
+        // q1 + q2 + q3 == 1.0, finite CU >= 0.0, and non-zero EN on every split.
+        let (res, _, _) =
+            run_native_quartet_coalescent("TEST-12TAXA-INVARIANTS", &gts).expect("12-taxon MSC");
+        assert_eq!(res.focal_branches.len(), 9); // N - 3 = 9 nontrivial splits on 12 taxa
+        for br in &res.focal_branches {
+            let q_sum = br.q1_main_freq + br.q2_alt1_freq + br.q3_alt2_freq;
+            assert!(
+                (q_sum - 1.0).abs() < 1e-12,
+                "Table 2A quartet simplex invariant violated on {}: {} + {} + {} = {}",
+                br.branch_id,
+                br.q1_main_freq,
+                br.q2_alt1_freq,
+                br.q3_alt2_freq,
+                q_sum
+            );
+            assert!(br.effective_loci_en > 0.0);
+            assert!(br.branch_length_cu.is_finite() && br.branch_length_cu >= 0.0);
+            assert!(br.local_posterior_pp1.is_finite() && (0.0..=1.0).contains(&br.local_posterior_pp1));
+        }
     }
 }

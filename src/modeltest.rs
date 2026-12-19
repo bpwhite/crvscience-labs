@@ -404,69 +404,54 @@ fn compress_alignment_patterns(
         base_counts[3] / tot_bases,
     ];
 
-    // Pairwise transition/transversion & 6-rate exchangeabilities [AC, AG, AT, CG, CT, GT]
+    // Exact O(P_unique * N_taxa) pairwise transition/transversion & 6-rate exchangeabilities
+    // [AC, AG, AT, CG, CT, GT]: in any column with state counts c[0..4], the exact number of
+    // unordered taxon pairs (i < j) carrying states {u, v} (u < v) is c[u] * c[v].
     let mut pair_counts = [1.0f64; 6];
     let mut ti_count = 1.0f64;
     let mut tv_count = 1.0f64;
-    for i in 0..n_taxa {
-        for j in (i + 1)..n_taxa {
-            for col in 0..aln_len {
-                let a = seq_bytes[i]
-                    .get(col)
-                    .copied()
-                    .unwrap_or(b'-')
-                    .to_ascii_uppercase();
-                let b = seq_bytes[j]
-                    .get(col)
-                    .copied()
-                    .unwrap_or(b'-')
-                    .to_ascii_uppercase();
-                let sa = match a {
-                    b'A' => 0,
-                    b'C' => 1,
-                    b'G' => 2,
-                    b'T' | b'U' => 3,
-                    _ => 4,
-                };
-                let sb = match b {
-                    b'A' => 0,
-                    b'C' => 1,
-                    b'G' => 2,
-                    b'T' | b'U' => 3,
-                    _ => 4,
-                };
-                if sa < 4 && sb < 4 && sa != sb {
-                    let (u, v) = if sa < sb { (sa, sb) } else { (sb, sa) };
-                    match (u, v) {
-                        (0, 1) => {
-                            pair_counts[0] += 1.0;
-                            tv_count += 1.0;
-                        }
-                        (0, 2) => {
-                            pair_counts[1] += 1.0;
-                            ti_count += 1.0;
-                        }
-                        (0, 3) => {
-                            pair_counts[2] += 1.0;
-                            tv_count += 1.0;
-                        }
-                        (1, 2) => {
-                            pair_counts[3] += 1.0;
-                            tv_count += 1.0;
-                        }
-                        (1, 3) => {
-                            pair_counts[4] += 1.0;
-                            ti_count += 1.0;
-                        }
-                        (2, 3) => {
-                            pair_counts[5] += 1.0;
-                            tv_count += 1.0;
-                        }
-                        _ => {}
+    let mut patterns: Vec<SitePattern> = Vec::with_capacity(pattern_map.len());
+
+    for (states, weight) in pattern_map {
+        let mut c = [0usize; 4];
+        let mut first_b: Option<usize> = None;
+        let mut inv = true;
+        for &s in &states {
+            if s < 4 {
+                let su = s as usize;
+                c[su] += 1;
+                if let Some(fb) = first_b {
+                    if fb != su {
+                        inv = false;
                     }
+                } else {
+                    first_b = Some(su);
                 }
             }
         }
+        if !inv {
+            let w = weight as f64;
+            let ac = w * ((c[0] * c[1]) as f64);
+            let ag = w * ((c[0] * c[2]) as f64);
+            let at = w * ((c[0] * c[3]) as f64);
+            let cg = w * ((c[1] * c[2]) as f64);
+            let ct = w * ((c[1] * c[3]) as f64);
+            let gt = w * ((c[2] * c[3]) as f64);
+            pair_counts[0] += ac;
+            pair_counts[1] += ag;
+            pair_counts[2] += at;
+            pair_counts[3] += cg;
+            pair_counts[4] += ct;
+            pair_counts[5] += gt;
+            ti_count += ag + ct;
+            tv_count += ac + at + cg + gt;
+        }
+        patterns.push(SitePattern {
+            states,
+            weight,
+            is_invariant: inv && first_b.is_some(),
+            invariant_base: if inv { first_b } else { None },
+        });
     }
 
     let emp_titv = (ti_count / tv_count).clamp(0.25, 25.0);
@@ -480,31 +465,6 @@ fn compress_alignment_patterns(
         ((pair_counts[4] / (emp_pi[1] * emp_pi[3])) / gt_ref).clamp(0.05, 50.0),
         1.0,
     ];
-
-    let patterns: Vec<SitePattern> = pattern_map
-        .into_iter()
-        .map(|(states, weight)| {
-            let mut first_b: Option<usize> = None;
-            let mut inv = true;
-            for &s in &states {
-                if s < 4 {
-                    if let Some(fb) = first_b {
-                        if fb != s as usize {
-                            inv = false;
-                        }
-                    } else {
-                        first_b = Some(s as usize);
-                    }
-                }
-            }
-            SitePattern {
-                states,
-                weight,
-                is_invariant: inv && first_b.is_some(),
-                invariant_base: if inv { first_b } else { None },
-            }
-        })
-        .collect();
 
     let emp_inv_frac = if aln_len > 0 {
         (inv_cols as f64) / (aln_len as f64)
@@ -686,59 +646,164 @@ struct FittedModelState {
     alpha: Option<f64>,
 }
 
-/// Strictly finite 1D golden-section maximizer on `[lo, hi]`.
-fn golden_section_max_1d<F: FnMut(f64) -> f64>(
+/// Strictly finite 1D Brent parabolic-interpolation maximizer on `[lo, hi]` with safe
+/// golden-section fallback and strict downward-concavity verification (`f'' < 0`).
+///
+/// Opens with a golden-section interior pair `(c, d)` so wide search intervals immediately
+/// contract by `0.618` on step 0 while seeding three distinct points on step 1 for superlinear
+/// inverse parabolic interpolation; falls back automatically to golden-section contraction
+/// whenever points are collinear, concave-up (a minimum rather than maximum), out of bounds,
+/// or insufficiently contracting (`|p| >= |0.5 * q * etemp|`).
+fn brent_max_1d<F: FnMut(f64) -> f64>(
     lo: f64,
     hi: f64,
-    iters: usize,
+    max_iters: usize,
+    tol: f64,
     mut eval: F,
 ) -> (f64, f64) {
     if !lo.is_finite() || !hi.is_finite() || hi <= lo {
         let x = if lo.is_finite() { lo } else { 0.0 };
         return (x, eval(x));
     }
-    const PHI_INV: f64 = 0.6180339887498949;
+    const PHI_INV: f64 = 0.618_033_988_749_894_9;
+    const CGOLD: f64 = 0.381_966_011_250_105_1;
+
     let mut a = lo;
     let mut b = hi;
-    let mut c = b - PHI_INV * (b - a);
-    let mut d = a + PHI_INV * (b - a);
-    let mut fc = eval(c);
-    let mut fd = eval(d);
-    let mut best_x = c;
-    let mut best_f = fc;
-    if fd.is_finite() && (!best_f.is_finite() || fd > best_f) {
-        best_x = d;
-        best_f = fd;
-    }
+    let c = b - PHI_INV * (b - a);
+    let d0 = a + PHI_INV * (b - a);
+    let fc = eval(c);
+    let fd = eval(d0);
 
-    for _ in 0..iters {
-        let fc_better = fc.is_finite() && (!fd.is_finite() || fc >= fd);
-        if fc_better {
-            b = d;
-            d = c;
-            fd = fc;
-            c = b - PHI_INV * (b - a);
-            fc = eval(c);
-            if fc.is_finite() && (!best_f.is_finite() || fc > best_f) {
-                best_x = c;
-                best_f = fc;
-            }
-        } else {
-            a = c;
-            c = d;
-            fc = fd;
-            d = a + PHI_INV * (b - a);
-            fd = eval(d);
-            if fd.is_finite() && (!best_f.is_finite() || fd > best_f) {
-                best_x = d;
-                best_f = fd;
+    let (mut x, mut fx, mut w, mut fw) = if fc.is_finite() && (!fd.is_finite() || fc >= fd) {
+        b = d0;
+        (c, fc, d0, fd)
+    } else {
+        a = c;
+        (d0, fd, c, fc)
+    };
+    let mut v = w;
+    let mut fv = fw;
+    let mut best_x = x;
+    let mut best_f = fx;
+    let mut e = b - a;
+    let mut step_d = 0.0f64;
+    let safe_tol = tol.max(1e-11);
+
+    for _ in 0..max_iters {
+        let xm = 0.5 * (a + b);
+        let tol1 = safe_tol * x.abs() + 1e-9;
+        let tol2 = 2.0 * tol1;
+        if (x - xm).abs() <= (tol2 - 0.5 * (b - a)) || (b - a).abs() < 1e-7 {
+            break;
+        }
+
+        let mut used_parabolic = false;
+        if e.abs() > tol1
+            && fx.is_finite()
+            && fw.is_finite()
+            && fv.is_finite()
+            && (x - w).abs() > 1e-12
+            && (x - v).abs() > 1e-12
+            && (w - v).abs() > 1e-12
+        {
+            // Formulate on g = -f so minimizing g <=> maximizing f:
+            // r = (x - w) * (g(x) - g(v)) = (x - w) * (fv - fx)
+            // q0 = (x - v) * (g(x) - g(w)) = (x - v) * (fw - fx)
+            let r = (x - w) * (fv - fx);
+            let q0 = (x - v) * (fw - fx);
+            let denom_diff = q0 - r;
+            // Strict downward concavity of f <=> g[x, w, v] > 0:
+            let orient = (x - w) * (x - v) * (w - v);
+            if denom_diff * orient > 1e-18 {
+                let mut p = (x - v) * q0 - (x - w) * r;
+                let mut q = 2.0 * denom_diff;
+                if q > 0.0 {
+                    p = -p;
+                } else {
+                    q = -q;
+                }
+                let etemp = e;
+                if p.abs() < (0.5 * q * etemp).abs()
+                    && p > q * (a - x)
+                    && p < q * (b - x)
+                {
+                    e = step_d;
+                    step_d = p / q;
+                    let u_try = x + step_d;
+                    if u_try - a < tol2 || b - u_try < tol2 {
+                        step_d = if xm >= x { tol1 } else { -tol1 };
+                    }
+                    used_parabolic = true;
+                }
             }
         }
-        if (b - a).abs() < 1e-6 {
-            break;
+
+        if !used_parabolic {
+            e = if x >= xm { a - x } else { b - x };
+            step_d = CGOLD * e;
+        }
+
+        let u = if step_d.abs() >= tol1 {
+            x + step_d
+        } else if step_d > 0.0 {
+            x + tol1
+        } else {
+            x - tol1
+        };
+        let fu = eval(u);
+        if fu.is_finite() && (!best_f.is_finite() || fu > best_f) {
+            best_x = u;
+            best_f = fu;
+        }
+
+        let fu_beats_fx = fu.is_finite() && (!fx.is_finite() || fu >= fx);
+        if fu_beats_fx {
+            if u >= x {
+                a = x;
+            } else {
+                b = x;
+            }
+            v = w;
+            fv = fw;
+            w = x;
+            fw = fx;
+            x = u;
+            fx = fu;
+        } else {
+            if u < x {
+                a = u;
+            } else {
+                b = u;
+            }
+            if fu.is_finite() && (!fw.is_finite() || fu >= fw || (w - x).abs() <= 1e-15) {
+                v = w;
+                fv = fw;
+                w = u;
+                fw = fu;
+            } else if fu.is_finite()
+                && (!fv.is_finite()
+                    || fu >= fv
+                    || (v - x).abs() <= 1e-15
+                    || (v - w).abs() <= 1e-15)
+            {
+                v = u;
+                fv = fu;
+            }
         }
     }
     (best_x, best_f)
+}
+
+/// Strictly finite 1D maximizer on `[lo, hi]` accelerated via Brent parabolic interpolation
+/// with automatic golden-section fallback.
+fn golden_section_max_1d<F: FnMut(f64) -> f64>(
+    lo: f64,
+    hi: f64,
+    iters: usize,
+    eval: F,
+) -> (f64, f64) {
+    brent_max_1d(lo, hi, iters, 1e-6, eval)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -789,11 +854,14 @@ fn evaluate_single_candidate_model(
         2.0
     };
 
-    let score_params = |branch_scale: f64,
-                        kappa: f64,
-                        r6: &[f64; 6],
-                        pinv_opt: Option<f64>,
-                        alpha_opt: Option<f64>|
+    let plan = PruningTopologyPlan::from_nodes(tree_nodes);
+    let mut scratch = PruningEvalScratch::with_capacity(tree_nodes.len(), if has_gamma { 4 } else { 1 });
+
+    let mut score_params = |branch_scale: f64,
+                            kappa: f64,
+                            r6: &[f64; 6],
+                            pinv_opt: Option<f64>,
+                            alpha_opt: Option<f64>|
      -> f64 {
         let q_mat = build_normalized_q_matrix(scheme, &pi, kappa, r6);
         let gamma_rates = match alpha_opt {
@@ -801,9 +869,11 @@ fn evaluate_single_candidate_model(
             None => [1.0, 1.0, 1.0, 1.0],
         };
         let n_cats = if alpha_opt.is_some() { 4usize } else { 1usize };
-        compute_felsenstein_log_likelihood(
+        compute_felsenstein_log_likelihood_with_scratch(
             patterns,
             tree_nodes,
+            &plan,
+            &mut scratch,
             &q_mat,
             &pi,
             pinv_opt.unwrap_or(0.0),
@@ -1153,18 +1223,47 @@ fn evaluate_single_candidate_model(
 }
 
 /// Construct normalized 4x4 instantaneous CTMC substitution rate matrix $Q$ such that
-/// $-\sum_{i=0}^3 \pi_i Q_{ii} = 1.0$.
+/// $Q_{ij} \ge 0$ ($i \ne j$), $\sum_j Q_{ij} = 0$, and $-\sum_{i=0}^3 \pi_i Q_{ii} = 1.0$.
 fn build_normalized_q_matrix(
     scheme: &str,
     pi: &[f64; 4],
     kappa: f64,
     r6: &[f64; 6],
 ) -> [[f64; 4]; 4] {
+    let mut clean_pi = [0.25f64; 4];
+    let mut pi_sum = 0.0f64;
+    for i in 0..4 {
+        let v = if pi[i].is_finite() && pi[i] > 1e-12 {
+            pi[i]
+        } else {
+            1e-12
+        };
+        clean_pi[i] = v;
+        pi_sum += v;
+    }
+    for v in &mut clean_pi {
+        *v /= pi_sum;
+    }
+
+    let safe_kappa = if kappa.is_finite() && kappa > 0.0 {
+        kappa
+    } else {
+        1.0
+    };
+    let mut safe_r6 = [1.0f64; 6];
+    for idx in 0..6 {
+        safe_r6[idx] = if r6[idx].is_finite() && r6[idx] > 0.0 {
+            r6[idx]
+        } else {
+            1.0
+        };
+    }
+
     // Exchangeability parameters [AC, AG, AT, CG, CT, GT]
     let exch = match scheme {
         "JC" | "F81" => [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
-        "K80" | "HKY" => [1.0, kappa, 1.0, 1.0, kappa, 1.0],
-        "SYM" | "GTR" => *r6,
+        "K80" | "HKY" => [1.0, safe_kappa, 1.0, 1.0, safe_kappa, 1.0],
+        "SYM" | "GTR" => safe_r6,
         _ => [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
     };
 
@@ -1187,22 +1286,208 @@ fn build_normalized_q_matrix(
         let mut row_sum = 0.0f64;
         for j in 0..4 {
             if i != j {
-                let r = exch[pair_idx(i, j)] * pi[j];
+                let r = exch[pair_idx(i, j)] * clean_pi[j];
                 q[i][j] = r;
                 row_sum += r;
             }
         }
         q[i][i] = -row_sum;
-        mean_rate += pi[i] * row_sum;
+        mean_rate += clean_pi[i] * row_sum;
     }
 
     let norm = mean_rate.max(1e-12);
+    let inv_norm = 1.0 / norm;
     for i in 0..4 {
+        let mut off_sum = 0.0f64;
         for j in 0..4 {
-            q[i][j] /= norm;
+            if i != j {
+                q[i][j] *= inv_norm;
+                off_sum += q[i][j];
+            }
         }
+        q[i][i] = -off_sum;
     }
     q
+}
+
+#[inline]
+fn mat4_inf_norm_local(m: &[[f64; 4]; 4]) -> f64 {
+    let mut max_row = 0.0f64;
+    for row in m {
+        let s = row[0].abs() + row[1].abs() + row[2].abs() + row[3].abs();
+        if s > max_row {
+            max_row = s;
+        }
+    }
+    max_row
+}
+
+#[inline]
+fn mat4_mul_local(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
+    let mut c = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        let ai0 = a[i][0];
+        let ai1 = a[i][1];
+        let ai2 = a[i][2];
+        let ai3 = a[i][3];
+        for j in 0..4 {
+            c[i][j] = ai0 * b[0][j] + ai1 * b[1][j] + ai2 * b[2][j] + ai3 * b[3][j];
+        }
+    }
+    c
+}
+
+/// Solve `4x4` linear matrix equation `lhs * X = rhs` via partial-pivoted Gaussian elimination.
+/// Used by the `[6/6]` diagonal Padé approximant where `lhs = V - U ≈ I - 0.5 * A` is strictly
+/// diagonally dominant (`||A||_inf <= 0.125`).
+#[inline]
+fn solve_mat4_system(mut lhs: [[f64; 4]; 4], mut rhs: [[f64; 4]; 4]) -> Option<[[f64; 4]; 4]> {
+    for col in 0..4 {
+        let mut piv = col;
+        let mut max_abs = lhs[col][col].abs();
+        for r in (col + 1)..4 {
+            let v = lhs[r][col].abs();
+            if v > max_abs {
+                max_abs = v;
+                piv = r;
+            }
+        }
+        if !max_abs.is_finite() || max_abs < 1e-15 {
+            return None;
+        }
+        if piv != col {
+            lhs.swap(col, piv);
+            rhs.swap(col, piv);
+        }
+        let inv_diag = 1.0 / lhs[col][col];
+        for c in col..4 {
+            lhs[col][c] *= inv_diag;
+        }
+        for c in 0..4 {
+            rhs[col][c] *= inv_diag;
+        }
+        for r in 0..4 {
+            if r != col {
+                let factor = lhs[r][col];
+                if factor != 0.0 {
+                    for c in col..4 {
+                        lhs[r][c] -= factor * lhs[col][c];
+                    }
+                    for c in 0..4 {
+                        rhs[r][c] -= factor * rhs[col][c];
+                    }
+                }
+            }
+        }
+    }
+    Some(rhs)
+}
+
+/// Compute `4x4` CTMC transition probability matrix `P(t) = exp(Q * t)` via Higham (2005)
+/// norm-adaptive scaling-and-squaring (`||Q * dt||_inf <= 0.125`) with `[6/6]` diagonal Padé
+/// approximant (`R_{6,6}(A) = (V - U)^{-1} (V + U)`, truncation error `< 1e-24`) and strict
+/// row-stochastic non-negativity clamping (`P_{ij} >= 0`, `sum_j P_{ij} == 1.0`).
+#[inline]
+fn compute_ctmc_transition_matrix_with_norm(
+    q: &[[f64; 4]; 4],
+    q_inf_norm: f64,
+    t: f64,
+) -> [[f64; 4]; 4] {
+    const ID4: [[f64; 4]; 4] = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    if !t.is_finite() || t <= 0.0 || !q_inf_norm.is_finite() || q_inf_norm <= 0.0 {
+        return ID4;
+    }
+
+    let norm = q_inf_norm * t;
+    let m: u32 = if norm > 0.125 {
+        ((norm / 0.125).log2().ceil().max(0.0) as u32).min(52)
+    } else {
+        0
+    };
+    let dt = t * 0.5_f64.powi(m as i32);
+
+    let mut a = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            a[i][j] = q[i][j] * dt;
+        }
+    }
+    let a2 = mat4_mul_local(&a, &a);
+    let a4 = mat4_mul_local(&a2, &a2);
+    let a6 = mat4_mul_local(&a4, &a2);
+
+    // [6/6] diagonal Padé coefficients (Higham 2005):
+    // c = [1, 1/2, 5/44, 1/66, 1/792, 1/15840, 1/665280]
+    const C1: f64 = 0.5;
+    const C2: f64 = 5.0 / 44.0;
+    const C3: f64 = 1.0 / 66.0;
+    const C4: f64 = 1.0 / 792.0;
+    const C5: f64 = 1.0 / 15_840.0;
+    const C6: f64 = 1.0 / 665_280.0;
+
+    let mut w_odd = [[0.0f64; 4]; 4];
+    let mut v_even = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            w_odd[i][j] = C3 * a2[i][j] + C5 * a4[i][j];
+            v_even[i][j] = C2 * a2[i][j] + C4 * a4[i][j] + C6 * a6[i][j];
+        }
+        w_odd[i][i] += C1;
+        v_even[i][i] += 1.0;
+    }
+    let u_odd = mat4_mul_local(&a, &w_odd);
+
+    let mut lhs = [[0.0f64; 4]; 4];
+    let mut rhs = [[0.0f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            lhs[i][j] = v_even[i][j] - u_odd[i][j];
+            rhs[i][j] = v_even[i][j] + u_odd[i][j];
+        }
+    }
+
+    let mut p = if let Some(mut p0) = solve_mat4_system(lhs, rhs) {
+        for _ in 0..m {
+            p0 = mat4_mul_local(&p0, &p0);
+        }
+        p0
+    } else {
+        crate::tree_builder::transition_prob_matrix(q, t)
+    };
+
+    // Strict row-stochastic non-negativity clamping: P_{ij} >= 0.0 and sum_j P_{ij} == 1.0
+    for i in 0..4 {
+        let mut rsum = 0.0f64;
+        for j in 0..4 {
+            let v = if p[i][j].is_finite() && p[i][j] > 0.0 {
+                p[i][j]
+            } else {
+                0.0
+            };
+            p[i][j] = v;
+            rsum += v;
+        }
+        if rsum > 0.0 && rsum.is_finite() {
+            let inv_sum = 1.0 / rsum;
+            for j in 0..4 {
+                p[i][j] *= inv_sum;
+            }
+        } else {
+            p[i] = [0.0; 4];
+            p[i][i] = 1.0;
+        }
+    }
+    p
+}
+
+#[cfg(test)]
+fn compute_ctmc_transition_matrix(q: &[[f64; 4]; 4], t: f64) -> [[f64; 4]; 4] {
+    compute_ctmc_transition_matrix_with_norm(q, mat4_inf_norm_local(q), t)
 }
 
 /// Exact Yang (1994) 4-category discrete Gamma rate multipliers with mean = 1.0,
@@ -1211,9 +1496,77 @@ fn discrete_gamma_4_rates(alpha: f64) -> [f64; 4] {
     crate::tree_builder::yang_exact_discrete_gamma4_rates(alpha)
 }
 
-fn compute_felsenstein_log_likelihood(
+/// Safe IEEE-754 conditional likelihood vector (CLV) underflow rescaling threshold (`1e-100 >> 2.2e-308`).
+const CLV_UNDERFLOW_THRESHOLD: f64 = 1e-100;
+
+/// Pre-classified post-order traversal plan for zero-branching inner Felsenstein pruning loops.
+struct PruningTopologyPlan {
+    leaf_ops: Vec<(usize, usize)>,
+    internal_ops: Vec<(usize, usize, usize)>,
+    degenerate_nodes: Vec<usize>,
+}
+
+impl PruningTopologyPlan {
+    fn from_nodes(tree_nodes: &[PruningNode]) -> Self {
+        let mut leaf_ops = Vec::with_capacity(tree_nodes.len() / 2 + 1);
+        let mut internal_ops = Vec::with_capacity(tree_nodes.len() / 2 + 1);
+        let mut degenerate_nodes = Vec::new();
+        for (u_idx, node) in tree_nodes.iter().enumerate() {
+            if let Some(tax_i) = node.taxon_idx {
+                leaf_ops.push((u_idx, tax_i));
+            } else if let (Some(lc), Some(rc)) = (node.left, node.right) {
+                internal_ops.push((u_idx, lc, rc));
+            } else {
+                degenerate_nodes.push(u_idx);
+            }
+        }
+        Self {
+            leaf_ops,
+            internal_ops,
+            degenerate_nodes,
+        }
+    }
+}
+
+/// Reusable flat workspace buffers for zero-allocation Felsenstein log-likelihood evaluations.
+struct PruningEvalScratch {
+    trans_mats: Vec<[[f64; 4]; 4]>,
+    cond_l: Vec<[f64; 4]>,
+    node_log_scale: Vec<f64>,
+    log_terms_vec: Vec<f64>,
+}
+
+impl PruningEvalScratch {
+    fn with_capacity(n_nodes: usize, max_cats: usize) -> Self {
+        Self {
+            trans_mats: vec![[[0.0; 4]; 4]; n_nodes * max_cats.max(1)],
+            cond_l: vec![[0.0; 4]; n_nodes],
+            node_log_scale: vec![0.0; n_nodes],
+            log_terms_vec: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn ensure_size(&mut self, n_nodes: usize, n_cats: usize) {
+        let needed_mats = n_nodes * n_cats;
+        if self.trans_mats.len() < needed_mats {
+            self.trans_mats.resize(needed_mats, [[0.0; 4]; 4]);
+        }
+        if self.cond_l.len() < n_nodes {
+            self.cond_l.resize(n_nodes, [0.0; 4]);
+        }
+        if self.node_log_scale.len() < n_nodes {
+            self.node_log_scale.resize(n_nodes, 0.0);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_felsenstein_log_likelihood_with_scratch(
     patterns: &[SitePattern],
     tree_nodes: &[PruningNode],
+    plan: &PruningTopologyPlan,
+    scratch: &mut PruningEvalScratch,
     q_mat: &[[f64; 4]; 4],
     pi: &[f64; 4],
     pinv: f64,
@@ -1226,6 +1579,8 @@ fn compute_felsenstein_log_likelihood(
     let n_nodes = tree_nodes.len();
     let root_idx = n_nodes - 1;
     let n_cats = gamma_rates.len();
+    scratch.ensure_size(n_nodes, n_cats);
+
     let p_inv_clamped = if pinv.is_finite() {
         pinv.clamp(0.0, 1.0)
     } else {
@@ -1237,32 +1592,36 @@ fn compute_felsenstein_log_likelihood(
     } else {
         0.0
     };
+    let ln_cat_weight = if cat_weight > 0.0 {
+        cat_weight.ln()
+    } else {
+        f64::NEG_INFINITY
+    };
 
-    // Precompute transition matrices P_cat[cat][node_idx] via norm-adaptive scaling-and-squaring
-    let mut trans_mats: Vec<Vec<[[f64; 4]; 4]>> = Vec::with_capacity(n_cats);
-    for &gr in gamma_rates {
-        let mut node_mats = Vec::with_capacity(n_nodes);
-        for node in tree_nodes {
-            let t = node.branch_len * branch_scale * gr * effective_rate_scale;
-            node_mats.push(crate::tree_builder::transition_prob_matrix(q_mat, t));
+    // Hoist & precompute all per-rate-category × per-branch 4x4 transition probability matrices
+    // P_{c,b} = exp(Q * r_c * t_b) ONCE outside the site-pattern loop in a flat contiguous buffer.
+    let q_inf_norm = mat4_inf_norm_local(q_mat);
+    for (cat_idx, &gr) in gamma_rates.iter().enumerate() {
+        let rate_mult = branch_scale * gr * effective_rate_scale;
+        let row_off = cat_idx * n_nodes;
+        for (u_idx, node) in tree_nodes.iter().enumerate() {
+            let t = node.branch_len * rate_mult;
+            scratch.trans_mats[row_off + u_idx] =
+                compute_ctmc_transition_matrix_with_norm(q_mat, q_inf_norm, t);
         }
-        trans_mats.push(node_mats);
+    }
+
+    for &u_idx in &plan.degenerate_nodes {
+        scratch.cond_l[u_idx] = [1.0; 4];
+        scratch.node_log_scale[u_idx] = 0.0;
     }
 
     let mut total_ln_l = 0.0f64;
-    let mut cond_l = vec![[0.0f64; 4]; n_nodes];
-    let mut node_log_scale = vec![0.0f64; n_nodes];
-    let mut log_terms_vec: Vec<f64> = if n_cats >= 16 {
-        Vec::with_capacity(n_cats + 1)
-    } else {
-        Vec::new()
-    };
-
     for pat in patterns {
         let mut stack_terms = [0.0f64; 17];
         let mut n_stack_terms = 0usize;
         if n_cats >= 16 {
-            log_terms_vec.clear();
+            scratch.log_terms_vec.clear();
         }
 
         if p_inv_clamped > 0.0 && pat.is_invariant {
@@ -1274,68 +1633,102 @@ fn compute_felsenstein_log_likelihood(
                         stack_terms[n_stack_terms] = lt;
                         n_stack_terms += 1;
                     } else {
-                        log_terms_vec.push(lt);
+                        scratch.log_terms_vec.push(lt);
                     }
                 }
             }
         }
 
+        // Initialize leaf tip CLVs once per site pattern (invariant across rate categories).
+        for &(u_idx, tax_i) in &plan.leaf_ops {
+            let st = pat.states.get(tax_i).copied().unwrap_or(4);
+            if st < 4 {
+                let mut tip = [0.0f64; 4];
+                tip[st as usize] = 1.0;
+                scratch.cond_l[u_idx] = tip;
+            } else {
+                scratch.cond_l[u_idx] = [1.0, 1.0, 1.0, 1.0];
+            }
+            scratch.node_log_scale[u_idx] = 0.0;
+        }
+
         for cat_idx in 0..n_cats {
-            let mats = &trans_mats[cat_idx];
-            for (u_idx, node) in tree_nodes.iter().enumerate() {
-                if let Some(tax_i) = node.taxon_idx {
-                    let st = pat.states.get(tax_i).copied().unwrap_or(4);
-                    if st < 4 {
-                        cond_l[u_idx] = [0.0; 4];
-                        cond_l[u_idx][st as usize] = 1.0;
-                    } else {
-                        cond_l[u_idx] = [1.0, 1.0, 1.0, 1.0];
+            let mats = &scratch.trans_mats[cat_idx * n_nodes..(cat_idx + 1) * n_nodes];
+            for &(u_idx, lc, rc) in &plan.internal_ops {
+                let pl = &mats[lc];
+                let pr = &mats[rc];
+                let cl_l = scratch.cond_l[lc];
+                let cl_r = scratch.cond_l[rc];
+
+                let mut sl = [0.0f64; 4];
+                let mut sr = [0.0f64; 4];
+                let mut max_l = 0.0f64;
+                let mut max_r = 0.0f64;
+                for s_parent in 0..4 {
+                    let sum_l = pl[s_parent][0] * cl_l[0]
+                        + pl[s_parent][1] * cl_l[1]
+                        + pl[s_parent][2] * cl_l[2]
+                        + pl[s_parent][3] * cl_l[3];
+                    let sum_r = pr[s_parent][0] * cl_r[0]
+                        + pr[s_parent][1] * cl_r[1]
+                        + pr[s_parent][2] * cl_r[2]
+                        + pr[s_parent][3] * cl_r[3];
+                    sl[s_parent] = sum_l;
+                    sr[s_parent] = sum_r;
+                    if sum_l > max_l {
+                        max_l = sum_l;
                     }
-                    node_log_scale[u_idx] = 0.0;
-                } else if let (Some(lc), Some(rc)) = (node.left, node.right) {
-                    let pl = &mats[lc];
-                    let pr = &mats[rc];
-                    let mut u_vec = [0.0f64; 4];
-                    let mut max_v = 0.0f64;
-                    for s_parent in 0..4 {
-                        let mut sum_l = 0.0f64;
-                        let mut sum_r = 0.0f64;
-                        for s_child in 0..4 {
-                            sum_l += pl[s_parent][s_child] * cond_l[lc][s_child];
-                            sum_r += pr[s_parent][s_child] * cond_l[rc][s_child];
-                        }
-                        let val = sum_l * sum_r;
-                        u_vec[s_parent] = val;
-                        if val > max_v {
-                            max_v = val;
-                        }
+                    if sum_r > max_r {
+                        max_r = sum_r;
                     }
-                    let mut sc = node_log_scale[lc] + node_log_scale[rc];
-                    if max_v > 0.0 && max_v < 1e-20 {
-                        let inv_m = 1.0 / max_v;
-                        for v in &mut u_vec {
-                            *v *= inv_m;
-                        }
-                        sc += max_v.ln();
-                    }
-                    cond_l[u_idx] = u_vec;
-                    node_log_scale[u_idx] = sc;
-                } else {
-                    cond_l[u_idx] = [1.0; 4];
-                    node_log_scale[u_idx] = 0.0;
                 }
+
+                let mut sc = scratch.node_log_scale[lc] + scratch.node_log_scale[rc];
+                if max_l > 0.0 && max_l < CLV_UNDERFLOW_THRESHOLD {
+                    let inv_l = 1.0 / max_l;
+                    for v in &mut sl {
+                        *v *= inv_l;
+                    }
+                    sc += max_l.ln();
+                }
+                if max_r > 0.0 && max_r < CLV_UNDERFLOW_THRESHOLD {
+                    let inv_r = 1.0 / max_r;
+                    for v in &mut sr {
+                        *v *= inv_r;
+                    }
+                    sc += max_r.ln();
+                }
+
+                let mut u_vec = [0.0f64; 4];
+                let mut max_v = 0.0f64;
+                for s_parent in 0..4 {
+                    let val = sl[s_parent] * sr[s_parent];
+                    u_vec[s_parent] = val;
+                    if val > max_v {
+                        max_v = val;
+                    }
+                }
+                if max_v > 0.0 && max_v < CLV_UNDERFLOW_THRESHOLD {
+                    let inv_m = 1.0 / max_v;
+                    for v in &mut u_vec {
+                        *v *= inv_m;
+                    }
+                    sc += max_v.ln();
+                }
+                scratch.cond_l[u_idx] = u_vec;
+                scratch.node_log_scale[u_idx] = sc;
             }
-            let mut cat_p = 0.0f64;
-            for b in 0..4 {
-                cat_p += pi[b] * cond_l[root_idx][b];
-            }
+
+            let root_cl = scratch.cond_l[root_idx];
+            let cat_p =
+                pi[0] * root_cl[0] + pi[1] * root_cl[1] + pi[2] * root_cl[2] + pi[3] * root_cl[3];
             if cat_p > 0.0 && cat_weight > 0.0 {
-                let lt = cat_weight.ln() + cat_p.ln() + node_log_scale[root_idx];
+                let lt = ln_cat_weight + cat_p.ln() + scratch.node_log_scale[root_idx];
                 if n_cats < 16 {
                     stack_terms[n_stack_terms] = lt;
                     n_stack_terms += 1;
                 } else {
-                    log_terms_vec.push(lt);
+                    scratch.log_terms_vec.push(lt);
                 }
             }
         }
@@ -1343,7 +1736,7 @@ fn compute_felsenstein_log_likelihood(
         let site_ln_l = if n_cats < 16 {
             crate::finemap_coloc_calibration::log_sum_exp(&stack_terms[..n_stack_terms])
         } else {
-            crate::finemap_coloc_calibration::log_sum_exp(&log_terms_vec)
+            crate::finemap_coloc_calibration::log_sum_exp(&scratch.log_terms_vec)
         };
         let safe_site_ln_l = if site_ln_l.is_finite() {
             site_ln_l
@@ -1354,6 +1747,31 @@ fn compute_felsenstein_log_likelihood(
     }
 
     total_ln_l
+}
+
+#[cfg(test)]
+fn compute_felsenstein_log_likelihood(
+    patterns: &[SitePattern],
+    tree_nodes: &[PruningNode],
+    q_mat: &[[f64; 4]; 4],
+    pi: &[f64; 4],
+    pinv: f64,
+    gamma_rates: &[f64],
+    branch_scale: f64,
+) -> f64 {
+    let plan = PruningTopologyPlan::from_nodes(tree_nodes);
+    let mut scratch = PruningEvalScratch::with_capacity(tree_nodes.len(), gamma_rates.len());
+    compute_felsenstein_log_likelihood_with_scratch(
+        patterns,
+        tree_nodes,
+        &plan,
+        &mut scratch,
+        q_mat,
+        pi,
+        pinv,
+        gamma_rates,
+        branch_scale,
+    )
 }
 
 fn finalize_information_criteria(
@@ -3108,5 +3526,365 @@ mod tests {
             "Best BIC model on transition-biased data should capture Ti/Tv bias, got {}",
             res.best_model_bic
         );
+    }
+
+    #[test]
+    fn test_ctmc_pade_transition_matrix_row_stochasticity_semigroup_and_detailed_balance() {
+        let schemes = [
+            ("JC", [0.25, 0.25, 0.25, 0.25], 1.0, [1.0; 6]),
+            ("F81", [0.37, 0.14, 0.18, 0.31], 1.0, [1.0; 6]),
+            ("K80", [0.25, 0.25, 0.25, 0.25], 6.5, [1.0; 6]),
+            ("HKY", [0.34, 0.19, 0.21, 0.26], 8.2, [1.0; 6]),
+            ("SYM", [0.25, 0.25, 0.25, 0.25], 1.0, [0.6, 5.4, 1.3, 0.8, 7.9, 1.0]),
+            ("GTR", [0.39, 0.13, 0.17, 0.31], 1.0, [0.45, 6.2, 1.8, 0.75, 9.4, 1.0]),
+        ];
+
+        for (scheme, pi, kappa, r6) in schemes {
+            let q = build_normalized_q_matrix(scheme, &pi, kappa, &r6);
+            // 1. Q row sums == 0 and -sum_i pi_i Q_ii == 1.0
+            let mut mean_rate = 0.0;
+            for i in 0..4 {
+                let rsum: f64 = q[i].iter().sum();
+                assert!(rsum.abs() < 1e-13, "{scheme} Q row {i} sum != 0: {rsum}");
+                for j in 0..4 {
+                    if i != j {
+                        assert!(q[i][j] >= 0.0, "{scheme} off-diag Q[{i}][{j}] < 0");
+                    }
+                }
+                mean_rate -= pi[i] * q[i][i];
+            }
+            assert!(
+                (mean_rate - 1.0).abs() < 1e-12,
+                "{scheme} normalized mean rate != 1.0: {mean_rate}"
+            );
+
+            // 2. Exact identity at t <= 0 and non-finite t
+            for bad_t in [0.0, -0.5, f64::NAN] {
+                let p0 = compute_ctmc_transition_matrix(&q, bad_t);
+                for i in 0..4 {
+                    for j in 0..4 {
+                        let exp_v = if i == j { 1.0 } else { 0.0 };
+                        assert!((p0[i][j] - exp_v).abs() < 1e-15);
+                    }
+                }
+            }
+
+            // 3. Row-stochasticity and reversible detailed balance pi_i P_ij(t) = pi_j P_ji(t)
+            for &t in &[1e-9, 1e-5, 0.02, 0.35, 1.5, 12.0, 200.0] {
+                let p = compute_ctmc_transition_matrix(&q, t);
+                for i in 0..4 {
+                    let mut rsum = 0.0;
+                    for j in 0..4 {
+                        assert!(
+                            p[i][j].is_finite() && p[i][j] >= 0.0 && p[i][j] <= 1.0 + 1e-14,
+                            "{scheme} P({t})[{i}][{j}] invalid: {}",
+                            p[i][j]
+                        );
+                        rsum += p[i][j];
+                        let lhs = pi[i] * p[i][j];
+                        let rhs = pi[j] * p[j][i];
+                        assert!(
+                            (lhs - rhs).abs() < 1e-12,
+                            "{scheme} detailed balance violated at t={t} ({i},{j}): {lhs} vs {rhs}"
+                        );
+                    }
+                    assert!(
+                        (rsum - 1.0).abs() < 1e-14,
+                        "{scheme} row {i} sum at t={t} != 1.0: {rsum}"
+                    );
+                }
+            }
+
+            // 4. Chapman-Kolmogorov semigroup identity P(t1 + t2) = P(t1) * P(t2)
+            let t1 = 0.17;
+            let t2 = 0.63;
+            let p1 = compute_ctmc_transition_matrix(&q, t1);
+            let p2 = compute_ctmc_transition_matrix(&q, t2);
+            let p12 = compute_ctmc_transition_matrix(&q, t1 + t2);
+            let prod = mat4_mul_local(&p1, &p2);
+            for i in 0..4 {
+                for j in 0..4 {
+                    assert!(
+                        (p12[i][j] - prod[i][j]).abs() < 1e-13,
+                        "{scheme} Chapman-Kolmogorov mismatch at ({i},{j}): {} vs {}",
+                        p12[i][j],
+                        prod[i][j]
+                    );
+                }
+            }
+
+            // 5. Stationary distribution limit as t -> infinity
+            let p_inf = compute_ctmc_transition_matrix(&q, 250.0);
+            for i in 0..4 {
+                for j in 0..4 {
+                    assert!(
+                        (p_inf[i][j] - pi[j]).abs() < 1e-8,
+                        "{scheme} stationary P(250)[{i}][{j}]={} != pi[{j}]={}",
+                        p_inf[i][j],
+                        pi[j]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_deep_tree_clv_underflow_scaling_invariance_80_and_800_taxa() {
+        // Reference per-every-internal-node unit-norm rescaler (threshold = +inf, rescales every internal node)
+        fn ref_always_rescale_lnl(
+            patterns: &[SitePattern],
+            tree_nodes: &[PruningNode],
+            q_mat: &[[f64; 4]; 4],
+            pi: &[f64; 4],
+            gamma_rates: &[f64],
+        ) -> f64 {
+            let n_nodes = tree_nodes.len();
+            let root_idx = n_nodes - 1;
+            let q_norm = mat4_inf_norm_local(q_mat);
+            let cat_w = 1.0 / (gamma_rates.len() as f64);
+            let mut total = 0.0;
+            for pat in patterns {
+                let mut terms = Vec::with_capacity(gamma_rates.len());
+                for &gr in gamma_rates {
+                    let mut cond = vec![[1.0f64; 4]; n_nodes];
+                    let mut lsc = vec![0.0f64; n_nodes];
+                    for (u, nd) in tree_nodes.iter().enumerate() {
+                        if let Some(ti) = nd.taxon_idx {
+                            let st = pat.states[ti];
+                            cond[u] = if st < 4 {
+                                let mut v = [0.0; 4];
+                                v[st as usize] = 1.0;
+                                v
+                            } else {
+                                [1.0; 4]
+                            };
+                        } else if let (Some(lc), Some(rc)) = (nd.left, nd.right) {
+                            let pl = compute_ctmc_transition_matrix_with_norm(
+                                q_mat,
+                                q_norm,
+                                tree_nodes[lc].branch_len * gr,
+                            );
+                            let pr = compute_ctmc_transition_matrix_with_norm(
+                                q_mat,
+                                q_norm,
+                                tree_nodes[rc].branch_len * gr,
+                            );
+                            let mut uv = [0.0f64; 4];
+                            let mut mv = 0.0f64;
+                            for s in 0..4 {
+                                let sl: f64 = (0..4).map(|c| pl[s][c] * cond[lc][c]).sum();
+                                let sr: f64 = (0..4).map(|c| pr[s][c] * cond[rc][c]).sum();
+                                uv[s] = sl * sr;
+                                mv = mv.max(uv[s]);
+                            }
+                            let mut sc = lsc[lc] + lsc[rc];
+                            if mv > 0.0 {
+                                for v in &mut uv {
+                                    *v /= mv;
+                                }
+                                sc += mv.ln();
+                            }
+                            cond[u] = uv;
+                            lsc[u] = sc;
+                        }
+                    }
+                    let cp: f64 = (0..4).map(|b| pi[b] * cond[root_idx][b]).sum();
+                    terms.push(cat_w.ln() + cp.ln() + lsc[root_idx]);
+                }
+                total += (pat.weight as f64)
+                    * crate::finemap_coloc_calibration::log_sum_exp(&terms);
+            }
+            total
+        }
+
+        let pi = [0.36, 0.16, 0.19, 0.29];
+        let q_gtr = build_normalized_q_matrix("GTR", &pi, 1.0, &[0.55, 6.8, 1.4, 0.9, 8.1, 1.0]);
+        let gamma_rates = discrete_gamma_4_rates(0.28);
+
+        for &n_taxa in &[80usize, 800usize] {
+            let mut nodes = Vec::with_capacity(2 * n_taxa - 1);
+            for i in 0..n_taxa {
+                nodes.push(PruningNode {
+                    left: None,
+                    right: None,
+                    branch_len: 0.004 + ((i % 7) as f64) * 0.015,
+                    taxon_idx: Some(i),
+                });
+            }
+            // Deep unbalanced caterpillar topology (maximum depth = n_taxa - 1)
+            let mut cur = 0usize;
+            for i in 1..n_taxa {
+                let id = nodes.len();
+                nodes.push(PruningNode {
+                    left: Some(cur),
+                    right: Some(i),
+                    branch_len: if i + 1 == n_taxa {
+                        0.0
+                    } else {
+                        0.002 + ((i % 5) as f64) * 0.011
+                    },
+                    taxon_idx: None,
+                });
+                cur = id;
+            }
+
+            let pat1 = SitePattern {
+                states: (0..n_taxa).map(|i| ((i * 3 + 1) % 4) as u8).collect(),
+                weight: 4,
+                is_invariant: false,
+                invariant_base: None,
+            };
+            let pat2 = SitePattern {
+                states: (0..n_taxa)
+                    .map(|i| if i % 19 == 0 { 4u8 } else { ((i / 2) % 4) as u8 })
+                    .collect(),
+                weight: 3,
+                is_invariant: false,
+                invariant_base: None,
+            };
+            let pats = [pat1, pat2];
+
+            let fast_lnl = compute_felsenstein_log_likelihood(
+                &pats,
+                &nodes,
+                &q_gtr,
+                &pi,
+                0.0,
+                &gamma_rates,
+                1.0,
+            );
+            let ref_lnl = ref_always_rescale_lnl(&pats, &nodes, &q_gtr, &pi, &gamma_rates);
+            assert!(
+                fast_lnl.is_finite() && ref_lnl.is_finite(),
+                "{n_taxa}-taxon deep tree lnL must be finite: fast={fast_lnl}, ref={ref_lnl}"
+            );
+            // For n_taxa = 800, single-site lnL is far below -1,500 (well past unscaled -690.78 floor)
+            if n_taxa == 800 {
+                assert!(
+                    fast_lnl / 7.0 < -1200.0,
+                    "800-taxon per-site lnL must not saturate at -690.78: got {}",
+                    fast_lnl / 7.0
+                );
+            }
+            assert!(
+                (fast_lnl - ref_lnl).abs() < 1e-9 * ref_lnl.abs().max(1.0),
+                "{n_taxa}-taxon CLV scaling invariance mismatch: fast={fast_lnl} vs ref={ref_lnl}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_brent_max_1d_parabolic_accuracy_and_concave_up_fallback() {
+        // 1. Smooth unimodal asymmetric log-likelihood surrogate: f(x) = -2.5*(x - 1.73205)^2 - 0.1*(x - 1.73205)^4 + 42.0
+        let target = 3.0_f64.sqrt();
+        let max_iters = 12usize; // 2 initial golden probes + up to 12 iterations = <= 14 total evals
+        let mut evals = 0usize;
+        let (x_opt, f_opt) = brent_max_1d(-3.0, 7.0, max_iters, 1e-8, |x| {
+            evals += 1;
+            let d = x - target;
+            42.0 - 2.5 * d * d - 0.1 * d.powi(4)
+        });
+        assert!(
+            (x_opt - target).abs() < 1e-6,
+            "Brent 1D optimum mismatch: got {x_opt}, expected {target} (evals={evals})"
+        );
+        assert!((f_opt - 42.0).abs() < 1e-10);
+        assert!(
+            evals <= max_iters + 2,
+            "Brent exceeded 2 + max_iters evaluation budget: {evals}"
+        );
+
+        // Compare directly against pure golden-section contraction at the same 14-eval budget:
+        // width 10.0 * 0.618^12 = 0.031, so Brent's < 1e-6 error is >1,000x more accurate.
+        let pure_gs_bracket_after_12 = 10.0 * 0.618_033_988_749_894_9_f64.powi(max_iters as i32);
+        assert!((x_opt - target).abs() * 1000.0 < pure_gs_bracket_after_12);
+
+        // 2. Concave-up U-shaped function f(x) = (x - 2.0)^2 on [0.0, 3.0]:
+        // True maximum is near x = 0.0 (f = 4.0), whereas the parabola vertex at x = 2.0 is a MINIMUM (f = 0.0).
+        // Strict downward-concavity check must reject the parabolic minimum and fall back cleanly to golden section!
+        let (x_u, f_u) = brent_max_1d(0.0, 3.0, 20, 1e-7, |x| (x - 2.0) * (x - 2.0));
+        assert!(
+            x_u < 1e-4 && f_u > 3.999,
+            "Concave-up parabola must fall back to golden-section boundary maximum near 0.0: got x={x_u}, f={f_u}"
+        );
+
+        // 3. NaN resilience inside interior sub-region
+        let (x_nan, f_nan) = brent_max_1d(0.0, 5.0, 18, 1e-6, |x| {
+            if x > 3.8 {
+                f64::NAN
+            } else {
+                10.0 - (x - 1.25).powi(2)
+            }
+        });
+        assert!(x_nan.is_finite() && f_nan.is_finite() && (x_nan - 1.25).abs() < 1e-3);
+    }
+
+    #[test]
+    fn test_compress_alignment_patterns_combinatorial_pair_counts_match_bruteforce() {
+        let mk = |id: &str, seq: &str| AlignedSequence {
+            id: id.into(),
+            taxon: id.into(),
+            common_name: id.into(),
+            family: "Fam".into(),
+            aligned_seq: seq.into(),
+        };
+        let aligned = vec![
+            mk("S1", "ACGTACGTN-AACCGGTTACGT"),
+            mk("S2", "AGGTACCT--AACCGGTTTCGT"),
+            mk("S3", "ACGTACGTA-ATCCGGATACGT"),
+            mk("S4", "TCGTGCGTN-AACCGGTTACGA"),
+            mk("S5", "ACGTACGT--AGCCGGTTACGT"),
+        ];
+        let (pats, emp_pi, emp_titv, emp_inv, r6) = compress_alignment_patterns(&aligned);
+        let total_w: usize = pats.iter().map(|p| p.weight).sum();
+        assert_eq!(total_w, 22);
+
+        // Brute-force O(N^2 * L) verification
+        let seqs: Vec<&[u8]> = aligned.iter().map(|s| s.aligned_seq.as_bytes()).collect();
+        let mut bf_pairs = [1.0f64; 6];
+        let mut bf_ti = 1.0f64;
+        let mut bf_tv = 1.0f64;
+        for i in 0..aligned.len() {
+            for j in (i + 1)..aligned.len() {
+                for col in 0..22 {
+                    let map_b = |b: u8| match b.to_ascii_uppercase() {
+                        b'A' => 0usize,
+                        b'C' => 1,
+                        b'G' => 2,
+                        b'T' | b'U' => 3,
+                        _ => 4,
+                    };
+                    let sa = map_b(seqs[i][col]);
+                    let sb = map_b(seqs[j][col]);
+                    if sa < 4 && sb < 4 && sa != sb {
+                        let (u, v) = if sa < sb { (sa, sb) } else { (sb, sa) };
+                        match (u, v) {
+                            (0, 1) => { bf_pairs[0] += 1.0; bf_tv += 1.0; }
+                            (0, 2) => { bf_pairs[1] += 1.0; bf_ti += 1.0; }
+                            (0, 3) => { bf_pairs[2] += 1.0; bf_tv += 1.0; }
+                            (1, 2) => { bf_pairs[3] += 1.0; bf_tv += 1.0; }
+                            (1, 3) => { bf_pairs[4] += 1.0; bf_ti += 1.0; }
+                            (2, 3) => { bf_pairs[5] += 1.0; bf_tv += 1.0; }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        let bf_titv = (bf_ti / bf_tv).clamp(0.25, 25.0);
+        assert!((emp_titv - bf_titv).abs() < 1e-14);
+        let gt_ref = (bf_pairs[5] / (emp_pi[2] * emp_pi[3])).max(1e-6);
+        let bf_r6 = [
+            ((bf_pairs[0] / (emp_pi[0] * emp_pi[1])) / gt_ref).clamp(0.05, 50.0),
+            ((bf_pairs[1] / (emp_pi[0] * emp_pi[2])) / gt_ref).clamp(0.05, 50.0),
+            ((bf_pairs[2] / (emp_pi[0] * emp_pi[3])) / gt_ref).clamp(0.05, 50.0),
+            ((bf_pairs[3] / (emp_pi[1] * emp_pi[2])) / gt_ref).clamp(0.05, 50.0),
+            ((bf_pairs[4] / (emp_pi[1] * emp_pi[3])) / gt_ref).clamp(0.05, 50.0),
+            1.0,
+        ];
+        for k in 0..6 {
+            assert!((r6[k] - bf_r6[k]).abs() < 1e-13, "r6[{k}] mismatch");
+        }
+        assert!(emp_inv > 0.0 && emp_inv < 1.0);
     }
 }

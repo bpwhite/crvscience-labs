@@ -219,19 +219,21 @@ fn eval_partitioned_lnl(nodes: &[MlTreeNode], parts: &[FittedPartition]) -> f64 
         .par_iter()
         .map(|p| build_transition_prob_mats(nodes, &p.q, &p.rate_cats, p.rate_r))
         .collect();
-    let gpu_slices: Vec<crate::gpu_phylo::GpuPartitionSlice<'_>> = parts
-        .iter()
-        .zip(p_mats_by_part.iter())
-        .map(|(p, pm)| crate::gpu_phylo::GpuPartitionSlice {
-            aln: &p.aln,
-            p_mats: pm,
-            pi: &p.pi,
-            pinv: p.pinv,
-            rate_cats: &p.rate_cats,
-        })
-        .collect();
-    if let Some(gpu_lnl) = crate::gpu_phylo::try_eval_partitioned_lnl_gpu(nodes, &gpu_slices) {
-        return gpu_lnl;
+    if crate::gpu_phylo::gpu_backend_info().is_some() {
+        let gpu_slices: Vec<crate::gpu_phylo::GpuPartitionSlice<'_>> = parts
+            .iter()
+            .zip(p_mats_by_part.iter())
+            .map(|(p, pm)| crate::gpu_phylo::GpuPartitionSlice {
+                aln: &p.aln,
+                p_mats: pm,
+                pi: &p.pi,
+                pinv: p.pinv,
+                rate_cats: &p.rate_cats,
+            })
+            .collect();
+        if let Some(gpu_lnl) = crate::gpu_phylo::try_eval_partitioned_lnl_gpu(nodes, &gpu_slices) {
+            return gpu_lnl;
+        }
     }
     let total_chunks_est: usize = parts
         .iter()
@@ -478,6 +480,63 @@ fn project_bounded_proportional_rates(
         return (fast_out, r_bar);
     }
 
+    // Exact active-set piecewise-hyperbolic water-filling solver:
+    // On any fixed active partition of {C_lo, C_hi, I}, f(lambda) = (A + B / lambda) / L = 1
+    // yields closed-form lambda = B / (L - A) in 1..n+2 O(n) steps; falls back to log-bisection
+    // only on exact zero-interior breakpoint ties.
+    let mut lam_cur = r_bar;
+    for _ in 0..(n + 2) {
+        let mut clamped_mass = 0.0f64;
+        let mut free_mass = 0.0f64;
+        let mut n_free = 0usize;
+        for (&r, &l) in clean_rates.iter().zip(lengths[..n].iter()) {
+            let lf = l as f64;
+            let s = r / lam_cur;
+            if s <= r_min {
+                clamped_mass += lf * r_min;
+            } else if s >= r_max {
+                clamped_mass += lf * r_max;
+            } else {
+                free_mass += lf * r;
+                n_free += 1;
+            }
+        }
+        let rem = total_len_f - clamped_mass;
+        if n_free == 0 || !rem.is_finite() || rem <= 1e-12 || free_mass <= 0.0 {
+            break;
+        }
+        let lam_next = free_mass / rem;
+        let mut same_active_set = true;
+        for &r in &clean_rates {
+            let old_state: u8 = if r / lam_cur <= r_min {
+                0
+            } else if r / lam_cur >= r_max {
+                2
+            } else {
+                1
+            };
+            let new_state: u8 = if r / lam_next <= r_min {
+                0
+            } else if r / lam_next >= r_max {
+                2
+            } else {
+                1
+            };
+            if old_state != new_state {
+                same_active_set = false;
+                break;
+            }
+        }
+        lam_cur = lam_next;
+        if same_active_set {
+            let projected: Vec<f64> = clean_rates
+                .iter()
+                .map(|&r| (r / lam_cur).clamp(r_min, r_max))
+                .collect();
+            return (projected, lam_cur);
+        }
+    }
+
     // Strictly decreasing f(lambda) = (1/L) * sum_p L_p * clamp(r_p / lambda, r_min, r_max)
     let mut min_r = f64::INFINITY;
     let mut max_r = 0.0_f64;
@@ -489,7 +548,7 @@ fn project_bounded_proportional_rates(
             max_r = r;
         }
     }
-    let mut lam_lo = (min_r / r_max).max(1e-15);
+    let mut lam_lo = (min_r / r_max).max(f64::MIN_POSITIVE);
     let mut lam_hi = (max_r / r_min).max(lam_lo * 1.0001);
     let eval_mean = |lam: f64| -> f64 {
         clean_rates
@@ -647,35 +706,40 @@ fn try_partitioned_nni_edge(
     let mut best_choice: Option<(u8, f64)> = None;
 
     for swap_mode in 0..2u8 {
-        let mut cand = nodes.to_vec();
+        nodes[u].left = orig_u_l;
+        nodes[u].right = orig_u_r;
+        nodes[child_id].left = orig_c_l;
+        nodes[child_id].right = orig_c_r;
+        nodes[child_id].branch_len = orig_bl;
+
         if swap_mode == 0 {
-            cand[child_id].right = Some(sib_id);
+            nodes[child_id].right = Some(sib_id);
             if side == 0 {
-                cand[u].right = Some(b_id);
+                nodes[u].right = Some(b_id);
             } else {
-                cand[u].left = Some(b_id);
+                nodes[u].left = Some(b_id);
             }
         } else {
-            cand[child_id].left = Some(sib_id);
+            nodes[child_id].left = Some(sib_id);
             if side == 0 {
-                cand[u].right = Some(a_id);
+                nodes[u].right = Some(a_id);
             } else {
-                cand[u].left = Some(a_id);
+                nodes[u].left = Some(a_id);
             }
         }
-        if !is_valid_binary_tree(cand.len().saturating_sub(1), &cand, n_taxa) {
+        if !is_valid_binary_tree(nodes.len().saturating_sub(1), nodes, n_taxa) {
             continue;
         }
-        let lnl_0 = eval_partitioned_lnl(&cand, parts);
+        let lnl_0 = eval_partitioned_lnl(nodes, parts);
         let mut local_best_lnl = lnl_0;
         let mut local_best_bl = orig_bl;
         if lnl_0.is_finite() && lnl_0 > best_lnl - 6.0 {
             for &mult in &[0.25_f64, 0.65_f64, 1.45_f64, 2.40_f64] {
-                cand[child_id].branch_len = (orig_bl * mult).clamp(1e-5, 3.5);
-                let lnl_m = eval_partitioned_lnl(&cand, parts);
+                nodes[child_id].branch_len = (orig_bl * mult).clamp(1e-5, 3.5);
+                let lnl_m = eval_partitioned_lnl(nodes, parts);
                 if lnl_m.is_finite() && lnl_m > local_best_lnl {
                     local_best_lnl = lnl_m;
-                    local_best_bl = cand[child_id].branch_len;
+                    local_best_bl = nodes[child_id].branch_len;
                 }
             }
         }
@@ -684,6 +748,12 @@ fn try_partitioned_nni_edge(
             best_choice = Some((swap_mode, local_best_bl));
         }
     }
+
+    nodes[u].left = orig_u_l;
+    nodes[u].right = orig_u_r;
+    nodes[child_id].left = orig_c_l;
+    nodes[child_id].right = orig_c_r;
+    nodes[child_id].branch_len = orig_bl;
 
     if let Some((swap_mode, new_bl)) = best_choice {
         if swap_mode == 0 {
@@ -783,14 +853,16 @@ fn optimize_partitioned_topology_and_branches(
                 (b0 * 2.10).clamp(lo, hi),
                 hi,
             ];
-            let mut cand = nodes.to_vec();
+            let prev_bl = nodes[ei].branch_len;
             let (best_b, best_l) = golden_optimize_1d(lo, hi, &grid, 7, |b| {
-                cand[ei].branch_len = b;
-                eval_partitioned_lnl(&cand, parts)
+                nodes[ei].branch_len = b;
+                eval_partitioned_lnl(nodes, parts)
             });
             if best_l.is_finite() && best_l > cur_lnl {
                 nodes[ei].branch_len = best_b;
                 cur_lnl = best_l;
+            } else {
+                nodes[ei].branch_len = prev_bl;
             }
         }
         if pass == 0 && (cur_lnl - pass_start_lnl) < 0.05 {
@@ -1431,24 +1503,27 @@ fn run_partitioned_genesite_ufboot_stage(
                 }
             }
             let ell_by_part: Vec<Vec<f64>> = {
-                let p_mats_by_part: Vec<Vec<Vec<[[f64; 4]; 4]>>> = fitted_parts
-                    .iter()
-                    .map(|p| build_transition_prob_mats(&nodes, &p.q, &p.rate_cats, p.rate_r))
-                    .collect();
-                let gpu_slices: Vec<crate::gpu_phylo::GpuPartitionSlice<'_>> = fitted_parts
-                    .iter()
-                    .zip(p_mats_by_part.iter())
-                    .map(|(p, pm)| crate::gpu_phylo::GpuPartitionSlice {
-                        aln: &p.aln,
-                        p_mats: pm,
-                        pi: &p.pi,
-                        pinv: p.pinv,
-                        rate_cats: &p.rate_cats,
-                    })
-                    .collect();
-                if let Some(gpu_ell) =
+                let maybe_gpu = if crate::gpu_phylo::gpu_backend_info().is_some() {
+                    let p_mats_by_part: Vec<Vec<Vec<[[f64; 4]; 4]>>> = fitted_parts
+                        .iter()
+                        .map(|p| build_transition_prob_mats(&nodes, &p.q, &p.rate_cats, p.rate_r))
+                        .collect();
+                    let gpu_slices: Vec<crate::gpu_phylo::GpuPartitionSlice<'_>> = fitted_parts
+                        .iter()
+                        .zip(p_mats_by_part.iter())
+                        .map(|(p, pm)| crate::gpu_phylo::GpuPartitionSlice {
+                            aln: &p.aln,
+                            p_mats: pm,
+                            pi: &p.pi,
+                            pinv: p.pinv,
+                            rate_cats: &p.rate_cats,
+                        })
+                        .collect();
                     crate::gpu_phylo::try_eval_partitioned_site_lnls_gpu(&nodes, &gpu_slices)
-                {
+                } else {
+                    None
+                };
+                if let Some(gpu_ell) = maybe_gpu {
                     gpu_ell
                 } else {
                     let score_part = |p: &FittedPartition| {
@@ -1578,7 +1653,14 @@ fn run_partitioned_genesite_ufboot_stage(
         ));
     }
 
+    // Enforce internal-node unlabeled invariant (`MlTreeNode.label == None` on all non-leaf nodes)
+    for nd in part_nodes.iter_mut().skip(n_taxa) {
+        nd.label = None;
+    }
+
     // Seo (2008) Two-Stage GENESITE RELL UFBoot2 scoring across 0..b_replicates
+    // using contiguous flat pattern-likelihood & column-offset buffers and zero-allocation
+    // thread-local worker scratch workspaces.
     let n_splits = ref_split_entries.len();
     let (mean_split_support_pct, min_split_support_pct, max_split_support_pct, split_support_pct_by_mask) =
         if b_replicates == 0 || n_splits == 0 {
@@ -1589,78 +1671,31 @@ fn run_partitioned_genesite_ufboot_stage(
                 ref_split_entries.iter().map(|(m, _)| (m.clone(), 100.0)).collect(),
             )
         } else {
-            let hit_vecs: Vec<Vec<u32>> = (0..b_replicates)
-                .into_par_iter()
-                .map(|rep| {
-                    let mut rng = DeterministicLcg64::new(splitmix64(seed ^ 0x5245_4C4C_u64 ^ (rep as u64 + 1)));
-                    let n_p = fitted_parts.len();
-                    let mut locus_draws = vec![1usize; n_p];
-                    if use_genesite {
-                        locus_draws.fill(0);
-                        for _ in 0..n_p {
-                            locus_draws[rng.gen_range_usize(n_p)] += 1;
-                        }
-                    }
-                    let pat_w_by_p: Vec<Vec<f64>> = fitted_parts
-                        .iter()
-                        .enumerate()
-                        .map(|(pi, p)| {
-                            let mult = locus_draws[pi];
-                            let l_p = p.aln.n_sites.max(1);
-                            let mut pw = vec![0.0f64; p.aln.patterns.len()];
-                            if mult == 0 {
-                                return pw;
-                            }
-                            let n_draws = mult * l_p;
-                            for _ in 0..n_draws {
-                                let col = rng.gen_range_usize(l_p);
-                                let pat_i = p.col_to_pat.get(col).copied().unwrap_or(0);
-                                if pat_i < pw.len() {
-                                    pw[pat_i] += 1.0;
-                                }
-                            }
-                            pw
-                        })
-                        .collect();
-                    let mut best_score = f64::NEG_INFINITY;
-                    let mut tied: Vec<usize> = Vec::with_capacity(4);
-                    for (k, cand) in bank.iter().enumerate() {
-                        let mut score = 0.0f64;
-                        for (pi, pw) in pat_w_by_p.iter().enumerate() {
-                            let ell = &cand.ell_by_part[pi];
-                            for (&w, &lp) in pw.iter().zip(ell.iter()) {
-                                if w > 0.0 {
-                                    score += w * lp;
-                                }
-                            }
-                        }
-                        if score > best_score + 1e-7 {
-                            best_score = score;
-                            tied.clear();
-                            tied.push(k);
-                        } else if score >= best_score - 1e-7 {
-                            tied.push(k);
-                        }
-                    }
-                    let winner_k = if tied.len() <= 1 {
-                        tied.first().copied().unwrap_or(0)
-                    } else {
-                        tied[rng.gen_range_usize(tied.len())]
-                    };
-                    let boot_splits = &bank[winner_k].splits;
-                    ref_split_entries
-                        .iter()
-                        .map(|(sp, _)| if boot_splits.contains(sp) { 1u32 } else { 0u32 })
-                        .collect()
-                })
-                .collect();
+            let part_site_lens: Vec<usize> =
+                fitted_parts.iter().map(|p| p.aln.n_sites.max(1)).collect();
+            let part_pat_lens: Vec<usize> =
+                fitted_parts.iter().map(|p| p.aln.patterns.len()).collect();
+            let part_col_maps: Vec<&[usize]> =
+                fitted_parts.iter().map(|p| p.col_to_pat.as_slice()).collect();
+            let cand_ell_slices: Vec<&[Vec<f64>]> =
+                bank.iter().map(|c| c.ell_by_part.as_slice()).collect();
+            let cand_split_sets: Vec<&BTreeSet<Vec<u64>>> =
+                bank.iter().map(|c| &c.splits).collect();
+            let ref_masks: Vec<&Vec<u64>> =
+                ref_split_entries.iter().map(|(m, _)| m).collect();
 
-            let mut counts = vec![0usize; n_splits];
-            for hv in &hit_vecs {
-                for (i, &h) in hv.iter().enumerate() {
-                    counts[i] += h as usize;
-                }
-            }
+            let counts = score_genesite_rell_replicates_flat(
+                &part_site_lens,
+                &part_pat_lens,
+                &part_col_maps,
+                &cand_ell_slices,
+                &cand_split_sets,
+                &ref_masks,
+                use_genesite,
+                b_replicates,
+                seed,
+            );
+
             let mut out_pairs = Vec::with_capacity(n_splits);
             let mut sum_pct = 0.0f64;
             let mut min_pct = 100.0f64;
@@ -1706,6 +1741,237 @@ fn run_partitioned_genesite_ufboot_stage(
         duration_ms: dur_ms,
         split_support_pct_by_mask,
     })
+}
+
+/// Flattened, cache-friendly Seo (2008) two-stage multilocus (`GENESITE`) RELL bootstrap scorer.
+///
+/// Packs all candidate × partition site-pattern log-likelihood vectors into a single contiguous
+/// row-major `[f64]` matrix (`n_cands × total_pats`), pre-offsets per-locus column-to-pattern
+/// lookup tables into a flat `[u32]` array, precomputes the `n_cands × n_splits` split-membership
+/// bitmatrix once outside the `0..b_replicates` loop, and reuses thread-local Rayon worker
+/// scratch buffers (`fold`/`reduce`) so zero heap allocations occur per bootstrap replicate.
+#[allow(clippy::too_many_arguments)]
+fn score_genesite_rell_replicates_flat(
+    part_site_lens: &[usize],
+    part_pat_lens: &[usize],
+    part_col_maps: &[&[usize]],
+    cand_ell_by_part: &[&[Vec<f64>]],
+    cand_split_sets: &[&BTreeSet<Vec<u64>>],
+    ref_split_masks: &[&Vec<u64>],
+    use_genesite: bool,
+    b_replicates: usize,
+    seed: u64,
+) -> Vec<usize> {
+    let n_parts = part_site_lens.len();
+    let n_cands = cand_ell_by_part.len();
+    let n_splits = ref_split_masks.len();
+    if b_replicates == 0 || n_cands == 0 || n_splits == 0 || n_parts == 0 {
+        return vec![0usize; n_splits];
+    }
+
+    let mut part_pat_offsets = Vec::with_capacity(n_parts + 1);
+    let mut part_col_offsets = Vec::with_capacity(n_parts + 1);
+    part_pat_offsets.push(0usize);
+    part_col_offsets.push(0usize);
+    for pi in 0..n_parts {
+        let next_pat = part_pat_offsets[pi] + part_pat_lens[pi];
+        let next_col = part_col_offsets[pi] + part_site_lens[pi].max(1);
+        part_pat_offsets.push(next_pat);
+        part_col_offsets.push(next_col);
+    }
+    let total_pats = part_pat_offsets[n_parts];
+    let total_cols = part_col_offsets[n_parts];
+
+    // Precompute flat column -> global pattern index (`u32::MAX` sentinel if out of bounds)
+    let mut flat_col_to_global_pat = vec![u32::MAX; total_cols];
+    for pi in 0..n_parts {
+        let pat_off = part_pat_offsets[pi];
+        let pat_len = part_pat_lens[pi];
+        let col_off = part_col_offsets[pi];
+        let l_p = part_site_lens[pi].max(1);
+        let col_map = part_col_maps[pi];
+        for col in 0..l_p {
+            let pat_i = col_map.get(col).copied().unwrap_or(0);
+            if pat_i < pat_len {
+                flat_col_to_global_pat[col_off + col] = (pat_off + pat_i) as u32;
+            }
+        }
+    }
+
+    // Flatten `cand_ell_by_part[k][pi][pat_i]` into contiguous row-major `n_cands × total_pats`
+    let mut flat_cand_ell = vec![-690.7755278982137_f64; n_cands * total_pats];
+    for (k, ell_parts) in cand_ell_by_part.iter().enumerate() {
+        let row_base = k * total_pats;
+        for pi in 0..n_parts.min(ell_parts.len()) {
+            let pat_off = part_pat_offsets[pi];
+            let pat_len = part_pat_lens[pi];
+            let src = &ell_parts[pi];
+            let copy_len = pat_len.min(src.len());
+            let dst = &mut flat_cand_ell[(row_base + pat_off)..(row_base + pat_off + copy_len)];
+            for j in 0..copy_len {
+                let v = src[j];
+                dst[j] = if v.is_finite() {
+                    v
+                } else {
+                    -690.7755278982137
+                };
+            }
+        }
+    }
+
+    // Precompute `n_cands × n_splits` split-membership table (eliminates BTreeSet lookups per replicate)
+    let mut cand_ref_split_hits = vec![0u8; n_cands * n_splits];
+    for (k, c_splits) in cand_split_sets.iter().enumerate() {
+        let row = &mut cand_ref_split_hits[(k * n_splits)..((k + 1) * n_splits)];
+        for (s, &mask) in ref_split_masks.iter().enumerate() {
+            row[s] = u8::from(c_splits.contains(mask));
+        }
+    }
+
+    struct GenesiteRellWorkerScratch {
+        locus_draws: Vec<usize>,
+        flat_w: Vec<f64>,
+        active_ranges: Vec<(usize, usize)>,
+        scores: Vec<f64>,
+        tied: Vec<usize>,
+        split_counts: Vec<usize>,
+    }
+
+    impl GenesiteRellWorkerScratch {
+        fn new(n_parts: usize, total_pats: usize, n_cands: usize, n_splits: usize) -> Self {
+            Self {
+                locus_draws: vec![0usize; n_parts],
+                flat_w: vec![0.0f64; total_pats],
+                active_ranges: Vec::with_capacity(n_parts),
+                scores: vec![0.0f64; n_cands],
+                tied: Vec::with_capacity(8),
+                split_counts: vec![0usize; n_splits],
+            }
+        }
+    }
+
+    (0..b_replicates)
+        .into_par_iter()
+        .fold(
+            || GenesiteRellWorkerScratch::new(n_parts, total_pats, n_cands, n_splits),
+            |mut sc, rep| {
+                let mut rng = DeterministicLcg64::new(splitmix64(
+                    seed ^ 0x5245_4C4C_u64 ^ (rep as u64 + 1),
+                ));
+                if use_genesite {
+                    sc.locus_draws.fill(0);
+                    for _ in 0..n_parts {
+                        sc.locus_draws[rng.gen_range_usize(n_parts)] += 1;
+                    }
+                } else {
+                    sc.locus_draws.fill(1);
+                }
+
+                sc.active_ranges.clear();
+                for pi in 0..n_parts {
+                    let mult = sc.locus_draws[pi];
+                    if mult == 0 {
+                        continue;
+                    }
+                    let p_start = part_pat_offsets[pi];
+                    let p_end = part_pat_offsets[pi + 1];
+                    sc.flat_w[p_start..p_end].fill(0.0);
+
+                    let l_p = part_site_lens[pi].max(1);
+                    let c_start = part_col_offsets[pi];
+                    let col_map = &flat_col_to_global_pat[c_start..(c_start + l_p)];
+                    let n_draws = mult * l_p;
+                    for _ in 0..n_draws {
+                        let col = rng.gen_range_usize(l_p);
+                        let g_pat = col_map[col];
+                        if g_pat != u32::MAX {
+                            sc.flat_w[g_pat as usize] += 1.0;
+                        }
+                    }
+                    if p_end > p_start {
+                        sc.active_ranges.push((p_start, p_end));
+                    }
+                }
+
+                // Stream active resampled weight slices once across 4 candidate rows at a time
+                let mut k = 0usize;
+                while k + 4 <= n_cands {
+                    let r0_all = &flat_cand_ell[(k * total_pats)..((k + 1) * total_pats)];
+                    let r1_all = &flat_cand_ell[((k + 1) * total_pats)..((k + 2) * total_pats)];
+                    let r2_all = &flat_cand_ell[((k + 2) * total_pats)..((k + 3) * total_pats)];
+                    let r3_all = &flat_cand_ell[((k + 3) * total_pats)..((k + 4) * total_pats)];
+                    let mut s0 = 0.0f64;
+                    let mut s1 = 0.0f64;
+                    let mut s2 = 0.0f64;
+                    let mut s3 = 0.0f64;
+                    for &(p_start, p_end) in &sc.active_ranges {
+                        let ws = &sc.flat_w[p_start..p_end];
+                        let e0 = &r0_all[p_start..p_end];
+                        let e1 = &r1_all[p_start..p_end];
+                        let e2 = &r2_all[p_start..p_end];
+                        let e3 = &r3_all[p_start..p_end];
+                        for j in 0..ws.len() {
+                            let w = ws[j];
+                            s0 += w * e0[j];
+                            s1 += w * e1[j];
+                            s2 += w * e2[j];
+                            s3 += w * e3[j];
+                        }
+                    }
+                    sc.scores[k] = s0;
+                    sc.scores[k + 1] = s1;
+                    sc.scores[k + 2] = s2;
+                    sc.scores[k + 3] = s3;
+                    k += 4;
+                }
+                while k < n_cands {
+                    let rk_all = &flat_cand_ell[(k * total_pats)..((k + 1) * total_pats)];
+                    let mut sk = 0.0f64;
+                    for &(p_start, p_end) in &sc.active_ranges {
+                        let ws = &sc.flat_w[p_start..p_end];
+                        let ek = &rk_all[p_start..p_end];
+                        for j in 0..ws.len() {
+                            sk += ws[j] * ek[j];
+                        }
+                    }
+                    sc.scores[k] = sk;
+                    k += 1;
+                }
+
+                let mut best_score = f64::NEG_INFINITY;
+                sc.tied.clear();
+                for (cand_idx, &score) in sc.scores.iter().enumerate() {
+                    if score > best_score + 1e-7 {
+                        best_score = score;
+                        sc.tied.clear();
+                        sc.tied.push(cand_idx);
+                    } else if score >= best_score - 1e-7 {
+                        sc.tied.push(cand_idx);
+                    }
+                }
+                let winner_k = if sc.tied.len() <= 1 {
+                    sc.tied.first().copied().unwrap_or(0)
+                } else {
+                    sc.tied[rng.gen_range_usize(sc.tied.len())]
+                };
+                let hit_row =
+                    &cand_ref_split_hits[(winner_k * n_splits)..((winner_k + 1) * n_splits)];
+                for s in 0..n_splits {
+                    sc.split_counts[s] += hit_row[s] as usize;
+                }
+                sc
+            },
+        )
+        .map(|sc| sc.split_counts)
+        .reduce(
+            || vec![0usize; n_splits],
+            |mut acc, part| {
+                for (a, &p) in acc.iter_mut().zip(part.iter()) {
+                    *a += p;
+                }
+                acc
+            },
+        )
 }
 
 fn build_fitted_partitions_from_summary(
@@ -1926,14 +2192,16 @@ pub fn reoptimize_branch_lengths_on_subset_partitions(
                 (b0 * 1.35).min(hi),
                 hi,
             ];
-            let mut cand = nodes.to_vec();
+            let prev_bl = nodes[ei].branch_len;
             let (best_b, best_l) = golden_optimize_1d(lo, hi, &grid, 8, |b| {
-                cand[ei].branch_len = b;
-                eval_partitioned_lnl(&cand, &fitted_parts)
+                nodes[ei].branch_len = b;
+                eval_partitioned_lnl(&nodes, &fitted_parts)
             });
             if best_l > cur_lnl {
                 nodes[ei].branch_len = best_b;
                 cur_lnl = best_l;
+            } else {
+                nodes[ei].branch_len = prev_bl;
             }
         }
     }
@@ -2635,5 +2903,269 @@ mod tests {
         )
         .expect("Nuclear-only subset branch re-optimization must succeed");
         assert!(nuc_nwk.ends_with(';'));
+    }
+
+    #[test]
+    fn test_genesite_rell_flat_buffer_exact_equivalence_across_stratified_and_genesite_regimes() {
+        // Exact unflattened nested-Vec reference scorer from pre-optimization implementation
+        #[allow(clippy::too_many_arguments)]
+        fn reference_nested_rell_counts(
+            part_site_lens: &[usize],
+            part_pat_lens: &[usize],
+            part_col_maps: &[&[usize]],
+            cand_ell_by_part: &[&[Vec<f64>]],
+            cand_split_sets: &[&BTreeSet<Vec<u64>>],
+            ref_split_masks: &[&Vec<u64>],
+            use_genesite: bool,
+            b_replicates: usize,
+            seed: u64,
+        ) -> Vec<usize> {
+            let n_p = part_site_lens.len();
+            let n_splits = ref_split_masks.len();
+            let mut counts = vec![0usize; n_splits];
+            for rep in 0..b_replicates {
+                let mut rng = DeterministicLcg64::new(splitmix64(
+                    seed ^ 0x5245_4C4C_u64 ^ (rep as u64 + 1),
+                ));
+                let mut locus_draws = vec![1usize; n_p];
+                if use_genesite {
+                    locus_draws.fill(0);
+                    for _ in 0..n_p {
+                        locus_draws[rng.gen_range_usize(n_p)] += 1;
+                    }
+                }
+                let pat_w_by_p: Vec<Vec<f64>> = (0..n_p)
+                    .map(|pi| {
+                        let mult = locus_draws[pi];
+                        let l_p = part_site_lens[pi].max(1);
+                        let mut pw = vec![0.0f64; part_pat_lens[pi]];
+                        if mult == 0 {
+                            return pw;
+                        }
+                        for _ in 0..(mult * l_p) {
+                            let col = rng.gen_range_usize(l_p);
+                            let pat_i = part_col_maps[pi].get(col).copied().unwrap_or(0);
+                            if pat_i < pw.len() {
+                                pw[pat_i] += 1.0;
+                            }
+                        }
+                        pw
+                    })
+                    .collect();
+
+                let mut best_score = f64::NEG_INFINITY;
+                let mut tied = Vec::new();
+                for (k, cand_ell) in cand_ell_by_part.iter().enumerate() {
+                    let mut score = 0.0f64;
+                    for (pi, pw) in pat_w_by_p.iter().enumerate() {
+                        for (&w, &lp) in pw.iter().zip(cand_ell[pi].iter()) {
+                            if w > 0.0 {
+                                score += w * lp;
+                            }
+                        }
+                    }
+                    if score > best_score + 1e-7 {
+                        best_score = score;
+                        tied.clear();
+                        tied.push(k);
+                    } else if score >= best_score - 1e-7 {
+                        tied.push(k);
+                    }
+                }
+                let winner_k = if tied.len() <= 1 {
+                    tied.first().copied().unwrap_or(0)
+                } else {
+                    tied[rng.gen_range_usize(tied.len())]
+                };
+                for (s, &mask) in ref_split_masks.iter().enumerate() {
+                    if cand_split_sets[winner_k].contains(mask) {
+                        counts[s] += 1;
+                    }
+                }
+            }
+            counts
+        }
+
+        let mut rng = DeterministicLcg64::new(0x2026_1219_u64);
+        let n_parts = 7usize;
+        let part_site_lens = [180usize, 95, 240, 60, 310, 125, 150];
+        let part_pat_lens = [45usize, 28, 62, 19, 74, 33, 41];
+        let col_maps_owned: Vec<Vec<usize>> = part_site_lens
+            .iter()
+            .zip(part_pat_lens.iter())
+            .map(|(&l_p, &m_p)| (0..l_p).map(|_| rng.gen_range_usize(m_p)).collect())
+            .collect();
+        let col_maps: Vec<&[usize]> = col_maps_owned.iter().map(|v| v.as_slice()).collect();
+
+        // Build 19 candidates (4*4 + 3 remainder to exercise both 4-unrolled and tail loops,
+        // plus an exact tie pair between candidates 5 and 11 to test deterministic RNG tie-breaking!)
+        let n_cands = 19usize;
+        let n_splits = 9usize;
+        let ref_masks_owned: Vec<Vec<u64>> = (0..n_splits)
+            .map(|s| vec![(1u64 << (s + 2)) | 1u64])
+            .collect();
+        let ref_masks: Vec<&Vec<u64>> = ref_masks_owned.iter().collect();
+
+        let mut cand_ells_owned: Vec<Vec<Vec<f64>>> = Vec::with_capacity(n_cands);
+        let mut cand_splits_owned: Vec<BTreeSet<Vec<u64>>> = Vec::with_capacity(n_cands);
+        for k in 0..n_cands {
+            let mut by_p = Vec::with_capacity(n_parts);
+            for &m_p in &part_pat_lens {
+                let v: Vec<f64> = (0..m_p)
+                    .map(|_| -0.4 - 4.2 * rng.next_f64())
+                    .collect();
+                by_p.push(v);
+            }
+            cand_ells_owned.push(by_p);
+
+            let mut sp = BTreeSet::new();
+            for (s, m) in ref_masks_owned.iter().enumerate() {
+                if (k + s) % 3 != 0 {
+                    sp.insert(m.clone());
+                }
+            }
+            cand_splits_owned.push(sp);
+        }
+        // Make candidate 11 tie candidate 5 in likelihood while differing in splits
+        cand_ells_owned[11] = cand_ells_owned[5].clone();
+
+        let cand_ell_refs: Vec<&[Vec<f64>]> =
+            cand_ells_owned.iter().map(|v| v.as_slice()).collect();
+        let cand_split_refs: Vec<&BTreeSet<Vec<u64>>> = cand_splits_owned.iter().collect();
+
+        for use_genesite in [false, true] {
+            for seed in [17u64, 20261219u64, 0xCAFE_BABE_u64] {
+                let flat_counts = score_genesite_rell_replicates_flat(
+                    &part_site_lens,
+                    &part_pat_lens,
+                    &col_maps,
+                    &cand_ell_refs,
+                    &cand_split_refs,
+                    &ref_masks,
+                    use_genesite,
+                    500,
+                    seed,
+                );
+                let ref_counts = reference_nested_rell_counts(
+                    &part_site_lens,
+                    &part_pat_lens,
+                    &col_maps,
+                    &cand_ell_refs,
+                    &cand_split_refs,
+                    &ref_masks,
+                    use_genesite,
+                    500,
+                    seed,
+                );
+                assert_eq!(
+                    flat_counts, ref_counts,
+                    "Flat GENESITE RELL counts diverged from nested reference (use_genesite={use_genesite}, seed={seed})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_partitioned_gate2_invariants_genesite_threshold_and_unlabeled_internals() {
+        let mut rng = DeterministicLcg64::new(0x5E0_2008_u64);
+        let bases = [b'A', b'C', b'G', b'T'];
+        let root: Vec<u8> = (0..600).map(|_| bases[rng.gen_range_usize(4)]).collect();
+        let mutate = |src: &[u8], n_muts: usize, r: &mut DeterministicLcg64| -> Vec<u8> {
+            let mut out = src.to_vec();
+            for _ in 0..n_muts {
+                let pos = r.gen_range_usize(out.len());
+                out[pos] = bases[r.gen_range_usize(4)];
+            }
+            out
+        };
+
+        let mut labels = Vec::with_capacity(6);
+        let mut seqs = Vec::with_capacity(6);
+        for c in 0..3 {
+            let clade = mutate(&root, 35, &mut rng);
+            for t in 0..2 {
+                labels.push(format!("G{}_{}", c + 1, t + 1));
+                seqs.push(String::from_utf8(mutate(&clade, 15, &mut rng)).unwrap());
+            }
+        }
+
+        // Case A: P = 2 loci -> use_genesite = false ("Edge-Linked Partitioned (2 Loci)")
+        let parts_2 = vec![
+            PartitionLocusInput {
+                locus_name: "L1".into(),
+                locus_class: "Nuclear CDS".into(),
+                protein_coding: false,
+                is_nuclear: true,
+                start_col_1based: 1,
+                end_col_1based: 300,
+            },
+            PartitionLocusInput {
+                locus_name: "L2".into(),
+                locus_class: "Nuclear CDS".into(),
+                protein_coding: false,
+                is_nuclear: true,
+                start_col_1based: 301,
+                end_col_1based: 600,
+            },
+        ];
+        let res_2 = infer_partitioned_supermatrix_ml_with_bootstrap(&seqs, &labels, &parts_2, 40, 77)
+            .expect("2-locus partitioned run must succeed");
+        assert!(
+            !res_2.partitioned_bootstrap.estimator_model_code.contains("GENESITE"),
+            "P = 2 must not activate GENESITE: got {}",
+            res_2.partitioned_bootstrap.estimator_model_code
+        );
+        assert!(res_2.partitioned_bootstrap.estimator_self_consistent);
+
+        // Case B: P = 3 loci -> use_genesite = true ("Edge-Linked Partitioned GENESITE (3 Loci)")
+        let parts_3 = vec![
+            PartitionLocusInput {
+                locus_name: "L1".into(),
+                locus_class: "Nuclear CDS".into(),
+                protein_coding: false,
+                is_nuclear: true,
+                start_col_1based: 1,
+                end_col_1based: 200,
+            },
+            PartitionLocusInput {
+                locus_name: "L2".into(),
+                locus_class: "Nuclear CDS".into(),
+                protein_coding: false,
+                is_nuclear: true,
+                start_col_1based: 201,
+                end_col_1based: 400,
+            },
+            PartitionLocusInput {
+                locus_name: "L3".into(),
+                locus_class: "Mito PCG".into(),
+                protein_coding: false,
+                is_nuclear: false,
+                start_col_1based: 401,
+                end_col_1based: 600,
+            },
+        ];
+        let res_3 = infer_partitioned_supermatrix_ml_with_bootstrap(&seqs, &labels, &parts_3, 40, 77)
+            .expect("3-locus GENESITE partitioned run must succeed");
+        assert!(
+            res_3.partitioned_bootstrap.estimator_model_code.contains("GENESITE"),
+            "P >= 3 must activate GENESITE: got {}",
+            res_3.partitioned_bootstrap.estimator_model_code
+        );
+        assert!(res_3.partitioned_bootstrap.estimator_self_consistent);
+
+        // Verify parsed MlTreeNode internal nodes strictly satisfy `label == None`
+        let parsed = parse_newick_to_ml_nodes(&res_3.partitioned_metrics.newick_tree, &labels)
+            .expect("Solved Newick must parse cleanly");
+        for (idx, nd) in parsed.iter().enumerate() {
+            if idx < labels.len() {
+                assert!(nd.label.is_some(), "Leaf {idx} must carry tip label");
+            } else {
+                assert!(
+                    nd.label.is_none(),
+                    "Internal node {idx} must keep label == None, got {:?}",
+                    nd.label
+                );
+            }
+        }
     }
 }

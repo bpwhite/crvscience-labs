@@ -214,18 +214,135 @@ impl P7Gmx {
     pub fn set_x(&mut self, i: usize, s: usize, val: f32) {
         self.xmx[i * P7X_NSPECIAL + s] = val;
     }
+
+    /// Number of `f32` elements (`(m + 1) * 3`) per sequence row in `self.dp`.
+    #[inline(always)]
+    pub fn row_stride(&self) -> usize {
+        (self.m + 1) * 3
+    }
+
+    /// Direct immutable row slices `(&dp_row[0..(m + 1) * 3], &x_row[0..5])` for row `i`,
+    /// eliminating per-cell `i * (m + 1) + k` multiplications and bounds checks in O(L * M) inner loops.
+    #[inline(always)]
+    pub fn row_slices(&self, i: usize) -> (&[f32], &[f32; P7X_NSPECIAL]) {
+        let stride = (self.m + 1) * 3;
+        let dp_row = &self.dp[i * stride..(i + 1) * stride];
+        let x_row: &[f32; P7X_NSPECIAL] = self.xmx[i * P7X_NSPECIAL..(i + 1) * P7X_NSPECIAL]
+            .try_into()
+            .unwrap();
+        (dp_row, x_row)
+    }
+
+    /// Direct mutable row slices `(&mut dp_row[0..(m + 1) * 3], &mut x_row[0..5])` for row `i`.
+    #[inline(always)]
+    pub fn row_slices_mut(&mut self, i: usize) -> (&mut [f32], &mut [f32; P7X_NSPECIAL]) {
+        let stride = (self.m + 1) * 3;
+        let dp_row = &mut self.dp[i * stride..(i + 1) * stride];
+        let x_row: &mut [f32; P7X_NSPECIAL] =
+            (&mut self.xmx[i * P7X_NSPECIAL..(i + 1) * P7X_NSPECIAL])
+                .try_into()
+                .unwrap();
+        (dp_row, x_row)
+    }
+
+    /// Simultaneously split adjacent rows `(i - 1, i)` (`1 <= i <= l`) into disjoint mutable
+    /// slices `((prev_dp, prev_x), (curr_dp, curr_x))` with zero aliasing or row-offset recomputation.
+    #[inline(always)]
+    pub fn split_prev_curr_rows(
+        &mut self,
+        i: usize,
+    ) -> (
+        (&mut [f32], &mut [f32; P7X_NSPECIAL]),
+        (&mut [f32], &mut [f32; P7X_NSPECIAL]),
+    ) {
+        debug_assert!(i >= 1 && i <= self.l);
+        let stride = (self.m + 1) * 3;
+        let dp_pair = &mut self.dp[(i - 1) * stride..(i + 1) * stride];
+        let (prev_dp, curr_dp) = dp_pair.split_at_mut(stride);
+        let x_pair = &mut self.xmx[(i - 1) * P7X_NSPECIAL..(i + 1) * P7X_NSPECIAL];
+        let (prev_x_sl, curr_x_sl) = x_pair.split_at_mut(P7X_NSPECIAL);
+        let prev_x: &mut [f32; P7X_NSPECIAL] = prev_x_sl.try_into().unwrap();
+        let curr_x: &mut [f32; P7X_NSPECIAL] = curr_x_sl.try_into().unwrap();
+        ((prev_dp, prev_x), (curr_dp, curr_x))
+    }
 }
 
-/// Exact log-sum-exp (`p7_FLogsum(a, b) = ln(e^a + e^b)`).
+const FLOGSUM_MAX_DIFF: f32 = 16.0;
+const FLOGSUM_SCALE: f32 = 512.0; // 512 bins/nat => h = 1/512, max linear interp err <= h^2 / 32 = 1.19e-7 nats
+const FLOGSUM_BINS: usize = 16 * 512; // 8,192 bins across [0, 16]
+const FLOGSUM_LUT_LEN: usize = FLOGSUM_BINS + 1; // 8,193 grid nodes
+
+const fn const_exp_neg_f64(x: f64) -> f64 {
+    // 5-fold halving y = -x / 32 in [-0.5, 0.0], 20-term Taylor expansion + 5 squarings (< 1e-15 rel err)
+    let y = -x * (1.0 / 32.0);
+    let mut term = 1.0f64;
+    let mut sum = 1.0f64;
+    let mut n = 1usize;
+    while n <= 20 {
+        term *= y / (n as f64);
+        sum += term;
+        n += 1;
+    }
+    let s1 = sum * sum;
+    let s2 = s1 * s1;
+    let s3 = s2 * s2;
+    let s4 = s3 * s3;
+    s4 * s4
+}
+
+const fn const_ln_1p_unit_f64(u: f64) -> f64 {
+    // ln(1 + u) = 2 * artanh(u / (2 + u)) for u in [0, 1], where t <= 1/3 converges in 16 terms to 53-bit f64 precision
+    let t = u / (2.0 + u);
+    let t2 = t * t;
+    let mut pow = t;
+    let mut sum = t;
+    let mut k = 1usize;
+    while k <= 16 {
+        pow *= t2;
+        sum += pow / ((2 * k + 1) as f64);
+        k += 1;
+    }
+    2.0 * sum
+}
+
+const fn build_flogsum_lut() -> [f32; FLOGSUM_LUT_LEN] {
+    let mut lut = [0.0f32; FLOGSUM_LUT_LEN];
+    let inv_scale = 1.0 / (FLOGSUM_SCALE as f64);
+    let mut i = 0usize;
+    while i < FLOGSUM_LUT_LEN {
+        let x = (i as f64) * inv_scale;
+        let val = const_ln_1p_unit_f64(const_exp_neg_f64(x));
+        lut[i] = val as f32;
+        i += 1;
+    }
+    lut
+}
+
+const FLOGSUM_LUT: [f32; FLOGSUM_LUT_LEN] = build_flogsum_lut();
+
+/// Internal `f64`-accumulator variant of `p7_flogsum` backed by the same 32 KB `const FLOGSUM_LUT`,
+/// preventing `f32` mantissa swamping across multi-input `M_k` trees and `M`-node `E`/`B` reductions.
 #[inline(always)]
-pub fn p7_flogsum(a: f32, b: f32) -> f32 {
-    let max = a.max(b);
-    let min = a.min(b);
-    if min == NEG_INF || (max - min) >= 15.7f32 {
+fn p7_flogsum_f64(a: f64, b: f64) -> f64 {
+    let (max, diff) = if a >= b { (a, a - b) } else { (b, b - a) };
+    if !(diff < (FLOGSUM_MAX_DIFF as f64)) {
         max
     } else {
-        max + ((min - max).exp()).ln_1p()
+        let scaled = diff * (FLOGSUM_SCALE as f64);
+        let idx = (scaled as usize) & (FLOGSUM_BINS - 1);
+        let frac = scaled - (idx as f64);
+        let y0 = FLOGSUM_LUT[idx] as f64;
+        let y1 = FLOGSUM_LUT[idx + 1] as f64;
+        max + (y0 + frac * (y1 - y0))
     }
+}
+
+/// Fast O(1) table-interpolated log-sum-exp (`p7_FLogsum(a, b) = ln(e^a + e^b)`),
+/// achieving `< 1e-6` nat precision (`~1.2e-7` max table error) across `|a - b| in [0, 16]`
+/// via 512-bin/nat linear interpolation and returning `max(a, b)` for `|a - b| >= 16`.
+#[inline(always)]
+pub fn p7_flogsum(a: f32, b: f32) -> f32 {
+    p7_flogsum_f64(a as f64, b as f64) as f32
 }
 
 /// Null1 background log-likelihood for sequence of length $L$:
@@ -259,15 +376,28 @@ pub fn esl_exp_logsurv(x: f32, tau: f32, lambda: f32) -> f64 {
     }
 }
 
+const fn build_p7_aa_index_lut() -> [u8; 256] {
+    let mut lut = [20u8; 256];
+    let mut i = 0usize;
+    while i < 20 {
+        let up = AA_ALPHABET[i];
+        let lo = up + 32;
+        lut[up as usize] = i as u8;
+        lut[lo as usize] = i as u8;
+        i += 1;
+    }
+    lut
+}
+
+const P7_AA_INDEX_LUT: [u8; 256] = build_p7_aa_index_lut();
+
 /// Convert an ASCII protein sequence into 1-indexed digital sequence `dsq[1..=L]` (`0..19` for `A..Y`, `20` for `X`).
 pub fn digitize_protein_seq(seq: &str) -> Vec<usize> {
     let mut dsq = Vec::with_capacity(seq.len() + 1);
     dsq.push(20); // 1-based dummy sentinel at index 0
     for b in seq.bytes() {
-        let u = b.to_ascii_uppercase();
-        if u.is_ascii_alphabetic() {
-            let idx = AA_ALPHABET.iter().position(|&c| c == u).unwrap_or(20);
-            dsq.push(idx);
+        if b.is_ascii_alphabetic() {
+            dsq.push(P7_AA_INDEX_LUT[b as usize] as usize);
         }
     }
     dsq
@@ -625,58 +755,77 @@ pub fn p7_gmsv(dsq: &[usize], l: usize, gm: &P7Profile) -> f32 {
 /// Stage 2B: Full Plan-7 Gapped Viterbi (`p7_GViterbi` in `generic_viterbi.c:48-126`).
 pub fn p7_gviterbi(dsq: &[usize], l: usize, gm: &P7Profile, gx: &mut P7Gmx) -> f32 {
     let m = gm.m;
-    gx.set_x(0, P7X_N, 0.0);
-    gx.set_x(0, P7X_B, gm.xsc[P7X_N][P7P_MOVE]);
-    gx.set_x(0, P7X_E, NEG_INF);
-    gx.set_x(0, P7X_C, NEG_INF);
-    gx.set_x(0, P7X_J, NEG_INF);
-    for k in 0..=m {
-        gx.set_mmx(0, k, NEG_INF);
-        gx.set_imx(0, k, NEG_INF);
-        gx.set_dmx(0, k, NEG_INF);
+    let stride = (m + 1) * 3;
+    {
+        let (dp0, x0) = gx.row_slices_mut(0);
+        dp0.fill(NEG_INF);
+        x0[P7X_N] = 0.0;
+        x0[P7X_B] = gm.xsc[P7X_N][P7P_MOVE];
+        x0[P7X_E] = NEG_INF;
+        x0[P7X_C] = NEG_INF;
+        x0[P7X_J] = NEG_INF;
     }
 
     for i in 1..=l {
         let sym = dsq[i];
-        gx.set_mmx(i, 0, NEG_INF);
-        gx.set_imx(i, 0, NEG_INF);
-        gx.set_dmx(i, 0, NEG_INF);
+        let ((prev_dp, prev_x), (curr_dp, curr_x)) = gx.split_prev_curr_rows(i);
+        curr_dp[0] = NEG_INF;
+        curr_dp[1] = NEG_INF;
+        curr_dp[2] = NEG_INF;
+
         let mut x_e = NEG_INF;
-        let b_prev = gx.x(i - 1, P7X_B);
+        let b_prev = prev_x[P7X_B];
+        let mut prev_m = prev_dp[0];
+        let mut prev_i = prev_dp[1];
+        let mut prev_d = prev_dp[2];
+        let mut curr_m_prev = NEG_INF;
+        let mut curr_d_prev = NEG_INF;
 
-        for k in 1..=m {
-            let tsc_prev = &gm.tsc[k - 1];
-            let m_sc = (gx.mmx(i - 1, k - 1) + tsc_prev[P7P_MM])
-                .max(gx.imx(i - 1, k - 1) + tsc_prev[P7P_IM])
-                .max(gx.dmx(i - 1, k - 1) + tsc_prev[P7P_DM])
+        for (((((p_cell, c_cell), tsc_prev), tsc_k), msc_k), isc_k) in prev_dp[3..stride]
+            .chunks_exact(3)
+            .zip(curr_dp[3..stride].chunks_exact_mut(3))
+            .zip(&gm.tsc[..m])
+            .zip(&gm.tsc[1..=m])
+            .zip(&gm.msc[1..=m])
+            .zip(&gm.isc[1..=m])
+        {
+            let next_prev_m = p_cell[0];
+            let next_prev_i = p_cell[1];
+            let next_prev_d = p_cell[2];
+
+            let m_sc = (prev_m + tsc_prev[P7P_MM])
+                .max(prev_i + tsc_prev[P7P_IM])
+                .max(prev_d + tsc_prev[P7P_DM])
                 .max(b_prev + tsc_prev[P7P_BM])
-                + gm.msc[k][sym];
-            gx.set_mmx(i, k, m_sc);
+                + msc_k[sym];
 
-            let tsc_k = &gm.tsc[k];
-            let i_sc = (gx.mmx(i - 1, k) + tsc_k[P7P_MI])
-                .max(gx.imx(i - 1, k) + tsc_k[P7P_II])
-                + gm.isc[k][sym];
-            gx.set_imx(i, k, i_sc);
+            let i_sc = (next_prev_m + tsc_k[P7P_MI])
+                .max(next_prev_i + tsc_k[P7P_II])
+                + isc_k[sym];
 
-            let d_sc = (gx.mmx(i, k - 1) + tsc_prev[P7P_MD])
-                .max(gx.dmx(i, k - 1) + tsc_prev[P7P_DD]);
-            gx.set_dmx(i, k, d_sc);
+            let d_sc = (curr_m_prev + tsc_prev[P7P_MD]).max(curr_d_prev + tsc_prev[P7P_DD]);
 
+            c_cell[0] = m_sc;
+            c_cell[1] = i_sc;
+            c_cell[2] = d_sc;
+
+            prev_m = next_prev_m;
+            prev_i = next_prev_i;
+            prev_d = next_prev_d;
+            curr_m_prev = m_sc;
+            curr_d_prev = d_sc;
             x_e = x_e.max(m_sc).max(d_sc);
         }
 
-        gx.set_x(i, P7X_E, x_e);
-        let x_j = (gx.x(i - 1, P7X_J) + gm.xsc[P7X_J][P7P_LOOP])
-            .max(x_e + gm.xsc[P7X_E][P7P_LOOP]);
-        let x_c = (gx.x(i - 1, P7X_C) + gm.xsc[P7X_C][P7P_LOOP])
-            .max(x_e + gm.xsc[P7X_E][P7P_MOVE]);
-        let x_n = gx.x(i - 1, P7X_N) + gm.xsc[P7X_N][P7P_LOOP];
+        curr_x[P7X_E] = x_e;
+        let x_j = (prev_x[P7X_J] + gm.xsc[P7X_J][P7P_LOOP]).max(x_e + gm.xsc[P7X_E][P7P_LOOP]);
+        let x_c = (prev_x[P7X_C] + gm.xsc[P7X_C][P7P_LOOP]).max(x_e + gm.xsc[P7X_E][P7P_MOVE]);
+        let x_n = prev_x[P7X_N] + gm.xsc[P7X_N][P7P_LOOP];
         let x_b = (x_n + gm.xsc[P7X_N][P7P_MOVE]).max(x_j + gm.xsc[P7X_J][P7P_MOVE]);
-        gx.set_x(i, P7X_J, x_j);
-        gx.set_x(i, P7X_C, x_c);
-        gx.set_x(i, P7X_N, x_n);
-        gx.set_x(i, P7X_B, x_b);
+        curr_x[P7X_J] = x_j;
+        curr_x[P7X_C] = x_c;
+        curr_x[P7X_N] = x_n;
+        curr_x[P7X_B] = x_b;
     }
 
     gx.x(l, P7X_C) + gm.xsc[P7X_C][P7P_MOVE]
@@ -685,182 +834,264 @@ pub fn p7_gviterbi(dsq: &[usize], l: usize, gm: &P7Profile, gx: &mut P7Gmx) -> f
 /// Stage 3A: Full Plan-7 Log-Space Forward Algorithm (`p7_GForward` in `generic_fwdback.c:55-133`).
 pub fn p7_gforward(dsq: &[usize], l: usize, gm: &P7Profile, gx: &mut P7Gmx) -> f32 {
     let m = gm.m;
-    gx.set_x(0, P7X_N, 0.0);
-    gx.set_x(0, P7X_B, gm.xsc[P7X_N][P7P_MOVE]);
-    gx.set_x(0, P7X_E, NEG_INF);
-    gx.set_x(0, P7X_C, NEG_INF);
-    gx.set_x(0, P7X_J, NEG_INF);
-    for k in 0..=m {
-        gx.set_mmx(0, k, NEG_INF);
-        gx.set_imx(0, k, NEG_INF);
-        gx.set_dmx(0, k, NEG_INF);
+    let stride = (m + 1) * 3;
+    let mut x_n_acc = 0.0f64;
+    let mut x_b_acc = gm.xsc[P7X_N][P7P_MOVE] as f64;
+    let mut x_j_acc = f64::NEG_INFINITY;
+    let mut x_c_acc = f64::NEG_INFINITY;
+    {
+        let (dp0, x0) = gx.row_slices_mut(0);
+        dp0.fill(NEG_INF);
+        x0[P7X_N] = 0.0;
+        x0[P7X_B] = gm.xsc[P7X_N][P7P_MOVE];
+        x0[P7X_E] = NEG_INF;
+        x0[P7X_C] = NEG_INF;
+        x0[P7X_J] = NEG_INF;
     }
 
     for i in 1..=l {
         let sym = dsq[i];
-        gx.set_mmx(i, 0, NEG_INF);
-        gx.set_imx(i, 0, NEG_INF);
-        gx.set_dmx(i, 0, NEG_INF);
-        let mut x_e = NEG_INF;
-        let b_prev = gx.x(i - 1, P7X_B);
+        let ((prev_dp, _prev_x), (curr_dp, curr_x)) = gx.split_prev_curr_rows(i);
+        curr_dp[0] = NEG_INF;
+        curr_dp[1] = NEG_INF;
+        curr_dp[2] = NEG_INF;
 
-        for k in 1..=m {
-            let tsc_prev = &gm.tsc[k - 1];
-            let m_sc = p7_flogsum(
-                p7_flogsum(
-                    gx.mmx(i - 1, k - 1) + tsc_prev[P7P_MM],
-                    gx.imx(i - 1, k - 1) + tsc_prev[P7P_IM],
+        let mut x_e = f64::NEG_INFINITY;
+        let b_prev = x_b_acc;
+        let mut prev_m = prev_dp[0] as f64;
+        let mut prev_i = prev_dp[1] as f64;
+        let mut prev_d = prev_dp[2] as f64;
+        let mut curr_m_prev = f64::NEG_INFINITY;
+        let mut curr_d_prev = f64::NEG_INFINITY;
+
+        for (((((p_cell, c_cell), tsc_prev), tsc_k), msc_k), isc_k) in prev_dp[3..stride]
+            .chunks_exact(3)
+            .zip(curr_dp[3..stride].chunks_exact_mut(3))
+            .zip(&gm.tsc[..m])
+            .zip(&gm.tsc[1..=m])
+            .zip(&gm.msc[1..=m])
+            .zip(&gm.isc[1..=m])
+        {
+            let next_prev_m = p_cell[0] as f64;
+            let next_prev_i = p_cell[1] as f64;
+            let next_prev_d = p_cell[2] as f64;
+
+            let m_sc_f64 = p7_flogsum_f64(
+                p7_flogsum_f64(
+                    prev_m + (tsc_prev[P7P_MM] as f64),
+                    prev_i + (tsc_prev[P7P_IM] as f64),
                 ),
-                p7_flogsum(
-                    b_prev + tsc_prev[P7P_BM],
-                    gx.dmx(i - 1, k - 1) + tsc_prev[P7P_DM],
+                p7_flogsum_f64(
+                    b_prev + (tsc_prev[P7P_BM] as f64),
+                    prev_d + (tsc_prev[P7P_DM] as f64),
                 ),
-            ) + gm.msc[k][sym];
-            gx.set_mmx(i, k, m_sc);
+            ) + (msc_k[sym] as f64);
 
-            let tsc_k = &gm.tsc[k];
-            let i_sc = p7_flogsum(
-                gx.mmx(i - 1, k) + tsc_k[P7P_MI],
-                gx.imx(i - 1, k) + tsc_k[P7P_II],
-            ) + gm.isc[k][sym];
-            gx.set_imx(i, k, i_sc);
+            let i_sc_f64 = p7_flogsum_f64(
+                next_prev_m + (tsc_k[P7P_MI] as f64),
+                next_prev_i + (tsc_k[P7P_II] as f64),
+            ) + (isc_k[sym] as f64);
 
-            let d_sc = p7_flogsum(
-                gx.mmx(i, k - 1) + tsc_prev[P7P_MD],
-                gx.dmx(i, k - 1) + tsc_prev[P7P_DD],
+            let d_sc_f64 = p7_flogsum_f64(
+                curr_m_prev + (tsc_prev[P7P_MD] as f64),
+                curr_d_prev + (tsc_prev[P7P_DD] as f64),
             );
-            gx.set_dmx(i, k, d_sc);
+
+            let m_sc = m_sc_f64 as f32;
+            let i_sc = i_sc_f64 as f32;
+            let d_sc = d_sc_f64 as f32;
+            c_cell[0] = m_sc;
+            c_cell[1] = i_sc;
+            c_cell[2] = d_sc;
+
+            prev_m = next_prev_m;
+            prev_i = next_prev_i;
+            prev_d = next_prev_d;
+            curr_m_prev = m_sc as f64;
+            curr_d_prev = d_sc as f64;
 
             // Local exit: every M_k (k>=1) and D_k (k>=2; D_1 is -inf) exits to E with weight 0.0
-            x_e = p7_flogsum(x_e, p7_flogsum(m_sc, d_sc));
+            x_e = p7_flogsum_f64(x_e, p7_flogsum_f64(m_sc as f64, d_sc as f64));
         }
 
-        gx.set_x(i, P7X_E, x_e);
-        let x_j = p7_flogsum(
-            gx.x(i - 1, P7X_J) + gm.xsc[P7X_J][P7P_LOOP],
-            x_e + gm.xsc[P7X_E][P7P_LOOP],
+        curr_x[P7X_E] = x_e as f32;
+        x_j_acc = p7_flogsum_f64(
+            x_j_acc + (gm.xsc[P7X_J][P7P_LOOP] as f64),
+            x_e + (gm.xsc[P7X_E][P7P_LOOP] as f64),
         );
-        let x_c = p7_flogsum(
-            gx.x(i - 1, P7X_C) + gm.xsc[P7X_C][P7P_LOOP],
-            x_e + gm.xsc[P7X_E][P7P_MOVE],
+        x_c_acc = p7_flogsum_f64(
+            x_c_acc + (gm.xsc[P7X_C][P7P_LOOP] as f64),
+            x_e + (gm.xsc[P7X_E][P7P_MOVE] as f64),
         );
-        let x_n = gx.x(i - 1, P7X_N) + gm.xsc[P7X_N][P7P_LOOP];
-        let x_b = p7_flogsum(
-            x_n + gm.xsc[P7X_N][P7P_MOVE],
-            x_j + gm.xsc[P7X_J][P7P_MOVE],
+        x_n_acc += gm.xsc[P7X_N][P7P_LOOP] as f64;
+        x_b_acc = p7_flogsum_f64(
+            x_n_acc + (gm.xsc[P7X_N][P7P_MOVE] as f64),
+            x_j_acc + (gm.xsc[P7X_J][P7P_MOVE] as f64),
         );
-        gx.set_x(i, P7X_J, x_j);
-        gx.set_x(i, P7X_C, x_c);
-        gx.set_x(i, P7X_N, x_n);
-        gx.set_x(i, P7X_B, x_b);
+        curr_x[P7X_J] = x_j_acc as f32;
+        curr_x[P7X_C] = x_c_acc as f32;
+        curr_x[P7X_N] = x_n_acc as f32;
+        curr_x[P7X_B] = x_b_acc as f32;
     }
 
-    gx.x(l, P7X_C) + gm.xsc[P7X_C][P7P_MOVE]
+    (x_c_acc + (gm.xsc[P7X_C][P7P_MOVE] as f64)) as f32
 }
 
 /// Stage 3B: Full Plan-7 Log-Space Backward Algorithm (`p7_GBackward` in `generic_fwdback.c:160-245`).
 pub fn p7_gbackward(dsq: &[usize], l: usize, gm: &P7Profile, bck: &mut P7Gmx) -> f32 {
     let m = gm.m;
+    let stride = (m + 1) * 3;
+    let mut j_next_acc = f64::NEG_INFINITY;
+    let mut c_next_acc = gm.xsc[P7X_C][P7P_MOVE] as f64;
+    let mut n_next_acc = f64::NEG_INFINITY;
+
     // Row i = L initialization
-    bck.set_x(l, P7X_J, NEG_INF);
-    bck.set_x(l, P7X_B, NEG_INF);
-    bck.set_x(l, P7X_N, NEG_INF);
-    bck.set_x(l, P7X_C, gm.xsc[P7X_C][P7P_MOVE]);
-    bck.set_x(l, P7X_E, bck.x(l, P7X_C) + gm.xsc[P7X_E][P7P_MOVE]);
+    {
+        let (dp_l, x_l) = bck.row_slices_mut(l);
+        x_l[P7X_J] = NEG_INF;
+        x_l[P7X_B] = NEG_INF;
+        x_l[P7X_N] = NEG_INF;
+        x_l[P7X_C] = gm.xsc[P7X_C][P7P_MOVE];
+        let x_e_l_f64 = c_next_acc + (gm.xsc[P7X_E][P7P_MOVE] as f64);
+        let x_e_l = x_e_l_f64 as f32;
+        x_l[P7X_E] = x_e_l;
 
-    bck.set_mmx(l, m, bck.x(l, P7X_E));
-    bck.set_imx(l, m, NEG_INF);
-    bck.set_dmx(l, m, bck.x(l, P7X_E));
-    bck.set_mmx(l, 0, NEG_INF);
-    bck.set_imx(l, 0, NEG_INF);
-    bck.set_dmx(l, 0, NEG_INF);
+        dp_l[0] = NEG_INF;
+        dp_l[1] = NEG_INF;
+        dp_l[2] = NEG_INF;
+        if m >= 1 {
+            let m_off = m * 3;
+            dp_l[m_off] = x_e_l;
+            dp_l[m_off + 1] = NEG_INF;
+            dp_l[m_off + 2] = x_e_l;
 
-    let x_e_l = bck.x(l, P7X_E);
-    for k in (1..m).rev() {
-        let m_sc = p7_flogsum(x_e_l, bck.dmx(l, k + 1) + gm.tsc[k][P7P_MD]);
-        let d_sc = p7_flogsum(x_e_l, bck.dmx(l, k + 1) + gm.tsc[k][P7P_DD]);
-        bck.set_mmx(l, k, m_sc);
-        bck.set_imx(l, k, NEG_INF);
-        bck.set_dmx(l, k, d_sc);
+            let mut d_next = x_e_l_f64;
+            for (cell_k, tsc_k) in dp_l[3..m_off]
+                .chunks_exact_mut(3)
+                .rev()
+                .zip(gm.tsc[1..m].iter().rev())
+            {
+                let m_sc = p7_flogsum_f64(x_e_l_f64, d_next + (tsc_k[P7P_MD] as f64)) as f32;
+                let d_sc = p7_flogsum_f64(x_e_l_f64, d_next + (tsc_k[P7P_DD] as f64)) as f32;
+                cell_k[0] = m_sc;
+                cell_k[1] = NEG_INF;
+                cell_k[2] = d_sc;
+                d_next = d_sc as f64;
+            }
+        }
     }
 
     // Main recursion: i = L-1 down to 1
     for i in (1..l).rev() {
         let sym_next = dsq[i + 1];
-        let mut b_val = NEG_INF;
-        for k in 1..=m {
-            b_val = p7_flogsum(
-                b_val,
-                bck.mmx(i + 1, k) + gm.tsc[k - 1][P7P_BM] + gm.msc[k][sym_next],
+        let ((curr_dp, curr_x), (next_dp, _next_x)) = bck.split_prev_curr_rows(i + 1);
+
+        let mut b_val_acc = f64::NEG_INFINITY;
+        for ((next_cell, tsc_km1), msc_k) in next_dp[3..stride]
+            .chunks_exact(3)
+            .zip(&gm.tsc[..m])
+            .zip(&gm.msc[1..=m])
+        {
+            b_val_acc = p7_flogsum_f64(
+                b_val_acc,
+                (next_cell[0] as f64) + (tsc_km1[P7P_BM] as f64) + (msc_k[sym_next] as f64),
             );
         }
-        bck.set_x(i, P7X_B, b_val);
-        let j_val = p7_flogsum(
-            bck.x(i + 1, P7X_J) + gm.xsc[P7X_J][P7P_LOOP],
-            b_val + gm.xsc[P7X_J][P7P_MOVE],
-        );
-        bck.set_x(i, P7X_J, j_val);
-        let c_val = bck.x(i + 1, P7X_C) + gm.xsc[P7X_C][P7P_LOOP];
-        bck.set_x(i, P7X_C, c_val);
-        let e_val = p7_flogsum(
-            j_val + gm.xsc[P7X_E][P7P_LOOP],
-            c_val + gm.xsc[P7X_E][P7P_MOVE],
-        );
-        bck.set_x(i, P7X_E, e_val);
-        let n_val = p7_flogsum(
-            bck.x(i + 1, P7X_N) + gm.xsc[P7X_N][P7P_LOOP],
-            b_val + gm.xsc[P7X_N][P7P_MOVE],
-        );
-        bck.set_x(i, P7X_N, n_val);
 
-        bck.set_mmx(i, m, e_val);
-        bck.set_imx(i, m, NEG_INF);
-        bck.set_dmx(i, m, e_val);
-        bck.set_mmx(i, 0, NEG_INF);
-        bck.set_imx(i, 0, NEG_INF);
-        bck.set_dmx(i, 0, NEG_INF);
+        curr_x[P7X_B] = b_val_acc as f32;
+        j_next_acc = p7_flogsum_f64(
+            j_next_acc + (gm.xsc[P7X_J][P7P_LOOP] as f64),
+            b_val_acc + (gm.xsc[P7X_J][P7P_MOVE] as f64),
+        );
+        curr_x[P7X_J] = j_next_acc as f32;
+        c_next_acc += gm.xsc[P7X_C][P7P_LOOP] as f64;
+        curr_x[P7X_C] = c_next_acc as f32;
+        let e_val_f64 = p7_flogsum_f64(
+            j_next_acc + (gm.xsc[P7X_E][P7P_LOOP] as f64),
+            c_next_acc + (gm.xsc[P7X_E][P7P_MOVE] as f64),
+        );
+        let e_val = e_val_f64 as f32;
+        curr_x[P7X_E] = e_val;
+        n_next_acc = p7_flogsum_f64(
+            n_next_acc + (gm.xsc[P7X_N][P7P_LOOP] as f64),
+            b_val_acc + (gm.xsc[P7X_N][P7P_MOVE] as f64),
+        );
+        curr_x[P7X_N] = n_next_acc as f32;
 
-        for k in (1..m).rev() {
-            let m_next = bck.mmx(i + 1, k + 1) + gm.msc[k + 1][sym_next];
-            let i_next = bck.imx(i + 1, k) + gm.isc[k][sym_next];
-            let d_curr = bck.dmx(i, k + 1);
-            let tsc_k = &gm.tsc[k];
+        curr_dp[0] = NEG_INF;
+        curr_dp[1] = NEG_INF;
+        curr_dp[2] = NEG_INF;
+        if m >= 1 {
+            let m_off = m * 3;
+            curr_dp[m_off] = e_val;
+            curr_dp[m_off + 1] = NEG_INF;
+            curr_dp[m_off + 2] = e_val;
 
-            let m_sc = p7_flogsum(
-                p7_flogsum(m_next + tsc_k[P7P_MM], i_next + tsc_k[P7P_MI]),
-                p7_flogsum(e_val, d_curr + tsc_k[P7P_MD]),
-            );
-            let i_sc = p7_flogsum(m_next + tsc_k[P7P_IM], i_next + tsc_k[P7P_II]);
-            let d_sc = p7_flogsum(
-                m_next + tsc_k[P7P_DM],
-                p7_flogsum(e_val, d_curr + tsc_k[P7P_DD]),
-            );
-            bck.set_mmx(i, k, m_sc);
-            bck.set_imx(i, k, i_sc);
-            bck.set_dmx(i, k, d_sc);
+            let mut d_curr = e_val_f64;
+            let mut next_m_kp1 = next_dp[m_off] as f64;
+            for ((((curr_cell, next_cell), tsc_k), msc_kp1), isc_k) in curr_dp[3..m_off]
+                .chunks_exact_mut(3)
+                .rev()
+                .zip(next_dp[3..m_off].chunks_exact(3).rev())
+                .zip(gm.tsc[1..m].iter().rev())
+                .zip(gm.msc[2..=m].iter().rev())
+                .zip(gm.isc[1..m].iter().rev())
+            {
+                let m_next = next_m_kp1 + (msc_kp1[sym_next] as f64);
+                let i_next = (next_cell[1] as f64) + (isc_k[sym_next] as f64);
+
+                let m_sc = p7_flogsum_f64(
+                    p7_flogsum_f64(m_next + (tsc_k[P7P_MM] as f64), i_next + (tsc_k[P7P_MI] as f64)),
+                    p7_flogsum_f64(e_val_f64, d_curr + (tsc_k[P7P_MD] as f64)),
+                ) as f32;
+                let i_sc = p7_flogsum_f64(
+                    m_next + (tsc_k[P7P_IM] as f64),
+                    i_next + (tsc_k[P7P_II] as f64),
+                ) as f32;
+                let d_sc = p7_flogsum_f64(
+                    m_next + (tsc_k[P7P_DM] as f64),
+                    p7_flogsum_f64(e_val_f64, d_curr + (tsc_k[P7P_DD] as f64)),
+                ) as f32;
+
+                curr_cell[0] = m_sc;
+                curr_cell[1] = i_sc;
+                curr_cell[2] = d_sc;
+
+                d_curr = d_sc as f64;
+                next_m_kp1 = next_cell[0] as f64;
+            }
         }
     }
 
     // Row i = 0 termination
+    if l == 0 {
+        let (dp0, x0) = bck.row_slices_mut(0);
+        dp0.fill(NEG_INF);
+        return x0[P7X_N];
+    }
     let sym1 = dsq[1];
-    let mut b0 = NEG_INF;
-    for k in 1..=m {
-        b0 = p7_flogsum(b0, bck.mmx(1, k) + gm.tsc[k - 1][P7P_BM] + gm.msc[k][sym1]);
+    let ((dp0, x0), (dp1, _x1)) = bck.split_prev_curr_rows(1);
+    let mut b0_acc = f64::NEG_INFINITY;
+    for ((cell1, tsc_km1), msc_k) in dp1[3..stride]
+        .chunks_exact(3)
+        .zip(&gm.tsc[..m])
+        .zip(&gm.msc[1..=m])
+    {
+        b0_acc = p7_flogsum_f64(
+            b0_acc,
+            (cell1[0] as f64) + (tsc_km1[P7P_BM] as f64) + (msc_k[sym1] as f64),
+        );
     }
-    bck.set_x(0, P7X_B, b0);
-    bck.set_x(0, P7X_J, NEG_INF);
-    bck.set_x(0, P7X_C, NEG_INF);
-    bck.set_x(0, P7X_E, NEG_INF);
-    let n0 = p7_flogsum(
-        bck.x(1, P7X_N) + gm.xsc[P7X_N][P7P_LOOP],
-        b0 + gm.xsc[P7X_N][P7P_MOVE],
-    );
-    bck.set_x(0, P7X_N, n0);
-    for k in 0..=m {
-        bck.set_mmx(0, k, NEG_INF);
-        bck.set_imx(0, k, NEG_INF);
-        bck.set_dmx(0, k, NEG_INF);
-    }
+    x0[P7X_B] = b0_acc as f32;
+    x0[P7X_J] = NEG_INF;
+    x0[P7X_C] = NEG_INF;
+    x0[P7X_E] = NEG_INF;
+    let n0 = p7_flogsum_f64(
+        n_next_acc + (gm.xsc[P7X_N][P7P_LOOP] as f64),
+        b0_acc + (gm.xsc[P7X_N][P7P_MOVE] as f64),
+    ) as f32;
+    x0[P7X_N] = n0;
+    dp0.fill(NEG_INF);
     n0
 }
 
@@ -868,57 +1099,62 @@ pub fn p7_gbackward(dsq: &[usize], l: usize, gm: &P7Profile, bck: &mut P7Gmx) ->
 pub fn p7_gdecoding(gm: &P7Profile, fwd: &P7Gmx, bck: &P7Gmx) -> P7Gmx {
     let m = gm.m;
     let l = fwd.l;
+    let stride = (m + 1) * 3;
     let mut pp = P7Gmx::new(m, l);
     let overall_sc = fwd.x(l, P7X_C) + gm.xsc[P7X_C][P7P_MOVE];
 
-    for k in 0..=m {
-        pp.set_mmx(0, k, 0.0);
-        pp.set_imx(0, k, 0.0);
-        pp.set_dmx(0, k, 0.0);
-    }
-    for s in 0..P7X_NSPECIAL {
-        pp.set_x(0, s, 0.0);
+    {
+        let (pp_dp0, pp_x0) = pp.row_slices_mut(0);
+        pp_dp0.fill(0.0);
+        pp_x0.fill(0.0);
     }
 
     for i in 1..=l {
-        let mut denom = 0.0f32;
-        pp.set_mmx(i, 0, 0.0);
-        pp.set_imx(i, 0, 0.0);
-        pp.set_dmx(i, 0, 0.0);
+        let (_, fwd_x_prev) = fwd.row_slices(i - 1);
+        let (fwd_dp, fwd_x) = fwd.row_slices(i);
+        let (bck_dp, bck_x) = bck.row_slices(i);
+        let (pp_dp, pp_x) = pp.row_slices_mut(i);
 
-        for k in 1..=m {
-            let m_p = (fwd.mmx(i, k) + bck.mmx(i, k) - overall_sc).exp();
-            let i_p = (fwd.imx(i, k) + bck.imx(i, k) - overall_sc).exp();
-            let d_p = (fwd.dmx(i, k) + bck.dmx(i, k) - overall_sc).exp();
-            pp.set_mmx(i, k, m_p);
-            pp.set_imx(i, k, i_p);
-            pp.set_dmx(i, k, d_p);
+        pp_dp[0] = 0.0;
+        pp_dp[1] = 0.0;
+        pp_dp[2] = 0.0;
+
+        let mut denom = 0.0f32;
+        for ((f_cell, b_cell), p_cell) in fwd_dp[3..stride]
+            .chunks_exact(3)
+            .zip(bck_dp[3..stride].chunks_exact(3))
+            .zip(pp_dp[3..stride].chunks_exact_mut(3))
+        {
+            let m_p = (f_cell[0] + b_cell[0] - overall_sc).exp();
+            let i_p = (f_cell[1] + b_cell[1] - overall_sc).exp();
+            let d_p = (f_cell[2] + b_cell[2] - overall_sc).exp();
+            p_cell[0] = m_p;
+            p_cell[1] = i_p;
+            p_cell[2] = d_p;
             denom += m_p + i_p;
         }
 
-        let e_p = (fwd.x(i, P7X_E) + bck.x(i, P7X_E) - overall_sc).exp();
-        let n_p = (fwd.x(i - 1, P7X_N) + bck.x(i, P7X_N) + gm.xsc[P7X_N][P7P_LOOP] - overall_sc).exp();
-        let j_p = (fwd.x(i - 1, P7X_J) + bck.x(i, P7X_J) + gm.xsc[P7X_J][P7P_LOOP] - overall_sc).exp();
-        let b_p = (fwd.x(i, P7X_B) + bck.x(i, P7X_B) - overall_sc).exp();
-        let c_p = (fwd.x(i - 1, P7X_C) + bck.x(i, P7X_C) + gm.xsc[P7X_C][P7P_LOOP] - overall_sc).exp();
+        let e_p = (fwd_x[P7X_E] + bck_x[P7X_E] - overall_sc).exp();
+        let n_p = (fwd_x_prev[P7X_N] + bck_x[P7X_N] + gm.xsc[P7X_N][P7P_LOOP] - overall_sc).exp();
+        let j_p = (fwd_x_prev[P7X_J] + bck_x[P7X_J] + gm.xsc[P7X_J][P7P_LOOP] - overall_sc).exp();
+        let b_p = (fwd_x[P7X_B] + bck_x[P7X_B] - overall_sc).exp();
+        let c_p = (fwd_x_prev[P7X_C] + bck_x[P7X_C] + gm.xsc[P7X_C][P7P_LOOP] - overall_sc).exp();
 
-        pp.set_x(i, P7X_E, e_p);
-        pp.set_x(i, P7X_N, n_p);
-        pp.set_x(i, P7X_J, j_p);
-        pp.set_x(i, P7X_B, b_p);
-        pp.set_x(i, P7X_C, c_p);
+        pp_x[P7X_E] = e_p;
+        pp_x[P7X_N] = n_p;
+        pp_x[P7X_J] = j_p;
+        pp_x[P7X_B] = b_p;
+        pp_x[P7X_C] = c_p;
         denom += n_p + j_p + c_p;
 
         if denom > 0.0 {
             let inv = 1.0 / denom;
-            for k in 1..=m {
-                pp.set_mmx(i, k, pp.mmx(i, k) * inv);
-                pp.set_imx(i, k, pp.imx(i, k) * inv);
-                pp.set_dmx(i, k, pp.dmx(i, k) * inv);
+            for val in &mut pp_dp[3..stride] {
+                *val *= inv;
             }
-            pp.set_x(i, P7X_N, n_p * inv);
-            pp.set_x(i, P7X_J, j_p * inv);
-            pp.set_x(i, P7X_C, c_p * inv);
+            pp_x[P7X_N] = n_p * inv;
+            pp_x[P7X_J] = j_p * inv;
+            pp_x[P7X_C] = c_p * inv;
         }
     }
     pp
@@ -969,54 +1205,76 @@ pub fn p7_goptimal_accuracy_and_trace(
 ) -> OptimalAccuracyAlignment {
     let m = gm.m;
     let l = pp.l;
+    let stride = (m + 1) * 3;
     let mut gx = P7Gmx::new(m, l);
 
-    gx.set_x(0, P7X_N, 0.0);
-    gx.set_x(0, P7X_B, 0.0);
-    gx.set_x(0, P7X_E, NEG_INF);
-    gx.set_x(0, P7X_C, NEG_INF);
-    gx.set_x(0, P7X_J, NEG_INF);
-    for k in 0..=m {
-        gx.set_mmx(0, k, NEG_INF);
-        gx.set_imx(0, k, NEG_INF);
-        gx.set_dmx(0, k, NEG_INF);
+    {
+        let (dp0, x0) = gx.row_slices_mut(0);
+        dp0.fill(NEG_INF);
+        x0[P7X_N] = 0.0;
+        x0[P7X_B] = 0.0;
+        x0[P7X_E] = NEG_INF;
+        x0[P7X_C] = NEG_INF;
+        x0[P7X_J] = NEG_INF;
     }
 
     for i in 1..=l {
-        gx.set_mmx(i, 0, NEG_INF);
-        gx.set_imx(i, 0, NEG_INF);
-        gx.set_dmx(i, 0, NEG_INF);
+        let ((prev_dp, prev_x), (curr_dp, curr_x)) = gx.split_prev_curr_rows(i);
+        let (pp_dp, pp_x) = pp.row_slices(i);
+        curr_dp[0] = NEG_INF;
+        curr_dp[1] = NEG_INF;
+        curr_dp[2] = NEG_INF;
+
         let mut x_e = NEG_INF;
-        let b_prev = gx.x(i - 1, P7X_B);
+        let b_prev = prev_x[P7X_B];
+        let mut prev_m = prev_dp[0];
+        let mut prev_i = prev_dp[1];
+        let mut prev_d = prev_dp[2];
+        let mut curr_m_prev = NEG_INF;
+        let mut curr_d_prev = NEG_INF;
 
-        for k in 1..=m {
-            let tsc_prev = &gm.tsc[k - 1];
-            let m_from_m = if tsc_prev[P7P_MM] == NEG_INF { NEG_INF } else { gx.mmx(i - 1, k - 1) };
-            let m_from_i = if tsc_prev[P7P_IM] == NEG_INF { NEG_INF } else { gx.imx(i - 1, k - 1) };
-            let m_from_d = if tsc_prev[P7P_DM] == NEG_INF { NEG_INF } else { gx.dmx(i - 1, k - 1) };
+        for ((((p_cell, c_cell), pp_cell), tsc_prev), tsc_k) in prev_dp[3..stride]
+            .chunks_exact(3)
+            .zip(curr_dp[3..stride].chunks_exact_mut(3))
+            .zip(pp_dp[3..stride].chunks_exact(3))
+            .zip(&gm.tsc[..m])
+            .zip(&gm.tsc[1..=m])
+        {
+            let next_prev_m = p_cell[0];
+            let next_prev_i = p_cell[1];
+            let next_prev_d = p_cell[2];
+
+            let m_from_m = if tsc_prev[P7P_MM] == NEG_INF { NEG_INF } else { prev_m };
+            let m_from_i = if tsc_prev[P7P_IM] == NEG_INF { NEG_INF } else { prev_i };
+            let m_from_d = if tsc_prev[P7P_DM] == NEG_INF { NEG_INF } else { prev_d };
             let m_from_b = if tsc_prev[P7P_BM] == NEG_INF { NEG_INF } else { b_prev };
-            let m_sc = pp.mmx(i, k) + m_from_m.max(m_from_i).max(m_from_d).max(m_from_b);
-            gx.set_mmx(i, k, m_sc);
+            let m_sc = pp_cell[0] + m_from_m.max(m_from_i).max(m_from_d).max(m_from_b);
 
-            let tsc_k = &gm.tsc[k];
-            let i_from_m = if tsc_k[P7P_MI] == NEG_INF { NEG_INF } else { gx.mmx(i - 1, k) };
-            let i_from_i = if tsc_k[P7P_II] == NEG_INF { NEG_INF } else { gx.imx(i - 1, k) };
-            let i_sc = pp.imx(i, k) + i_from_m.max(i_from_i);
-            gx.set_imx(i, k, i_sc);
+            let i_from_m = if tsc_k[P7P_MI] == NEG_INF { NEG_INF } else { next_prev_m };
+            let i_from_i = if tsc_k[P7P_II] == NEG_INF { NEG_INF } else { next_prev_i };
+            let i_sc = pp_cell[1] + i_from_m.max(i_from_i);
 
-            let d_from_m = if tsc_prev[P7P_MD] == NEG_INF { NEG_INF } else { gx.mmx(i, k - 1) };
-            let d_from_d = if tsc_prev[P7P_DD] == NEG_INF { NEG_INF } else { gx.dmx(i, k - 1) };
+            let d_from_m = if tsc_prev[P7P_MD] == NEG_INF { NEG_INF } else { curr_m_prev };
+            let d_from_d = if tsc_prev[P7P_DD] == NEG_INF { NEG_INF } else { curr_d_prev };
             let d_sc = d_from_m.max(d_from_d);
-            gx.set_dmx(i, k, d_sc);
 
+            c_cell[0] = m_sc;
+            c_cell[1] = i_sc;
+            c_cell[2] = d_sc;
+
+            prev_m = next_prev_m;
+            prev_i = next_prev_i;
+            prev_d = next_prev_d;
+            curr_m_prev = m_sc;
+            curr_d_prev = d_sc;
             x_e = x_e.max(m_sc).max(d_sc);
         }
 
-        gx.set_x(i, P7X_E, x_e);
+        curr_x[P7X_E] = x_e;
         let j_loop = if gm.xsc[P7X_J][P7P_LOOP] == NEG_INF {
             NEG_INF
         } else {
-            gx.x(i - 1, P7X_J) + pp.x(i, P7X_J)
+            prev_x[P7X_J] + pp_x[P7X_J]
         };
         let j_from_e = if gm.xsc[P7X_E][P7P_LOOP] == NEG_INF {
             NEG_INF
@@ -1028,7 +1286,7 @@ pub fn p7_goptimal_accuracy_and_trace(
         let c_loop = if gm.xsc[P7X_C][P7P_LOOP] == NEG_INF {
             NEG_INF
         } else {
-            gx.x(i - 1, P7X_C) + pp.x(i, P7X_C)
+            prev_x[P7X_C] + pp_x[P7X_C]
         };
         let c_from_e = if gm.xsc[P7X_E][P7P_MOVE] == NEG_INF {
             NEG_INF
@@ -1040,16 +1298,16 @@ pub fn p7_goptimal_accuracy_and_trace(
         let x_n = if gm.xsc[P7X_N][P7P_LOOP] == NEG_INF {
             NEG_INF
         } else {
-            gx.x(i - 1, P7X_N) + pp.x(i, P7X_N)
+            prev_x[P7X_N] + pp_x[P7X_N]
         };
         let b_from_n = if gm.xsc[P7X_N][P7P_MOVE] == NEG_INF { NEG_INF } else { x_n };
         let b_from_j = if gm.xsc[P7X_J][P7P_MOVE] == NEG_INF { NEG_INF } else { x_j };
         let x_b = b_from_n.max(b_from_j);
 
-        gx.set_x(i, P7X_J, x_j);
-        gx.set_x(i, P7X_C, x_c);
-        gx.set_x(i, P7X_N, x_n);
-        gx.set_x(i, P7X_B, x_b);
+        curr_x[P7X_J] = x_j;
+        curr_x[P7X_C] = x_c;
+        curr_x[P7X_N] = x_n;
+        curr_x[P7X_B] = x_b;
     }
 
     let oasc = gx.x(l, P7X_C);
@@ -1293,6 +1551,7 @@ fn posterior_prob_to_char(p: f32) -> char {
 pub fn p7_gnull2_by_expectation(gm: &P7Profile, pp: &P7Gmx) -> [f32; 21] {
     let m = gm.m;
     let l = pp.l;
+    let stride = (m + 1) * 3;
     let lf = (l.max(1)) as f32;
     let mut m_exp = vec![0.0f32; m + 1];
     let mut i_exp = vec![0.0f32; m + 1];
@@ -1301,13 +1560,18 @@ pub fn p7_gnull2_by_expectation(gm: &P7Profile, pp: &P7Gmx) -> [f32; 21] {
     let mut x_c = 0.0f32;
 
     for i in 1..=l {
-        for k in 1..=m {
-            m_exp[k] += pp.mmx(i, k);
-            i_exp[k] += pp.imx(i, k);
+        let (pp_dp, pp_x) = pp.row_slices(i);
+        for ((p_cell, me), ie) in pp_dp[3..stride]
+            .chunks_exact(3)
+            .zip(&mut m_exp[1..=m])
+            .zip(&mut i_exp[1..=m])
+        {
+            *me += p_cell[0];
+            *ie += p_cell[1];
         }
-        x_n += pp.x(i, P7X_N);
-        x_j += pp.x(i, P7X_J);
-        x_c += pp.x(i, P7X_C);
+        x_n += pp_x[P7X_N];
+        x_j += pp_x[P7X_J];
+        x_c += pp_x[P7X_C];
     }
 
     for k in 1..=m {
@@ -1629,9 +1893,9 @@ pub fn build_native_plan7_from_msa(
         let mut counts = [0usize; 21];
         let mut r_types = 0usize;
         for (_, seq) in msa {
-            let b = seq.as_bytes().get(col).copied().unwrap_or(b'-').to_ascii_uppercase();
+            let b = seq.as_bytes().get(col).copied().unwrap_or(b'-');
             if b.is_ascii_alphabetic() {
-                let idx = AA_ALPHABET.iter().position(|&c| c == b).unwrap_or(20);
+                let idx = P7_AA_INDEX_LUT[b as usize] as usize;
                 if counts[idx] == 0 {
                     r_types += 1;
                 }
@@ -1640,9 +1904,9 @@ pub fn build_native_plan7_from_msa(
         }
         if r_types > 0 {
             for (s_idx, (_, seq)) in msa.iter().enumerate() {
-                let b = seq.as_bytes().get(col).copied().unwrap_or(b'-').to_ascii_uppercase();
+                let b = seq.as_bytes().get(col).copied().unwrap_or(b'-');
                 if b.is_ascii_alphabetic() {
-                    let idx = AA_ALPHABET.iter().position(|&c| c == b).unwrap_or(20);
+                    let idx = P7_AA_INDEX_LUT[b as usize] as usize;
                     weights[s_idx] += 1.0 / ((r_types * counts[idx]) as f32);
                 }
             }
@@ -1688,8 +1952,9 @@ pub fn build_native_plan7_from_msa(
         let col = map[k] - 1;
         let mut col_counts = [0.0f32; 20];
         for (s_idx, (_, seq)) in msa.iter().enumerate() {
-            let b = seq.as_bytes().get(col).copied().unwrap_or(b'-').to_ascii_uppercase();
-            if let Some(idx) = AA_ALPHABET.iter().position(|&c| c == b) {
+            let b = seq.as_bytes().get(col).copied().unwrap_or(b'-');
+            let idx = P7_AA_INDEX_LUT[b as usize] as usize;
+            if idx < 20 {
                 col_counts[idx] += weights[s_idx];
             }
         }
@@ -2626,4 +2891,207 @@ pub fn run_profile_hmm_vs_hmmer3_calibration(
     fs::write(out_path, json).map_err(|e| e.to_string())?;
 
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[inline]
+    fn exact_flogsum_f64(a: f32, b: f32) -> f64 {
+        let af = a as f64;
+        let bf = b as f64;
+        let max = af.max(bf);
+        let min = af.min(bf);
+        if min.is_infinite() && min.is_sign_negative() {
+            max
+        } else {
+            max + ((min - max).exp()).ln_1p()
+        }
+    }
+
+    #[test]
+    fn test_p7_flogsum_lut_sub_micro_nat_precision_and_identities() {
+        // Identities with NEG_INF and large separations x >= 16
+        assert_eq!(p7_flogsum(NEG_INF, NEG_INF), NEG_INF);
+        assert_eq!(p7_flogsum(3.25, NEG_INF), 3.25);
+        assert_eq!(p7_flogsum(NEG_INF, -4.5), -4.5);
+        assert_eq!(p7_flogsum(10.0, -6.0), 10.0); // diff == 16.0 -> max(a, b)
+        assert_eq!(p7_flogsum(-25.0, -2.0), -2.0); // diff == 23.0 -> max(a, b)
+
+        // Fine sweep across x in [0, 16] (including mid-bin fractional offsets) verifying < 1e-6 nat error
+        let bases = [0.0f32, -1.75, 2.5, -0.375, 1.125];
+        for &base in &bases {
+            for step in 0..=32_000usize {
+                let diff = (step as f32) * (16.5 / 32_000.0);
+                let a = base;
+                let b = base - diff;
+                let approx_ab = p7_flogsum(a, b);
+                let approx_ba = p7_flogsum(b, a);
+                assert_eq!(approx_ab, approx_ba, "p7_flogsum must be strictly symmetric");
+
+                let exact = exact_flogsum_f64(a, b);
+                let err = ((approx_ab as f64) - exact).abs();
+                assert!(
+                    err < 1e-6,
+                    "p7_flogsum({a}, {b}) error {err:e} >= 1e-6 (approx={approx_ab}, exact={exact})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_p7gmx_row_slices_and_split_prev_curr_rows_consistency() {
+        let m = 12usize;
+        let l = 8usize;
+        let mut gx = P7Gmx::new(m, l);
+
+        for i in 0..=l {
+            for k in 0..=m {
+                gx.set_mmx(i, k, (i * 100 + k) as f32);
+                gx.set_imx(i, k, -((i * 100 + k) as f32));
+                gx.set_dmx(i, k, (i * 10 + k) as f32 + 0.5);
+            }
+            for s in 0..P7X_NSPECIAL {
+                gx.set_x(i, s, (i * 10 + s) as f32);
+            }
+        }
+
+        for i in 1..=l {
+            let ((prev_dp, prev_x), (curr_dp, curr_x)) = gx.split_prev_curr_rows(i);
+            assert_eq!(prev_dp.len(), (m + 1) * 3);
+            assert_eq!(curr_dp.len(), (m + 1) * 3);
+            for k in 0..=m {
+                assert_eq!(prev_dp[k * 3], ((i - 1) * 100 + k) as f32);
+                assert_eq!(curr_dp[k * 3], (i * 100 + k) as f32);
+                assert_eq!(curr_dp[k * 3 + 1], -((i * 100 + k) as f32));
+                assert_eq!(curr_dp[k * 3 + 2], (i * 10 + k) as f32 + 0.5);
+            }
+            for s in 0..P7X_NSPECIAL {
+                assert_eq!(prev_x[s], ((i - 1) * 10 + s) as f32);
+                assert_eq!(curr_x[s], (i * 10 + s) as f32);
+            }
+        }
+    }
+
+    #[test]
+    fn test_plan7_forward_backward_strict_absolute_parity_and_curated_cohorts() {
+        // 1. Strict absolute Forward/Backward total log-odds parity (|fwd - bck| < 1e-4 nats)
+        //    across domain models (bZIP PF00170 + gapped synthetic motif profile, multihit & unihit)
+        let msa_bzip = [
+            ("GCN4_YEAST", "DPAAKRARNTEAARRSRARKLQRMKQLEDKVEELLSKNYHLENEVARLKKLVGER"),
+            ("JUN_HUMAN",  "ESQERIKAERKRMRNRIAASKCRKRKLERIARLEEKVKTLKAQNSELASTANMLR"),
+            ("FOS_HUMAN",  "SPEEEEKRRIRRERNKMAAAKCRNRRRELTDTLQAETDQLEDEKSALQTEIANLL"),
+            ("ATF4_HUMAN", "LNEKAAKRLRIKKLERRQKNRESACQSRKKKKEYMLGLEARLKAALSENEQLKKE"),
+        ];
+        let hmm_bzip = build_native_plan7_from_msa(
+            "PF00170_bZIP",
+            "PF00170.25",
+            "bZIP transcription factor domain",
+            &msa_bzip,
+            0.50,
+        )
+        .expect("bZIP Plan-7 build succeeds");
+
+        let strict_targets = [
+            "MSEYQPSLFALNDPAAKRARNTEAARRSRARKLQRMKQLEDKVEELLSKNYHLENEVARLKKLVGER",
+            "MTAKMETTFYDDESQERIKAERKRMRNRIAASKCRKRKLERIARLEEKVKTLKAQNSELASTANMLREQVA",
+            "MGPWGWKLRWTVALLLAAAGTAVGDRCERNEFQCQDGKCISYKWVCDGSAECQDGSDESQETCLSVTCKSG",
+            "ACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWY",
+        ];
+        for (idx, seq) in strict_targets.iter().enumerate() {
+            let dsq = digitize_protein_seq(seq);
+            let l = dsq.len() - 1;
+            for &multihit in &[true, false] {
+                let gm = P7Profile::configure(&hmm_bzip, l, multihit);
+                let mut fwd = P7Gmx::new(hmm_bzip.m, l);
+                let mut bck = P7Gmx::new(hmm_bzip.m, l);
+                let fwd_sc = p7_gforward(&dsq, l, &gm, &mut fwd);
+                let bck_sc = p7_gbackward(&dsq, l, &gm, &mut bck);
+                let abs_diff = (fwd_sc - bck_sc).abs();
+                assert!(
+                    abs_diff < 1e-4,
+                    "target #{idx} (multihit={multihit}): |fwd ({fwd_sc}) - bck ({bck_sc})| = {abs_diff:e} >= 1e-4"
+                );
+            }
+        }
+
+        // 2. Full curated cohorts (including 270-aa MBL and 902-aa bimodal PKS where |score| ~ 400-900 nats
+        //    and 1 f32 ULP is 3e-5..6e-5 nats): verify tight ULP-bounded Forward/Backward parity
+        //    and posterior emission conservation at every residue i = 1..=L.
+        let cohorts = build_curated_cohorts();
+        assert!(!cohorts.is_empty());
+
+        for spec in &cohorts {
+            let hmm = build_native_plan7_from_msa(
+                spec.cohort_id,
+                spec.pfam_acc,
+                spec.desc,
+                &spec.msa,
+                0.50,
+            )
+            .expect("native Plan-7 builder succeeds");
+
+            for &(t_name, _t_desc, t_seq, _is_homolog) in spec.targets.iter().take(3) {
+                let dsq = digitize_protein_seq(t_seq);
+                let l = dsq.len() - 1;
+
+                for &multihit in &[true, false] {
+                    let gm = P7Profile::configure(&hmm, l, multihit);
+                    let mut vit = P7Gmx::new(hmm.m, l);
+                    let mut fwd = P7Gmx::new(hmm.m, l);
+                    let mut bck = P7Gmx::new(hmm.m, l);
+
+                    let vit_sc = p7_gviterbi(&dsq, l, &gm, &mut vit);
+                    let fwd_sc = p7_gforward(&dsq, l, &gm, &mut fwd);
+                    let bck_sc = p7_gbackward(&dsq, l, &gm, &mut bck);
+
+                    // Forward sum-over-paths must be >= optimal Viterbi single-path score
+                    assert!(
+                        fwd_sc + 1e-3 >= vit_sc,
+                        "{} / {} (multihit={}): fwd_sc={} < vit_sc={}",
+                        spec.cohort_id,
+                        t_name,
+                        multihit,
+                        fwd_sc,
+                        vit_sc
+                    );
+
+                    // Forward vs Backward parity (< 1e-4 absolute for |score| <= 100, < 2e-6 relative for large multi-domain scores)
+                    let fb_diff = (fwd_sc - bck_sc).abs();
+                    let tol = 1e-4f32.max(fwd_sc.abs() * 2e-6);
+                    assert!(
+                        fb_diff < tol,
+                        "{} / {} (multihit={}): |fwd ({}) - bck ({})| = {:e} >= {:e}",
+                        spec.cohort_id,
+                        t_name,
+                        multihit,
+                        fwd_sc,
+                        bck_sc,
+                        fb_diff,
+                        tol
+                    );
+
+                    // Posterior state decoding probability conservation at every emitted residue i = 1..=L
+                    let pp = p7_gdecoding(&gm, &fwd, &bck);
+                    for i in 1..=l {
+                        let (pp_dp, pp_x) = pp.row_slices(i);
+                        let mut emit_prob_sum =
+                            pp_x[P7X_N] + pp_x[P7X_J] + pp_x[P7X_C];
+                        for cell in pp_dp[3..].chunks_exact(3) {
+                            emit_prob_sum += cell[0] + cell[1];
+                        }
+                        assert!(
+                            (emit_prob_sum - 1.0).abs() < 1e-4,
+                            "{} / {} pos {}: posterior emission sum = {}",
+                            spec.cohort_id,
+                            t_name,
+                            i,
+                            emit_prob_sum
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

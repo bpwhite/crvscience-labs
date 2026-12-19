@@ -708,7 +708,7 @@ impl GoldmanYangEigenSystem {
             u_mat[i * n + i] = 1.0;
         }
 
-        for _sweep in 0..45 {
+        for _sweep in 0..60 {
             let mut max_off = 0.0f64;
             for p in 0..n {
                 for q_idx in (p + 1)..n {
@@ -718,13 +718,13 @@ impl GoldmanYangEigenSystem {
                     }
                 }
             }
-            if max_off < 1e-13 {
+            if max_off < 1e-15 {
                 break;
             }
             for p in 0..n {
                 for q_idx in (p + 1)..n {
                     let apq = sym[p * n + q_idx];
-                    if apq.abs() < 1e-14 {
+                    if apq.abs() < 1e-16 {
                         continue;
                     }
                     let app = sym[p * n + p];
@@ -778,38 +778,184 @@ impl GoldmanYangEigenSystem {
         }
     }
 
-    /// Compute transition probability matrix `P(t) = exp(Q * t)` (`n_states x n_states`).
-    pub fn transition_matrix(&self, t: f64) -> Vec<f64> {
-        let n = self.n_states;
-        let t_clamped = t.max(1e-8);
-        let exp_lam: Vec<f64> = self
-            .eigenvalues
-            .iter()
-            .map(|&lam| (lam * t_clamped).exp())
-            .collect();
+    /// Construct a rate-rescaled view from a unit-normalized `GoldmanYangEigenSystem`
+    /// (`external_scale == None`) in `O(n_states)` eigenvalue multiplications without
+    /// repeating the `O(n_states^3)` symmetric Jacobi eigendecomposition.
+    pub fn with_external_scale(&self, shared_scale: f64) -> Self {
+        let ratio = self.rate_scale / shared_scale.max(1e-12);
+        let eigenvalues = self.eigenvalues.iter().map(|&lam| lam * ratio).collect();
+        Self {
+            n_states: self.n_states,
+            sqrt_pi: self.sqrt_pi.clone(),
+            inv_sqrt_pi: self.inv_sqrt_pi.clone(),
+            eigenvalues,
+            u_mat: self.u_mat.clone(),
+            rate_scale: self.rate_scale,
+        }
+    }
 
-        let mut p_mat = vec![0.0f64; n * n];
-        for i in 0..n {
-            let row_u = &self.u_mat[i * n..(i + 1) * n];
-            let inv_s_i = self.inv_sqrt_pi[i];
-            let mut row_sum = 0.0;
-            for j in 0..n {
-                let col_u = &self.u_mat[j * n..(j + 1) * n];
-                let mut dot = 0.0;
-                for k in 0..n {
-                    dot += row_u[k] * exp_lam[k] * col_u[k];
-                }
-                let pij = (inv_s_i * dot * self.sqrt_pi[j]).max(1e-15);
-                p_mat[i * n + j] = pij;
-                row_sum += pij;
+    /// Write transition probability matrix `P(t) = exp(Q * eig_scale * t)` into pre-allocated
+    /// flat row-major buffer `out` (`n_states * n_states`) with zero heap allocations.
+    ///
+    /// Exploits symmetry of `W_ij(t) = sum_k V_ik exp(lambda_k * t_eff) V_jk = W_ji(t)` across
+    /// the precomputed orthonormal eigenvectors `V` (`u_mat`) and equilibrium factors `pi^{1/2}`,
+    /// `pi^{-1/2}` to halve inner dot-product work while guaranteeing exact detailed balance
+    /// `pi_i P_ij(t) = pi_j P_ji(t)` and row stochasticity `sum_j P_ij(t) = 1.0`.
+    pub fn transition_matrix_into_scaled(&self, t: f64, eig_scale: f64, out: &mut [f64]) {
+        let n = self.n_states;
+        if n == 0 || out.len() < n * n {
+            return;
+        }
+        let p_mat = &mut out[..n * n];
+        let t_eff = if t.is_finite() && eig_scale.is_finite() {
+            (t * eig_scale).max(0.0)
+        } else {
+            0.0
+        };
+        if t_eff == 0.0 {
+            p_mat.fill(0.0);
+            for i in 0..n {
+                p_mat[i * n + i] = 1.0;
             }
+            return;
+        }
+
+        const MAX_STACK_STATES: usize = 64;
+        let mut exp_lam_stack = [0.0f64; MAX_STACK_STATES];
+        let mut weighted_v_stack = [0.0f64; MAX_STACK_STATES];
+        let mut exp_lam_heap = Vec::new();
+        let mut weighted_v_heap = Vec::new();
+        let (exp_lam, weighted_v): (&mut [f64], &mut [f64]) = if n <= MAX_STACK_STATES {
+            (&mut exp_lam_stack[..n], &mut weighted_v_stack[..n])
+        } else {
+            exp_lam_heap.resize(n, 0.0);
+            weighted_v_heap.resize(n, 0.0);
+            (&mut exp_lam_heap[..], &mut weighted_v_heap[..])
+        };
+
+        for k in 0..n {
+            exp_lam[k] = (self.eigenvalues[k] * t_eff).exp();
+        }
+
+        for i in 0..n {
+            let row_v = &self.u_mat[i * n..(i + 1) * n];
+            for k in 0..n {
+                weighted_v[k] = row_v[k] * exp_lam[k];
+            }
+            let mut w_ii = 0.0;
+            for k in 0..n {
+                w_ii += weighted_v[k] * row_v[k];
+            }
+            p_mat[i * n + i] = w_ii.max(1e-30);
+
+            let s_i = self.sqrt_pi[i];
+            let inv_s_i = self.inv_sqrt_pi[i];
+            for j in (i + 1)..n {
+                let col_v = &self.u_mat[j * n..(j + 1) * n];
+                let mut w_ij = 0.0;
+                for k in 0..n {
+                    w_ij += weighted_v[k] * col_v[k];
+                }
+                let w_pos = w_ij.max(1e-30);
+                p_mat[i * n + j] = inv_s_i * w_pos * self.sqrt_pi[j];
+                p_mat[j * n + i] = self.inv_sqrt_pi[j] * w_pos * s_i;
+            }
+        }
+
+        for i in 0..n {
+            let row = &mut p_mat[i * n..(i + 1) * n];
+            let row_sum: f64 = row.iter().sum();
             if row_sum > 0.0 {
-                for j in 0..n {
-                    p_mat[i * n + j] /= row_sum;
+                let inv_sum = 1.0 / row_sum;
+                for val in row.iter_mut() {
+                    *val *= inv_sum;
                 }
             }
         }
+    }
+
+    /// Write transition probability matrix `P(t) = exp(Q * t)` (`n_states x n_states`) into `out`
+    /// with zero heap allocations.
+    #[inline]
+    pub fn transition_matrix_into(&self, t: f64, out: &mut [f64]) {
+        self.transition_matrix_into_scaled(t, 1.0, out);
+    }
+
+    /// Compute transition probability matrix `P(t) = exp(Q * t)` (`n_states x n_states`).
+    pub fn transition_matrix(&self, t: f64) -> Vec<f64> {
+        let n = self.n_states;
+        let mut p_mat = vec![0.0f64; n * n];
+        self.transition_matrix_into(t, &mut p_mat);
         p_mat
+    }
+}
+
+/// Arena-backed cache of unit-normalized `GoldmanYangEigenSystem` decompositions indexed by
+/// exact IEEE-754 `(kappa, omega)` bit patterns.
+///
+/// Eliminates redundant `61x61` / `60x60` symmetric Jacobi eigendecompositions across `M1a`,
+/// `M2a`, `4D BEB`, and `Branch 2-Ratio` parameter sweeps (such as the `omega = 1.0` neutral class
+/// and unchanging `(kappa, omega_k)` components when `p_k` or `scale` vary), while rate-mixture
+/// normalization (`shared_scale`) is applied via O(1) effective-time scaling `rate_scale / shared_scale`.
+pub struct GoldmanYangEigenCache<'a> {
+    space: &'a CodonModelSpace,
+    entries: Vec<GoldmanYangEigenSystem>,
+    index_by_bits: std::collections::HashMap<(u64, u64), usize>,
+    hits: usize,
+    misses: usize,
+}
+
+impl<'a> GoldmanYangEigenCache<'a> {
+    pub fn new(space: &'a CodonModelSpace) -> Self {
+        Self {
+            space,
+            entries: Vec::with_capacity(64),
+            index_by_bits: std::collections::HashMap::with_capacity(64),
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    /// Return arena index of the unit-normalized eigensystem for `(kappa, omega)`, building
+    /// and caching it only on a cache miss.
+    #[inline]
+    pub fn ensure_unit(&mut self, kappa: f64, omega: f64) -> usize {
+        let key = (kappa.to_bits(), omega.to_bits());
+        if let Some(&idx) = self.index_by_bits.get(&key) {
+            self.hits += 1;
+            return idx;
+        }
+        self.misses += 1;
+        let idx = self.entries.len();
+        self.entries
+            .push(GoldmanYangEigenSystem::build(self.space, kappa, omega, None));
+        self.index_by_bits.insert(key, idx);
+        idx
+    }
+
+    #[inline]
+    pub fn get(&self, idx: usize) -> &GoldmanYangEigenSystem {
+        &self.entries[idx]
+    }
+
+    #[inline]
+    pub fn hits(&self) -> usize {
+        self.hits
+    }
+
+    #[inline]
+    pub fn misses(&self) -> usize {
+        self.misses
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 
@@ -1069,6 +1215,313 @@ impl CodonAlignmentPatterns {
     }
 }
 
+/// Nodal conditional likelihood vector (CLV) max-scaling threshold during 61-state Felsenstein pruning.
+/// Whenever an internal node's maximum state likelihood drops below `CLV_UNDERFLOW_THRESHOLD`, the
+/// node's CLV is rescaled to unit maximum and `ln(max_v)` is accumulated in `log_scale`, preventing
+/// underflow to `0.0` on arbitrarily deep or many-taxon phylogenies.
+const CLV_UNDERFLOW_THRESHOLD: f64 = 1e-30;
+
+/// Reusable contiguous memory workspace for zero-allocation 61-state / 60-state codon Felsenstein pruning.
+///
+/// Holds a single flat transition-matrix buffer `p_mats_flat` (`n_nodes * S * S`) and a chunked
+/// conditional likelihood pool `cond_pool` (`n_chunks * n_nodes * S`) reused across Rayon worker chunks
+/// and across hundreds of optimizer iterations.
+pub struct CodonPruningWorkspace {
+    n_nodes: usize,
+    n_states: usize,
+    n_chunks: usize,
+    p_mats_flat: Vec<f64>,
+    cond_pool: Vec<f64>,
+}
+
+impl CodonPruningWorkspace {
+    pub fn new(n_nodes: usize, n_states: usize, n_pats: usize) -> Self {
+        let threads = rayon::current_num_threads().max(1);
+        let n_chunks = if n_pats >= 24 {
+            threads.min(n_pats)
+        } else {
+            1
+        };
+        let mat_stride = n_states * n_states;
+        Self {
+            n_nodes,
+            n_states,
+            n_chunks,
+            p_mats_flat: vec![0.0f64; n_nodes * mat_stride],
+            cond_pool: vec![0.0f64; n_chunks * n_nodes * n_states],
+        }
+    }
+
+    pub fn ensure_shape(&mut self, n_nodes: usize, n_states: usize, n_pats: usize) {
+        let threads = rayon::current_num_threads().max(1);
+        let n_chunks = if n_pats >= 24 {
+            threads.min(n_pats)
+        } else {
+            1
+        };
+        let need_pmat = n_nodes * n_states * n_states;
+        let need_cond = n_chunks * n_nodes * n_states;
+        if self.p_mats_flat.len() < need_pmat {
+            self.p_mats_flat.resize(need_pmat, 0.0);
+        }
+        if self.cond_pool.len() < need_cond {
+            self.cond_pool.resize(need_cond, 0.0);
+        }
+        self.n_nodes = n_nodes;
+        self.n_states = n_states;
+        self.n_chunks = n_chunks;
+    }
+
+    /// Populate all non-root branch transition matrices into `self.p_mats_flat` without allocation.
+    pub fn populate_transition_matrices(
+        &mut self,
+        tree: &CodonTree,
+        bg_eig: &GoldmanYangEigenSystem,
+        bg_eig_scale: f64,
+        fg_eig: Option<(&GoldmanYangEigenSystem, f64)>,
+        branch_scale: f64,
+    ) {
+        let mat_stride = self.n_states * self.n_states;
+        for node in &tree.nodes {
+            if node.id == tree.root {
+                continue;
+            }
+            let (eig, eig_scale) = if node.branch_label == 1 {
+                fg_eig.unwrap_or((bg_eig, bg_eig_scale))
+            } else {
+                (bg_eig, bg_eig_scale)
+            };
+            let dst = &mut self.p_mats_flat[node.id * mat_stride..(node.id + 1) * mat_stride];
+            eig.transition_matrix_into_scaled(
+                (node.branch_length * branch_scale).max(1e-8),
+                eig_scale,
+                dst,
+            );
+        }
+    }
+
+    /// Update only a single non-root node's transition matrix in `self.p_mats_flat` (used during
+    /// branch-by-branch coordinate polishing so unchanged branches are not recomputed).
+    #[inline]
+    pub fn update_single_branch_matrix(
+        &mut self,
+        node_id: usize,
+        eig: &GoldmanYangEigenSystem,
+        eig_scale: f64,
+        branch_len: f64,
+    ) {
+        let mat_stride = self.n_states * self.n_states;
+        let dst = &mut self.p_mats_flat[node_id * mat_stride..(node_id + 1) * mat_stride];
+        eig.transition_matrix_into_scaled(branch_len.max(1e-8), eig_scale, dst);
+    }
+
+    /// Evaluate exact per-pattern log-likelihoods `ln L(x_p | tree, Q)` from the currently populated
+    /// `self.p_mats_flat` into `out_lnl` using per-internal-node max-exponent underflow scaling.
+    pub fn prune_log_likelihoods_from_current_pmats(
+        &mut self,
+        tree: &CodonTree,
+        pats: &CodonAlignmentPatterns,
+        space: &CodonModelSpace,
+        scale_threshold: f64,
+        out_lnl: &mut [f64],
+    ) {
+        let n_pats = pats.patterns.len().min(out_lnl.len());
+        let n_nodes = self.n_nodes;
+        let n_states = self.n_states;
+        if n_pats == 0 || n_nodes == 0 || n_states == 0 {
+            return;
+        }
+        let cond_stride = n_nodes * n_states;
+        let p_mats_flat = &self.p_mats_flat[..n_nodes * n_states * n_states];
+
+        if self.n_chunks <= 1 || n_pats < 24 {
+            let cond = &mut self.cond_pool[..cond_stride];
+            for p_idx in 0..n_pats {
+                out_lnl[p_idx] = prune_single_pattern_lnl_scaled(
+                    tree,
+                    &pats.patterns[p_idx],
+                    space,
+                    p_mats_flat,
+                    cond,
+                    scale_threshold,
+                );
+            }
+        } else {
+            let chunk_pats = (n_pats + self.n_chunks - 1) / self.n_chunks;
+            let active_chunks = (n_pats + chunk_pats - 1) / chunk_pats;
+            let cond_slice = &mut self.cond_pool[..active_chunks * cond_stride];
+            pats.patterns[..n_pats]
+                .par_chunks(chunk_pats)
+                .zip(out_lnl[..n_pats].par_chunks_mut(chunk_pats))
+                .zip(cond_slice.par_chunks_mut(cond_stride))
+                .for_each(|((pat_chunk, out_chunk), cond)| {
+                    for (col, dst_lnl) in pat_chunk.iter().zip(out_chunk.iter_mut()) {
+                        *dst_lnl = prune_single_pattern_lnl_scaled(
+                            tree,
+                            col,
+                            space,
+                            p_mats_flat,
+                            cond,
+                            scale_threshold,
+                        );
+                    }
+                });
+        }
+    }
+
+    /// Populate branch transition matrices and evaluate per-pattern log-likelihoods into `out_lnl`
+    /// with zero heap allocations.
+    pub fn evaluate_log_likelihoods_into(
+        &mut self,
+        tree: &CodonTree,
+        pats: &CodonAlignmentPatterns,
+        space: &CodonModelSpace,
+        bg_eig: &GoldmanYangEigenSystem,
+        bg_eig_scale: f64,
+        fg_eig: Option<(&GoldmanYangEigenSystem, f64)>,
+        branch_scale: f64,
+        out_lnl: &mut [f64],
+    ) {
+        self.ensure_shape(tree.nodes.len(), space.sense_to_64.len(), pats.patterns.len());
+        self.populate_transition_matrices(tree, bg_eig, bg_eig_scale, fg_eig, branch_scale);
+        self.prune_log_likelihoods_from_current_pmats(
+            tree,
+            pats,
+            space,
+            CLV_UNDERFLOW_THRESHOLD,
+            out_lnl,
+        );
+    }
+}
+
+#[inline]
+fn prune_single_pattern_lnl_scaled(
+    tree: &CodonTree,
+    col: &[Option<usize>],
+    space: &CodonModelSpace,
+    p_mats_flat: &[f64],
+    cond: &mut [f64],
+    scale_threshold: f64,
+) -> f64 {
+    let n_states = space.sense_to_64.len();
+    let mat_stride = n_states * n_states;
+
+    const MAX_STACK_STATES: usize = 64;
+    let mut parent_stack = [1.0f64; MAX_STACK_STATES];
+    let mut parent_heap = Vec::new();
+    let parent_vec: &mut [f64] = if n_states <= MAX_STACK_STATES {
+        &mut parent_stack[..n_states]
+    } else {
+        parent_heap.resize(n_states, 1.0);
+        &mut parent_heap[..]
+    };
+
+    let mut log_scale = 0.0f64;
+    for &u in &tree.postorder {
+        let node = &tree.nodes[u];
+        if node.children.is_empty() {
+            let dst = &mut cond[u * n_states..(u + 1) * n_states];
+            if let Some(t_idx) = node.taxon_idx {
+                if let Some(obs_state) = col.get(t_idx).copied().flatten() {
+                    dst.fill(0.0);
+                    if obs_state < n_states {
+                        dst[obs_state] = 1.0;
+                    }
+                } else {
+                    dst.fill(1.0);
+                }
+            } else {
+                dst.fill(1.0);
+            }
+        } else {
+            parent_vec.fill(1.0);
+            let n_ch = node.children.len();
+            for (c_pos, &c) in node.children.iter().enumerate() {
+                let p_mat = &p_mats_flat[c * mat_stride..(c + 1) * mat_stride];
+                let child_vec = &cond[c * n_states..(c + 1) * n_states];
+                for i in 0..n_states {
+                    let row = &p_mat[i * n_states..(i + 1) * n_states];
+                    let mut sum = 0.0;
+                    for j in 0..n_states {
+                        sum += row[j] * child_vec[j];
+                    }
+                    parent_vec[i] *= sum;
+                }
+                // Guard mid-loop product on wide multifurcating polytomies (> 4 children)
+                if n_ch > 4 && (c_pos & 3) == 3 && c_pos + 1 < n_ch && scale_threshold > 0.0 {
+                    let mut mid_max = 0.0f64;
+                    for &v in parent_vec.iter() {
+                        if v > mid_max {
+                            mid_max = v;
+                        }
+                    }
+                    if mid_max > 0.0 && mid_max < scale_threshold {
+                        let inv = 1.0 / mid_max;
+                        for val in parent_vec.iter_mut() {
+                            *val *= inv;
+                        }
+                        log_scale += mid_max.ln();
+                    }
+                }
+            }
+
+            if scale_threshold > 0.0 {
+                let mut max_v = 0.0f64;
+                for &v in parent_vec.iter() {
+                    if v > max_v {
+                        max_v = v;
+                    }
+                }
+                if max_v > 0.0 && max_v < scale_threshold {
+                    let inv_max = 1.0 / max_v;
+                    for val in parent_vec.iter_mut() {
+                        *val *= inv_max;
+                    }
+                    log_scale += max_v.ln();
+                }
+            }
+            cond[u * n_states..(u + 1) * n_states].copy_from_slice(parent_vec);
+        }
+    }
+
+    let root_vec = &cond[tree.root * n_states..(tree.root + 1) * n_states];
+    let mut site_l = 0.0f64;
+    for s in 0..n_states {
+        site_l += space.pi[s] * root_vec[s];
+    }
+    if site_l > 0.0 {
+        site_l.ln() + log_scale
+    } else {
+        -708.3964185322641 + log_scale
+    }
+}
+
+/// Evaluate exact per-pattern log-likelihoods `ln L(x_p | tree, Q)` under a single rate matrix `bg_eig`
+/// (with optional foreground `fg_eig` on `#1` branches) using nodal max-exponent underflow scaling.
+pub fn evaluate_pattern_log_likelihoods_single_class(
+    tree: &CodonTree,
+    pats: &CodonAlignmentPatterns,
+    space: &CodonModelSpace,
+    bg_eig: &GoldmanYangEigenSystem,
+    fg_eig: Option<&GoldmanYangEigenSystem>,
+    branch_scale: f64,
+) -> Vec<f64> {
+    let n_pats = pats.patterns.len();
+    let mut out_lnl = vec![0.0f64; n_pats];
+    let mut ws = CodonPruningWorkspace::new(tree.nodes.len(), space.sense_to_64.len(), n_pats);
+    ws.evaluate_log_likelihoods_into(
+        tree,
+        pats,
+        space,
+        bg_eig,
+        1.0,
+        fg_eig.map(|e| (e, 1.0)),
+        branch_scale,
+        &mut out_lnl,
+    );
+    out_lnl
+}
+
 /// Evaluate per-pattern likelihoods `L(x_p | tree, Q)` under a single rate matrix `eig` (or branch-specific
 /// rate matrices when `fg_eig` is provided for `#1` branches). Dispatches to GPU when beneficial, with rayon fallback.
 pub fn evaluate_pattern_likelihoods_single_class(
@@ -1101,67 +1554,18 @@ pub(crate) fn evaluate_pattern_likelihoods_single_class_cpu(
     fg_eig: Option<&GoldmanYangEigenSystem>,
     branch_scale: f64,
 ) -> Vec<f64> {
-    let n_states = space.sense_to_64.len();
-    let n_nodes = tree.nodes.len();
-
-    // Precompute transition probability matrix `P_u` for every non-root node `u`
-    let mut p_mats = vec![Vec::new(); n_nodes];
-    for node in &tree.nodes {
-        if node.id == tree.root {
-            continue;
-        }
-        let eig = if node.branch_label == 1 {
-            fg_eig.unwrap_or(bg_eig)
-        } else {
-            bg_eig
-        };
-        p_mats[node.id] = eig.transition_matrix(node.branch_length * branch_scale);
+    let mut vec_buf = evaluate_pattern_log_likelihoods_single_class(
+        tree,
+        pats,
+        space,
+        bg_eig,
+        fg_eig,
+        branch_scale,
+    );
+    for v in &mut vec_buf {
+        *v = v.exp().max(1e-300);
     }
-
-    pats.patterns
-        .par_iter()
-        .map(|col| {
-            let mut cond = vec![1.0f64; n_nodes * n_states];
-            let mut parent_vec = vec![1.0f64; n_states];
-            for &u in &tree.postorder {
-                let node = &tree.nodes[u];
-                if node.children.is_empty() {
-                    let dst = &mut cond[u * n_states..(u + 1) * n_states];
-                    if let Some(t_idx) = node.taxon_idx {
-                        if let Some(obs_state) = col[t_idx] {
-                            dst.fill(0.0);
-                            dst[obs_state] = 1.0;
-                        } else {
-                            dst.fill(1.0);
-                        }
-                    } else {
-                        dst.fill(1.0);
-                    }
-                } else {
-                    parent_vec.fill(1.0);
-                    for &c in &node.children {
-                        let p_mat = &p_mats[c];
-                        let child_vec = &cond[c * n_states..(c + 1) * n_states];
-                        for i in 0..n_states {
-                            let row = &p_mat[i * n_states..(i + 1) * n_states];
-                            let mut sum = 0.0;
-                            for j in 0..n_states {
-                                sum += row[j] * child_vec[j];
-                            }
-                            parent_vec[i] *= sum;
-                        }
-                    }
-                    cond[u * n_states..(u + 1) * n_states].copy_from_slice(&parent_vec);
-                }
-            }
-            let root_vec = &cond[tree.root * n_states..(tree.root + 1) * n_states];
-            let mut site_l = 0.0;
-            for s in 0..n_states {
-                site_l += space.pi[s] * root_vec[s];
-            }
-            site_l.max(1e-300)
-        })
-        .collect()
+    vec_buf
 }
 
 // ============================================================================
@@ -1250,18 +1654,56 @@ pub fn initialize_and_optimize_m0_tree(
         // vs. per-codon (3x larger). Our scale optimizer handles both automatically!
     }
 
+    let n_pats = pats.patterns.len();
+    let mut cache = GoldmanYangEigenCache::new(space);
+    let mut ws = CodonPruningWorkspace::new(tree.nodes.len(), space.sense_to_64.len(), n_pats);
+    optimize_m0_tree_core(tree, pats, space, &mut cache, &mut ws)
+}
+
+pub(crate) fn optimize_m0_tree_core(
+    tree: &mut CodonTree,
+    pats: &CodonAlignmentPatterns,
+    space: &CodonModelSpace,
+    cache: &mut GoldmanYangEigenCache<'_>,
+    ws: &mut CodonPruningWorkspace,
+) -> (f64, f64, f64) {
+    let n_pats = pats.patterns.len();
+    let mut lnl_buf = vec![0.0f64; n_pats];
+
     // Coordinate ascent on (kappa, omega, global_scale) + branch length polishing
     let mut kappa = 2.0f64;
     let mut omega = 0.4f64;
     let mut scale = 1.0f64;
 
-    let eval_m0 = |t_ref: &CodonTree, k: f64, w: f64, sc: f64| -> f64 {
-        let eig = GoldmanYangEigenSystem::build(space, k, w, None);
-        let likes = evaluate_pattern_likelihoods_single_class(t_ref, pats, space, &eig, None, sc);
-        likes
-            .iter()
+    let eval_m0 = |t_ref: &CodonTree,
+                   k: f64,
+                   w: f64,
+                   sc: f64,
+                   cache_ref: &mut GoldmanYangEigenCache<'_>,
+                   ws_ref: &mut CodonPruningWorkspace,
+                   buf: &mut [f64]|
+     -> f64 {
+        let idx = cache_ref.ensure_unit(k, w);
+        let eig = cache_ref.get(idx);
+        if let Some(mut batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+            t_ref,
+            pats,
+            space,
+            &[(eig, None)],
+            sc,
+        ) {
+            if let Some(likes) = batched.pop() {
+                return likes
+                    .iter()
+                    .zip(pats.weights.iter())
+                    .map(|(&l, &wt)| wt * l.max(1e-300).ln())
+                    .sum();
+            }
+        }
+        ws_ref.evaluate_log_likelihoods_into(t_ref, pats, space, eig, 1.0, None, sc, buf);
+        buf.iter()
             .zip(pats.weights.iter())
-            .map(|(&l, &wt)| wt * l.ln())
+            .map(|(&ll, &wt)| wt * ll)
             .sum()
     };
 
@@ -1269,14 +1711,16 @@ pub fn initialize_and_optimize_m0_tree(
     let mut best_lnl = f64::NEG_INFINITY;
     for &k_cand in &[1.5, 2.5, 4.5, 14.0] {
         for &w_cand in &[0.005, 0.05, 0.25, 0.85] {
-            let eig = GoldmanYangEigenSystem::build(space, k_cand, w_cand, None);
             for &sc_cand in &[0.3, 1.0, 2.6, 3.2, 8.5, 12.5] {
-                let likes = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig, None, sc_cand);
-                let lnl: f64 = likes
-                    .iter()
-                    .zip(pats.weights.iter())
-                    .map(|(&l, &wt)| wt * l.ln())
-                    .sum();
+                let lnl = eval_m0(
+                    tree,
+                    k_cand,
+                    w_cand,
+                    sc_cand,
+                    cache,
+                    ws,
+                    &mut lnl_buf,
+                );
                 if lnl > best_lnl {
                     best_lnl = lnl;
                     kappa = k_cand;
@@ -1307,7 +1751,7 @@ pub fn initialize_and_optimize_m0_tree(
                             1 => (kappa, (omega * (1.0 + dir * step)).clamp(0.0005, 15.0), scale),
                             _ => (kappa, omega, (scale * (1.0 + dir * step)).clamp(0.05, 10.0)),
                         };
-                        let cand_lnl = eval_m0(tree, nk, nw, nsc);
+                        let cand_lnl = eval_m0(tree, nk, nw, nsc, cache, ws, &mut lnl_buf);
                         if cand_lnl > best_lnl + 1e-5 {
                             best_lnl = cand_lnl;
                             kappa = nk;
@@ -1329,8 +1773,12 @@ pub fn initialize_and_optimize_m0_tree(
         }
         scale = 1.0;
 
-        let eig = GoldmanYangEigenSystem::build(space, kappa, omega, None);
+        let eig_idx = cache.ensure_unit(kappa, omega);
+        let eig = cache.get(eig_idx);
         let n_nodes = tree.nodes.len();
+        ws.ensure_shape(n_nodes, space.sense_to_64.len(), n_pats);
+        ws.populate_transition_matrices(tree, eig, 1.0, None, 1.0);
+
         for u in 0..n_nodes {
             if u == tree.root {
                 continue;
@@ -1340,12 +1788,51 @@ pub fn initialize_and_optimize_m0_tree(
             for &mult in &[0.5, 0.75, 0.9, 1.1, 1.3, 1.7] {
                 let cand_t = (orig_t * mult).clamp(1e-6, 4.0);
                 tree.nodes[u].branch_length = cand_t;
-                let likes = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig, None, 1.0);
-                let lnl: f64 = likes
-                    .iter()
-                    .zip(pats.weights.iter())
-                    .map(|(&l, &wt)| wt * l.ln())
-                    .sum();
+                let lnl = if let Some(mut batched) =
+                    crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+                        tree,
+                        pats,
+                        space,
+                        &[(eig, None)],
+                        1.0,
+                    )
+                {
+                    if let Some(likes) = batched.pop() {
+                        likes
+                            .iter()
+                            .zip(pats.weights.iter())
+                            .map(|(&l, &wt)| wt * l.max(1e-300).ln())
+                            .sum()
+                    } else {
+                        ws.update_single_branch_matrix(u, eig, 1.0, cand_t);
+                        ws.prune_log_likelihoods_from_current_pmats(
+                            tree,
+                            pats,
+                            space,
+                            CLV_UNDERFLOW_THRESHOLD,
+                            &mut lnl_buf,
+                        );
+                        lnl_buf
+                            .iter()
+                            .zip(pats.weights.iter())
+                            .map(|(&ll, &wt)| wt * ll)
+                            .sum()
+                    }
+                } else {
+                    ws.update_single_branch_matrix(u, eig, 1.0, cand_t);
+                    ws.prune_log_likelihoods_from_current_pmats(
+                        tree,
+                        pats,
+                        space,
+                        CLV_UNDERFLOW_THRESHOLD,
+                        &mut lnl_buf,
+                    );
+                    lnl_buf
+                        .iter()
+                        .zip(pats.weights.iter())
+                        .map(|(&ll, &wt)| wt * ll)
+                        .sum()
+                };
                 if lnl > best_lnl + 1e-5 {
                     best_lnl = lnl;
                     best_t = cand_t;
@@ -1354,18 +1841,58 @@ pub fn initialize_and_optimize_m0_tree(
             for &mult in &[0.95, 0.98, 1.02, 1.05] {
                 let cand_t = (best_t * mult).clamp(1e-6, 4.0);
                 tree.nodes[u].branch_length = cand_t;
-                let likes = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig, None, 1.0);
-                let lnl: f64 = likes
-                    .iter()
-                    .zip(pats.weights.iter())
-                    .map(|(&l, &wt)| wt * l.ln())
-                    .sum();
+                let lnl = if let Some(mut batched) =
+                    crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+                        tree,
+                        pats,
+                        space,
+                        &[(eig, None)],
+                        1.0,
+                    )
+                {
+                    if let Some(likes) = batched.pop() {
+                        likes
+                            .iter()
+                            .zip(pats.weights.iter())
+                            .map(|(&l, &wt)| wt * l.max(1e-300).ln())
+                            .sum()
+                    } else {
+                        ws.update_single_branch_matrix(u, eig, 1.0, cand_t);
+                        ws.prune_log_likelihoods_from_current_pmats(
+                            tree,
+                            pats,
+                            space,
+                            CLV_UNDERFLOW_THRESHOLD,
+                            &mut lnl_buf,
+                        );
+                        lnl_buf
+                            .iter()
+                            .zip(pats.weights.iter())
+                            .map(|(&ll, &wt)| wt * ll)
+                            .sum()
+                    }
+                } else {
+                    ws.update_single_branch_matrix(u, eig, 1.0, cand_t);
+                    ws.prune_log_likelihoods_from_current_pmats(
+                        tree,
+                        pats,
+                        space,
+                        CLV_UNDERFLOW_THRESHOLD,
+                        &mut lnl_buf,
+                    );
+                    lnl_buf
+                        .iter()
+                        .zip(pats.weights.iter())
+                        .map(|(&ll, &wt)| wt * ll)
+                        .sum()
+                };
                 if lnl > best_lnl + 1e-5 {
                     best_lnl = lnl;
                     best_t = cand_t;
                 }
             }
             tree.nodes[u].branch_length = best_t;
+            ws.update_single_branch_matrix(u, eig, 1.0, best_t);
         }
     }
 
@@ -1380,25 +1907,83 @@ pub fn optimize_m1a_model(
     init_kappa: f64,
     init_omega: f64,
 ) -> (f64, f64, f64, f64, f64) {
+    let mut cache = GoldmanYangEigenCache::new(space);
+    let mut ws = CodonPruningWorkspace::new(
+        tree.nodes.len(),
+        space.sense_to_64.len(),
+        pats.patterns.len(),
+    );
+    optimize_m1a_model_with_cache(
+        tree,
+        pats,
+        space,
+        init_kappa,
+        init_omega,
+        &mut cache,
+        &mut ws,
+    )
+}
+
+pub fn optimize_m1a_model_with_cache(
+    tree: &CodonTree,
+    pats: &CodonAlignmentPatterns,
+    space: &CodonModelSpace,
+    init_kappa: f64,
+    init_omega: f64,
+    cache: &mut GoldmanYangEigenCache<'_>,
+    ws: &mut CodonPruningWorkspace,
+) -> (f64, f64, f64, f64, f64) {
     let mut kappa = init_kappa;
     let mut p0 = if init_omega < 0.5 { 0.75 } else { 0.45 };
     let mut w0 = init_omega.min(0.25).max(0.005);
     let mut scale = 1.05f64;
 
-    let eval_m1a = |k: f64, p_0: f64, w_0: f64, sc: f64| -> f64 {
+    let n_pats = pats.patterns.len();
+    let mut lnl0 = vec![0.0f64; n_pats];
+    let mut lnl1 = vec![0.0f64; n_pats];
+
+    let mut eval_m1a = |k: f64, p_0: f64, w_0: f64, sc: f64| -> f64 {
         let p_1 = (1.0 - p_0).clamp(1e-5, 0.99999);
-        let eig0_raw = GoldmanYangEigenSystem::build(space, k, w_0, None);
-        let eig1_raw = GoldmanYangEigenSystem::build(space, k, 1.0, None);
-        let shared_scale = p_0 * eig0_raw.rate_scale + p_1 * eig1_raw.rate_scale;
-        let eig0 = GoldmanYangEigenSystem::build(space, k, w_0, Some(shared_scale));
-        let eig1 = GoldmanYangEigenSystem::build(space, k, 1.0, Some(shared_scale));
-        let l0 = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig0, None, sc);
-        let l1 = evaluate_pattern_likelihoods_single_class(tree, pats, space, &eig1, None, sc);
-        l0.iter()
-            .zip(l1.iter())
-            .zip(pats.weights.iter())
-            .map(|((&a, &b), &wt)| wt * (p_0 * a + p_1 * b).max(1e-300).ln())
-            .sum()
+        let idx0 = cache.ensure_unit(k, w_0);
+        let idx1 = cache.ensure_unit(k, 1.0);
+        let eig0_u = cache.get(idx0);
+        let eig1_u = cache.get(idx1);
+        let shared_scale = (p_0 * eig0_u.rate_scale + p_1 * eig1_u.rate_scale).max(1e-12);
+        let s0 = eig0_u.rate_scale / shared_scale;
+        let s1 = eig1_u.rate_scale / shared_scale;
+
+        let mut used_gpu = false;
+        if cfg!(feature = "gpu") {
+            let g0 = eig0_u.with_external_scale(shared_scale);
+            let g1 = eig1_u.with_external_scale(shared_scale);
+            if let Some(batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+                tree,
+                pats,
+                space,
+                &[(&g0, None), (&g1, None)],
+                sc,
+            ) {
+                if batched.len() == 2 {
+                    for i in 0..n_pats {
+                        lnl0[i] = batched[0][i].max(1e-300).ln();
+                        lnl1[i] = batched[1][i].max(1e-300).ln();
+                    }
+                    used_gpu = true;
+                }
+            }
+        }
+        if !used_gpu {
+            ws.evaluate_log_likelihoods_into(tree, pats, space, eig0_u, s0, None, sc, &mut lnl0);
+            ws.evaluate_log_likelihoods_into(tree, pats, space, eig1_u, s1, None, sc, &mut lnl1);
+        }
+
+        let mut total_lnl = 0.0;
+        for i in 0..n_pats {
+            let m = lnl0[i].max(lnl1[i]);
+            let mix = p_0 * (lnl0[i] - m).exp() + p_1 * (lnl1[i] - m).exp();
+            total_lnl += pats.weights[i] * (m + mix.max(1e-300).ln());
+        }
+        total_lnl
     };
 
     let mut best_lnl = eval_m1a(kappa, p0, w0, scale);
@@ -1471,6 +2056,51 @@ pub fn optimize_m2a_and_beb(
     usize,
     Vec<CodonSelectedSiteRecord>,
 ) {
+    let mut cache = GoldmanYangEigenCache::new(space);
+    let mut ws = CodonPruningWorkspace::new(
+        tree.nodes.len(),
+        space.sense_to_64.len(),
+        pats.patterns.len(),
+    );
+    optimize_m2a_and_beb_with_cache(
+        tree,
+        pats,
+        space,
+        m1a_lnl,
+        m1a_kappa,
+        m1a_p0,
+        m1a_w0,
+        domain_annotator,
+        &mut cache,
+        &mut ws,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn optimize_m2a_and_beb_with_cache(
+    tree: &CodonTree,
+    pats: &CodonAlignmentPatterns,
+    space: &CodonModelSpace,
+    m1a_lnl: f64,
+    m1a_kappa: f64,
+    m1a_p0: f64,
+    m1a_w0: f64,
+    domain_annotator: &dyn Fn(usize) -> String,
+    cache: &mut GoldmanYangEigenCache<'_>,
+    ws: &mut CodonPruningWorkspace,
+) -> (
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    usize,
+    usize,
+    usize,
+    Vec<CodonSelectedSiteRecord>,
+) {
     let mut kappa = m1a_kappa;
     let mut p0 = (m1a_p0 * 0.85).clamp(0.01, 0.98);
     let mut p1 = ((1.0 - m1a_p0) * 0.80).clamp(0.01, 0.98 - p0);
@@ -1478,47 +2108,73 @@ pub fn optimize_m2a_and_beb(
     let mut w2 = 3.2f64;
     let mut scale = 1.05f64;
 
-    let eval_m2a = |k: f64, p_0: f64, p_1: f64, w_0: f64, w_2: f64, sc: f64| -> (f64, Vec<f64>, Vec<f64>, Vec<f64>) {
+    let n_pats = pats.patterns.len();
+    let mut lnl0_buf = vec![0.0f64; n_pats];
+    let mut lnl1_buf = vec![0.0f64; n_pats];
+    let mut lnl2_buf = vec![0.0f64; n_pats];
+
+    let eval_m2a_into = |k: f64,
+                         p_0: f64,
+                         p_1: f64,
+                         w_0: f64,
+                         w_2: f64,
+                         sc: f64,
+                         cache_ref: &mut GoldmanYangEigenCache<'_>,
+                         ws_ref: &mut CodonPruningWorkspace,
+                         b0: &mut [f64],
+                         b1: &mut [f64],
+                         b2: &mut [f64]|
+     -> f64 {
         let p_2 = (1.0 - p_0 - p_1).max(0.0);
-        let eig0_raw = GoldmanYangEigenSystem::build(space, k, w_0, None);
-        let eig1_raw = GoldmanYangEigenSystem::build(space, k, 1.0, None);
-        let eig2_raw = GoldmanYangEigenSystem::build(space, k, w_2, None);
-        let shared_scale = p_0 * eig0_raw.rate_scale + p_1 * eig1_raw.rate_scale + p_2 * eig2_raw.rate_scale;
-        let eig0 = GoldmanYangEigenSystem::build(space, k, w_0, Some(shared_scale));
-        let eig1 = GoldmanYangEigenSystem::build(space, k, 1.0, Some(shared_scale));
-        let eig2 = GoldmanYangEigenSystem::build(space, k, w_2, Some(shared_scale));
-        let (l0, l1, l2) = if let Some(mut batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
-            tree,
-            pats,
-            space,
-            &[(&eig0, None), (&eig1, None), (&eig2, None)],
-            sc,
-        ) {
-            if batched.len() == 3 {
-                let l2 = batched.pop().unwrap();
-                let l1 = batched.pop().unwrap();
-                let l0 = batched.pop().unwrap();
-                (l0, l1, l2)
-            } else {
-                (
-                    evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig0, None, sc),
-                    evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig1, None, sc),
-                    evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig2, None, sc),
-                )
+        let idx0 = cache_ref.ensure_unit(k, w_0);
+        let idx1 = cache_ref.ensure_unit(k, 1.0);
+        let idx2 = cache_ref.ensure_unit(k, w_2);
+        let eig0_u = cache_ref.get(idx0);
+        let eig1_u = cache_ref.get(idx1);
+        let eig2_u = cache_ref.get(idx2);
+        let shared_scale =
+            (p_0 * eig0_u.rate_scale + p_1 * eig1_u.rate_scale + p_2 * eig2_u.rate_scale)
+                .max(1e-12);
+        let s0 = eig0_u.rate_scale / shared_scale;
+        let s1 = eig1_u.rate_scale / shared_scale;
+        let s2 = eig2_u.rate_scale / shared_scale;
+
+        let mut used_gpu = false;
+        if cfg!(feature = "gpu") {
+            let g0 = eig0_u.with_external_scale(shared_scale);
+            let g1 = eig1_u.with_external_scale(shared_scale);
+            let g2 = eig2_u.with_external_scale(shared_scale);
+            if let Some(batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+                tree,
+                pats,
+                space,
+                &[(&g0, None), (&g1, None), (&g2, None)],
+                sc,
+            ) {
+                if batched.len() == 3 {
+                    for i in 0..n_pats {
+                        b0[i] = batched[0][i].max(1e-300).ln();
+                        b1[i] = batched[1][i].max(1e-300).ln();
+                        b2[i] = batched[2][i].max(1e-300).ln();
+                    }
+                    used_gpu = true;
+                }
             }
-        } else {
-            (
-                evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig0, None, sc),
-                evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig1, None, sc),
-                evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig2, None, sc),
-            )
-        };
-        let mut lnl = 0.0;
-        for i in 0..l0.len() {
-            let mix = (p_0 * l0[i] + p_1 * l1[i] + p_2 * l2[i]).max(1e-300);
-            lnl += pats.weights[i] * mix.ln();
         }
-        (lnl, l0, l1, l2)
+        if !used_gpu {
+            ws_ref.evaluate_log_likelihoods_into(tree, pats, space, eig0_u, s0, None, sc, b0);
+            ws_ref.evaluate_log_likelihoods_into(tree, pats, space, eig1_u, s1, None, sc, b1);
+            ws_ref.evaluate_log_likelihoods_into(tree, pats, space, eig2_u, s2, None, sc, b2);
+        }
+
+        let mut lnl = 0.0;
+        for i in 0..n_pats {
+            let m = b0[i].max(b1[i]).max(b2[i]);
+            let mix =
+                p_0 * (b0[i] - m).exp() + p_1 * (b1[i] - m).exp() + p_2 * (b2[i] - m).exp();
+            lnl += pats.weights[i] * (m + mix.max(1e-300).ln());
+        }
+        lnl
     };
 
     let mut best_lnl = m1a_lnl;
@@ -1534,7 +2190,19 @@ pub fn optimize_m2a_and_beb(
         }
         for &w0_c in &[m1a_w0.max(0.01), 0.06, 0.10, 0.36] {
             for &w2_c in &[1.5, 3.2, 3.6, 4.5] {
-                let (lnl, _, _, _) = eval_m2a(kappa, p0_c, p1_c, w0_c, w2_c, scale);
+                let lnl = eval_m2a_into(
+                    kappa,
+                    p0_c,
+                    p1_c,
+                    w0_c,
+                    w2_c,
+                    scale,
+                    cache,
+                    ws,
+                    &mut lnl0_buf,
+                    &mut lnl1_buf,
+                    &mut lnl2_buf,
+                );
                 if lnl > best_lnl {
                     best_lnl = lnl;
                     p0 = p0_c;
@@ -1596,7 +2264,19 @@ pub fn optimize_m2a_and_beb(
                     if np0 + np1 >= 0.9999 {
                         break;
                     }
-                    let (lnl, _, _, _) = eval_m2a(nk, np0, np1, nw0, nw2, nsc);
+                    let lnl = eval_m2a_into(
+                        nk,
+                        np0,
+                        np1,
+                        nw0,
+                        nw2,
+                        nsc,
+                        cache,
+                        ws,
+                        &mut lnl0_buf,
+                        &mut lnl1_buf,
+                        &mut lnl2_buf,
+                    );
                     if lnl > best_lnl + 1e-5 {
                         best_lnl = lnl;
                         kappa = nk;
@@ -1614,7 +2294,19 @@ pub fn optimize_m2a_and_beb(
     }
 
     let mut p2 = (1.0 - p0 - p1).max(0.0);
-    let (final_lnl, neb_l0, neb_l1, neb_l2) = eval_m2a(kappa, p0, p1, w0, w2, scale);
+    let final_lnl = eval_m2a_into(
+        kappa,
+        p0,
+        p1,
+        w0,
+        w2,
+        scale,
+        cache,
+        ws,
+        &mut lnl0_buf,
+        &mut lnl1_buf,
+        &mut lnl2_buf,
+    );
     let m2a_collapsed_to_null = final_lnl <= m1a_lnl + 1e-3 || p2 < 1e-4;
     if m2a_collapsed_to_null {
         best_lnl = m1a_lnl;
@@ -1635,30 +2327,48 @@ pub fn optimize_m2a_and_beb(
     let w0_grid: [f64; 10] = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95];
     let w2_grid: [f64; 10] = [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5];
 
-    // Precompute pattern likelihoods on the 10 w0 points, w1 = 1.0, and 10 w2 points
-    // using the MLE kappa and rate normalization at the MLE parameters:
-    let mle_eig0 = GoldmanYangEigenSystem::build(space, kappa, w0, None);
-    let mle_eig1 = GoldmanYangEigenSystem::build(space, kappa, 1.0, None);
-    let mle_eig2 = GoldmanYangEigenSystem::build(space, kappa, w2, None);
-    let mle_norm = (p0 * mle_eig0.rate_scale + p1 * mle_eig1.rate_scale + p2 * mle_eig2.rate_scale).max(1e-9);
+    // Reuse cached unit eigensystems across MLE rate-scale computation and the 21-point BEB grid
+    // (including the shared `omega = 1.0` neutral class):
+    let mle_idx0 = cache.ensure_unit(kappa, w0);
+    let mle_idx1 = cache.ensure_unit(kappa, 1.0);
+    let mle_idx2 = cache.ensure_unit(kappa, w2);
+    let mle_norm = (p0 * cache.get(mle_idx0).rate_scale
+        + p1 * cache.get(mle_idx1).rate_scale
+        + p2 * cache.get(mle_idx2).rate_scale)
+        .max(1e-9);
 
-    let mut grid_eigs0: Vec<GoldmanYangEigenSystem> = Vec::with_capacity(10);
-    for &w0_g in &w0_grid {
-        grid_eigs0.push(GoldmanYangEigenSystem::build(space, kappa, w0_g, Some(mle_norm)));
+    let mut grid_idx0 = [0usize; 10];
+    for (i, &w0_g) in w0_grid.iter().enumerate() {
+        grid_idx0[i] = cache.ensure_unit(kappa, w0_g);
     }
-    let eig_w1 = GoldmanYangEigenSystem::build(space, kappa, 1.0, Some(mle_norm));
-    let mut grid_eigs2: Vec<GoldmanYangEigenSystem> = Vec::with_capacity(10);
-    for &w2_g in &w2_grid {
-        grid_eigs2.push(GoldmanYangEigenSystem::build(space, kappa, w2_g, Some(mle_norm)));
+    let idx_w1 = mle_idx1;
+    let mut grid_idx2 = [0usize; 10];
+    for (j, &w2_g) in w2_grid.iter().enumerate() {
+        grid_idx2[j] = cache.ensure_unit(kappa, w2_g);
     }
-    let class_refs: Vec<(&GoldmanYangEigenSystem, Option<&GoldmanYangEigenSystem>)> = grid_eigs0
-        .iter()
-        .map(|e| (e, None))
-        .chain(std::iter::once((&eig_w1, None)))
-        .chain(grid_eigs2.iter().map(|e| (e, None)))
-        .collect();
-    let (grid_l0, grid_l1, grid_l2): (Vec<Vec<f64>>, Vec<f64>, Vec<Vec<f64>>) =
-        if let Some(mut batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
+
+    let mut grid_lnl0: Vec<Vec<f64>> = vec![vec![0.0f64; n_pats]; 10];
+    let mut grid_lnl1: Vec<f64> = vec![0.0f64; n_pats];
+    let mut grid_lnl2: Vec<Vec<f64>> = vec![vec![0.0f64; n_pats]; 10];
+
+    let mut used_beb_gpu = false;
+    if cfg!(feature = "gpu") {
+        let g_eigs0: Vec<GoldmanYangEigenSystem> = grid_idx0
+            .iter()
+            .map(|&idx| cache.get(idx).with_external_scale(mle_norm))
+            .collect();
+        let g_eig1 = cache.get(idx_w1).with_external_scale(mle_norm);
+        let g_eigs2: Vec<GoldmanYangEigenSystem> = grid_idx2
+            .iter()
+            .map(|&idx| cache.get(idx).with_external_scale(mle_norm))
+            .collect();
+        let class_refs: Vec<(&GoldmanYangEigenSystem, Option<&GoldmanYangEigenSystem>)> = g_eigs0
+            .iter()
+            .map(|e| (e, None))
+            .chain(std::iter::once((&g_eig1, None)))
+            .chain(g_eigs2.iter().map(|e| (e, None)))
+            .collect();
+        if let Some(batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
             tree,
             pats,
             space,
@@ -1666,34 +2376,98 @@ pub fn optimize_m2a_and_beb(
             scale,
         ) {
             if batched.len() == 21 {
-                let l2 = batched.split_off(11);
-                let l1 = batched.pop().unwrap();
-                let l0 = batched;
-                (l0, l1, l2)
-            } else {
-                let l0 = grid_eigs0
-                    .iter()
-                    .map(|e| evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, e, None, scale))
-                    .collect();
-                let l1 = evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig_w1, None, scale);
-                let l2 = grid_eigs2
-                    .iter()
-                    .map(|e| evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, e, None, scale))
-                    .collect();
-                (l0, l1, l2)
+                for iw0 in 0..10 {
+                    for p in 0..n_pats {
+                        grid_lnl0[iw0][p] = batched[iw0][p].max(1e-300).ln();
+                    }
+                }
+                for p in 0..n_pats {
+                    grid_lnl1[p] = batched[10][p].max(1e-300).ln();
+                }
+                for jw2 in 0..10 {
+                    for p in 0..n_pats {
+                        grid_lnl2[jw2][p] = batched[11 + jw2][p].max(1e-300).ln();
+                    }
+                }
+                used_beb_gpu = true;
             }
-        } else {
-            let l0 = grid_eigs0
-                .iter()
-                .map(|e| evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, e, None, scale))
-                .collect();
-            let l1 = evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, &eig_w1, None, scale);
-            let l2 = grid_eigs2
-                .iter()
-                .map(|e| evaluate_pattern_likelihoods_single_class_cpu(tree, pats, space, e, None, scale))
-                .collect();
-            (l0, l1, l2)
-        };
+        }
+    }
+    if !used_beb_gpu {
+        for iw0 in 0..10 {
+            let e = cache.get(grid_idx0[iw0]);
+            let s = e.rate_scale / mle_norm;
+            ws.evaluate_log_likelihoods_into(
+                tree,
+                pats,
+                space,
+                e,
+                s,
+                None,
+                scale,
+                &mut grid_lnl0[iw0],
+            );
+        }
+        {
+            let e1 = cache.get(idx_w1);
+            let s1 = e1.rate_scale / mle_norm;
+            ws.evaluate_log_likelihoods_into(
+                tree,
+                pats,
+                space,
+                e1,
+                s1,
+                None,
+                scale,
+                &mut grid_lnl1,
+            );
+        }
+        for jw2 in 0..10 {
+            let e = cache.get(grid_idx2[jw2]);
+            let s = e.rate_scale / mle_norm;
+            ws.evaluate_log_likelihoods_into(
+                tree,
+                pats,
+                space,
+                e,
+                s,
+                None,
+                scale,
+                &mut grid_lnl2[jw2],
+            );
+        }
+    }
+
+    // Shift per-pattern BEB grid log-likelihoods by `pat_max_lnl[p]` so relative likelihoods
+    // `exp(lnl - pat_max_lnl[p]) in [0, 1]` are immune to deep-tree underflow across all 21 classes.
+    let mut pat_max_lnl = vec![f64::NEG_INFINITY; n_pats];
+    for p_idx in 0..n_pats {
+        let mut m = grid_lnl1[p_idx];
+        for iw0 in 0..10 {
+            m = m.max(grid_lnl0[iw0][p_idx]);
+        }
+        for jw2 in 0..10 {
+            m = m.max(grid_lnl2[jw2][p_idx]);
+        }
+        pat_max_lnl[p_idx] = if m.is_finite() { m } else { 0.0 };
+    }
+    let mut base_lnl_shift = 0.0f64;
+    for p_idx in 0..n_pats {
+        base_lnl_shift += pats.weights[p_idx] * pat_max_lnl[p_idx];
+    }
+    let mut grid_l0 = vec![vec![0.0f64; n_pats]; 10];
+    let mut grid_l1 = vec![0.0f64; n_pats];
+    let mut grid_l2 = vec![vec![0.0f64; n_pats]; 10];
+    for p_idx in 0..n_pats {
+        let m = pat_max_lnl[p_idx];
+        grid_l1[p_idx] = (grid_lnl1[p_idx] - m).exp();
+        for iw0 in 0..10 {
+            grid_l0[iw0][p_idx] = (grid_lnl0[iw0][p_idx] - m).exp();
+        }
+        for jw2 in 0..10 {
+            grid_l2[jw2][p_idx] = (grid_lnl2[jw2][p_idx] - m).exp();
+        }
+    }
 
     // Ternary simplex grid for (p0, p1, p2): 100 equal-area triangles in the 2-simplex
     // centroid points: for i in 0..10, j in 0..(10 - i), both upward and downward sub-triangles
@@ -1717,7 +2491,6 @@ pub fn optimize_m2a_and_beb(
     }
 
     // Evaluate log-likelihood at all 10 * 10 * 100 = 10,000 4D BEB grid points `(i_w0, j_w2, m_p)` in parallel
-    let n_pats = pats.patterns.len();
     let n_tp = ternary_p.len();
     let grid_coords: Vec<(usize, usize, usize)> = (0..10)
         .flat_map(|iw0| (0..10).flat_map(move |jw2| (0..n_tp).map(move |mp| (iw0, jw2, mp))))
@@ -1728,7 +2501,7 @@ pub fn optimize_m2a_and_beb(
             let l0_vec = &grid_l0[iw0];
             let l2_vec = &grid_l2[jw2];
             let (gp0, gp1, gp2) = ternary_p[mp];
-            let mut lnl_g = 0.0;
+            let mut lnl_g = base_lnl_shift;
             for p_idx in 0..n_pats {
                 let mix = (gp0 * l0_vec[p_idx] + gp1 * grid_l1[p_idx] + gp2 * l2_vec[p_idx]).max(1e-300);
                 lnl_g += pats.weights[p_idx] * mix.ln();
@@ -1760,10 +2533,11 @@ pub fn optimize_m2a_and_beb(
     let mut pat_beb_se_w = vec![0.0f64; n_pats];
 
     for p_idx in 0..n_pats {
-        // NEB at point MLE
-        let c0 = p0 * neb_l0[p_idx];
-        let c1 = p1 * neb_l1[p_idx];
-        let c2 = p2 * neb_l2[p_idx];
+        // NEB at point MLE (max-shifted in log-domain so arbitrarily deep trees cannot underflow)
+        let m_neb = lnl0_buf[p_idx].max(lnl1_buf[p_idx]).max(lnl2_buf[p_idx]);
+        let c0 = p0 * (lnl0_buf[p_idx] - m_neb).exp();
+        let c1 = p1 * (lnl1_buf[p_idx] - m_neb).exp();
+        let c2 = p2 * (lnl2_buf[p_idx] - m_neb).exp();
         let denom = (c0 + c1 + c2).max(1e-300);
         let pr0 = c0 / denom;
         let pr1 = c1 / denom;
@@ -1891,8 +2665,42 @@ pub fn optimize_branch_2ratio_model(
     m0_kappa: f64,
     m0_omega: f64,
 ) -> (f64, f64, f64, f64, f64) {
-    let has_fg = tree.nodes.iter().any(|n| n.id != tree.root && n.branch_label == 1);
-    if !has_fg {
+    let mut cache = GoldmanYangEigenCache::new(space);
+    let mut ws = CodonPruningWorkspace::new(
+        tree.nodes.len(),
+        space.sense_to_64.len(),
+        pats.patterns.len(),
+    );
+    optimize_branch_2ratio_model_with_cache(
+        tree,
+        pats,
+        space,
+        m0_lnl,
+        m0_kappa,
+        m0_omega,
+        &mut cache,
+        &mut ws,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn optimize_branch_2ratio_model_with_cache(
+    tree: &CodonTree,
+    pats: &CodonAlignmentPatterns,
+    space: &CodonModelSpace,
+    m0_lnl: f64,
+    m0_kappa: f64,
+    m0_omega: f64,
+    cache: &mut GoldmanYangEigenCache<'_>,
+    ws: &mut CodonPruningWorkspace,
+) -> (f64, f64, f64, f64, f64) {
+    let fg_edges: Vec<(usize, f64)> = tree
+        .nodes
+        .iter()
+        .filter(|n| n.id != tree.root && n.branch_label == 1)
+        .map(|n| (n.id, n.branch_length))
+        .collect();
+    if fg_edges.is_empty() {
         return (m0_lnl, m0_omega, m0_omega, 0.0, 1.0);
     }
 
@@ -1901,27 +2709,46 @@ pub fn optimize_branch_2ratio_model(
     let mut fg_w1 = (m0_omega * 2.5).max(1.5);
     let mut fg_branch_mult = 1.0f64;
 
-    let eval_branch = |k: f64, w0: f64, w1: f64, fg_mult: f64| -> f64 {
-        let mut t_mod = tree.clone();
-        for n in &mut t_mod.nodes {
-            if n.id != t_mod.root && n.branch_label == 1 {
-                n.branch_length = (n.branch_length * fg_mult).clamp(1e-6, 4.0);
-            }
+    let mut t_mod = tree.clone();
+    let mut lnl_buf = vec![0.0f64; pats.patterns.len()];
+
+    let mut eval_branch = |k: f64, w0: f64, w1: f64, fg_mult: f64| -> f64 {
+        for &(nid, base_bl) in &fg_edges {
+            t_mod.nodes[nid].branch_length = (base_bl * fg_mult).clamp(1e-6, 4.0);
         }
-        let bg_eig = GoldmanYangEigenSystem::build(space, k, w0, None);
-        let fg_eig = GoldmanYangEigenSystem::build(space, k, w1, None);
-        let likes = evaluate_pattern_likelihoods_single_class(
+        let bg_idx = cache.ensure_unit(k, w0);
+        let fg_idx = cache.ensure_unit(k, w1);
+        let bg_eig = cache.get(bg_idx);
+        let fg_eig = cache.get(fg_idx);
+        if let Some(mut batched) = crate::gpu_codon_msc::try_eval_codon_classes_gpu(
             &t_mod,
             pats,
             space,
-            &bg_eig,
-            Some(&fg_eig),
+            &[(bg_eig, Some(fg_eig))],
             1.0,
+        ) {
+            if let Some(likes) = batched.pop() {
+                return likes
+                    .iter()
+                    .zip(pats.weights.iter())
+                    .map(|(&l, &wt)| wt * l.max(1e-300).ln())
+                    .sum();
+            }
+        }
+        ws.evaluate_log_likelihoods_into(
+            &t_mod,
+            pats,
+            space,
+            bg_eig,
+            1.0,
+            Some((fg_eig, 1.0)),
+            1.0,
+            &mut lnl_buf,
         );
-        likes
+        lnl_buf
             .iter()
             .zip(pats.weights.iter())
-            .map(|(&l, &wt)| wt * l.ln())
+            .map(|(&ll, &wt)| wt * ll)
             .sum()
     };
 
@@ -1997,12 +2824,84 @@ pub fn run_native_codon_selection(
     let taxon_names: Vec<String> = sequences.iter().map(|(n, _)| n.clone()).collect();
     let mut tree = CodonTree::parse_newick(tree_newick, &taxon_names);
 
-    let (m0_lnl, m0_kappa, m0_omega) = initialize_and_optimize_m0_tree(
+    let mut eigen_cache = GoldmanYangEigenCache::new(&space);
+    let mut prune_ws = CodonPruningWorkspace::new(
+        tree.nodes.len(),
+        space.sense_to_64.len(),
+        pats.patterns.len(),
+    );
+
+    if !has_explicit_branch_lengths {
+        let n_taxa = sequences.len();
+        let mut dist = vec![0.0f64; n_taxa * n_taxa];
+        for i in 0..n_taxa {
+            let si = sequences[i].1.as_bytes();
+            for j in (i + 1)..n_taxa {
+                let sj = sequences[j].1.as_bytes();
+                let n_cod = si.len().min(sj.len()) / 3;
+                let mut diffs = 0usize;
+                let mut valid = 0usize;
+                for c in 0..n_cod {
+                    let ci = &si[c * 3..c * 3 + 3];
+                    let cj = &sj[c * 3..c * 3 + 3];
+                    if codon_bytes_to_64idx(ci).is_some() && codon_bytes_to_64idx(cj).is_some() {
+                        valid += 1;
+                        for b in 0..3 {
+                            if ci[b].to_ascii_uppercase() != cj[b].to_ascii_uppercase() {
+                                diffs += 1;
+                            }
+                        }
+                    }
+                }
+                let d = if valid > 0 {
+                    let p = (diffs as f64 / (3 * valid) as f64).min(0.70);
+                    (-0.75 * (1.0 - 4.0 * p / 3.0).ln() * 3.0).clamp(0.002, 1.5)
+                } else {
+                    0.05
+                };
+                dist[i * n_taxa + j] = d;
+                dist[j * n_taxa + i] = d;
+            }
+        }
+        let mut sub_leaves: Vec<Vec<usize>> = vec![Vec::new(); tree.nodes.len()];
+        for &u in &tree.postorder {
+            if tree.nodes[u].children.is_empty() {
+                if let Some(ti) = tree.nodes[u].taxon_idx {
+                    sub_leaves[u].push(ti);
+                }
+            } else {
+                let ch = tree.nodes[u].children.clone();
+                for c in ch {
+                    let cl = sub_leaves[c].clone();
+                    sub_leaves[u].extend(cl);
+                }
+            }
+        }
+        for u in 0..tree.nodes.len() {
+            if u == tree.root {
+                tree.nodes[u].branch_length = 0.0;
+                continue;
+            }
+            let leaves_u = &sub_leaves[u];
+            if leaves_u.len() == 1 {
+                let ti = leaves_u[0];
+                let min_d = (0..n_taxa)
+                    .filter(|&j| j != ti)
+                    .map(|j| dist[ti * n_taxa + j])
+                    .fold(0.20, f64::min);
+                tree.nodes[u].branch_length = (0.5 * min_d).clamp(0.002, 0.8);
+            } else {
+                tree.nodes[u].branch_length = 0.06;
+            }
+        }
+    }
+
+    let (m0_lnl, m0_kappa, m0_omega) = optimize_m0_tree_core(
         &mut tree,
-        sequences,
         &pats,
         &space,
-        has_explicit_branch_lengths,
+        &mut eigen_cache,
+        &mut prune_ws,
     );
     let m0_tree_len = tree.total_branch_length();
     let (n_sites, s_sites, dn_per_t, ds_per_t) =
@@ -2010,8 +2909,15 @@ pub fn run_native_codon_selection(
     let m0_len_dn = m0_tree_len * dn_per_t;
     let m0_len_ds = m0_tree_len * ds_per_t;
 
-    let (m1a_lnl, m1a_kappa, m1a_p0, m1a_w0, m1a_p1) =
-        optimize_m1a_model(&tree, &pats, &space, m0_kappa, m0_omega);
+    let (m1a_lnl, m1a_kappa, m1a_p0, m1a_w0, m1a_p1) = optimize_m1a_model_with_cache(
+        &tree,
+        &pats,
+        &space,
+        m0_kappa,
+        m0_omega,
+        &mut eigen_cache,
+        &mut prune_ws,
+    );
 
     let (
         m2a_lnl,
@@ -2025,7 +2931,7 @@ pub fn run_native_codon_selection(
         beb_p95,
         beb_p99,
         candidate_sites,
-    ) = optimize_m2a_and_beb(
+    ) = optimize_m2a_and_beb_with_cache(
         &tree,
         &pats,
         &space,
@@ -2034,13 +2940,24 @@ pub fn run_native_codon_selection(
         m1a_p0,
         m1a_w0,
         domain_annotator,
+        &mut eigen_cache,
+        &mut prune_ws,
     );
 
     let lrt_m2a_m1a = (2.0 * (m2a_lnl - m1a_lnl)).max(0.0);
     let lrt_pval = chisq_df2_pvalue(lrt_m2a_m1a);
 
     let (branch_2ratio_lnl, branch_bg_w0, branch_fg_w1, branch_lrt, relax_k) =
-        optimize_branch_2ratio_model(&tree, &pats, &space, m0_lnl, m0_kappa, m0_omega);
+        optimize_branch_2ratio_model_with_cache(
+            &tree,
+            &pats,
+            &space,
+            m0_lnl,
+            m0_kappa,
+            m0_omega,
+            &mut eigen_cache,
+            &mut prune_ws,
+        );
 
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
@@ -3110,4 +4027,446 @@ fn format_ascii_beb_sites_table(cohorts: &[CodonSelectionCohortComparison]) -> S
     }
     out.push_str("+--------------------------------+------+----+------------------------------+----------+----------+----------+----------+------+\n");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prng_util::DeterministicLcg64;
+
+    fn build_skewed_test_alignment(n_taxa: usize, n_codons: usize, seed: u64) -> Vec<(String, String)> {
+        let mut rng = DeterministicLcg64::new(seed);
+        // Unequal base composition to test F3x4 non-uniform equilibrium frequencies `pi`
+        let base_pool = [b'A', b'A', b'G', b'G', b'G', b'C', b'C', b'T'];
+        let mut root_codons: Vec<[u8; 3]> = Vec::with_capacity(n_codons);
+        while root_codons.len() < n_codons {
+            let c = [
+                base_pool[rng.gen_range_usize(base_pool.len())],
+                base_pool[rng.gen_range_usize(base_pool.len())],
+                base_pool[rng.gen_range_usize(base_pool.len())],
+            ];
+            if let Some(idx64) = codon_bytes_to_64idx(&c) {
+                if translate_codon_64(idx64, 0) != '*' && translate_codon_64(idx64, 1) != '*' {
+                    root_codons.push(c);
+                }
+            }
+        }
+
+        let mut seqs = Vec::with_capacity(n_taxa);
+        for t in 0..n_taxa {
+            let mut s = Vec::with_capacity(n_codons * 3);
+            for (site_idx, base_c) in root_codons.iter().enumerate() {
+                let mut cur = *base_c;
+                // Introduce diversifying nonsynonymous substitutions at every 6th site
+                let mut_rate = if site_idx % 6 == 0 { 0.45 } else { 0.08 };
+                if rng.next_f64() < mut_rate {
+                    let pos = if site_idx % 6 == 0 {
+                        rng.gen_range_usize(2) // 1st or 2nd codon position (mostly nonsynonymous)
+                    } else {
+                        2 // 3rd codon position (mostly synonymous)
+                    };
+                    for _ in 0..8 {
+                        let mut cand = cur;
+                        cand[pos] = base_pool[rng.gen_range_usize(base_pool.len())];
+                        if let Some(idx64) = codon_bytes_to_64idx(&cand) {
+                            if translate_codon_64(idx64, 0) != '*' && translate_codon_64(idx64, 1) != '*' {
+                                cur = cand;
+                                break;
+                            }
+                        }
+                    }
+                }
+                s.extend_from_slice(&cur);
+            }
+            seqs.push((format!("T{:03}", t + 1), String::from_utf8(s).unwrap()));
+        }
+        seqs
+    }
+
+    fn build_balanced_binary_newick(taxon_names: &[String], branch_len: f64) -> String {
+        fn rec(slice: &[String], bl: f64, is_root: bool) -> String {
+            if slice.len() == 1 {
+                format!("{}:{:.4}", slice[0], bl)
+            } else {
+                let mid = slice.len() / 2;
+                let left = rec(&slice[..mid], bl, false);
+                let right = rec(&slice[mid..], bl, false);
+                if is_root {
+                    format!("({},{});", left, right)
+                } else {
+                    format!("({},{}):{:.4}", left, right, bl)
+                }
+            }
+        }
+        rec(taxon_names, branch_len, true)
+    }
+
+    #[test]
+    fn transition_matrix_into_enforces_row_stochasticity_detailed_balance_and_semigroup() {
+        let seqs = build_skewed_test_alignment(8, 60, 0xC0D0_4E31);
+        for icode in [0u8, 1u8] {
+            let space = CodonModelSpace::from_alignment(&seqs, icode);
+            let n = space.sense_to_64.len();
+            assert_eq!(n, if icode == 0 { 61 } else { 60 });
+
+            let eig = GoldmanYangEigenSystem::build(&space, 3.4, 0.42, None);
+            let mut p_buf = vec![0.0f64; n * n];
+
+            // Verify t = 0.0 yields exact identity matrix
+            eig.transition_matrix_into(0.0, &mut p_buf);
+            for i in 0..n {
+                for j in 0..n {
+                    let expected = if i == j { 1.0 } else { 0.0 };
+                    assert!((p_buf[i * n + j] - expected).abs() < 1e-15);
+                }
+            }
+
+            // Verify non-negativity, row-stochasticity (sum_j P_ij(t) == 1.0), detailed balance
+            // (pi_i P_ij(t) == pi_j P_ji(t)), and exact parity with transition_matrix(t)
+            for &t in &[1e-6, 0.015, 0.25, 1.20, 4.0] {
+                eig.transition_matrix_into(t, &mut p_buf);
+                let alloc_mat = eig.transition_matrix(t);
+                assert_eq!(p_buf, alloc_mat);
+
+                for i in 0..n {
+                    let mut row_sum = 0.0;
+                    for j in 0..n {
+                        let pij = p_buf[i * n + j];
+                        assert!(pij >= 0.0 && pij.is_finite(), "Non-negative finite P_ij required");
+                        row_sum += pij;
+
+                        let pji = p_buf[j * n + i];
+                        let lhs = space.pi[i] * pij;
+                        let rhs = space.pi[j] * pji;
+                        assert!(
+                            (lhs - rhs).abs() < 1e-13,
+                            "Detailed balance violated at icode={} t={} ({}, {}): {} vs {}",
+                            icode,
+                            t,
+                            i,
+                            j,
+                            lhs,
+                            rhs
+                        );
+                    }
+                    assert!(
+                        (row_sum - 1.0).abs() < 1e-13,
+                        "Row {} sum != 1.0 at t={}: {}",
+                        i,
+                        t,
+                        row_sum
+                    );
+                }
+            }
+
+            // Verify Chapman-Kolmogorov semigroup property P(t1) * P(t2) == P(t1 + t2)
+            let (t1, t2) = (0.18, 0.37);
+            let p1 = eig.transition_matrix(t1);
+            let p2 = eig.transition_matrix(t2);
+            let p12 = eig.transition_matrix(t1 + t2);
+            for i in 0..n {
+                for j in 0..n {
+                    let mut prod = 0.0;
+                    for k in 0..n {
+                        prod += p1[i * n + k] * p2[k * n + j];
+                    }
+                    assert!(
+                        (prod - p12[i * n + j]).abs() < 1e-11,
+                        "Chapman-Kolmogorov mismatch at ({}, {}): {} vs {}",
+                        i,
+                        j,
+                        prod,
+                        p12[i * n + j]
+                    );
+                }
+            }
+
+            // Verify O(N) external-scale rescaling matches full Jacobi rebuild
+            let shared_sc = 1.73;
+            let eig_direct = GoldmanYangEigenSystem::build(&space, 3.4, 0.42, Some(shared_sc));
+            let eig_rescaled = eig.with_external_scale(shared_sc);
+            let mut p_scaled = vec![0.0f64; n * n];
+            eig.transition_matrix_into_scaled(0.35, eig.rate_scale / shared_sc, &mut p_scaled);
+            let p_direct = eig_direct.transition_matrix(0.35);
+            let p_resc = eig_rescaled.transition_matrix(0.35);
+            for idx in 0..(n * n) {
+                assert!((p_scaled[idx] - p_direct[idx]).abs() < 1e-12);
+                assert!((p_resc[idx] - p_direct[idx]).abs() < 1e-12);
+            }
+        }
+    }
+
+    #[test]
+    fn deep_tree_61_state_pruning_underflow_scaling_invariance() {
+        // 1. Moderate 8-taxon tree: verify threshold=1e-30, threshold=1.0 (every internal node scaled),
+        //    and threshold=0.0 (unscaled linear pruning) produce identical site log-likelihoods.
+        let seqs8 = build_skewed_test_alignment(8, 32, 0xABCD_1234);
+        let names8: Vec<String> = seqs8.iter().map(|(n, _)| n.clone()).collect();
+        let nwk8 = build_balanced_binary_newick(&names8, 0.12);
+        let tree8 = CodonTree::parse_newick(&nwk8, &names8);
+        let space8 = CodonModelSpace::from_alignment(&seqs8, 0);
+        let pats8 = CodonAlignmentPatterns::from_alignment(&seqs8, &space8);
+        let eig8 = GoldmanYangEigenSystem::build(&space8, 2.6, 0.35, None);
+
+        let n_pats8 = pats8.patterns.len();
+        let mut ws8 = CodonPruningWorkspace::new(tree8.nodes.len(), space8.sense_to_64.len(), n_pats8);
+        ws8.populate_transition_matrices(&tree8, &eig8, 1.0, None, 1.0);
+        let mut lnl_unscaled = vec![0.0; n_pats8];
+        let mut lnl_default = vec![0.0; n_pats8];
+        let mut lnl_every_node = vec![0.0; n_pats8];
+        ws8.prune_log_likelihoods_from_current_pmats(&tree8, &pats8, &space8, 0.0, &mut lnl_unscaled);
+        ws8.prune_log_likelihoods_from_current_pmats(
+            &tree8,
+            &pats8,
+            &space8,
+            CLV_UNDERFLOW_THRESHOLD,
+            &mut lnl_default,
+        );
+        ws8.prune_log_likelihoods_from_current_pmats(&tree8, &pats8, &space8, 1.0, &mut lnl_every_node);
+        for p in 0..n_pats8 {
+            assert!(
+                (lnl_unscaled[p] - lnl_default[p]).abs() < 1e-12,
+                "Moderate tree unscaled vs scaled drift at pattern {}: {} vs {}",
+                p,
+                lnl_unscaled[p],
+                lnl_default[p]
+            );
+            assert!(
+                (lnl_every_node[p] - lnl_default[p]).abs() < 1e-12,
+                "Moderate tree every-node vs threshold scaling drift at pattern {}: {} vs {}",
+                p,
+                lnl_every_node[p],
+                lnl_default[p]
+            );
+        }
+
+        // 2. Deep 256-taxon alternating-cherry tree (511 nodes, branch length = 0.05 subs/codon):
+        //    Alternating 3-nucleotide-divergent sense codons ("AAA" vs "TTC") across every sister
+        //    pair forces 128 independent 3-step transitions (~10^-5 each), driving true per-site
+        //    log-likelihoods below -1200 nats (< 10^-520 << f64::MIN_POSITIVE) where unscaled
+        //    pruning underflows to 0.0 (-708.396 floor) while max-exponent nodal scaling stays exact.
+        let mut seqs_deep = Vec::with_capacity(256);
+        for t in 0..256usize {
+            let cod = match t % 4 {
+                0 => "AAAAAG",
+                1 => "TTCTGC",
+                2 => "GGCCAC",
+                _ => "TACTGG",
+            };
+            seqs_deep.push((format!("T{:03}", t + 1), cod.to_string()));
+        }
+        let names_deep: Vec<String> = seqs_deep.iter().map(|(n, _)| n.clone()).collect();
+        let nwk_deep = build_balanced_binary_newick(&names_deep, 0.05);
+        let tree_deep = CodonTree::parse_newick(&nwk_deep, &names_deep);
+        let space_deep = CodonModelSpace::from_alignment(&seqs_deep, 0);
+        let pats_deep = CodonAlignmentPatterns::from_alignment(&seqs_deep, &space_deep);
+        let eig_deep = GoldmanYangEigenSystem::build(&space_deep, 2.8, 0.55, None);
+
+        let n_pats_d = pats_deep.patterns.len();
+        let mut ws_d = CodonPruningWorkspace::new(
+            tree_deep.nodes.len(),
+            space_deep.sense_to_64.len(),
+            n_pats_d,
+        );
+        ws_d.populate_transition_matrices(&tree_deep, &eig_deep, 1.0, None, 1.0);
+        let mut deep_default = vec![0.0; n_pats_d];
+        let mut deep_every = vec![0.0; n_pats_d];
+        let mut deep_unscaled = vec![0.0; n_pats_d];
+        ws_d.prune_log_likelihoods_from_current_pmats(
+            &tree_deep,
+            &pats_deep,
+            &space_deep,
+            CLV_UNDERFLOW_THRESHOLD,
+            &mut deep_default,
+        );
+        ws_d.prune_log_likelihoods_from_current_pmats(
+            &tree_deep,
+            &pats_deep,
+            &space_deep,
+            1.0,
+            &mut deep_every,
+        );
+        ws_d.prune_log_likelihoods_from_current_pmats(
+            &tree_deep,
+            &pats_deep,
+            &space_deep,
+            0.0,
+            &mut deep_unscaled,
+        );
+
+        let mut saw_sub_min_positive = false;
+        for p in 0..n_pats_d {
+            assert!(deep_default[p].is_finite());
+            if deep_default[p] < -740.0 {
+                saw_sub_min_positive = true;
+                // Unscaled CLV underflowed to 0.0 (clamped at ln(MIN_POSITIVE) ~ -708.396)
+                assert!((deep_unscaled[p] - (-708.3964185322641)).abs() < 1e-6);
+            }
+            assert!(
+                (deep_default[p] - deep_every[p]).abs() < 1e-10,
+                "Deep 160-taxon scaling invariance failed at pattern {}: {} vs {}",
+                p,
+                deep_default[p],
+                deep_every[p]
+            );
+        }
+        assert!(
+            saw_sub_min_positive,
+            "Expected 256-taxon divergent tree to exercise sub-1e-308 log-likelihood regime (< -740 nats)"
+        );
+    }
+
+    #[test]
+    fn eigensystem_cache_equivalence_across_m1a_m2a_and_4d_beb() {
+        let seqs = build_skewed_test_alignment(6, 18, 0xBEEB_2026);
+        let names: Vec<String> = seqs.iter().map(|(n, _)| n.clone()).collect();
+        let nwk = "(((T001:0.08,T002:0.09):0.06,(T003:0.11,T004:0.07) #1:0.14):0.05,(T005:0.10,T006:0.08):0.06);";
+        let space = CodonModelSpace::from_alignment(&seqs, 0);
+        let pats = CodonAlignmentPatterns::from_alignment(&seqs, &space);
+        let tree = CodonTree::parse_newick(nwk, &names);
+
+        // Reference uncached M1a & M2a+BEB evaluator building fresh GoldmanYangEigenSystems directly
+        let mut shared_cache = GoldmanYangEigenCache::new(&space);
+        let mut ws = CodonPruningWorkspace::new(
+            tree.nodes.len(),
+            space.sense_to_64.len(),
+            pats.patterns.len(),
+        );
+
+        let m1a_cached = optimize_m1a_model_with_cache(
+            &tree,
+            &pats,
+            &space,
+            2.4,
+            0.35,
+            &mut shared_cache,
+            &mut ws,
+        );
+        assert!(
+            shared_cache.hits() > shared_cache.misses(),
+            "Expected substantial eigensystem cache reuse in M1a (hits={}, misses={})",
+            shared_cache.hits(),
+            shared_cache.misses()
+        );
+
+        let m2a_cached = optimize_m2a_and_beb_with_cache(
+            &tree,
+            &pats,
+            &space,
+            m1a_cached.0,
+            m1a_cached.1,
+            m1a_cached.2,
+            m1a_cached.3,
+            &annotate_primate_lysozyme_domain,
+            &mut shared_cache,
+            &mut ws,
+        );
+        assert!(
+            shared_cache.hits() > shared_cache.misses() * 2,
+            "Expected heavy eigensystem cache reuse across M1a+M2a+BEB (hits={}, misses={})",
+            shared_cache.hits(),
+            shared_cache.misses()
+        );
+
+        // Compare against standalone fresh-cache entrypoints AND explicit `Some(shared_scale)` direct builds
+        let m1a_standalone = optimize_m1a_model(&tree, &pats, &space, 2.4, 0.35);
+        assert!((m1a_cached.0 - m1a_standalone.0).abs() < 1e-12);
+        assert!((m1a_cached.1 - m1a_standalone.1).abs() < 1e-12);
+        assert!((m1a_cached.2 - m1a_standalone.2).abs() < 1e-12);
+        assert!((m1a_cached.3 - m1a_standalone.3).abs() < 1e-12);
+
+        let m2a_standalone = optimize_m2a_and_beb(
+            &tree,
+            &pats,
+            &space,
+            m1a_standalone.0,
+            m1a_standalone.1,
+            m1a_standalone.2,
+            m1a_standalone.3,
+            &annotate_primate_lysozyme_domain,
+        );
+        assert!((m2a_cached.0 - m2a_standalone.0).abs() < 1e-12);
+        assert!((m2a_cached.5 - m2a_standalone.5).abs() < 1e-12);
+        assert!((m2a_cached.6 - m2a_standalone.6).abs() < 1e-12);
+        assert_eq!(m2a_cached.10.len(), m2a_standalone.10.len());
+        for (a, b) in m2a_cached.10.iter().zip(m2a_standalone.10.iter()) {
+            assert_eq!(a.site_index_1based, b.site_index_1based);
+            assert!((a.beb_prob_pos - b.beb_prob_pos).abs() < 1e-12);
+            assert!((a.beb_post_mean_omega - b.beb_post_mean_omega).abs() < 1e-12);
+            assert!((a.beb_post_se_omega - b.beb_post_se_omega).abs() < 1e-12);
+        }
+
+        // Direct uncached verification at the solved M2a MLE parameters using explicit `Some(shared_scale)` Jacobi builds
+        let (_, k_mle, p0_mle, w0_mle, p1_mle, p2_mle, w2_mle, _, _, _, _) = m2a_cached;
+        let e0_raw = GoldmanYangEigenSystem::build(&space, k_mle, w0_mle, None);
+        let e1_raw = GoldmanYangEigenSystem::build(&space, k_mle, 1.0, None);
+        let e2_raw = GoldmanYangEigenSystem::build(&space, k_mle, w2_mle, None);
+        let shared_sc = (p0_mle * e0_raw.rate_scale
+            + p1_mle * e1_raw.rate_scale
+            + p2_mle * e2_raw.rate_scale)
+            .max(1e-12);
+        let e0_dir = GoldmanYangEigenSystem::build(&space, k_mle, w0_mle, Some(shared_sc));
+        let e1_dir = GoldmanYangEigenSystem::build(&space, k_mle, 1.0, Some(shared_sc));
+        let e2_dir = GoldmanYangEigenSystem::build(&space, k_mle, w2_mle, Some(shared_sc));
+
+        let l0_dir = evaluate_pattern_log_likelihoods_single_class(&tree, &pats, &space, &e0_dir, None, 1.0);
+        let l1_dir = evaluate_pattern_log_likelihoods_single_class(&tree, &pats, &space, &e1_dir, None, 1.0);
+        let l2_dir = evaluate_pattern_log_likelihoods_single_class(&tree, &pats, &space, &e2_dir, None, 1.0);
+
+        let i0 = shared_cache.ensure_unit(k_mle, w0_mle);
+        let i1 = shared_cache.ensure_unit(k_mle, 1.0);
+        let i2 = shared_cache.ensure_unit(k_mle, w2_mle);
+        let mut l0_c = vec![0.0; pats.patterns.len()];
+        let mut l1_c = vec![0.0; pats.patterns.len()];
+        let mut l2_c = vec![0.0; pats.patterns.len()];
+        ws.evaluate_log_likelihoods_into(
+            &tree,
+            &pats,
+            &space,
+            shared_cache.get(i0),
+            shared_cache.get(i0).rate_scale / shared_sc,
+            None,
+            1.0,
+            &mut l0_c,
+        );
+        ws.evaluate_log_likelihoods_into(
+            &tree,
+            &pats,
+            &space,
+            shared_cache.get(i1),
+            shared_cache.get(i1).rate_scale / shared_sc,
+            None,
+            1.0,
+            &mut l1_c,
+        );
+        ws.evaluate_log_likelihoods_into(
+            &tree,
+            &pats,
+            &space,
+            shared_cache.get(i2),
+            shared_cache.get(i2).rate_scale / shared_sc,
+            None,
+            1.0,
+            &mut l2_c,
+        );
+        for p in 0..pats.patterns.len() {
+            assert!((l0_dir[p] - l0_c[p]).abs() < 1e-11);
+            assert!((l1_dir[p] - l1_c[p]).abs() < 1e-11);
+            assert!((l2_dir[p] - l2_c[p]).abs() < 1e-11);
+        }
+
+        // Full 4-stage pipeline check (M0 <= M1a <= M2a, valid LRT >= 0, Branch 2-Ratio >= M0)
+        let full = run_native_codon_selection(
+            &seqs,
+            nwk,
+            0,
+            true,
+            &annotate_primate_lysozyme_domain,
+        );
+        assert!(full.m0_lnl.is_finite() && full.m0_lnl < 0.0);
+        assert!(full.m1a_lnl >= full.m0_lnl - 1e-3);
+        assert!(full.m2a_lnl >= full.m1a_lnl - 1e-4);
+        assert!(full.branch_2ratio_lnl >= full.m0_lnl - 1e-4);
+        assert!(full.lrt_m2a_vs_m1a_stat >= 0.0);
+    }
 }

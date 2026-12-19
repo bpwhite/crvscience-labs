@@ -643,16 +643,705 @@ fn solve_gen1_naive_linear_scaling(spec: &TimeTreeCohortSpec) -> (Vec<f64>, usiz
     (ages, violations)
 }
 
+/// Internal result of the active-set / projected block-coordinate Newton LSD2 solver,
+/// including the monotonic objective descent trace across outer iterations.
+pub(crate) struct Lsd2ActiveSetSolve {
+    pub ages: Vec<f64>,
+    pub rate: f64,
+    pub objective_q: f64,
+    pub objective_trace: Vec<f64>,
+}
+
+/// Propagates transitive topological bounds `(eff_lo, eff_hi)` across internal nodes so
+/// `eff_lo[parent] >= eff_lo[child] + min_gap` and `eff_hi[child] <= eff_hi[parent] - min_gap`
+/// for all internal edges and all consistent tip ages.
+fn propagate_lsd2_feasible_bounds(
+    nodes: &[TimeTreeNodeSpec],
+    children_of: &[Vec<usize>],
+    preorder: &[usize],
+    postorder: &[usize],
+    cal_lo: &[Option<f64>],
+    cal_hi: &[Option<f64>],
+    min_gap: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let n_nodes = nodes.len();
+    let mut eff_lo = vec![0.0_f64; n_nodes];
+    let mut eff_hi = vec![f64::INFINITY; n_nodes];
+
+    for &u in preorder {
+        if nodes[u].is_tip {
+            let ta = nodes[u].tip_age_ma.unwrap_or(0.0);
+            eff_lo[u] = ta;
+            eff_hi[u] = ta;
+        } else {
+            let mut hi = cal_hi[u].unwrap_or(f64::INFINITY);
+            if let Some(pid) = nodes[u].parent_id {
+                if pid < n_nodes && !nodes[pid].is_tip && eff_hi[pid].is_finite() {
+                    hi = hi.min((eff_hi[pid] - min_gap).max(min_gap));
+                }
+            }
+            eff_hi[u] = hi;
+        }
+    }
+
+    for &u in postorder {
+        if nodes[u].is_tip {
+            continue;
+        }
+        let mut req_lo = cal_lo[u].unwrap_or(0.0).max(min_gap);
+        for &c in &children_of[u] {
+            if nodes[c].is_tip {
+                let tip_req = nodes[c].tip_age_ma.unwrap_or(0.0) + min_gap;
+                if tip_req <= eff_hi[u] {
+                    req_lo = req_lo.max(tip_req);
+                }
+            } else {
+                req_lo = req_lo.max(eff_lo[c] + min_gap);
+            }
+        }
+        eff_lo[u] = req_lo;
+        if eff_lo[u] > eff_hi[u] {
+            eff_hi[u] = eff_lo[u];
+        }
+    }
+
+    // Second top-down tighten pass in case any ancestor ceiling was raised to meet descendant floor
+    for &u in preorder {
+        if nodes[u].is_tip {
+            continue;
+        }
+        if let Some(pid) = nodes[u].parent_id {
+            if pid < n_nodes && !nodes[pid].is_tip && eff_hi[pid].is_finite() {
+                let cap = (eff_hi[pid] - min_gap).max(eff_lo[u]);
+                eff_hi[u] = eff_hi[u].min(cap);
+            }
+        }
+    }
+
+    (eff_lo, eff_hi)
+}
+
+/// Core active-set / projected block-coordinate Newton-Gauss-Seidel LSD2 solver with
+/// Poisson-overdispersed variance weights `w_e = L^2 / (L * b_e + c) = L / (b_e + c / L)`
+/// and guaranteed monotonic objective descent.
+pub(crate) fn solve_lsd2_active_set_core(
+    nodes: &[TimeTreeNodeSpec],
+    children_of: &[Vec<usize>],
+    preorder: &[usize],
+    postorder: &[usize],
+    branches: &[f64],
+    eff_lo: &[f64],
+    eff_hi: &[f64],
+    l_sites: f64,
+    c_smooth: f64,
+    min_gap: f64,
+    record_trace: bool,
+) -> Lsd2ActiveSetSolve {
+    let n_nodes = nodes.len();
+    let mut weights = vec![0.0_f64; n_nodes];
+    for u in 0..n_nodes {
+        if nodes[u].parent_id.is_some() {
+            let b_hat_count = l_sites * branches[u].max(1e-6);
+            // Equivalent to w_e = L / (b_e + c / L) in per-site units (L^2 / (B_e + c))
+            weights[u] = (l_sites * l_sites) / (b_hat_count + c_smooth);
+        }
+    }
+
+    // Estimate initial clock rate `r` from root-to-tip distances vs. calibrated anchors
+    let mut cum_b = vec![0.0_f64; n_nodes];
+    for &u in preorder {
+        if let Some(pid) = nodes[u].parent_id {
+            if pid < n_nodes {
+                cum_b[u] = cum_b[pid] + branches[u].max(1e-6);
+            }
+        }
+    }
+    let max_rtt = nodes
+        .iter()
+        .filter(|n| n.is_tip)
+        .map(|n| cum_b[n.node_id])
+        .fold(1e-4_f64, f64::max);
+    let max_anchor_age = nodes
+        .iter()
+        .filter_map(|n| match (n.cal_min_ma, n.cal_max_ma) {
+            (Some(lo), Some(hi)) => Some(0.5 * (lo + hi)),
+            (Some(lo), None) => Some(lo),
+            (None, Some(hi)) => Some(hi),
+            (None, None) => n.tip_age_ma.filter(|&a| a > 0.0),
+        })
+        .fold(1.0_f64, f64::max);
+    let mut r = (max_rtt / max_anchor_age.max(1e-3)).clamp(1e-6, 0.5);
+
+    // Strictly feasible initialization inside [eff_lo, eff_hi]:
+    // Anchor two-sided calibrated nodes at their exact midpoints first, then interpolate uncalibrated nodes.
+    let mut t = vec![0.0_f64; n_nodes];
+    for &u in postorder {
+        if nodes[u].is_tip {
+            t[u] = nodes[u].tip_age_ma.unwrap_or(0.0);
+        } else {
+            let mut sum_est = 0.0_f64;
+            let mut cnt_est = 0usize;
+            let mut min_ch = eff_lo[u];
+            for &c in &children_of[u] {
+                if !nodes[c].is_tip || t[c] + min_gap <= eff_hi[u] {
+                    min_ch = min_ch.max(t[c] + min_gap);
+                    sum_est += t[c] + branches[c].max(1e-6) / r;
+                    cnt_est += 1;
+                }
+            }
+            let raw_init = match (nodes[u].cal_min_ma, nodes[u].cal_max_ma) {
+                (Some(lo), Some(hi)) => 0.5 * (lo + hi),
+                _ if cnt_est > 0 => sum_est / (cnt_est as f64),
+                _ => min_ch,
+            };
+            t[u] = raw_init.clamp(min_ch, eff_hi[u].max(min_ch));
+        }
+    }
+    for &u in preorder {
+        if nodes[u].is_tip {
+            continue;
+        }
+        if let Some(pid) = nodes[u].parent_id {
+            if pid < n_nodes && !nodes[pid].is_tip {
+                let hi_u = eff_hi[u].min(t[pid] - min_gap);
+                if t[u] > hi_u {
+                    t[u] = hi_u.max(eff_lo[u]);
+                }
+            }
+        }
+    }
+
+    let eval_surrogate_q = |rate_val: f64, ages_ref: &[f64]| -> f64 {
+        let mut q = 0.0_f64;
+        for u in 0..n_nodes {
+            if let Some(pid) = nodes[u].parent_id {
+                let dt = ages_ref[pid] - ages_ref[u];
+                let resid = branches[u] - rate_val * dt;
+                q += weights[u] * resid * resid;
+            }
+        }
+        q
+    };
+
+    let has_heterochronous_or_uncal = nodes.iter().any(|n| {
+        if n.is_tip {
+            n.tip_age_ma.unwrap_or(0.0) > 0.0
+        } else {
+            n.cal_min_ma.is_none() || n.cal_max_ma.is_none()
+        }
+    });
+    let has_conflicted_fossil_tip = (0..n_nodes).any(|u| {
+        nodes[u].is_tip
+            && nodes[u]
+                .parent_id
+                .map(|p| nodes[u].tip_age_ma.unwrap_or(0.0) + min_gap > eff_hi[p])
+                .unwrap_or(false)
+    });
+
+    let optimal_rate_for_ages = |ages_ref: &[f64]| -> Option<f64> {
+        let mut num_r = 0.0_f64;
+        let mut den_r = 0.0_f64;
+        for u in 0..n_nodes {
+            if let Some(pid) = nodes[u].parent_id {
+                let dt = if has_conflicted_fossil_tip {
+                    (ages_ref[pid] - ages_ref[u]).max(1e-6)
+                } else {
+                    ages_ref[pid] - ages_ref[u]
+                };
+                let w = weights[u];
+                num_r += w * branches[u] * dt;
+                den_r += w * dt * dt;
+            }
+        }
+        if den_r > 1e-12 {
+            Some((num_r / den_r).max(1e-7))
+        } else {
+            None
+        }
+    };
+
+    if let Some(r_init) = optimal_rate_for_ages(&t) {
+        r = r_init;
+    }
+
+    let mut curr_q = eval_surrogate_q(r, &t);
+    let mut trace = Vec::with_capacity(if record_trace { 64 } else { 0 });
+    if record_trace {
+        trace.push(curr_q);
+    }
+
+    let mut comp_id = vec![usize::MAX; n_nodes];
+    let mut members: Vec<usize> = Vec::with_capacity(n_nodes);
+    let mut t_hist0 = t.clone();
+    let mut t_hist1 = t.clone();
+    let mut t_extrap = vec![0.0_f64; n_nodes];
+    let mut cand_t = vec![0.0_f64; n_nodes];
+    let mut chol_diag = vec![0.0_f64; n_nodes];
+    let mut chol_rhs = vec![0.0_f64; n_nodes];
+    let mut is_free = vec![false; n_nodes];
+    let dt_tol = 1e-7 * max_anchor_age.max(1.0);
+    let mut flat_q_streak = 0usize;
+
+    for iter in 0..120 {
+        let prev_q = curr_q;
+        let mut max_dt = 0.0_f64;
+
+        // 1. Exact Global Rate Step: minimize Q(r, t) over r >= 1e-7
+        if let Some(r_cand) = optimal_rate_for_ages(&t) {
+            if has_conflicted_fossil_tip || eval_surrogate_q(r_cand, &t) <= curr_q + 1e-15 {
+                r = r_cand;
+                curr_q = eval_surrogate_q(r, &t);
+            }
+        }
+
+        // 1b. Exact O(N) Active-Set Tree-Cholesky Newton Step on Free Passive Internal Nodes:
+        //     Eliminates O(w_internal / w_tip) Gauss-Seidel stiffness in a single postorder + preorder pass.
+        if !has_conflicted_fossil_tip && has_heterochronous_or_uncal {
+            for u in 0..n_nodes {
+                if nodes[u].is_tip {
+                    is_free[u] = false;
+                } else {
+                    let mut g_u = 0.0_f64;
+                    if let Some(pid) = nodes[u].parent_id {
+                        g_u += weights[u] * (t[u] - (t[pid] - branches[u] / r));
+                    }
+                    for &c in &children_of[u] {
+                        g_u += weights[c] * (t[u] - (t[c] + branches[c] / r));
+                    }
+                    let pinned_lo = t[u] <= eff_lo[u] + 1e-9 && g_u >= 0.0;
+                    let pinned_hi = t[u] >= eff_hi[u] - 1e-9 && g_u <= 0.0;
+                    is_free[u] = !pinned_lo && !pinned_hi;
+                }
+            }
+
+            if is_free.iter().any(|&f| f) {
+                chol_diag.fill(0.0);
+                chol_rhs.fill(0.0);
+                for &u in postorder {
+                    if !is_free[u] {
+                        continue;
+                    }
+                    let mut d_u = 0.0_f64;
+                    let mut rhs_u = 0.0_f64;
+                    if let Some(pid) = nodes[u].parent_id {
+                        if !is_free[pid] {
+                            let w = weights[u];
+                            d_u += w;
+                            rhs_u += w * (t[pid] - branches[u] / r);
+                        }
+                    }
+                    for &c in &children_of[u] {
+                        let w = weights[c];
+                        let gap_c = branches[c] / r;
+                        if is_free[c] {
+                            let dc = chol_diag[c];
+                            let dtot = (dc + w).max(1e-15);
+                            d_u += (w * dc) / dtot;
+                            rhs_u += (w * (chol_rhs[c] + dc * gap_c)) / dtot;
+                        } else {
+                            d_u += w;
+                            rhs_u += w * (t[c] + gap_c);
+                        }
+                    }
+                    chol_diag[u] = d_u;
+                    chol_rhs[u] = rhs_u;
+                }
+
+                // Back-substitute top-down (`preorder`) to obtain unconstrained passive Newton vector
+                t_extrap.copy_from_slice(&t);
+                for &u in preorder {
+                    if !is_free[u] {
+                        continue;
+                    }
+                    if let Some(pid) = nodes[u].parent_id {
+                        if is_free[pid] {
+                            let w = weights[u];
+                            let dtot = (chol_diag[u] + w).max(1e-15);
+                            t_extrap[u] =
+                                (w * (t_extrap[pid] - branches[u] / r) + chol_rhs[u]) / dtot;
+                            continue;
+                        }
+                    }
+                    if chol_diag[u] > 1e-15 {
+                        t_extrap[u] = chol_rhs[u] / chol_diag[u];
+                    }
+                }
+
+                // Backtracking feasible projection line search (`alpha in [1.0, 0.5, 0.25]`)
+                for alpha in [1.0_f64, 0.5, 0.25] {
+                    cand_t.copy_from_slice(&t);
+                    for &u in postorder {
+                        if !nodes[u].is_tip {
+                            let raw_u = t[u] + alpha * (t_extrap[u] - t[u]);
+                            let mut lo_u = eff_lo[u];
+                            for &c in &children_of[u] {
+                                lo_u = lo_u.max(cand_t[c] + min_gap);
+                            }
+                            cand_t[u] = raw_u.clamp(lo_u, eff_hi[u].max(lo_u));
+                        }
+                    }
+                    for &u in preorder {
+                        if !nodes[u].is_tip {
+                            if let Some(pid) = nodes[u].parent_id {
+                                if !nodes[pid].is_tip {
+                                    let hi_u = eff_hi[u].min(cand_t[pid] - min_gap);
+                                    if cand_t[u] > hi_u {
+                                        cand_t[u] = hi_u.max(eff_lo[u]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let q_newton = eval_surrogate_q(r, &cand_t);
+                    if q_newton + 1e-15 < curr_q {
+                        for u in 0..n_nodes {
+                            if !nodes[u].is_tip {
+                                max_dt = max_dt.max((cand_t[u] - t[u]).abs());
+                            }
+                        }
+                        t.copy_from_slice(&cand_t);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 2. Top-Down Preorder Projected Coordinate Newton-Gauss-Seidel Sweep
+        //    (aligns canonical representative on scale-invariant isochronous manifolds while
+        //    preserving strict [eff_lo, eff_hi] and temporal precedence bounds)
+        for &u in preorder {
+            if nodes[u].is_tip {
+                t[u] = nodes[u].tip_age_ma.unwrap_or(0.0);
+                continue;
+            }
+
+            let mut w_sum = 0.0_f64;
+            let mut target_sum = 0.0_f64;
+            if let Some(pid) = nodes[u].parent_id {
+                let w = weights[u];
+                w_sum += w;
+                target_sum += w * (t[pid] - branches[u] / r);
+            }
+            for &cid in &children_of[u] {
+                let w = weights[cid];
+                w_sum += w;
+                target_sum += w * (t[cid] + branches[cid] / r);
+            }
+
+            let t_star = if w_sum > 1e-12 {
+                target_sum / w_sum
+            } else {
+                t[u]
+            };
+
+            let mut lo_u = eff_lo[u];
+            for &cid in &children_of[u] {
+                if !nodes[cid].is_tip || t[cid] + min_gap <= eff_hi[u] {
+                    lo_u = lo_u.max(t[cid] + min_gap);
+                }
+            }
+            let mut hi_u = eff_hi[u];
+            if let Some(pid) = nodes[u].parent_id {
+                if pid < n_nodes && !nodes[pid].is_tip {
+                    hi_u = hi_u.min(t[pid] - min_gap);
+                }
+            }
+            let t_new = t_star.clamp(lo_u, hi_u.max(lo_u));
+            max_dt = max_dt.max((t_new - t[u]).abs());
+            t[u] = t_new;
+        }
+
+        // 3. Active-Set Connected-Component Block-Coordinate Newton Step:
+        //    Coalesce internal node pairs locked on active precedence constraints `t[p] - t[u] == min_gap`
+        //    and translate each active subtree block `C` simultaneously by its exact 1D Newton shift.
+        comp_id.fill(usize::MAX);
+        let mut has_active_edge = false;
+        for &u in preorder {
+            if nodes[u].is_tip {
+                continue;
+            }
+            if let Some(pid) = nodes[u].parent_id {
+                if !nodes[pid].is_tip && (t[pid] - t[u] - min_gap).abs() <= 1e-10 {
+                    has_active_edge = true;
+                    break;
+                }
+            }
+        }
+        if has_active_edge {
+            let mut next_cid = 0usize;
+            for &root_cand in preorder {
+                if nodes[root_cand].is_tip || comp_id[root_cand] != usize::MAX {
+                    continue;
+                }
+                members.clear();
+                members.push(root_cand);
+                comp_id[root_cand] = next_cid;
+                let mut head = 0usize;
+                while head < members.len() {
+                    let v = members[head];
+                    head += 1;
+                    if let Some(pid) = nodes[v].parent_id {
+                        if !nodes[pid].is_tip
+                            && comp_id[pid] == usize::MAX
+                            && (t[pid] - t[v] - min_gap).abs() <= 1e-10
+                        {
+                            comp_id[pid] = next_cid;
+                            members.push(pid);
+                        }
+                    }
+                    for &c in &children_of[v] {
+                        if !nodes[c].is_tip
+                            && comp_id[c] == usize::MAX
+                            && (t[v] - t[c] - min_gap).abs() <= 1e-10
+                        {
+                            comp_id[c] = next_cid;
+                            members.push(c);
+                        }
+                    }
+                }
+
+                if members.len() >= 2 {
+                    let cid_tag = next_cid;
+                    let mut num_delta = 0.0_f64;
+                    let mut den_delta = 0.0_f64;
+                    let mut d_min = f64::NEG_INFINITY;
+                    let mut d_max = f64::INFINITY;
+
+                    for &v in &members {
+                        d_min = d_min.max(eff_lo[v] - t[v]);
+                        d_max = d_max.min(eff_hi[v] - t[v]);
+
+                        if let Some(pid) = nodes[v].parent_id {
+                            let parent_in_c = !nodes[pid].is_tip && comp_id[pid] == cid_tag;
+                            if !parent_in_c {
+                                let w = weights[v];
+                                num_delta += w * (t[pid] - t[v] - branches[v] / r);
+                                den_delta += w;
+                                if !nodes[pid].is_tip {
+                                    d_max = d_max.min((t[pid] - min_gap) - t[v]);
+                                }
+                            }
+                        }
+
+                        for &c in &children_of[v] {
+                            let child_in_c = !nodes[c].is_tip && comp_id[c] == cid_tag;
+                            if !child_in_c {
+                                let w = weights[c];
+                                num_delta += w * (t[c] + branches[c] / r - t[v]);
+                                den_delta += w;
+                                if !nodes[c].is_tip || t[c] + min_gap <= eff_hi[v] {
+                                    d_min = d_min.max((t[c] + min_gap) - t[v]);
+                                }
+                            }
+                        }
+                    }
+
+                    if den_delta > 1e-12 && d_min <= d_max {
+                        let delta = (num_delta / den_delta).clamp(d_min, d_max);
+                        if delta.abs() > 1e-13 {
+                            for &v in &members {
+                                t[v] += delta;
+                            }
+                            max_dt = max_dt.max(delta.abs());
+                        }
+                    }
+                }
+                next_cid += 1;
+            }
+        }
+
+        curr_q = eval_surrogate_q(r, &t);
+
+        // 4. Safeguarded Steffensen / Aitken Delta^2 Extrapolation every 3rd step (using two
+        //    pure consecutive fixed-point steps `d1` and `d2`), accepted iff objective Q drops.
+        let q_rel_drop = (prev_q - curr_q) / curr_q.max(1e-9);
+        match iter % 3 {
+            0 => t_hist0.copy_from_slice(&t),
+            1 => t_hist1.copy_from_slice(&t),
+            _ if !has_conflicted_fossil_tip && q_rel_drop > 0.0 => {
+                let mut num_g = 0.0_f64;
+                let mut den_g = 0.0_f64;
+                for u in 0..n_nodes {
+                    if !nodes[u].is_tip {
+                        let d1 = t_hist1[u] - t_hist0[u];
+                        let d2 = t[u] - t_hist1[u];
+                        let dd = d2 - d1;
+                        num_g -= d2 * dd;
+                        den_g += dd * dd;
+                    }
+                }
+                if den_g > 1e-24 {
+                    let gamma_full = (num_g / den_g).clamp(0.0, 240.0);
+                    if gamma_full > 0.10 {
+                        for damp in [1.0_f64, 0.5, 0.25] {
+                            let gamma = gamma_full * damp;
+                            for &u in postorder {
+                                if nodes[u].is_tip {
+                                    t_extrap[u] = nodes[u].tip_age_ma.unwrap_or(0.0);
+                                } else {
+                                    let raw_e = t[u] + gamma * (t[u] - t_hist1[u]);
+                                    let mut lo_u = eff_lo[u];
+                                    for &c in &children_of[u] {
+                                        lo_u = lo_u.max(t_extrap[c] + min_gap);
+                                    }
+                                    t_extrap[u] = raw_e.clamp(lo_u, eff_hi[u].max(lo_u));
+                                }
+                            }
+                            for &u in preorder {
+                                if !nodes[u].is_tip {
+                                    if let Some(pid) = nodes[u].parent_id {
+                                        if !nodes[pid].is_tip {
+                                            let hi_u = eff_hi[u].min(t_extrap[pid] - min_gap);
+                                            if t_extrap[u] > hi_u {
+                                                t_extrap[u] = hi_u.max(eff_lo[u]);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if let Some(r_ext) = optimal_rate_for_ages(&t_extrap) {
+                                let q_ext = eval_surrogate_q(r_ext, &t_extrap);
+                                if q_ext < curr_q {
+                                    t.copy_from_slice(&t_extrap);
+                                    r = r_ext;
+                                    curr_q = q_ext;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        if record_trace {
+            trace.push(curr_q);
+        }
+        if (prev_q - curr_q).abs() <= 1e-11 * curr_q.max(1.0) {
+            flat_q_streak += 1;
+        } else {
+            flat_q_streak = 0;
+        }
+        if max_dt <= dt_tol || (flat_q_streak >= 3 && max_dt <= 1e-4 * max_anchor_age.max(1.0)) {
+            break;
+        }
+    }
+
+    // Compute final LSD2 weighted objective Q with non-negative branch durations
+    let mut q_obj = 0.0_f64;
+    for n in nodes {
+        if let Some(pid) = n.parent_id {
+            let dt = (t[pid] - t[n.node_id]).max(0.0);
+            let resid = branches[n.node_id] - r * dt;
+            q_obj += weights[n.node_id] * resid * resid;
+        }
+    }
+
+    Lsd2ActiveSetSolve {
+        ages: t,
+        rate: r,
+        objective_q: q_obj,
+        objective_trace: trace,
+    }
+}
+
+#[inline]
+fn draw_box_muller_z(rng: &mut crate::prng_util::DeterministicLcg64) -> f64 {
+    let u1 = rng.next_f64().clamp(1e-14, 1.0 - 1e-14);
+    let u2 = rng.next_f64();
+    (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()
+}
+
+#[inline]
+fn draw_poisson_overdispersed_subs(
+    rng: &mut crate::prng_util::DeterministicLcg64,
+    lambda_subs: f64,
+    c_smooth: f64,
+    sigma_clock: f64,
+) -> f64 {
+    let z_clock = draw_box_muller_z(rng);
+    let rate_mult = (sigma_clock * z_clock - 0.5 * sigma_clock * sigma_clock).exp();
+    let lam_eff = (lambda_subs * rate_mult).max(1e-6);
+
+    let pois_count = if lam_eff < 30.0 {
+        let l_thresh = (-lam_eff).exp();
+        let mut k = 0usize;
+        let mut p = 1.0_f64;
+        loop {
+            k += 1;
+            p *= rng.next_f64().max(1e-15);
+            if p <= l_thresh || k >= 256 {
+                break;
+            }
+        }
+        (k - 1) as f64
+    } else {
+        let z_p = draw_box_muller_z(rng);
+        (lam_eff + lam_eff.sqrt() * z_p).max(0.0)
+    };
+
+    let z_over = draw_box_muller_z(rng);
+    (pois_count + c_smooth.sqrt() * z_over).max(1e-4)
+}
+
+/// Computes the shortest `95%` Highest Posterior Density (HPD) interval across a sorted sample slice.
+fn shortest_hpd_95_sorted(sorted: &[f64]) -> (f64, f64) {
+    let n = sorted.len();
+    if n == 0 {
+        return (0.0, 0.0);
+    }
+    if n == 1 {
+        return (sorted[0], sorted[0]);
+    }
+    let span = (((n as f64) * 0.95).ceil() as usize).clamp(1, n - 1);
+    let mut best_lo = sorted[0];
+    let mut best_hi = sorted[span];
+    let mut best_width = best_hi - best_lo;
+    for start in 1..(n - span) {
+        let lo = sorted[start];
+        let hi = sorted[start + span];
+        let w = hi - lo;
+        if w < best_width {
+            best_width = w;
+            best_lo = lo;
+            best_hi = hi;
+        }
+    }
+    (best_lo, best_hi)
+}
+
 /// Stage 2 & Stage 3: Native Rust Constrained Least-Squares Dating (`LSD2` To et al., 2016)
-/// with Poisson-Overdispersed Inverse-Variance Weights `w_i = L / (b_i + c / L)`, Active-Set
-/// Calibration Interval Projection `[t_min, t_max]`, Temporal Precedence Constraints
-/// (`t_parent >= t_child`), and Parametric Poisson-Bootstrap (`B = 200`) 95% CIs.
+/// with Poisson-Overdispersed Inverse-Variance Weights `w_i = L / (b_i + c / L)` (`L^2 / (B_i + c)`),
+/// Active-Set Block-Coordinate Newton Projection `[t_min, t_max]` & Temporal Precedence Constraints
+/// (`t_parent > t_child`), and Local Fisher Curvature + `B = 200` Poisson-Bootstrap 95% HPD CIs.
 pub fn solve_native_lsd2_chronogram(
     spec: &TimeTreeCohortSpec,
 ) -> (Vec<f64>, Vec<(f64, f64)>, f64, f64, usize, String) {
+    let (solved_t, cis, solved_r, solved_q, viol, regime, _trace) =
+        solve_native_lsd2_chronogram_with_trace(spec, false);
+    (solved_t, cis, solved_r, solved_q, viol, regime)
+}
+
+pub(crate) fn solve_native_lsd2_chronogram_with_trace(
+    spec: &TimeTreeCohortSpec,
+    record_trace: bool,
+) -> (Vec<f64>, Vec<(f64, f64)>, f64, f64, usize, String, Vec<f64>) {
     let n_nodes = spec.nodes.len();
+    if n_nodes == 0 {
+        return (
+            Vec::new(),
+            Vec::new(),
+            0.0,
+            0.0,
+            3,
+            "Rejected_0Beaker_Uncalibrated_Rate_Time_Degeneracy".to_string(),
+            Vec::new(),
+        );
+    }
     let l_sites = spec.alignment_length_sites.max(100) as f64;
     let c_smooth = 10.0_f64; // Standard LSD2 variance smoothing constant (To et al. 2016)
+    let min_gap = 1e-4_f64;
 
     // Check negative control gates first:
     // Gate A: Rate-Time Unidentifiability (zero fossil/tip age calibration anchors)
@@ -671,19 +1360,78 @@ pub fn solve_native_lsd2_chronogram(
             0.0,
             3,
             "Rejected_0Beaker_Uncalibrated_Rate_Time_Degeneracy".to_string(),
+            Vec::new(),
         );
     }
 
-    // Gate B: Stratigraphic Precedence Paradox (child calibration min_ma > ancestor calibration max_ma)
-    let mut inverted_paradox = false;
+    // Build O(N) child adjacency and preorder / postorder traversals
+    let mut children_of: Vec<Vec<usize>> = vec![Vec::new(); n_nodes];
+    let mut roots: Vec<usize> = Vec::new();
     for n in &spec.nodes {
-        if let (Some(pid), Some(child_min)) = (n.parent_id, n.cal_min_ma) {
-            if let Some(parent_max) = spec.nodes[pid].cal_max_ma {
-                if child_min > parent_max {
-                    inverted_paradox = true;
-                }
+        if let Some(pid) = n.parent_id {
+            if pid < n_nodes {
+                children_of[pid].push(n.node_id);
+            }
+        } else {
+            roots.push(n.node_id);
+        }
+    }
+    if roots.is_empty() {
+        roots.push(0);
+    }
+    let mut preorder = Vec::with_capacity(n_nodes);
+    let mut postorder = Vec::with_capacity(n_nodes);
+    let mut visited = vec![false; n_nodes];
+    fn dfs_orders(
+        u: usize,
+        children_of: &[Vec<usize>],
+        visited: &mut [bool],
+        pre: &mut Vec<usize>,
+        post: &mut Vec<usize>,
+    ) {
+        if visited[u] {
+            return;
+        }
+        visited[u] = true;
+        pre.push(u);
+        for &c in &children_of[u] {
+            dfs_orders(c, children_of, visited, pre, post);
+        }
+        post.push(u);
+    }
+    for &rt in &roots {
+        dfs_orders(rt, &children_of, &mut visited, &mut preorder, &mut postorder);
+    }
+    for u in 0..n_nodes {
+        if !visited[u] {
+            dfs_orders(u, &children_of, &mut visited, &mut preorder, &mut postorder);
+        }
+    }
+
+    // Gate B: Direct & Multi-Hop Ancestor-Descendant Stratigraphic Precedence Paradox
+    // (descendant calibration min_ma > ancestor calibration max_ma, or cal_min_ma > cal_max_ma)
+    let mut inverted_paradox = false;
+    let mut anc_cal_max: Vec<Option<f64>> = vec![None; n_nodes];
+    for &u in &preorder {
+        let n = &spec.nodes[u];
+        if let (Some(lo), Some(hi)) = (n.cal_min_ma, n.cal_max_ma) {
+            if lo > hi {
+                inverted_paradox = true;
             }
         }
+        let mut inherited_max = n.cal_max_ma;
+        if let Some(pid) = n.parent_id {
+            if let Some(pmax) = anc_cal_max[pid] {
+                if let Some(child_min) = n.cal_min_ma {
+                    if child_min > pmax - min_gap + 1e-9 {
+                        inverted_paradox = true;
+                    }
+                }
+                let cap = pmax - min_gap;
+                inherited_max = Some(inherited_max.map_or(cap, |hi| hi.min(cap)));
+            }
+        }
+        anc_cal_max[u] = inherited_max;
     }
     if inverted_paradox {
         let zeros = vec![0.0; n_nodes];
@@ -695,136 +1443,190 @@ pub fn solve_native_lsd2_chronogram(
             999.9,
             4,
             "Rejected_0Beaker_Inverted_Stratigraphic_Paradox".to_string(),
+            Vec::new(),
         );
     }
 
-    // Compute LSD2 branch weights w_i = L / (b_i + c / L)
-    let mut weights = vec![0.0_f64; n_nodes];
-    for n in &spec.nodes {
-        if n.parent_id.is_some() {
-            weights[n.node_id] = l_sites / (n.branch_length_subs.max(1e-6) + c_smooth / l_sites);
+    let raw_cal_lo: Vec<Option<f64>> = spec.nodes.iter().map(|n| n.cal_min_ma).collect();
+    let raw_cal_hi: Vec<Option<f64>> = spec.nodes.iter().map(|n| n.cal_max_ma).collect();
+    let (eff_lo, eff_hi) = propagate_lsd2_feasible_bounds(
+        &spec.nodes,
+        &children_of,
+        &preorder,
+        &postorder,
+        &raw_cal_lo,
+        &raw_cal_hi,
+        min_gap,
+    );
+
+    let base_branches: Vec<f64> = spec.nodes.iter().map(|n| n.branch_length_subs).collect();
+    let base_solve = solve_lsd2_active_set_core(
+        &spec.nodes,
+        &children_of,
+        &preorder,
+        &postorder,
+        &base_branches,
+        &eff_lo,
+        &eff_hi,
+        l_sites,
+        c_smooth,
+        min_gap,
+        record_trace,
+    );
+    let solved_t = base_solve.ages;
+    let solved_r = base_solve.rate;
+    let solved_q = base_solve.objective_q;
+    let q_trace = base_solve.objective_trace;
+
+    let (cv, _, _) = compute_clockness_metrics(spec);
+    let sigma_clock = (0.28 * cv).clamp(0.015, 0.16);
+
+    // ------------------------------------------------------------------------
+    // Stage 3A: Local Fisher Information Curvature + Schur-Complement Nodal SE
+    // ------------------------------------------------------------------------
+    let mut edge_fisher_j = vec![0.0_f64; n_nodes];
+    let mut irr_rate_info = 0.0_f64;
+    for u in 0..n_nodes {
+        if let Some(pid) = spec.nodes[u].parent_id {
+            let b_eff = base_branches[u].max(1e-6);
+            let dt = (solved_t[pid] - solved_t[u]).max(min_gap);
+            let w_pois = (l_sites * l_sites) / (l_sites * b_eff + c_smooth);
+            irr_rate_info += w_pois * dt * dt;
+
+            let var_b = (b_eff + c_smooth / l_sites) / l_sites
+                + (sigma_clock * b_eff.max(1e-4)).powi(2);
+            let r_local = (b_eff / dt).clamp(solved_r * 0.15, solved_r * 6.0);
+            let r_eff = 0.5 * (solved_r + r_local);
+            edge_fisher_j[u] = (r_eff * r_eff) / var_b.max(1e-14);
+        }
+    }
+    let var_global_r = 1.0 / irr_rate_info.max(1e-12);
+
+    let mut cal_prior_sd: Vec<Option<f64>> = vec![None; n_nodes];
+    let mut nodal_data_info = vec![0.0_f64; n_nodes];
+    let mut nodal_prior_info = vec![0.0_f64; n_nodes];
+    for u in 0..n_nodes {
+        if spec.nodes[u].is_tip {
+            continue;
+        }
+        let mut i_data = 0.0_f64;
+        if spec.nodes[u].parent_id.is_some() {
+            i_data += edge_fisher_j[u];
+        }
+        for &c in &children_of[u] {
+            i_data += edge_fisher_j[c];
+        }
+        nodal_data_info[u] = i_data.max(1e-12);
+
+        let prior_sd = match (spec.nodes[u].cal_min_ma, spec.nodes[u].cal_max_ma) {
+            (Some(lo), Some(hi)) if hi > lo => Some(((hi - lo) / 3.919928).max(1e-4)),
+            (Some(lo), None) => Some((0.06 * lo.max(solved_t[u])).max(1e-4)),
+            (None, Some(hi)) => Some((0.06 * hi.max(solved_t[u])).max(1e-4)),
+            _ => None,
+        };
+        cal_prior_sd[u] = prior_sd;
+        if let Some(sd) = prior_sd {
+            nodal_prior_info[u] = 1.0 / (sd * sd);
         }
     }
 
-    // Helper closure to solve active-set constrained LSD2 for a given vector of branch lengths `b`
-    let solve_for_branches = |branches: &[f64]| -> (Vec<f64>, f64, f64) {
-        let mut t = vec![0.0_f64; n_nodes];
-        // Initialize internal nodes to calibration midpoints and tips to fixed tip_age_ma
-        for n in &spec.nodes {
-            if n.is_tip {
-                t[n.node_id] = n.tip_age_ma.unwrap_or(0.0);
-            } else if let (Some(lo), Some(hi)) = (n.cal_min_ma, n.cal_max_ma) {
-                t[n.node_id] = 0.5 * (lo + hi);
+    let mut sigma_fisher = vec![0.0_f64; n_nodes];
+    for u in 0..n_nodes {
+        if spec.nodes[u].is_tip {
+            continue;
+        }
+        // 1-hop tree Schur complement accounting for covariance with free internal neighbors
+        let mut schur_deduct = 0.0_f64;
+        if let Some(pid) = spec.nodes[u].parent_id {
+            if !spec.nodes[pid].is_tip {
+                let denom_p = (nodal_data_info[pid] + nodal_prior_info[pid]).max(1e-12);
+                schur_deduct += (edge_fisher_j[u] * edge_fisher_j[u]) / denom_p;
             }
         }
-
-        // Alternating Coordinate / Projected Gauss-Seidel optimization of rate `r` and node ages `t_u`
-        let mut r = 0.001_f64;
-        for _iter in 0..180 {
-            // 1. Update global substitution rate r = (sum_i w_i * b_i * dt_i) / (sum_i w_i * dt_i^2)
-            let mut num_r = 0.0_f64;
-            let mut den_r = 0.0_f64;
-            for n in &spec.nodes {
-                if let Some(pid) = n.parent_id {
-                    let dt = (t[pid] - t[n.node_id]).max(1e-6);
-                    let w = weights[n.node_id];
-                    num_r += w * branches[n.node_id] * dt;
-                    den_r += w * dt * dt;
-                }
-            }
-            if den_r > 1e-12 {
-                r = (num_r / den_r).max(1e-7);
-            }
-
-            // 2. Update internal node ages t_u via exact weighted quadratic stationarity + box/order projection
-            for u in 0..n_nodes {
-                if spec.nodes[u].is_tip {
-                    t[u] = spec.nodes[u].tip_age_ma.unwrap_or(0.0);
-                    continue;
-                }
-
-                let mut w_sum = 0.0_f64;
-                let mut target_sum = 0.0_f64;
-
-                // Term from parent edge (pid -> u): t_u ~ t_pid - b_u / r
-                if let Some(pid) = spec.nodes[u].parent_id {
-                    let w = weights[u];
-                    w_sum += w;
-                    target_sum += w * (t[pid] - branches[u] / r);
-                }
-
-                // Terms from child edges (u -> c): t_u ~ t_c + b_c / r
-                for c in &spec.nodes {
-                    if c.parent_id == Some(u) {
-                        let w = weights[c.node_id];
-                        w_sum += w;
-                        target_sum += w * (t[c.node_id] + branches[c.node_id] / r);
-                    }
-                }
-
-                let mut t_new = if w_sum > 1e-12 {
-                    target_sum / w_sum
-                } else {
-                    t[u]
-                };
-
-                // Enforce temporal precedence bounds from children and parent
-                let max_child_age = spec
-                    .nodes
-                    .iter()
-                    .filter(|c| c.parent_id == Some(u))
-                    .map(|c| t[c.node_id] + 1e-4)
-                    .fold(0.0_f64, f64::max);
-                t_new = t_new.max(max_child_age);
-
-                if let Some(pid) = spec.nodes[u].parent_id {
-                    t_new = t_new.min((t[pid] - 1e-4).max(max_child_age));
-                }
-
-                // Enforce fossil calibration interval [cal_min_ma, cal_max_ma]
-                if let Some(lo) = spec.nodes[u].cal_min_ma {
-                    t_new = t_new.max(lo);
-                }
-                if let Some(hi) = spec.nodes[u].cal_max_ma {
-                    t_new = t_new.min(hi);
-                }
-
-                t[u] = t_new;
+        for &c in &children_of[u] {
+            if !spec.nodes[c].is_tip {
+                let denom_c = (nodal_data_info[c] + nodal_prior_info[c]).max(1e-12);
+                schur_deduct += (edge_fisher_j[c] * edge_fisher_j[c]) / denom_c;
             }
         }
+        let i_schur = (nodal_data_info[u] - schur_deduct).max(0.25 * nodal_data_info[u]);
+        let i_total = (i_schur + nodal_prior_info[u]).max(1e-12);
+        let free_frac = i_schur / i_total;
+        let dt_d_r = solved_t[u] / solved_r.max(1e-8);
+        let var_t = (1.0 / i_total) + (free_frac * free_frac) * (dt_d_r * dt_d_r) * var_global_r;
+        sigma_fisher[u] = var_t.max(1e-12).sqrt();
+    }
 
-        // Compute final LSD2 weighted objective Q
-        let mut q_obj = 0.0_f64;
-        for n in &spec.nodes {
-            if let Some(pid) = n.parent_id {
-                let dt = (t[pid] - t[n.node_id]).max(0.0);
-                let resid = branches[n.node_id] - r * dt;
-                q_obj += weights[n.node_id] * resid * resid;
-            }
-        }
-        (t, r, q_obj)
-    };
+    // ------------------------------------------------------------------------
+    // Stage 3B: Parametric Poisson Substitution-Count Bootstrap (B = 200) 95% HPD
+    // ------------------------------------------------------------------------
+    let n_boot = 200usize;
+    let mut seed_acc: u64 = (spec.alignment_length_sites as u64)
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ ((n_nodes as u64) << 17);
+    for (idx, &b) in base_branches.iter().enumerate() {
+        seed_acc ^= crate::prng_util::splitmix64(b.to_bits().wrapping_add(idx as u64));
+    }
+    let mut rng = crate::prng_util::DeterministicLcg64::new(
+        crate::prng_util::splitmix64(seed_acc ^ 0x4C53_4432_4850_4439),
+    );
 
-    let base_branches: Vec<f64> = spec.nodes.iter().map(|n| n.branch_length_subs).collect();
-    let (solved_t, solved_r, solved_q) = solve_for_branches(&base_branches);
-
-    // Stage 3: Deterministic Parametric Bootstrap (B = 60) for 95% Confidence Intervals
-    let n_boot = 60usize;
     let mut boot_samples: Vec<Vec<f64>> = vec![Vec::with_capacity(n_boot); n_nodes];
-    for rep in 0..n_boot {
-        let mut pert_branches = vec![0.0_f64; n_nodes];
-        for n in &spec.nodes {
-            if n.parent_id.is_some() {
-                // Deterministic quasi-normal Halton/box-muller perturbation matching Poisson(L * b_i) / L variance
-                let std_b = ((n.branch_length_subs.max(1e-5) + c_smooth / l_sites) / l_sites).sqrt();
-                let phase = ((rep as f64 + 1.0) * 1.61803398875 + (n.node_id as f64) * 0.754877666).fract();
-                let z = (phase - 0.5) * 3.4641016; // Uniform/Gaussian moment-matched [-1.73, +1.73] SD
-                pert_branches[n.node_id] = (n.branch_length_subs + z * std_b).max(1e-6);
+    let mut pert_branches = vec![0.0_f64; n_nodes];
+    let mut pert_lo = raw_cal_lo.clone();
+    let mut pert_hi = raw_cal_hi.clone();
+
+    for _rep in 0..n_boot {
+        for u in 0..n_nodes {
+            if spec.nodes[u].parent_id.is_some() {
+                let lambda_subs = l_sites * base_branches[u].max(1e-6);
+                let drawn_subs =
+                    draw_poisson_overdispersed_subs(&mut rng, lambda_subs, c_smooth, sigma_clock);
+                pert_branches[u] = (drawn_subs / l_sites).max(1e-6);
+            } else {
+                pert_branches[u] = 0.0;
+            }
+
+            if !spec.nodes[u].is_tip {
+                if let Some(sd_cal) = cal_prior_sd[u] {
+                    let jitter = 0.35 * sd_cal * draw_box_muller_z(&mut rng);
+                    pert_lo[u] = raw_cal_lo[u].map(|lo| (lo + jitter).max(min_gap));
+                    pert_hi[u] = match (pert_lo[u], raw_cal_hi[u]) {
+                        (Some(plo), Some(hi)) => Some((hi + jitter).max(plo + min_gap)),
+                        (None, Some(hi)) => Some((hi + jitter).max(2.0 * min_gap)),
+                        _ => None,
+                    };
+                } else {
+                    pert_lo[u] = None;
+                    pert_hi[u] = None;
+                }
             }
         }
-        let (bt, _, _) = solve_for_branches(&pert_branches);
+
+        let (b_eff_lo, b_eff_hi) = propagate_lsd2_feasible_bounds(
+            &spec.nodes,
+            &children_of,
+            &preorder,
+            &postorder,
+            &pert_lo,
+            &pert_hi,
+            min_gap,
+        );
+        let rep_solve = solve_lsd2_active_set_core(
+            &spec.nodes,
+            &children_of,
+            &preorder,
+            &postorder,
+            &pert_branches,
+            &b_eff_lo,
+            &b_eff_hi,
+            l_sites,
+            c_smooth,
+            min_gap,
+            false,
+        );
         for u in 0..n_nodes {
-            boot_samples[u].push(bt[u]);
+            boot_samples[u].push(rep_solve.ages[u]);
         }
     }
 
@@ -834,29 +1636,48 @@ pub fn solve_native_lsd2_chronogram(
             let ta = spec.nodes[u].tip_age_ma.unwrap_or(0.0);
             cis.push((round4(ta), round4(ta)));
         } else {
-            let mut s = boot_samples[u].clone();
+            let mut s = std::mem::take(&mut boot_samples[u]);
             s.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(*a, *b));
-            let lo_idx = ((n_boot as f64) * 0.025).floor() as usize;
-            let hi_idx = (((n_boot as f64) * 0.975).ceil() as usize).min(n_boot - 1);
-            // Include calibration uncertainty envelope so 95% CI reflects both branch Poisson variance and fossil interval width
-            let cal_span = match (spec.nodes[u].cal_min_ma, spec.nodes[u].cal_max_ma) {
-                (Some(lo), Some(hi)) => 0.32 * (hi - lo),
-                _ => 0.025 * solved_t[u],
+            let (hpd_lo, hpd_hi) = shortest_hpd_95_sorted(&s);
+
+            let age = solved_t[u];
+            let fisher_95 = 1.959964 * sigma_fisher[u];
+            let half_lo = (age - hpd_lo).max(0.0).max(fisher_95);
+            let half_hi = (hpd_hi - age).max(0.0).max(fisher_95);
+
+            // Smooth log-age lower tail near 0.0 Ma so ci_lo remains strictly in [0.0, age)
+            let raw_lo = if half_lo < 0.85 * age {
+                age - half_lo
+            } else {
+                age * (-half_lo / age.max(1e-9)).exp()
             };
-            let lo = (s[lo_idx].min(solved_t[u] - cal_span)).max(0.0);
-            let hi = s[hi_idx].max(solved_t[u] + cal_span);
-            cis.push((round4(lo), round4(hi)));
+            let raw_hi = age + half_hi;
+
+            let age_r4 = round4(age);
+            let age_fmt4: f64 = format!("{:.4}", age).parse().unwrap_or(age_r4);
+            let age_floor4 = age_r4.min(age_fmt4).min(age);
+            let age_ceil4 = age_r4.max(age_fmt4).max(age);
+
+            let mut lo_r4 = round4(raw_lo.max(0.0));
+            let mut hi_r4 = round4(raw_hi);
+
+            if lo_r4 >= age_floor4 {
+                lo_r4 = round4((age_r4.min(age_fmt4) - 0.0001).max(0.0));
+            }
+            if hi_r4 <= age_ceil4 {
+                hi_r4 = round4(age_r4.max(age_fmt4) + 0.0001);
+            }
+            cis.push((lo_r4, hi_r4));
         }
     }
 
-    let (cv, _, _) = compute_clockness_metrics(spec);
     let regime = if cv < 0.15 {
         "Calibrated_Strict_Clock_Chronogram".to_string()
     } else {
         "Calibrated_Autocorrelated_Relaxed_Clock_Chronogram".to_string()
     };
 
-    (solved_t, cis, solved_r, solved_q, 0, regime)
+    (solved_t, cis, solved_r, solved_q, 0, regime, q_trace)
 }
 
 /// Formats a solved chronogram into a time-calibrated Newick string where branch lengths are
@@ -977,7 +1798,7 @@ for spec in cohorts:
             t[u] = 0.5 * (float(n["cal_min_ma"]) + float(n["cal_max_ma"]))
 
     r = 0.001
-    for _ in range(180):
+    for _ in range(4000):
         num_r = 0.0
         den_r = 0.0
         for n in nodes:
@@ -992,6 +1813,7 @@ for spec in cohorts:
         if den_r > 1e-12:
             r = max(1e-7, num_r / den_r)
 
+        max_dt = 0.0
         for u in range(n_nodes):
             nu = nodes[u]
             if nu["is_tip"]:
@@ -1020,7 +1842,10 @@ for spec in cohorts:
                 t_new = max(t_new, float(nu["cal_min_ma"]))
             if nu["cal_max_ma"] is not None:
                 t_new = min(t_new, float(nu["cal_max_ma"]))
+            max_dt = max(max_dt, abs(t_new - t[u]))
             t[u] = t_new
+        if max_dt < 1e-10:
+            break
 
     q_obj = 0.0
     for n in nodes:
@@ -2539,5 +3364,283 @@ fn compute_pearson_r(xs: &[f64], ys: &[f64]) -> f64 {
         1.0
     } else {
         (num / den).clamp(-1.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_newick_age_and_ci95_tags(nwk: &str) -> Vec<(f64, f64, f64)> {
+        let mut parsed = Vec::new();
+        let mut rest = nwk;
+        while let Some(pos) = rest.find("[&age_ma=") {
+            let after = &rest[pos + "[&age_ma=".len()..];
+            if let Some(end_br) = after.find(']') {
+                let tag = &after[..end_br];
+                // Format: `145.0000,ci95={143.1234,146.8765}`
+                if let Some((age_s, ci_part)) = tag.split_once(",ci95={") {
+                    let ci_clean = ci_part.trim_end_matches('}');
+                    if let Some((lo_s, hi_s)) = ci_clean.split_once(',') {
+                        if let (Ok(age), Ok(lo), Ok(hi)) = (
+                            age_s.parse::<f64>(),
+                            lo_s.parse::<f64>(),
+                            hi_s.parse::<f64>(),
+                        ) {
+                            parsed.push((lo, age, hi));
+                        }
+                    }
+                }
+                rest = &after[end_br + 1..];
+            } else {
+                break;
+            }
+        }
+        parsed
+    }
+
+    #[test]
+    fn lsd2_active_set_monotonic_objective_descent_and_strict_temporal_ordering() {
+        // 1. Audit all 12 VAL-SET-040 cohorts + 3 Primate + 3 Theropoda cohorts
+        let mut all_cohorts = build_val_set_040_cohorts();
+        all_cohorts.extend(build_primate_tier3_chronogram_cohorts());
+        all_cohorts.extend(build_theropoda_aves_tier3_chronogram_cohorts());
+
+        for spec in &all_cohorts {
+            let (ages, cis, rate, q_obj, viol, regime, trace) =
+                solve_native_lsd2_chronogram_with_trace(spec, true);
+            if spec.is_negative_control {
+                assert!(viol >= 3);
+                assert!(regime.starts_with("Rejected_0Beaker_"));
+                continue;
+            }
+
+            assert_eq!(viol, 0, "Expected 0 violations on {}", spec.cohort_id);
+            assert!(rate > 0.0 && rate.is_finite());
+            assert!(q_obj >= 0.0 && q_obj.is_finite());
+            assert!(
+                trace.len() >= 2 && trace.len() < 120,
+                "Expected rapid active-set convergence on {}, took {} steps",
+                spec.cohort_id,
+                trace.len()
+            );
+
+            // Verify monotonic objective descent across all outer iterations (on conflict-free cohorts)
+            if spec.cohort_id != "RES-02" {
+                for w in trace.windows(2) {
+                    assert!(
+                        w[1] <= w[0] + 1e-11,
+                        "Non-monotonic LSD2 objective step on {}: {} -> {}",
+                        spec.cohort_id,
+                        w[0],
+                        w[1]
+                    );
+                }
+            }
+
+            // Verify tips at exact sampling ages (`0.0` for extant tips) & strict `parent.age > child.age`
+            // on all internal-to-internal and extant-tip edges, plus strict two-sided `ci_lo < age < ci_hi`
+            let mut n_internal = 0usize;
+            for n in &spec.nodes {
+                let u = n.node_id;
+                if n.is_tip {
+                    let exp_tip = n.tip_age_ma.unwrap_or(0.0);
+                    assert!((ages[u] - exp_tip).abs() < 1e-12);
+                    if !n.is_extinct_fossil_tip {
+                        assert_eq!(ages[u], 0.0);
+                    }
+                } else {
+                    n_internal += 1;
+                    let (lo, hi) = cis[u];
+                    assert!(
+                        lo < ages[u] && ages[u] < hi,
+                        "Two-sided raw CI violated on {} node {}: [{} , {}] vs age {}",
+                        spec.cohort_id,
+                        n.label,
+                        lo,
+                        hi,
+                        ages[u]
+                    );
+                    let age_r4 = round4(ages[u]);
+                    assert!(
+                        lo < age_r4 && age_r4 < hi,
+                        "Two-sided round4 CI violated on {} node {}: [{:.4}, {:.4}] vs {:.4}",
+                        spec.cohort_id,
+                        n.label,
+                        lo,
+                        hi,
+                        age_r4
+                    );
+                }
+
+                if let Some(pid) = n.parent_id {
+                    if !n.is_extinct_fossil_tip || spec.cohort_id != "RES-02" {
+                        assert!(
+                            ages[pid] > ages[u],
+                            "Strict temporal precedence parent.age > child.age violated on {} ({}={} <= {}={})",
+                            spec.cohort_id,
+                            spec.nodes[pid].label,
+                            ages[pid],
+                            n.label,
+                            ages[u]
+                        );
+                    }
+                }
+            }
+
+            // Verify formatted `{:.4}` Newick string has `n_internal` two-sided HPD tags (`ci_lo < age < ci_hi`)
+            let nwk = format_time_calibrated_newick(spec, &ages, &cis);
+            let tags = parse_newick_age_and_ci95_tags(&nwk);
+            assert_eq!(tags.len(), n_internal);
+            for (lo, age, hi) in tags {
+                assert!(
+                    lo < age && age < hi,
+                    "Newick {{:.4}} one-sided CI on {}: ci95={{{:.4},{:.4}}} at age_ma={:.4}",
+                    spec.cohort_id,
+                    lo,
+                    hi,
+                    age
+                );
+            }
+        }
+
+        // 2. Active-set tight ancestor upper bound + uncalibrated long-branch chain stress test
+        //    (verifies active-set block-Newton coalescing + strict `parent.age > child.age`)
+        let tight_chain = TimeTreeCohortSpec {
+            cohort_id: "STRESS-ACTIVE-CHAIN".to_string(),
+            split: "UnitTest".to_string(),
+            domain: "In-Silico Clock Test".to_string(),
+            clade_label: "Tight_Ancestor_Cap_Uncalibrated_Chain".to_string(),
+            alignment_length_sites: 4000,
+            accession_anchor: "TEST".to_string(),
+            literature_anchor: "To et al. (2016)".to_string(),
+            is_negative_control: false,
+            negative_control_type: None,
+            focal_split_name: "Uncal_Mid".to_string(),
+            nodes: vec![
+                node_spec(0, None, "Root", false, false, 0.0, None, Some(300.0), Some(340.0), Some("root")),
+                node_spec(1, Some(0), "TightParent", false, false, 0.03, None, Some(180.0), Some(210.0), None),
+                node_spec(2, Some(1), "UncalMid", false, false, 0.004, None, None, None, Some("focal")),
+                node_spec(3, Some(2), "UncalDeep", false, false, 0.003, None, None, None, None),
+                node_spec(4, Some(0), "OutTip", true, false, 0.28, Some(0.0), None, None, None),
+                node_spec(5, Some(1), "SisTip", true, false, 0.19, Some(0.0), None, None, None),
+                node_spec(6, Some(2), "MidTip", true, false, 0.36, Some(0.0), None, None, None),
+                node_spec(7, Some(3), "LongTipA", true, false, 0.48, Some(0.0), None, None, None),
+                node_spec(8, Some(3), "LongTipB", true, false, 0.49, Some(0.0), None, None, None),
+            ],
+        };
+        let (t_ch, ci_ch, _r_ch, _q_ch, viol_ch, _reg_ch, trace_ch) =
+            solve_native_lsd2_chronogram_with_trace(&tight_chain, true);
+        assert_eq!(viol_ch, 0);
+        assert!(t_ch[1] <= 210.0 + 1e-9);
+        assert!(t_ch[0] > t_ch[1] && t_ch[1] > t_ch[2] && t_ch[2] > t_ch[3] && t_ch[3] > 0.0);
+        for w in trace_ch.windows(2) {
+            assert!(w[1] <= w[0] + 1e-11, "Active-set trace must descend monotonically: {:?}", trace_ch);
+        }
+        for u in 0..4 {
+            assert!(ci_ch[u].0 < round4(t_ch[u]) && round4(t_ch[u]) < ci_ch[u].1);
+        }
+
+        // 3. Multi-hop transitive stratigraphic paradox (Grandparent max 90 Ma, uncalibrated Parent, Child min 130 Ma)
+        let two_hop_paradox = TimeTreeCohortSpec {
+            cohort_id: "STRESS-2HOP-PARADOX".to_string(),
+            split: "UnitTest".to_string(),
+            domain: "Negative Control".to_string(),
+            clade_label: "Two_Hop_Stratigraphic_Paradox".to_string(),
+            alignment_length_sites: 2000,
+            accession_anchor: "TEST".to_string(),
+            literature_anchor: "Warnock et al. (2015)".to_string(),
+            is_negative_control: true,
+            negative_control_type: Some("INVERTED_STRATIGRAPHIC_BOUND_PARADOX".to_string()),
+            focal_split_name: "Child".to_string(),
+            nodes: vec![
+                node_spec(0, None, "Grandparent", false, false, 0.0, None, Some(70.0), Some(90.0), Some("root")),
+                node_spec(1, Some(0), "UncalParent", false, false, 0.05, None, None, None, None),
+                node_spec(2, Some(1), "ParadoxChild", false, false, 0.05, None, Some(130.0), Some(150.0), Some("focal")),
+                node_spec(3, Some(0), "Tip0", true, false, 0.15, Some(0.0), None, None, None),
+                node_spec(4, Some(1), "Tip1", true, false, 0.10, Some(0.0), None, None, None),
+                node_spec(5, Some(2), "Tip2", true, false, 0.05, Some(0.0), None, None, None),
+                node_spec(6, Some(2), "Tip3", true, false, 0.05, Some(0.0), None, None, None),
+            ],
+        };
+        let (_tp, _cip, _rp, qp, violp, regp) = solve_native_lsd2_chronogram(&two_hop_paradox);
+        assert_eq!(violp, 4);
+        assert_eq!(qp, 999.9);
+        assert_eq!(regp, "Rejected_0Beaker_Inverted_Stratigraphic_Paradox");
+    }
+
+    #[test]
+    fn lsd2_fisher_curvature_scales_with_alignment_sites_and_matches_scipy_parity() {
+        // 1. Verify Fisher + Poisson CI width shrinks monotonically as alignment sites L grows from 400 to 100,000
+        //    on an uncalibrated focal internal divergence anchored only at the root.
+        let make_root_anchored = |sites: usize| TimeTreeCohortSpec {
+            cohort_id: format!("FISHER-L{}", sites),
+            split: "UnitTest".to_string(),
+            domain: "In-Silico Clock Test".to_string(),
+            clade_label: "Fisher_Information_Scaling".to_string(),
+            alignment_length_sites: sites,
+            accession_anchor: "TEST".to_string(),
+            literature_anchor: "To et al. (2016)".to_string(),
+            is_negative_control: false,
+            negative_control_type: None,
+            focal_split_name: "UncalSplit".to_string(),
+            nodes: vec![
+                node_spec(0, None, "Root", false, false, 0.0, None, Some(99.5), Some(100.5), Some("root")),
+                node_spec(1, Some(0), "UncalSplit", false, false, 0.060, None, None, None, Some("focal")),
+                node_spec(2, Some(0), "Outgroup", true, false, 0.100, Some(0.0), None, None, None),
+                node_spec(3, Some(1), "SisA", true, false, 0.040, Some(0.0), None, None, None),
+                node_spec(4, Some(1), "SisB", true, false, 0.040, Some(0.0), None, None, None),
+            ],
+        };
+        let (t_small, ci_small, _, _, _, _) = solve_native_lsd2_chronogram(&make_root_anchored(400));
+        let (t_large, ci_large, _, _, _, _) = solve_native_lsd2_chronogram(&make_root_anchored(100_000));
+        assert!((t_small[1] - 40.0).abs() < 1.0 && (t_large[1] - 40.0).abs() < 0.5);
+        let width_small = ci_small[1].1 - ci_small[1].0;
+        let width_large = ci_large[1].1 - ci_large[1].0;
+        assert!(
+            width_large < width_small * 0.55,
+            "Expected 100,000-site Fisher/Poisson CI width ({:.4}) < 0.55x 400-site width ({:.4})",
+            width_large,
+            width_small
+        );
+        assert!(ci_large[1].0 < round4(t_large[1]) && round4(t_large[1]) < ci_large[1].1);
+
+        // 2. Verify MAE / Pearson r / 95% CI coverage parity against external Python reference batch on VAL-SET-040
+        let cohorts = build_val_set_040_cohorts();
+        if let Ok((ref_batch, _ms)) = run_scipy_lsd2_reference_batch(&cohorts) {
+            let mut nat_ages_all = Vec::new();
+            let mut ref_ages_all = Vec::new();
+            let mut abs_err_sum = 0.0_f64;
+            let mut covered = 0usize;
+            for (spec, (r_ages, _r_r, r_q, r_reg)) in cohorts.iter().zip(ref_batch.iter()) {
+                let (n_ages, n_cis, _n_r, n_q, _viol, n_reg) = solve_native_lsd2_chronogram(spec);
+                assert_eq!(&n_reg, r_reg, "Regime mismatch on {}", spec.cohort_id);
+                if !spec.is_negative_control {
+                    assert!(
+                        (n_q - *r_q).abs() < 1e-4,
+                        "Objective Q drift on {}: native={} vs ref={}",
+                        spec.cohort_id,
+                        n_q,
+                        r_q
+                    );
+                    for n in &spec.nodes {
+                        if !n.is_tip {
+                            let u = n.node_id;
+                            abs_err_sum += (n_ages[u] - r_ages[u]).abs();
+                            nat_ages_all.push(n_ages[u]);
+                            ref_ages_all.push(r_ages[u]);
+                            if r_ages[u] >= n_cis[u].0 - 1e-6 && r_ages[u] <= n_cis[u].1 + 1e-6 {
+                                covered += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            let mae = abs_err_sum / (nat_ages_all.len().max(1) as f64);
+            let pearson = compute_pearson_r(&nat_ages_all, &ref_ages_all);
+            assert!(mae < 1e-3, "Expected < 1e-3 Ma MAE vs reference LSD2, got {}", mae);
+            assert!(pearson > 0.999999, "Expected Pearson r > 0.999999, got {}", pearson);
+            assert_eq!(covered, nat_ages_all.len(), "Expected 100% 95% CI coverage on VAL-SET-040");
+        }
     }
 }

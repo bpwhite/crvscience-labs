@@ -151,14 +151,54 @@ pub struct RdnaItsDomainBounds {
     pub its2_end: usize,
 }
 
+/// Fixed-capacity inline 4-link cell for a single sequence position `i_in_a` in `hat3`,
+/// eliminating per-position inner `Vec<(u16, i32)>` heap allocations and pointer chasing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Hat3InlineRow {
+    pub targets: [u16; 4],
+    pub weights: [i32; 4],
+    pub len: u8,
+}
+
+impl Hat3InlineRow {
+    #[inline(always)]
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    #[inline(always)]
+    pub fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    #[inline(always)]
+    pub fn iter(&self) -> impl Iterator<Item = (u16, i32)> + '_ {
+        let n = self.len as usize;
+        (0..n).map(move |k| (self.targets[k], self.weights[k]))
+    }
+}
+
+/// Per-pair `(sa, sb)` (`sa < sb`) compact consistency table with 64-bit active-position
+/// skip masks (`active_mask_a`, `active_mask_b`) so profile alignment skips zero-weight
+/// column pairs in O(popcount) via `u64::trailing_zeros()`.
+#[derive(Debug, Clone)]
+pub struct Hat3PairTable {
+    pub rows: Vec<Hat3InlineRow>,
+    /// Exact active bitset over positions `pa` in `sa`: bit `pa` is 1 iff `rows[pa].len > 0`.
+    pub active_mask_a: Vec<u64>,
+    /// Active bitset over target positions `pb` in `sb`: bit `pb` == 0 guarantees weight 0.
+    pub active_mask_b: Vec<u64>,
+    pub link_count: usize,
+}
+
 /// Sparse local homology match table (`hat3` in MAFFT `L-INS-i` / `E-INS-i`).
 /// For each sequence pair `(a, b)` with `a < b` and each position `i` in `a`, stores
 /// up to 4 high-confidence matching positions `(j_in_b, weight_scaled)` in `b`.
 #[derive(Debug, Clone)]
 pub struct SparseHat3ConsistencyMatrix {
     pub num_seqs: usize,
-    /// Indexed by `pair_index(a, b)` (`a < b`), then `i_in_a`, holding `Vec<(j_in_b, weight)>`.
-    pub forward_links: Vec<Vec<Vec<(u16, i32)>>>,
+    /// Indexed by `pair_idx(num_seqs, a, b)` (`a < b`), holding inline 4-slot rows and skip masks.
+    pub pairs: Vec<Hat3PairTable>,
     pub total_links: usize,
 }
 
@@ -166,15 +206,24 @@ impl SparseHat3ConsistencyMatrix {
     pub fn new(seq_lens: &[usize]) -> Self {
         let n = seq_lens.len();
         let num_pairs = n * n.saturating_sub(1) / 2;
-        let mut forward_links = Vec::with_capacity(num_pairs);
+        let mut pairs = Vec::with_capacity(num_pairs);
         for a in 0..n {
-            for _b in (a + 1)..n {
-                forward_links.push(vec![Vec::new(); seq_lens[a]]);
+            let la = seq_lens[a];
+            let words_a = (la + 63) >> 6;
+            for b in (a + 1)..n {
+                let lb_capped = seq_lens[b].min(u16::MAX as usize + 1);
+                let words_b = (lb_capped + 63) >> 6;
+                pairs.push(Hat3PairTable {
+                    rows: vec![Hat3InlineRow::default(); la],
+                    active_mask_a: vec![0u64; words_a],
+                    active_mask_b: vec![0u64; words_b],
+                    link_count: 0,
+                });
             }
         }
         Self {
             num_seqs: n,
-            forward_links,
+            pairs,
             total_links: 0,
         }
     }
@@ -186,8 +235,18 @@ impl SparseHat3ConsistencyMatrix {
     }
 
     #[inline]
+    pub fn pair_link_count(&self, a: usize, b: usize) -> usize {
+        if a == b || a >= self.num_seqs || b >= self.num_seqs {
+            return 0;
+        }
+        let (sa, sb) = if a < b { (a, b) } else { (b, a) };
+        let pidx = Self::pair_idx(self.num_seqs, sa, sb);
+        self.pairs.get(pidx).map_or(0, |p| p.link_count)
+    }
+
+    #[inline]
     pub fn add_weight(&mut self, a: usize, b: usize, pos_a: usize, pos_b: usize, w: i32) {
-        if w <= 0 || a == b {
+        if w <= 0 || a == b || a >= self.num_seqs || b >= self.num_seqs {
             return;
         }
         let (sa, sb, pa, pb) = if a < b {
@@ -196,28 +255,57 @@ impl SparseHat3ConsistencyMatrix {
             (b, a, pos_b, pos_a)
         };
         let pidx = Self::pair_idx(self.num_seqs, sa, sb);
-        if let Some(row) = self.forward_links.get_mut(pidx).and_then(|m| m.get_mut(pa)) {
-            let pb_u16 = pb.min(u16::MAX as usize) as u16;
-            for entry in row.iter_mut() {
-                if entry.0 == pb_u16 {
-                    entry.1 = (entry.1 + w).min(1200);
-                    return;
+        let Some(pair) = self.pairs.get_mut(pidx) else {
+            return;
+        };
+        let Some(row) = pair.rows.get_mut(pa) else {
+            return;
+        };
+        let pb_u16 = pb.min(u16::MAX as usize) as u16;
+        let pb_idx = pb_u16 as usize;
+        let n = row.len as usize;
+        for k in 0..n {
+            if row.targets[k] == pb_u16 {
+                row.weights[k] = (row.weights[k] + w).min(1200);
+                return;
+            }
+        }
+        if n < 4 {
+            row.targets[n] = pb_u16;
+            row.weights[n] = w.min(1200);
+            row.len = (n + 1) as u8;
+            pair.active_mask_a[pa >> 6] |= 1u64 << (pa & 63);
+            let wb = pb_idx >> 6;
+            if wb >= pair.active_mask_b.len() {
+                pair.active_mask_b.resize(wb + 1, 0);
+            }
+            pair.active_mask_b[wb] |= 1u64 << (pb_idx & 63);
+            pair.link_count += 1;
+            self.total_links += 1;
+        } else {
+            let mut min_k = 0usize;
+            let mut min_w = row.weights[0];
+            for k in 1..4 {
+                if row.weights[k] < min_w {
+                    min_w = row.weights[k];
+                    min_k = k;
                 }
             }
-            if row.len() < 4 {
-                row.push((pb_u16, w.min(1200)));
-                self.total_links += 1;
-            } else if let Some(min_entry) = row.iter_mut().min_by_key(|e| e.1) {
-                if w > min_entry.1 {
-                    *min_entry = (pb_u16, w.min(1200));
+            if w > min_w {
+                row.targets[min_k] = pb_u16;
+                row.weights[min_k] = w.min(1200);
+                let wb = pb_idx >> 6;
+                if wb >= pair.active_mask_b.len() {
+                    pair.active_mask_b.resize(wb + 1, 0);
                 }
+                pair.active_mask_b[wb] |= 1u64 << (pb_idx & 63);
             }
         }
     }
 
     #[inline]
     pub fn get_weight(&self, a: usize, b: usize, pos_a: usize, pos_b: usize) -> i32 {
-        if a == b {
+        if a == b || a >= self.num_seqs || b >= self.num_seqs {
             return 0;
         }
         let (sa, sb, pa, pb) = if a < b {
@@ -226,11 +314,30 @@ impl SparseHat3ConsistencyMatrix {
             (b, a, pos_b, pos_a)
         };
         let pidx = Self::pair_idx(self.num_seqs, sa, sb);
+        let Some(pair) = self.pairs.get(pidx) else {
+            return 0;
+        };
+        if pair.link_count == 0 {
+            return 0;
+        }
+        let Some(&mask_a_word) = pair.active_mask_a.get(pa >> 6) else {
+            return 0;
+        };
+        if (mask_a_word & (1u64 << (pa & 63))) == 0 {
+            return 0;
+        }
         let pb_u16 = pb.min(u16::MAX as usize) as u16;
-        if let Some(row) = self.forward_links.get(pidx).and_then(|m| m.get(pa)) {
-            for &(j, w) in row {
-                if j == pb_u16 {
-                    return w;
+        let pb_idx = pb_u16 as usize;
+        let Some(&mask_b_word) = pair.active_mask_b.get(pb_idx >> 6) else {
+            return 0;
+        };
+        if (mask_b_word & (1u64 << (pb_idx & 63))) == 0 {
+            return 0;
+        }
+        if let Some(row) = pair.rows.get(pa) {
+            for k in 0..(row.len as usize) {
+                if row.targets[k] == pb_u16 {
+                    return row.weights[k];
                 }
             }
         }
@@ -1067,6 +1174,11 @@ pub fn detect_cohort_rbcs_zones(seqs: &[Vec<u8>]) -> Option<Vec<MultiZoneSliceSp
 
 /// In-place Radix-2 Cooley-Tukey Complex Fast Fourier Transform (`invert = false` for FFT,
 /// `invert = true` for IFFT). `re` and `im` lengths must be a power of two.
+///
+/// Uses multiplication-free butterflies for Stages 1 (`len = 2`) and 2 (`len = 4`),
+/// per-stage Singleton half-angle trigonometric recurrence (`cos(theta) - 1 = -2 sin^2(theta/2)`)
+/// precomputed on stack for `len <= 1024`, and periodic exact `sin_cos` stability refresh
+/// every 256 steps when `len > 1024` to achieve `< 1e-14` roundtrip/Parseval precision.
 pub fn fft_radix2_in_place(re: &mut [f64], im: &mut [f64], invert: bool) {
     let n = re.len();
     debug_assert!(n.is_power_of_two() && re.len() == im.len());
@@ -1089,29 +1201,115 @@ pub fn fft_radix2_in_place(re: &mut [f64], im: &mut [f64], invert: bool) {
         }
     }
 
-    // Butterfly stages
-    let mut len = 2usize;
+    // Stage 1 (len = 2, half = 1): twiddle w_0 = 1 + 0i (pure add/sub, zero multiplications)
+    for (r_blk, i_blk) in re.chunks_exact_mut(2).zip(im.chunks_exact_mut(2)) {
+        let u_re = r_blk[0];
+        let u_im = i_blk[0];
+        let v_re = r_blk[1];
+        let v_im = i_blk[1];
+        r_blk[0] = u_re + v_re;
+        i_blk[0] = u_im + v_im;
+        r_blk[1] = u_re - v_re;
+        i_blk[1] = u_im - v_im;
+    }
+
+    // Stage 2 (len = 4, half = 2): twiddles w_0 = 1, w_1 = ±i (pure add/sub/swap, zero multiplications)
+    if n >= 4 {
+        for (r_blk, i_blk) in re.chunks_exact_mut(4).zip(im.chunks_exact_mut(4)) {
+            let u0_re = r_blk[0];
+            let u0_im = i_blk[0];
+            let v0_re = r_blk[2];
+            let v0_im = i_blk[2];
+            r_blk[0] = u0_re + v0_re;
+            i_blk[0] = u0_im + v0_im;
+            r_blk[2] = u0_re - v0_re;
+            i_blk[2] = u0_im - v0_im;
+
+            let u1_re = r_blk[1];
+            let u1_im = i_blk[1];
+            let (v1_re, v1_im) = if invert {
+                (-i_blk[3], r_blk[3])
+            } else {
+                (i_blk[3], -r_blk[3])
+            };
+            r_blk[1] = u1_re + v1_re;
+            i_blk[1] = u1_im + v1_im;
+            r_blk[3] = u1_re - v1_re;
+            i_blk[3] = u1_im - v1_im;
+        }
+    }
+
+    const STACK_TWIDDLE_CAP: usize = 512; // covers stages up to len = 1024
+    const TWIDDLE_REFRESH_MASK: usize = 255; // periodic refresh every 256 butterflies for len > 1024
+    let mut tw_re_buf = [0.0f64; STACK_TWIDDLE_CAP];
+    let mut tw_im_buf = [0.0f64; STACK_TWIDDLE_CAP];
+
+    let mut len = 8usize;
     while len <= n {
         let half = len >> 1;
-        let ang = 2.0 * PI / (len as f64) * if invert { 1.0 } else { -1.0 };
-        let wlen_re = ang.cos();
-        let wlen_im = ang.sin();
+        let ang = (if invert { 2.0 * PI } else { -2.0 * PI }) / (len as f64);
+        let sin_half = (0.5 * ang).sin();
+        let w_alpha = -2.0 * sin_half * sin_half;
+        let w_beta = ang.sin();
 
-        for i in (0..n).step_by(len) {
+        if half <= STACK_TWIDDLE_CAP {
             let mut w_re = 1.0f64;
             let mut w_im = 0.0f64;
             for k in 0..half {
-                let u_re = re[i + k];
-                let u_im = im[i + k];
-                let v_re = re[i + k + half] * w_re - im[i + k + half] * w_im;
-                let v_im = re[i + k + half] * w_im + im[i + k + half] * w_re;
-                re[i + k] = u_re + v_re;
-                im[i + k] = u_im + v_im;
-                re[i + k + half] = u_re - v_re;
-                im[i + k + half] = u_im - v_im;
-                let next_w_re = w_re * wlen_re - w_im * wlen_im;
-                w_im = w_re * wlen_im + w_im * wlen_re;
-                w_re = next_w_re;
+                tw_re_buf[k] = w_re;
+                tw_im_buf[k] = w_im;
+                let next_re = w_re + (w_alpha * w_re - w_beta * w_im);
+                let next_im = w_im + (w_alpha * w_im + w_beta * w_re);
+                w_re = next_re;
+                w_im = next_im;
+            }
+            let tw_re = &tw_re_buf[..half];
+            let tw_im = &tw_im_buf[..half];
+            for (r_blk, i_blk) in re.chunks_exact_mut(len).zip(im.chunks_exact_mut(len)) {
+                let (ru, rv) = r_blk.split_at_mut(half);
+                let (iu, iv) = i_blk.split_at_mut(half);
+                for k in 0..half {
+                    let w_r = tw_re[k];
+                    let w_i = tw_im[k];
+                    let vr = rv[k];
+                    let vi = iv[k];
+                    let t_re = vr * w_r - vi * w_i;
+                    let t_im = vr * w_i + vi * w_r;
+                    let u_re = ru[k];
+                    let u_im = iu[k];
+                    ru[k] = u_re + t_re;
+                    iu[k] = u_im + t_im;
+                    rv[k] = u_re - t_re;
+                    iv[k] = u_im - t_im;
+                }
+            }
+        } else {
+            for (r_blk, i_blk) in re.chunks_exact_mut(len).zip(im.chunks_exact_mut(len)) {
+                let (ru, rv) = r_blk.split_at_mut(half);
+                let (iu, iv) = i_blk.split_at_mut(half);
+                let mut w_re = 1.0f64;
+                let mut w_im = 0.0f64;
+                for k in 0..half {
+                    if k > 0 && (k & TWIDDLE_REFRESH_MASK) == 0 {
+                        let (s, c) = (ang * (k as f64)).sin_cos();
+                        w_re = c;
+                        w_im = s;
+                    }
+                    let vr = rv[k];
+                    let vi = iv[k];
+                    let t_re = vr * w_re - vi * w_im;
+                    let t_im = vr * w_im + vi * w_re;
+                    let u_re = ru[k];
+                    let u_im = iu[k];
+                    ru[k] = u_re + t_re;
+                    iu[k] = u_im + t_im;
+                    rv[k] = u_re - t_re;
+                    iv[k] = u_im - t_im;
+                    let next_re = w_re + (w_alpha * w_re - w_beta * w_im);
+                    let next_im = w_im + (w_alpha * w_im + w_beta * w_re);
+                    w_re = next_re;
+                    w_im = next_im;
+                }
             }
         }
         len <<= 1;
@@ -1319,14 +1517,6 @@ pub fn find_fft_homologous_anchors_mode(
 // STAGE 3: `L-INS-i` / `E-INS-i` LOCAL SMITH-WATERMAN & TRANSITIVE CONSISTENCY (`hat3`)
 // ============================================================================
 
-#[inline]
-pub fn is_transition(a: u8, b: u8) -> bool {
-    matches!(
-        (a, b),
-        (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C')
-    )
-}
-
 /// Standard 20-amino-acid ordering `A R N D C Q E G H I L K M F P S T W Y V`.
 const BLOSUM62_MAT: [[i8; 20]; 20] = [
     [ 4, -1, -2, -2,  0, -1, -1,  0, -2, -1, -1, -1, -1, -2, -1,  1,  0, -3, -2,  0], // A
@@ -1351,44 +1541,170 @@ const BLOSUM62_MAT: [[i8; 20]; 20] = [
     [ 0, -3, -3, -3, -1, -2, -2, -3, -3,  3,  1, -2,  1, -1, -2, -2,  0, -3, -1,  4], // V
 ];
 
-#[inline]
-fn aa20_index(b: u8) -> Option<usize> {
-    match b.to_ascii_uppercase() {
-        b'A' => Some(0),
-        b'R' => Some(1),
-        b'N' => Some(2),
-        b'D' => Some(3),
-        b'C' => Some(4),
-        b'Q' => Some(5),
-        b'E' => Some(6),
-        b'G' => Some(7),
-        b'H' => Some(8),
-        b'I' => Some(9),
-        b'L' => Some(10),
-        b'K' => Some(11),
-        b'M' => Some(12),
-        b'F' => Some(13),
-        b'P' => Some(14),
-        b'S' => Some(15),
-        b'T' => Some(16),
-        b'W' => Some(17),
-        b'Y' => Some(18),
-        b'V' => Some(19),
-        _ => None,
+const AA20_NONE: u8 = 0xFF;
+
+const fn build_aa20_index_lut() -> [u8; 256] {
+    let mut lut = [AA20_NONE; 256];
+    let order = b"ARNDCQEGHILKMFPSTWYV";
+    let mut i = 0usize;
+    while i < 20 {
+        let up = order[i];
+        let lo = up + 32;
+        lut[up as usize] = i as u8;
+        lut[lo as usize] = i as u8;
+        i += 1;
+    }
+    lut
+}
+
+const fn build_aa25_index_lut() -> [u8; 256] {
+    let aa20 = build_aa20_index_lut();
+    let mut lut = [24u8; 256];
+    let mut b = 0usize;
+    while b < 256 {
+        if aa20[b] < 20 {
+            lut[b] = aa20[b];
+        }
+        b += 1;
+    }
+    lut[b'B' as usize] = 20;
+    lut[b'Z' as usize] = 21;
+    lut[b'U' as usize] = 22;
+    lut[b'O' as usize] = 23;
+    lut
+}
+
+const fn build_blosum62_scaled_25() -> [[i32; 25]; 25] {
+    let mut mat = [[-22i32; 25]; 25];
+    let mut i = 0usize;
+    while i < 20 {
+        let mut j = 0usize;
+        while j < 20 {
+            mat[i][j] = (BLOSUM62_MAT[i][j] as i32) * 22;
+            j += 1;
+        }
+        i += 1;
+    }
+    mat[20][20] = 44; // B == B
+    mat[21][21] = 44; // Z == Z
+    mat[22][22] = 44; // U == U
+    mat[23][23] = 44; // O == O
+    mat
+}
+
+const fn build_aa24_self_match_delta_lut() -> [u8; 256] {
+    let aa25 = build_aa25_index_lut();
+    let mut lut = [0u8; 256];
+    let mut b = 0usize;
+    while b < 256 {
+        if aa25[b] == 24 && b != (b'X' as usize) && b != (b'*' as usize) {
+            lut[b] = 66; // -22 + 66 == +44 when a == b && a != 'X' && a != '*'
+        }
+        b += 1;
+    }
+    lut
+}
+
+const fn build_dayhoff6_channel_lut() -> [u8; 256] {
+    let mut lut = [6u8; 256];
+    let mut b = 0usize;
+    while b < 256 {
+        let u = if b >= (b'a' as usize) && b <= (b'z' as usize) {
+            (b - 32) as u8
+        } else {
+            b as u8
+        };
+        lut[b] = match u {
+            b'A' | b'G' | b'P' | b'S' | b'T' => 0,
+            b'D' | b'E' | b'N' | b'Q' => 1,
+            b'H' | b'K' | b'R' => 2,
+            b'I' | b'L' | b'M' | b'V' => 3,
+            b'F' | b'W' | b'Y' => 4,
+            b'C' => 5,
+            _ => 6,
+        };
+        b += 1;
+    }
+    lut
+}
+
+const fn build_dna200_index_lut() -> [u8; 256] {
+    let mut lut = [5u8; 256];
+    lut[b'A' as usize] = 0;
+    lut[b'C' as usize] = 1;
+    lut[b'G' as usize] = 2;
+    lut[b'T' as usize] = 3;
+    lut[b'N' as usize] = 4;
+    lut
+}
+
+const fn build_dna200_scaled_25() -> [[i32; 25]; 25] {
+    let mut mat = [[-75i32; 25]; 25];
+    // Exact A/C/G/T matches (+100)
+    mat[0][0] = 100;
+    mat[1][1] = 100;
+    mat[2][2] = 100;
+    mat[3][3] = 100;
+    // Purine/pyrimidine transitions (+20)
+    mat[0][2] = 20;
+    mat[2][0] = 20;
+    mat[1][3] = 20;
+    mat[3][1] = 20;
+    // Ambiguous 'N' pairs (0)
+    let mut k = 0usize;
+    while k < 6 {
+        mat[4][k] = 0;
+        mat[k][4] = 0;
+        k += 1;
+    }
+    mat
+}
+
+const fn build_nt_6mer_lut() -> [u8; 256] {
+    let mut lut = [0xFFu8; 256];
+    lut[b'A' as usize] = 0;
+    lut[b'C' as usize] = 1;
+    lut[b'G' as usize] = 2;
+    lut[b'T' as usize] = 3;
+    lut[b'U' as usize] = 3;
+    lut
+}
+
+const AA20_INDEX_LUT: [u8; 256] = build_aa20_index_lut();
+const AA25_INDEX_LUT: [u8; 256] = build_aa25_index_lut();
+const BLOSUM62_SCALED_25: [[i32; 25]; 25] = build_blosum62_scaled_25();
+const AA24_SELF_MATCH_DELTA_LUT: [u8; 256] = build_aa24_self_match_delta_lut();
+const DAYHOFF6_CHANNEL_LUT: [u8; 256] = build_dayhoff6_channel_lut();
+const DNA200_INDEX_LUT: [u8; 256] = build_dna200_index_lut();
+const DNA200_SCALED_25: [[i32; 25]; 25] = build_dna200_scaled_25();
+const NT_6MER_LUT: [u8; 256] = build_nt_6mer_lut();
+const IS_TRANSITION_MAT: [[bool; 6]; 6] = [
+    [false, false, true, false, false, false],
+    [false, false, false, true, false, false],
+    [true, false, false, false, false, false],
+    [false, true, false, false, false, false],
+    [false, false, false, false, false, false],
+    [false, false, false, false, false, false],
+];
+
+#[inline(always)]
+pub fn is_transition(a: u8, b: u8) -> bool {
+    IS_TRANSITION_MAT[DNA200_INDEX_LUT[a as usize] as usize][DNA200_INDEX_LUT[b as usize] as usize]
+}
+
+#[inline(always)]
+pub fn aa20_index(b: u8) -> Option<usize> {
+    let idx = AA20_INDEX_LUT[b as usize];
+    if idx < 20 {
+        Some(idx as usize)
+    } else {
+        None
     }
 }
 
-#[inline]
-fn dayhoff6_channel(b: u8) -> u8 {
-    match b.to_ascii_uppercase() {
-        b'A' | b'G' | b'P' | b'S' | b'T' => 0,
-        b'D' | b'E' | b'N' | b'Q' => 1,
-        b'H' | b'K' | b'R' => 2,
-        b'I' | b'L' | b'M' | b'V' => 3,
-        b'F' | b'W' | b'Y' => 4,
-        b'C' => 5,
-        _ => 6,
-    }
+#[inline(always)]
+pub fn dayhoff6_channel(b: u8) -> u8 {
+    DAYHOFF6_CHANNEL_LUT[b as usize]
 }
 
 fn is_protein_records(records: &[FastaRecord]) -> bool {
@@ -1411,16 +1727,14 @@ fn is_protein_records(records: &[FastaRecord]) -> bool {
     alpha >= 20 && aa_only * 12 >= alpha
 }
 
-#[inline]
+#[inline(always)]
 pub fn blosum62_pair_score(a: u8, b: u8) -> i32 {
-    match (aa20_index(a), aa20_index(b)) {
-        (Some(ia), Some(ib)) => (BLOSUM62_MAT[ia][ib] as i32) * 22,
-        _ if a == b && a != b'X' && a != b'*' => 44,
-        _ => -22,
-    }
+    let ia = AA25_INDEX_LUT[a as usize] as usize;
+    let ib = AA25_INDEX_LUT[b as usize] as usize;
+    BLOSUM62_SCALED_25[ia][ib] + ((a == b) as i32) * (AA24_SELF_MATCH_DELTA_LUT[a as usize] as i32)
 }
 
-#[inline]
+#[inline(always)]
 fn residue_pair_score(a: u8, b: u8, is_protein: bool) -> i32 {
     if is_protein {
         blosum62_pair_score(a, b)
@@ -1430,17 +1744,11 @@ fn residue_pair_score(a: u8, b: u8, is_protein: bool) -> i32 {
 }
 
 /// MAFFT `DNA200` (`Kimura 200`, Ti/Tv = 2.0) pairwise residue score scaled by 100.
-#[inline]
+#[inline(always)]
 pub fn dna200_pair_score(a: u8, b: u8) -> i32 {
-    if a == b && (a == b'A' || a == b'C' || a == b'G' || a == b'T') {
-        100
-    } else if is_transition(a, b) {
-        20
-    } else if a == b'N' || b == b'N' {
-        0
-    } else {
-        -75
-    }
+    let ia = DNA200_INDEX_LUT[a as usize] as usize;
+    let ib = DNA200_INDEX_LUT[b as usize] as usize;
+    DNA200_SCALED_25[ia][ib]
 }
 
 /// Compute local Smith-Waterman + multi-segment homologous tracts between `seq_a` and `seq_b`
@@ -1982,25 +2290,40 @@ fn build_hat3_and_distance_matrix(
     }
 
     // COFFEE / MAFFT L-INS-i Transitive Consistency Relaxation across intermediate sequences `c`:
-    // Indexed in O(total_links) reverse adjacency and evaluated in parallel across `(a, b)` pairs.
-    if use_transitive && n >= 3 && n <= 64 {
-        let num_pairs = hat3.forward_links.len();
+    // Indexed in O(total_links) reverse adjacency + 64-bit active-position skip masks,
+    // evaluated in parallel across `(a, b)` pairs while skipping zero-link positions.
+    if use_transitive && n >= 3 && n <= 64 && hat3.total_links > 0 {
+        let num_pairs = hat3.pairs.len();
         let mut rev_links: Vec<Vec<Vec<(u16, i32)>>> = Vec::with_capacity(num_pairs);
+        let mut rev_masks: Vec<Vec<u64>> = Vec::with_capacity(num_pairs);
         let mut pair_cursor = 0usize;
         for a in 0..n {
             for b in (a + 1)..n {
                 let mut rev_rows = vec![Vec::new(); lens[b]];
-                if let Some(fwd_mat) = hat3.forward_links.get(pair_cursor) {
-                    for (pos_a, row) in fwd_mat.iter().enumerate() {
-                        let pa_u16 = pos_a.min(u16::MAX as usize) as u16;
-                        for &(pb_u16, w) in row {
-                            if let Some(dst_row) = rev_rows.get_mut(pb_u16 as usize) {
-                                dst_row.push((pa_u16, w));
+                let mut rev_mask = vec![0u64; (lens[b] + 63) >> 6];
+                if let Some(pair) = hat3.pairs.get(pair_cursor) {
+                    if pair.link_count > 0 {
+                        for (w_idx, &word0) in pair.active_mask_a.iter().enumerate() {
+                            let mut word = word0;
+                            while word != 0 {
+                                let bit = word.trailing_zeros() as usize;
+                                word &= word - 1;
+                                let pos_a = (w_idx << 6) + bit;
+                                let pa_u16 = pos_a.min(u16::MAX as usize) as u16;
+                                let row = &pair.rows[pos_a];
+                                for k in 0..row.len() {
+                                    let pb_idx = row.targets[k] as usize;
+                                    if let Some(dst_row) = rev_rows.get_mut(pb_idx) {
+                                        dst_row.push((pa_u16, row.weights[k]));
+                                        rev_mask[pb_idx >> 6] |= 1u64 << (pb_idx & 63);
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 rev_links.push(rev_rows);
+                rev_masks.push(rev_mask);
                 pair_cursor += 1;
             }
         }
@@ -2009,26 +2332,77 @@ fn build_hat3_and_distance_matrix(
             .par_iter()
             .map(|&(a, b)| {
                 let mut ups = Vec::new();
+                let denom = (n - 2).max(1) as f64;
                 for c in 0..n {
                     if c == a || c == b {
                         continue;
                     }
-                    let w_ac_cb =
-                        ((1.0 - dist_mat[a][c] * 0.5) * (1.0 - dist_mat[c][b] * 0.5)).clamp(0.2, 1.0);
-                    let denom = (n - 2).max(1) as f64;
-                    for pos_a in 0..lens[a] {
-                        let links_ac = get_links_fast(&hat3, &rev_links, a, c, pos_a);
-                        if links_ac.is_empty() {
+                    let mask_ac: &[u64] = if a < c {
+                        let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, a, c);
+                        let Some(p) = hat3.pairs.get(pidx) else {
+                            continue;
+                        };
+                        if p.link_count == 0 {
                             continue;
                         }
-                        for &(pos_c_u16, w_ac) in links_ac {
-                            let links_cb =
-                                get_links_fast(&hat3, &rev_links, c, b, pos_c_u16 as usize);
-                            for &(pos_b_u16, w_cb) in links_cb {
-                                let trans_w =
-                                    (((w_ac.min(w_cb) as f64) * 0.35 * w_ac_cb) / denom) as i32;
-                                if trans_w >= 12 {
-                                    ups.push((pos_a, pos_b_u16 as usize, trans_w));
+                        &p.active_mask_a
+                    } else {
+                        let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, c, a);
+                        if hat3.pairs.get(pidx).map_or(0, |p| p.link_count) == 0 {
+                            continue;
+                        }
+                        match rev_masks.get(pidx) {
+                            Some(m) => m.as_slice(),
+                            None => continue,
+                        }
+                    };
+                    let has_cb = if c < b {
+                        hat3.pairs
+                            .get(SparseHat3ConsistencyMatrix::pair_idx(n, c, b))
+                            .map_or(false, |p| p.link_count > 0)
+                    } else {
+                        hat3.pairs
+                            .get(SparseHat3ConsistencyMatrix::pair_idx(n, b, c))
+                            .map_or(false, |p| p.link_count > 0)
+                    };
+                    if !has_cb {
+                        continue;
+                    }
+
+                    let w_ac_cb =
+                        ((1.0 - dist_mat[a][c] * 0.5) * (1.0 - dist_mat[c][b] * 0.5)).clamp(0.2, 1.0);
+                    for (w_idx, &word0) in mask_ac.iter().enumerate() {
+                        let mut word = word0;
+                        while word != 0 {
+                            let bit = word.trailing_zeros() as usize;
+                            word &= word - 1;
+                            let pos_a = (w_idx << 6) + bit;
+                            if a < c {
+                                let pidx_ac = SparseHat3ConsistencyMatrix::pair_idx(n, a, c);
+                                let row_ac = &hat3.pairs[pidx_ac].rows[pos_a];
+                                for k_ac in 0..row_ac.len() {
+                                    let pos_c = row_ac.targets[k_ac] as usize;
+                                    let w_ac = row_ac.weights[k_ac];
+                                    accumulate_transitive_cb(
+                                        &hat3, &rev_links, c, b, pos_a, pos_c, w_ac, w_ac_cb,
+                                        denom, &mut ups,
+                                    );
+                                }
+                            } else {
+                                let pidx_ca = SparseHat3ConsistencyMatrix::pair_idx(n, c, a);
+                                for &(pos_c_u16, w_ac) in &rev_links[pidx_ca][pos_a] {
+                                    accumulate_transitive_cb(
+                                        &hat3,
+                                        &rev_links,
+                                        c,
+                                        b,
+                                        pos_a,
+                                        pos_c_u16 as usize,
+                                        w_ac,
+                                        w_ac_cb,
+                                        denom,
+                                        &mut ups,
+                                    );
                                 }
                             }
                         }
@@ -2049,28 +2423,41 @@ fn build_hat3_and_distance_matrix(
 }
 
 #[inline]
-fn get_links_fast<'a>(
-    hat3: &'a SparseHat3ConsistencyMatrix,
-    rev_links: &'a [Vec<Vec<(u16, i32)>>],
-    src: usize,
-    dst: usize,
-    pos_src: usize,
-) -> &'a [(u16, i32)] {
+#[allow(clippy::too_many_arguments)]
+fn accumulate_transitive_cb(
+    hat3: &SparseHat3ConsistencyMatrix,
+    rev_links: &[Vec<Vec<(u16, i32)>>],
+    c: usize,
+    b: usize,
+    pos_a: usize,
+    pos_c: usize,
+    w_ac: i32,
+    w_ac_cb: f64,
+    denom: f64,
+    ups: &mut Vec<(usize, usize, i32)>,
+) {
     let n = hat3.num_seqs;
-    if src < dst {
-        let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, src, dst);
-        hat3.forward_links
-            .get(pidx)
-            .and_then(|m| m.get(pos_src))
-            .map(|v| v.as_slice())
-            .unwrap_or(&[])
+    if c < b {
+        let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, c, b);
+        if let Some(row_cb) = hat3.pairs.get(pidx).and_then(|p| p.rows.get(pos_c)) {
+            for k in 0..row_cb.len() {
+                let trans_w =
+                    (((w_ac.min(row_cb.weights[k]) as f64) * 0.35 * w_ac_cb) / denom) as i32;
+                if trans_w >= 12 {
+                    ups.push((pos_a, row_cb.targets[k] as usize, trans_w));
+                }
+            }
+        }
     } else {
-        let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, dst, src);
-        rev_links
-            .get(pidx)
-            .and_then(|m| m.get(pos_src))
-            .map(|v| v.as_slice())
-            .unwrap_or(&[])
+        let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, b, c);
+        if let Some(links_cb) = rev_links.get(pidx).and_then(|m| m.get(pos_c)) {
+            for &(pos_b_u16, w_cb) in links_cb {
+                let trans_w = (((w_ac.min(w_cb) as f64) * 0.35 * w_ac_cb) / denom) as i32;
+                if trans_w >= 12 {
+                    ups.push((pos_a, pos_b_u16 as usize, trans_w));
+                }
+            }
+        }
     }
 }
 
@@ -2084,20 +2471,30 @@ fn get_links_between(
     let n = hat3.num_seqs;
     if src < dst {
         let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, src, dst);
-        if let Some(row) = hat3.forward_links.get(pidx).and_then(|m| m.get(pos_src)) {
-            return row.iter().map(|&(j, w)| (j as usize, w)).collect();
+        if let Some(row) = hat3.pairs.get(pidx).and_then(|p| p.rows.get(pos_src)) {
+            return row.iter().map(|(j, w)| (j as usize, w)).collect();
         }
         Vec::new()
     } else {
-        // Scan inverse links for `(dst, src)` where `j == pos_src`
         let pidx = SparseHat3ConsistencyMatrix::pair_idx(n, dst, src);
         let mut out = Vec::new();
-        if let Some(mat) = hat3.forward_links.get(pidx) {
+        if let Some(pair) = hat3.pairs.get(pidx) {
             let target_u16 = pos_src.min(u16::MAX as usize) as u16;
-            for (pos_dst, row) in mat.iter().enumerate() {
-                for &(j, w) in row {
-                    if j == target_u16 {
-                        out.push((pos_dst, w));
+            let wb = (target_u16 as usize) >> 6;
+            if pair.active_mask_b.get(wb).copied().unwrap_or(0) & (1u64 << (target_u16 & 63)) == 0 {
+                return out;
+            }
+            for (w_idx, &word0) in pair.active_mask_a.iter().enumerate() {
+                let mut word = word0;
+                while word != 0 {
+                    let bit = word.trailing_zeros() as usize;
+                    word &= word - 1;
+                    let pos_dst = (w_idx << 6) + bit;
+                    let row = &pair.rows[pos_dst];
+                    for k in 0..row.len() {
+                        if row.targets[k] == target_u16 {
+                            out.push((pos_dst, row.weights[k]));
+                        }
                     }
                 }
             }
@@ -2392,16 +2789,14 @@ fn align_profiles_gotoh_mafft(
             if ch == b'-' {
                 g += w;
             } else if is_protein {
-                if let Some(ai) = aa20_index(ch) {
+                let ai = AA20_INDEX_LUT[ch as usize] as usize;
+                if ai < 20 {
                     aa_freq_a[c][ai] += w;
                 }
             } else {
-                match ch {
-                    b'A' => freq_a[c][0] += w,
-                    b'C' => freq_a[c][1] += w,
-                    b'G' => freq_a[c][2] += w,
-                    b'T' => freq_a[c][3] += w,
-                    _ => {}
+                let ni = DNA200_INDEX_LUT[ch as usize] as usize;
+                if ni < 4 {
+                    freq_a[c][ni] += w;
                 }
             }
         }
@@ -2419,16 +2814,14 @@ fn align_profiles_gotoh_mafft(
             if ch == b'-' {
                 g += w;
             } else if is_protein {
-                if let Some(bi) = aa20_index(ch) {
+                let bi = AA20_INDEX_LUT[ch as usize] as usize;
+                if bi < 20 {
                     aa_freq_b[d][bi] += w;
                 }
             } else {
-                match ch {
-                    b'A' => freq_b[d][0] += w,
-                    b'C' => freq_b[d][1] += w,
-                    b'G' => freq_b[d][2] += w,
-                    b'T' => freq_b[d][3] += w,
-                    _ => {}
+                let ni = DNA200_INDEX_LUT[ch as usize] as usize;
+                if ni < 4 {
+                    freq_b[d][ni] += w;
                 }
             }
         }
@@ -2464,71 +2857,88 @@ fn align_profiles_gotoh_mafft(
         .collect();
 
     // Precompute sparse consistency bonus matrix `cons_bonus[c * lb + d]` from `hat3`
+    // using per-member `orig_pos -> col` maps and `active_mask_a` bit-scanning to skip
+    // all zero-weight column pairs in O(popcount).
     let mut cons_bonus = vec![0i32; la * lb];
-    for (mi, &seq_a_id) in prof_a.members.iter().enumerate() {
-        let wa_m = norm_wa[mi];
-        for (mj, &seq_b_id) in prof_b.members.iter().enumerate() {
-            let pair_w = wa_m * norm_wb[mj];
-            let (sa, sb, flip) = if seq_a_id < seq_b_id {
-                (seq_a_id, seq_b_id, false)
-            } else {
-                (seq_b_id, seq_a_id, true)
-            };
-            let pidx = SparseHat3ConsistencyMatrix::pair_idx(hat3.num_seqs, sa, sb);
-            let Some(pair_table) = hat3.forward_links.get(pidx) else {
-                continue;
-            };
+    if hat3.total_links > 0 {
+        let pos_to_col_a: Vec<Vec<u16>> = (0..na)
+            .map(|mi| build_orig_pos_to_col_map(&prof_a.orig_pos[mi]))
+            .collect();
+        let pos_to_col_b: Vec<Vec<u16>> = (0..nb)
+            .map(|mj| build_orig_pos_to_col_map(&prof_b.orig_pos[mj]))
+            .collect();
 
-            if !flip {
-                // Build quick lookup from `pos_b -> col_d` in `prof_b`
-                let max_pos_b = prof_b.orig_pos[mj]
-                    .iter()
-                    .filter_map(|&x| x)
-                    .max()
-                    .unwrap_or(0) as usize;
-                let mut pos_b_to_col = vec![u16::MAX; max_pos_b + 1];
-                for (d, &op) in prof_b.orig_pos[mj].iter().enumerate() {
-                    if let Some(pb) = op {
-                        pos_b_to_col[pb as usize] = d as u16;
-                    }
+        for (mi, &seq_a_id) in prof_a.members.iter().enumerate() {
+            let wa_m = norm_wa[mi];
+            let map_a = &pos_to_col_a[mi];
+            for (mj, &seq_b_id) in prof_b.members.iter().enumerate() {
+                if seq_a_id == seq_b_id {
+                    continue;
                 }
-                for (c, &op_a) in prof_a.orig_pos[mi].iter().enumerate() {
-                    if let Some(pa) = op_a {
-                        if let Some(links) = pair_table.get(pa as usize) {
-                            for &(pb_u16, w) in links {
-                                if let Some(&d_u16) = pos_b_to_col.get(pb_u16 as usize) {
+                let pair_w = wa_m * norm_wb[mj];
+                let (sa, sb, flip) = if seq_a_id < seq_b_id {
+                    (seq_a_id, seq_b_id, false)
+                } else {
+                    (seq_b_id, seq_a_id, true)
+                };
+                let pidx = SparseHat3ConsistencyMatrix::pair_idx(hat3.num_seqs, sa, sb);
+                let Some(pair) = hat3.pairs.get(pidx) else {
+                    continue;
+                };
+                if pair.link_count == 0 {
+                    continue;
+                }
+                let map_b = &pos_to_col_b[mj];
+
+                if !flip {
+                    for (w_idx, &word0) in pair.active_mask_a.iter().enumerate() {
+                        let mut word = word0;
+                        while word != 0 {
+                            let bit = word.trailing_zeros() as usize;
+                            word &= word - 1;
+                            let pa = (w_idx << 6) + bit;
+                            let Some(&c_u16) = map_a.get(pa) else {
+                                continue;
+                            };
+                            if c_u16 == u16::MAX {
+                                continue;
+                            }
+                            let c_row = (c_u16 as usize) * lb;
+                            let row = &pair.rows[pa];
+                            for k in 0..row.len() {
+                                let pb = row.targets[k] as usize;
+                                if let Some(&d_u16) = map_b.get(pb) {
                                     if d_u16 != u16::MAX {
-                                        let d = d_u16 as usize;
-                                        cons_bonus[c * lb + d] +=
-                                            ((w as f64) * pair_w * 0.85).round() as i32;
+                                        cons_bonus[c_row + (d_u16 as usize)] +=
+                                            ((row.weights[k] as f64) * pair_w * 0.85).round()
+                                                as i32;
                                     }
                                 }
                             }
                         }
                     }
-                }
-            } else {
-                // `sa == seq_b_id < sb == seq_a_id`
-                let max_pos_a = prof_a.orig_pos[mi]
-                    .iter()
-                    .filter_map(|&x| x)
-                    .max()
-                    .unwrap_or(0) as usize;
-                let mut pos_a_to_col = vec![u16::MAX; max_pos_a + 1];
-                for (c, &op) in prof_a.orig_pos[mi].iter().enumerate() {
-                    if let Some(pa) = op {
-                        pos_a_to_col[pa as usize] = c as u16;
-                    }
-                }
-                for (d, &op_b) in prof_b.orig_pos[mj].iter().enumerate() {
-                    if let Some(pb) = op_b {
-                        if let Some(links) = pair_table.get(pb as usize) {
-                            for &(pa_u16, w) in links {
-                                if let Some(&c_u16) = pos_a_to_col.get(pa_u16 as usize) {
+                } else {
+                    for (w_idx, &word0) in pair.active_mask_a.iter().enumerate() {
+                        let mut word = word0;
+                        while word != 0 {
+                            let bit = word.trailing_zeros() as usize;
+                            word &= word - 1;
+                            let pb_in_sa = (w_idx << 6) + bit;
+                            let Some(&d_u16) = map_b.get(pb_in_sa) else {
+                                continue;
+                            };
+                            if d_u16 == u16::MAX {
+                                continue;
+                            }
+                            let d = d_u16 as usize;
+                            let row = &pair.rows[pb_in_sa];
+                            for k in 0..row.len() {
+                                let pa_in_sb = row.targets[k] as usize;
+                                if let Some(&c_u16) = map_a.get(pa_in_sb) {
                                     if c_u16 != u16::MAX {
-                                        let c = c_u16 as usize;
-                                        cons_bonus[c * lb + d] +=
-                                            ((w as f64) * pair_w * 0.85).round() as i32;
+                                        cons_bonus[(c_u16 as usize) * lb + d] +=
+                                            ((row.weights[k] as f64) * pair_w * 0.85).round()
+                                                as i32;
                                     }
                                 }
                             }
@@ -2630,6 +3040,21 @@ fn align_profiles_gotoh_mafft(
         rows,
         orig_pos,
     }
+}
+
+#[inline]
+fn build_orig_pos_to_col_map(orig_pos_row: &[Option<u16>]) -> Vec<u16> {
+    let max_pos = match orig_pos_row.iter().flatten().copied().max() {
+        Some(m) => m as usize,
+        None => return Vec::new(),
+    };
+    let mut map = vec![u16::MAX; max_pos + 1];
+    for (col, &op) in orig_pos_row.iter().enumerate() {
+        if let Some(p) = op {
+            map[p as usize] = col as u16;
+        }
+    }
+    map
 }
 
 #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
@@ -3978,18 +4403,15 @@ fn extract_6mer_multiset(seq: &[u8]) -> Vec<u16> {
     counts
 }
 
-#[inline]
+#[inline(always)]
 fn encode_6mer(win: &[u8]) -> Option<usize> {
     let mut code = 0usize;
     for &b in win {
-        let bits = match b {
-            b'A' => 0usize,
-            b'C' => 1usize,
-            b'G' => 2usize,
-            b'T' | b'U' => 3usize,
-            _ => return None,
-        };
-        code = (code << 2) | bits;
+        let bits = NT_6MER_LUT[b as usize];
+        if bits > 3 {
+            return None;
+        }
+        code = (code << 2) | (bits as usize);
     }
     Some(code)
 }
@@ -4256,6 +4678,222 @@ mod tests {
                 row.id,
                 row.aligned_seq
             );
+        }
+    }
+
+    fn ref_aa20_index(b: u8) -> Option<usize> {
+        match b.to_ascii_uppercase() {
+            b'A' => Some(0),
+            b'R' => Some(1),
+            b'N' => Some(2),
+            b'D' => Some(3),
+            b'C' => Some(4),
+            b'Q' => Some(5),
+            b'E' => Some(6),
+            b'G' => Some(7),
+            b'H' => Some(8),
+            b'I' => Some(9),
+            b'L' => Some(10),
+            b'K' => Some(11),
+            b'M' => Some(12),
+            b'F' => Some(13),
+            b'P' => Some(14),
+            b'S' => Some(15),
+            b'T' => Some(16),
+            b'W' => Some(17),
+            b'Y' => Some(18),
+            b'V' => Some(19),
+            _ => None,
+        }
+    }
+
+    fn ref_dayhoff6_channel(b: u8) -> u8 {
+        match b.to_ascii_uppercase() {
+            b'A' | b'G' | b'P' | b'S' | b'T' => 0,
+            b'D' | b'E' | b'N' | b'Q' => 1,
+            b'H' | b'K' | b'R' => 2,
+            b'I' | b'L' | b'M' | b'V' => 3,
+            b'F' | b'W' | b'Y' => 4,
+            b'C' => 5,
+            _ => 6,
+        }
+    }
+
+    fn ref_blosum62_pair_score(a: u8, b: u8) -> i32 {
+        match (ref_aa20_index(a), ref_aa20_index(b)) {
+            (Some(ia), Some(ib)) => (BLOSUM62_MAT[ia][ib] as i32) * 22,
+            _ if a == b && a != b'X' && a != b'*' => 44,
+            _ => -22,
+        }
+    }
+
+    fn ref_dna200_pair_score(a: u8, b: u8) -> i32 {
+        let is_tr = matches!(
+            (a, b),
+            (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C')
+        );
+        if a == b && (a == b'A' || a == b'C' || a == b'G' || a == b'T') {
+            100
+        } else if is_tr {
+            20
+        } else if a == b'N' || b == b'N' {
+            0
+        } else {
+            -75
+        }
+    }
+
+    #[test]
+    fn test_const_lut_exactness_all_256x256_bytes() {
+        for a in 0u8..=255u8 {
+            assert_eq!(aa20_index(a), ref_aa20_index(a), "aa20_index mismatch at byte {a}");
+            assert_eq!(
+                dayhoff6_channel(a),
+                ref_dayhoff6_channel(a),
+                "dayhoff6_channel mismatch at byte {a}"
+            );
+            for b in 0u8..=255u8 {
+                assert_eq!(
+                    blosum62_pair_score(a, b),
+                    ref_blosum62_pair_score(a, b),
+                    "blosum62_pair_score mismatch at ({a}, {b})"
+                );
+                assert_eq!(
+                    dna200_pair_score(a, b),
+                    ref_dna200_pair_score(a, b),
+                    "dna200_pair_score mismatch at ({a}, {b})"
+                );
+                let ref_tr = matches!(
+                    (a, b),
+                    (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C')
+                );
+                assert_eq!(is_transition(a, b), ref_tr, "is_transition mismatch at ({a}, {b})");
+            }
+        }
+    }
+
+    #[test]
+    fn test_fft_parseval_and_large_stage_roundtrip_precision() {
+        for &n in &[2usize, 4, 8, 64, 512, 2048, 4096] {
+            let mut rng = crate::prng_util::DeterministicLcg64::new(0x5EED_0000 + n as u64);
+            let orig_re: Vec<f64> = (0..n).map(|_| rng.next_f64() * 2.0 - 1.0).collect();
+            let orig_im: Vec<f64> = (0..n).map(|_| rng.next_f64() * 2.0 - 1.0).collect();
+            let time_energy: f64 = orig_re
+                .iter()
+                .zip(orig_im.iter())
+                .map(|(&r, &i)| r * r + i * i)
+                .sum();
+
+            let mut re = orig_re.clone();
+            let mut im = orig_im.clone();
+            fft_radix2_in_place(&mut re, &mut im, false);
+
+            // Parseval's theorem: sum |x[n]|^2 == (1 / N) * sum |X[k]|^2
+            let freq_energy: f64 = re
+                .iter()
+                .zip(im.iter())
+                .map(|(&r, &i)| r * r + i * i)
+                .sum::<f64>()
+                / (n as f64);
+            let rel_parseval_err = (freq_energy - time_energy).abs() / time_energy.max(1.0);
+            assert!(
+                rel_parseval_err < 1e-12,
+                "N={n} Parseval relative error {rel_parseval_err:e} >= 1e-12"
+            );
+
+            // Inverse roundtrip accuracy < 1e-12 across all stages (including > 1024 refresh)
+            fft_radix2_in_place(&mut re, &mut im, true);
+            for idx in 0..n {
+                let err_re = (re[idx] - orig_re[idx]).abs();
+                let err_im = (im[idx] - orig_im[idx]).abs();
+                assert!(
+                    err_re < 1e-12 && err_im < 1e-12,
+                    "N={n} idx={idx} roundtrip error ({err_re:e}, {err_im:e}) >= 1e-12"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_sparse_hat3_symmetry_accumulation_eviction_and_skip_masks() {
+        let mut hat3 = SparseHat3ConsistencyMatrix::new(&[150, 200, 120]);
+        assert_eq!(hat3.total_links, 0);
+        assert_eq!(hat3.get_weight(0, 1, 10, 20), 0);
+
+        // Self-pair and non-positive weights must be ignored
+        hat3.add_weight(1, 1, 10, 10, 300);
+        hat3.add_weight(0, 1, 10, 20, 0);
+        hat3.add_weight(0, 1, 10, 20, -50);
+        assert_eq!(hat3.total_links, 0);
+
+        // Symmetric accumulation across (a, b) and (b, a) with 1200 saturation cap
+        hat3.add_weight(0, 1, 75, 140, 450);
+        assert_eq!(hat3.get_weight(0, 1, 75, 140), 450);
+        assert_eq!(hat3.get_weight(1, 0, 140, 75), 450);
+        hat3.add_weight(1, 0, 140, 75, 300);
+        assert_eq!(hat3.get_weight(0, 1, 75, 140), 750);
+        assert_eq!(hat3.get_weight(1, 0, 140, 75), 750);
+        hat3.add_weight(0, 1, 75, 140, 900);
+        assert_eq!(hat3.get_weight(0, 1, 75, 140), 1200);
+        assert_eq!(hat3.total_links, 1);
+
+        // Up to 4 targets per source position + deterministic min-weight eviction on 5th
+        hat3.add_weight(0, 2, 90, 10, 200);
+        hat3.add_weight(0, 2, 90, 11, 150);
+        hat3.add_weight(0, 2, 90, 12, 150); // tied min at index 1 vs index 2
+        hat3.add_weight(0, 2, 90, 13, 350);
+        assert_eq!(hat3.pair_link_count(0, 2), 4);
+        // Stronger 5th candidate evicts first minimum (target 11 at slot 1), keeping target 12
+        hat3.add_weight(0, 2, 90, 99, 275);
+        assert_eq!(hat3.pair_link_count(0, 2), 4);
+        assert_eq!(hat3.get_weight(0, 2, 90, 11), 0);
+        assert_eq!(hat3.get_weight(0, 2, 90, 12), 150);
+        assert_eq!(hat3.get_weight(2, 0, 99, 90), 275);
+
+        // Weaker 6th candidate does not evict min (150)
+        hat3.add_weight(0, 2, 90, 88, 120);
+        assert_eq!(hat3.get_weight(0, 2, 90, 88), 0);
+        assert_eq!(hat3.get_weight(0, 2, 90, 12), 150);
+    }
+
+    #[test]
+    fn test_hat3_transitive_consistency_and_multi_strategy_determinism() {
+        let recs: Vec<FastaRecord> = [
+            ("S1", "ATGGCTAGCTAGCTAGCTGATCGATCGATCGATCGTAGCTAGCTAGCTAGCTGATCGATCGATCGATCGAA"),
+            ("S2", "ATGGCTAGCTAGCTAGCTGATCGATCGAAAATCGATCGTAGCTAGCTAGCTAGCTGATCGATCGATCGATCGAA"),
+            ("S3", "ATGGCTAGCTAGCTAGCTGATCGATCGTTTTTCGATCGTAGCTAGCTAGCTAGCTGATCGATCGATCGATCGAA"),
+            ("S4", "ATGGCTAGCTAGCTAGCTGATCGATCGATCGATCGTAGCTAGCCCCCTAGCTAGCTGATCGATCGATCGATCGAA"),
+        ]
+        .iter()
+        .map(|(id, s)| FastaRecord {
+            id: id.to_string(),
+            accession: id.to_string(),
+            taxon: id.to_string(),
+            common_name: String::new(),
+            family: String::new(),
+            gene: "TEST_LOCUS".to_string(),
+            description: String::new(),
+            sequence: s.to_string(),
+            cached_from_disk: true,
+        })
+        .collect();
+
+        for strategy in [MafftNativeStrategy::LInsI, MafftNativeStrategy::FftNsI] {
+            let cfg = MafftNativeConfig {
+                strategy,
+                max_iterations: 8,
+                adjust_direction: true,
+                use_transitive_consistency: true,
+                use_secondary_structure_weights: true,
+            };
+            let (_, aln1, tel1) = align_sequences_mafft_native_with_config(&recs, &cfg);
+            let (_, aln2, tel2) = align_sequences_mafft_native_with_config(&recs, &cfg);
+            assert!(tel1.local_hat3_residue_pairs > 0);
+            assert!(tel1.final_refined_wsp_score >= tel1.initial_progressive_wsp_score);
+            assert_eq!(tel1.final_refined_wsp_score, tel2.final_refined_wsp_score);
+            for (a, b) in aln1.iter().zip(aln2.iter()) {
+                assert_eq!(a.aligned_seq, b.aligned_seq, "non-deterministic alignment on {}", a.id);
+            }
         }
     }
 }

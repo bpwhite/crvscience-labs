@@ -3366,6 +3366,8 @@ pub struct PdbTemplateSpec {
     pub pdb_id: String,
     #[serde(default = "default_chain_a")]
     pub chain_id: String,
+    #[serde(default)]
+    pub het_chain_id: Option<String>,
     pub het_resname: String,
     #[serde(default)]
     pub het_resseq: usize,
@@ -3412,6 +3414,11 @@ pub fn build_pdb_structure_from_template(
     let _ = fs::create_dir_all(&pdb_cache_dir);
     let pdb_up = spec.pdb_id.trim().to_ascii_uppercase();
     let chain_ch = spec.chain_id.chars().next().unwrap_or('A');
+    let het_chain_ch = spec
+        .het_chain_id
+        .as_deref()
+        .and_then(|s| s.chars().next())
+        .unwrap_or(chain_ch);
     let template_path = pdb_cache_dir.join(format!("{}.pdb", pdb_up));
 
     if !template_path.is_file() {
@@ -3497,10 +3504,10 @@ pub fn build_pdb_structure_from_template(
                     .map(|rs| rs == spec.het_resseq)
                     .unwrap_or(true)
             };
-            let is_primary_het = res3 == spec.het_resname && chain == chain_ch && resseq_ok;
+            let is_primary_het = res3 == spec.het_resname && chain == het_chain_ch && resseq_ok;
             let is_metal_het = !seen_metal
                 && spec.metal_resname.as_deref() == Some(res3)
-                && chain == chain_ch;
+                && chain == het_chain_ch;
             if is_primary_het || is_metal_het {
                 if is_metal_het {
                     seen_metal = true;
@@ -4612,6 +4619,8 @@ pub struct DeclarativeStudyConfig {
     pub reference_protein_species: Option<String>,
     #[serde(default)]
     pub keep_raw_genomes: bool,
+    #[serde(default)]
+    pub intraspecies_blast_otu_audit: bool,
     pub locus_defs: Vec<DeclarativeLocusDef>,
     pub species_slots: Vec<StudySlotSpec>,
     pub functional_families: Vec<DeclarativeFunctionalFamilySpec>,
@@ -8164,6 +8173,104 @@ pub fn execute_declarative_study(
             ));
         }
         let _ = fs::write(run_dir.join(&aligned_fasta_rel_path), prim);
+    }
+
+    if cfg.intraspecies_blast_otu_audit && !s3_pairs.is_empty() {
+        let centroid_id = s3_pairs
+            .iter()
+            .find(|(id, _)| id.starts_with("G_") || id.starts_with("E_"))
+            .or_else(|| s3_pairs.first())
+            .map(|(id, _)| id.clone())
+            .unwrap_or_else(|| "centroid".to_string());
+        let centroid_seq = s3_pairs
+            .iter()
+            .find(|(id, _)| id == &centroid_id)
+            .map(|(_, s)| clean_acgt_only(s))
+            .unwrap_or_default();
+        let blast_cands: Vec<(String, String)> = s3_pairs
+            .iter()
+            .map(|(id, s)| (id.clone(), clean_acgt_only(s)))
+            .collect();
+        let msa_val = crate::super_blast::validate_sequences_for_msa(
+            &centroid_id,
+            &centroid_seq,
+            &blast_cands,
+            70.0,
+            60.0,
+        );
+        let sym_mat = crate::super_blast::compute_symmetric_pairwise_matrix(&blast_cands);
+        let n_passed = msa_val.iter().filter(|r| r.incorporate_into_msa).count();
+        let n_quarantined = msa_val.len().saturating_sub(n_passed);
+        let n_revcomp = msa_val.iter().filter(|r| r.reverse_complement_rescued).count();
+        let mut pid_sum = 0.0_f64;
+        let mut k2p_sum = 0.0_f64;
+        let mut pair_cnt = 0usize;
+        let mut min_pid = 100.0_f64;
+        let mut max_pid = 0.0_f64;
+        for i in 0..sym_mat.pct_identity_matrix.len() {
+            for j in (i + 1)..sym_mat.pct_identity_matrix[i].len() {
+                let p = sym_mat.pct_identity_matrix[i][j];
+                let d = sym_mat.k2p_distance_matrix[i][j];
+                if p.is_finite() {
+                    pid_sum += p;
+                    min_pid = min_pid.min(p);
+                    max_pid = max_pid.max(p);
+                }
+                if d.is_finite() {
+                    k2p_sum += d;
+                }
+                pair_cnt += 1;
+            }
+        }
+        let mean_pid = if pair_cnt > 0 { pid_sum / pair_cnt as f64 } else { 0.0 };
+        let mean_k2p = if pair_cnt > 0 { k2p_sum / pair_cnt as f64 } else { 0.0 };
+        let mut zero_snp_pairs = 0usize;
+        for i in 0..all64_unrec_pairs.len() {
+            for j in (i + 1)..all64_unrec_pairs.len() {
+                let a = all64_unrec_pairs[i].1.as_bytes();
+                let b = all64_unrec_pairs[j].1.as_bytes();
+                let mut diffs = 0usize;
+                for (&x, &y) in a.iter().zip(b.iter()) {
+                    if x != b'-' && y != b'-' && x != b'N' && y != b'N' && x != y {
+                        diffs += 1;
+                    }
+                }
+                if diffs == 0 {
+                    zero_snp_pairs += 1;
+                }
+            }
+        }
+        let audit_json = serde_json::json!({
+            "engine": "bio-suite super_blast (native Rust BLASTN + K2P symmetric matrix)",
+            "centroid_otu": centroid_id,
+            "total_otus_audited": blast_cands.len(),
+            "passed_homology_gate": n_passed,
+            "quarantined_outliers": n_quarantined,
+            "revcomp_rescued": n_revcomp,
+            "supermatrix_zero_snp_duplicate_pairs": zero_snp_pairs,
+            "unique_pairs_evaluated": sym_mat.unique_pairs_evaluated,
+            "mean_pairwise_identity_pct": (mean_pid * 1000.0).round() / 1000.0,
+            "min_pairwise_identity_pct": (min_pid * 1000.0).round() / 1000.0,
+            "max_pairwise_identity_pct": (max_pid * 1000.0).round() / 1000.0,
+            "mean_k2p_distance": (mean_k2p * 10000.0).round() / 10000.0,
+            "execution_mode": sym_mat.execution_mode,
+        });
+        let _ = fs::write(
+            run_dir.join("blast_otu_isolation_audit.json"),
+            serde_json::to_string_pretty(&audit_json).unwrap_or_default(),
+        );
+        eprintln!(
+            "[bio-suite-supervisor] Native Super-BLAST Intraspecies OTU Audit: {}/{} passed homology, {} revcomp rescued, {} 0-SNP supermatrix clones, mean PID {:.2}% [{:.2}%..{:.2}%] (K2P {:.4}) across {} pairs",
+            n_passed,
+            blast_cands.len(),
+            n_revcomp,
+            zero_snp_pairs,
+            mean_pid,
+            min_pid,
+            max_pid,
+            mean_k2p,
+            sym_mat.unique_pairs_evaluated
+        );
     }
 
     let mito_aligned_cols: usize = kept_partitions

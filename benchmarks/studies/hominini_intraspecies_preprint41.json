@@ -1,0 +1,1091 @@
+{
+  "study_slug": "hominini-intraspecies-diversity",
+  "fig_prefix": "hominini-intraspecies",
+  "run_id": "runie-native-hominini-intraspecies-41",
+  "preprint_slug": "hominini-intraspecies-preprint",
+  "discovery_slug": "hominini-intraspecies-diversity",
+  "validation_set_id": "VAL-SET-080-HOMININI-INTRASPECIES-DIVERSITY",
+  "preprint_label": "PREPRINT-41",
+  "preprint_version": "1.0.0",
+  "concept_doi": "",
+  "remediation_note": "",
+  "telemetry_filename": "hominini-intraspecies-telemetry.json",
+  "companion_label": "Lab Discovery #155",
+  "title": "Intraspecies Hominini Diversity Across 64 Unique OTUs via Partitioned Mitogenomics, TLR1 (PDB 2Z7X) Lipopeptide Threading, and Multi-Locus Human Polymorphism Networks",
+  "subtitle_prefix": "14-Partition COX1-Phased Mitogenomics (50 Homo + 9 Pan Sisters + 5 Hominidae Outgroups), Super-BLAST Unique-OTU Isolation & 6-Locus Human Nuclear Diversity",
+  "category": "Intraspecies Phylogenomics, Human Diversity, Archaic Hominins & Innate-Immunity Evolution",
+  "read_time": "28 min read",
+  "complexity": "High (Graduate Intraspecies Phylogenomics, Population Genetics & Structural Evolution)",
+  "taxonomic_scope": "Hominidae Rooting Outgroups (Pongo & Gorilla) [A] + Pan Sister Taxa (P. paniscus & 4 P. troglodytes Subspecies) [B] + Archaic Homo (Sima de los Huesos, Denisovans & Early Neanderthals) [C] + Late Eurasian Neanderthals [D] + Deep Sub-Saharan African Homo sapiens L0-L2 [E] + East African L3-L6 & Ancient Upper Paleolithic H. sapiens [F] + Global Out-of-Africa H. sapiens M & N/R [G]",
+  "genetic_code_table": 2,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": false,
+  "enable_genome_cds_extraction": false,
+  "reference_protein_species": "Homo sapiens",
+  "keep_raw_genomes": false,
+  "intraspecies_blast_otu_audit": true,
+  "benchmark_design_path": "crvscience-labs/benchmarks/hominini_intraspecies_preprint41_design.json",
+  "cache_subdir": "hominini_intraspecies_val_080",
+  "seqnet_sqlite_name": "seqnet_hominini_intraspecies_080.sqlite",
+  "nexus_filename": "hominini_intraspecies_64otus.nex",
+  "supermatrix_fasta_name": "hominini_intraspecies_64otus_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [],
+  "fallback_mito_accessions": [
+    "NC_002083.1",
+    "NC_001646.1",
+    "PZ231790.2",
+    "NC_001645.1",
+    "KF914213.1",
+    "NC_001644.1",
+    "JF727228.2",
+    "JF727238.2",
+    "JF727217.3",
+    "JF727210.3",
+    "JF727202.2",
+    "JF727180.2",
+    "JF727201.2",
+    "JF727199.2",
+    "NC_023100.1",
+    "KX663333.1",
+    "NC_013993.1",
+    "KT780370.1",
+    "MT576652.1",
+    "MT576653.1",
+    "KY751400.1",
+    "KC879692.1",
+    "MK388903.1",
+    "KU131206.1",
+    "NC_011137.1",
+    "FM865410.1",
+    "KJ533544.1",
+    "FM865411.1",
+    "MG025536.1",
+    "MG025540.1",
+    "KX198083.1",
+    "MT795654.1",
+    "PV559699.1",
+    "PV559703.1",
+    "PV559925.1",
+    "PV560029.1",
+    "PV560019.1",
+    "PV559803.1",
+    "AF381994.2",
+    "AF381992.2",
+    "PV560009.1",
+    "PX403006.1",
+    "PV559896.1",
+    "PX402949.1",
+    "JN580307.1",
+    "JN580308.1",
+    "MN176259.1",
+    "DQ341073.1",
+    "PV559679.1",
+    "DQ341075.1",
+    "FN600416.1",
+    "KC521458.1",
+    "KC521455.1",
+    "EU725621.1",
+    "NC_012920.1",
+    "EF060339.1",
+    "MN849799.1",
+    "AF382008.1",
+    "PV559641.1",
+    "AP008824.1",
+    "AP008819.1",
+    "EU095204.1",
+    "EU095220.1",
+    "JQ705276.1"
+  ],
+  "s4_banner_title": "Intraspecies Hominini Diversity (64 BLAST*-Isolated OTUs)",
+  "anchor_species": "Homo sapiens (rCRS H2a2a1)",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": false,
+  "coverage_gate_floor_ratio": 0.80,
+  "coverage_gate_min_otus_per_sector": 2,
+  "locus_defs": [
+    { "canonical": "COI", "display_name": "COX1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1700, "min_taxa": 24, "min_aa": 100 },
+    { "canonical": "COII", "display_name": "COX2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 900, "min_taxa": 24, "min_aa": 80 },
+    { "canonical": "COIII", "display_name": "COX3", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 950, "min_taxa": 24, "min_aa": 80 },
+    { "canonical": "CYTB", "display_name": "CYTB", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1350, "min_taxa": 24, "min_aa": 100 },
+    { "canonical": "ND1", "display_name": "ND1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1150, "min_taxa": 24, "min_aa": 90 },
+    { "canonical": "ND2", "display_name": "ND2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1250, "min_taxa": 24, "min_aa": 90 },
+    { "canonical": "ND3", "display_name": "ND3", "is_protein_coding": true, "is_nuclear": false, "min_bp": 180, "max_bp": 500, "min_taxa": 20, "min_aa": 60 },
+    { "canonical": "ND4", "display_name": "ND4", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1600, "min_taxa": 24, "min_aa": 100 },
+    { "canonical": "ND4L", "display_name": "ND4L", "is_protein_coding": true, "is_nuclear": false, "min_bp": 150, "max_bp": 450, "min_taxa": 20, "min_aa": 50 },
+    { "canonical": "ND5", "display_name": "ND5", "is_protein_coding": true, "is_nuclear": false, "min_bp": 350, "max_bp": 2000, "min_taxa": 24, "min_aa": 110 },
+    { "canonical": "ND6", "display_name": "ND6", "is_protein_coding": true, "is_nuclear": false, "min_bp": 200, "max_bp": 700, "min_taxa": 20, "min_aa": 60 },
+    { "canonical": "ATP6", "display_name": "ATP6", "is_protein_coding": true, "is_nuclear": false, "min_bp": 200, "max_bp": 900, "min_taxa": 24, "min_aa": 60 },
+    { "canonical": "rrnS_12S", "display_name": "12S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 180, "max_bp": 1200, "min_taxa": 24, "min_aa": 70 },
+    { "canonical": "rrnL_16S", "display_name": "16S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 220, "max_bp": 1800, "min_taxa": 24, "min_aa": 70 }
+  ],
+  "species_slots": [
+    { "tip_code": "A:T001", "sector_code": "[A] Hominidae Rooting Outgroups", "family": "Ponginae", "species": "Pongo abelii", "synonyms": [] },
+    { "tip_code": "A:T002", "sector_code": "[A] Hominidae Rooting Outgroups", "family": "Ponginae", "species": "Pongo pygmaeus", "synonyms": [] },
+    { "tip_code": "A:T003", "sector_code": "[A] Hominidae Rooting Outgroups", "family": "Ponginae", "species": "Pongo tapanuliensis", "synonyms": [] },
+    { "tip_code": "A:T004", "sector_code": "[A] Hominidae Rooting Outgroups", "family": "Gorillini", "species": "Gorilla gorilla", "synonyms": [] },
+    { "tip_code": "A:T005", "sector_code": "[A] Hominidae Rooting Outgroups", "family": "Gorillini", "species": "Gorilla beringei", "synonyms": ["Gorilla beringei graueri"] },
+
+    { "tip_code": "B:T006", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan paniscus (RefSeq)", "synonyms": ["Pan paniscus"] },
+    { "tip_code": "B:T007", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan paniscus (Lomami)", "synonyms": ["Pan paniscus"] },
+    { "tip_code": "B:T008", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan paniscus (Boende)", "synonyms": ["Pan paniscus"] },
+    { "tip_code": "B:T009", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan troglodytes verus (Regina)", "synonyms": ["Pan troglodytes"] },
+    { "tip_code": "B:T010", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan troglodytes verus (Frits)", "synonyms": ["Pan troglodytes"] },
+    { "tip_code": "B:T011", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan troglodytes ellioti (VC1)", "synonyms": ["Pan troglodytes"] },
+    { "tip_code": "B:T012", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan troglodytes troglodytes (Loufoumbou)", "synonyms": ["Pan troglodytes"] },
+    { "tip_code": "B:T013", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan troglodytes schweinfurthii (Mika)", "synonyms": ["Pan troglodytes"] },
+    { "tip_code": "B:T014", "sector_code": "[B] Pan Sister Taxa (Bonobo & 4 Chimpanzee Subspecies)", "family": "Pan", "species": "Pan troglodytes schweinfurthii (Okech)", "synonyms": ["Pan troglodytes"] },
+
+    { "tip_code": "C:T015", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Archaic_Homo", "species": "Homo heidelbergensis (Sima de los Huesos)", "synonyms": ["Homo heidelbergensis"] },
+    { "tip_code": "C:T016", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Denisovan", "species": "Homo sp. Altai (Denisova-2)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "C:T017", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Denisovan", "species": "Homo sp. Altai (Denisova-3)", "synonyms": ["Homo sp. Altai"] },
+    { "tip_code": "C:T018", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Denisovan", "species": "Homo sp. Altai (Denisova-8)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "C:T019", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Denisovan", "species": "Homo sp. Altai (Denisova-20)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "C:T020", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Denisovan", "species": "Homo sp. Altai (Denisova-21)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "C:T021", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Neanderthal_Early", "species": "Homo neanderthalensis (Hohlenstein-Stadel)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "C:T022", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Neanderthal_Early", "species": "Homo neanderthalensis (Altai)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "C:T023", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Neanderthal_Early", "species": "Homo neanderthalensis (Chagyrskaya-8)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "C:T024", "sector_code": "[C] Archaic Homo: Sima, Denisovans & Basal Neanderthals", "family": "Neanderthal_Early", "species": "Homo neanderthalensis (Scladina DC1227)", "synonyms": ["Homo sapiens neanderthalensis"] },
+
+    { "tip_code": "D:T025", "sector_code": "[D] Late Eurasian Homo neanderthalensis", "family": "Neanderthal_Late", "species": "Homo neanderthalensis (Vindija-33.16)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "D:T026", "sector_code": "[D] Late Eurasian Homo neanderthalensis", "family": "Neanderthal_Late", "species": "Homo neanderthalensis (Vindija-33.25)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "D:T027", "sector_code": "[D] Late Eurasian Homo neanderthalensis", "family": "Neanderthal_Late", "species": "Homo neanderthalensis (Vindija-33.17)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "D:T028", "sector_code": "[D] Late Eurasian Homo neanderthalensis", "family": "Neanderthal_Late", "species": "Homo neanderthalensis (Mezmaiskaya-1)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "D:T029", "sector_code": "[D] Late Eurasian Homo neanderthalensis", "family": "Neanderthal_Late", "species": "Homo neanderthalensis (Les Cottes Z4)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "D:T030", "sector_code": "[D] Late Eurasian Homo neanderthalensis", "family": "Neanderthal_Late", "species": "Homo neanderthalensis (Goyet Q56-1)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "D:T031", "sector_code": "[D] Late Eurasian Homo neanderthalensis", "family": "Neanderthal_Late", "species": "Homo neanderthalensis (Goyet Q57-3)", "synonyms": ["Homo sapiens neanderthalensis"] },
+    { "tip_code": "D:T032", "sector_code": "[D] Late Eurasian Homo neanderthalensis", "family": "Neanderthal_Late", "species": "Homo neanderthalensis (Stajnia S5000)", "synonyms": ["Homo sapiens neanderthalensis"] },
+
+    { "tip_code": "E:T033", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L0", "species": "Homo sapiens (L0d1b1a1 Khoisan)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T034", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L0", "species": "Homo sapiens (L0k1a2 San)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T035", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L0", "species": "Homo sapiens (L0a East Africa NAO18)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T036", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L0", "species": "Homo sapiens (L0a Southern Africa SH30)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T037", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L0", "species": "Homo sapiens (L0a Southern Africa SH13)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T038", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L0", "species": "Homo sapiens (L0a Pan-Africa PV559803)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T039", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L1", "species": "Homo sapiens (L1b West Africa)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T040", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L1", "species": "Homo sapiens (L1c Central Africa)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T041", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L2", "species": "Homo sapiens (L2a Pan-Africa)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T042", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L2", "species": "Homo sapiens (L2c West Africa MEN014)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T043", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L2", "species": "Homo sapiens (L2c Central Africa Mbo076)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "E:T044", "sector_code": "[E] Deep Sub-Saharan African Homo sapiens (L0-L2)", "family": "Hsap_African_L2", "species": "Homo sapiens (L2d West Africa)", "synonyms": ["Homo sapiens"] },
+
+    { "tip_code": "F:T045", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_African_L5L6", "species": "Homo sapiens (L5 East Africa)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T046", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_African_L5L6", "species": "Homo sapiens (L6 Horn of Africa)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T047", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_African_L4", "species": "Homo sapiens (L4 East Africa)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T048", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_African_L3", "species": "Homo sapiens (L3b West-Central Africa)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T049", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_African_L3", "species": "Homo sapiens (L3f East Africa HAH21)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T050", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_African_L3", "species": "Homo sapiens (L3f East Africa Tor80)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T051", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_Ancient_UP", "species": "Homo sapiens (Kostenki-14 37 ka)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T052", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_Ancient_UP", "species": "Homo sapiens (Dolni Vestonice-14 31 ka)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T053", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_Ancient_UP", "species": "Homo sapiens (Loschbour 8 ka)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "F:T054", "sector_code": "[F] East African L3-L6 & Ancient Upper Paleolithic H. sapiens", "family": "Hsap_Ancient_UP", "species": "Homo sapiens (Saqqaq 4 ka)", "synonyms": ["Homo sapiens"] },
+
+    { "tip_code": "G:T055", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_R", "species": "Homo sapiens (rCRS H2a2a1)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T056", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_M", "species": "Homo sapiens (M1a2b Afro-Eurasia)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T057", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_Oceania", "species": "Homo sapiens (P Oceania PNG102)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T058", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_Q", "species": "Homo sapiens (Q1 Melanesia)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T059", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_N", "species": "Homo sapiens (N Eurasia DAJ16)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T060", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_D", "species": "Homo sapiens (D4 East Asia)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T061", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_B", "species": "Homo sapiens (B4 East Asia)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T062", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_A", "species": "Homo sapiens (A2 Americas)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T063", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_C", "species": "Homo sapiens (C1 Americas)", "synonyms": ["Homo sapiens"] },
+    { "tip_code": "G:T064", "sector_code": "[G] Global Out-of-Africa Homo sapiens (M & N/R)", "family": "Hsap_Global_J", "species": "Homo sapiens (J1c Europe)", "synonyms": ["Homo sapiens"] }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Toll-Like Receptor 1 Lipopeptide Sensor (TLR1 / PDB 2Z7X)",
+      "physiological_role": "Cell-surface bacterial tri-acylated lipopeptide receptor within the Neanderthal/Denisovan adaptively introgressed TLR6-TLR1-TLR10 innate-immunity cluster",
+      "gene_symbol": "TLR1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Homo sapiens\"[Organism] OR \"Pan troglodytes\"[Organism] OR \"Pan paniscus\"[Organism] OR \"Gorilla gorilla\"[Organism] OR \"Pongo abelii\"[Organism] OR \"Pongo pygmaeus\"[Organism] OR \"Symphalangus syndactylus\"[Organism] OR \"Nomascus leucogenys\"[Organism] OR \"Macaca mulatta\"[Organism] OR \"Macaca fascicularis\"[Organism] OR \"Papio anubis\"[Organism] OR \"Chlorocebus sabaeus\"[Organism] OR \"Colobus angolensis\"[Organism] OR \"Callithrix jacchus\"[Organism] OR \"Saimiri boliviensis\"[Organism] OR \"Aotus nancymaae\"[Organism]) AND (TLR1[Gene] OR \"toll-like receptor 1\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 1600:4500[SLEN] NOT pseudogene[Title] NOT \"TLR10\"[Gene] NOT \"TLR2\"[Gene] NOT chromosome[Title]",
+        "(Simiiformes[Organism]) AND TLR1[Gene] AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 1600:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+      ],
+      "fallback_queries": [
+        "(Primates[Organism]) AND TLR1[Gene] AND biomol_mrna[PROP] AND 1500:4600[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "hom41_fam01_tlr1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1500,
+        "max_bp": 4500,
+        "max_domain_bp": 2400,
+        "min_aa_len": 450,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Homo sapiens",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.40
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Type-I Interferon Transcription Factor (STAT2)",
+      "physiological_role": "JAK-STAT antiviral signaling effector carrying the landmark Oceanian/Melanesian Denisovan adaptively introgressed haplotype across modern human populations",
+      "gene_symbol": "STAT2",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Homo sapiens\"[Organism] OR \"Pan troglodytes\"[Organism] OR \"Pan paniscus\"[Organism] OR \"Gorilla gorilla\"[Organism] OR \"Pongo abelii\"[Organism] OR \"Pongo pygmaeus\"[Organism] OR \"Symphalangus syndactylus\"[Organism] OR \"Nomascus leucogenys\"[Organism] OR \"Macaca mulatta\"[Organism] OR \"Papio anubis\"[Organism] OR \"Chlorocebus sabaeus\"[Organism] OR \"Rhinopithecus roxellana\"[Organism] OR \"Callithrix jacchus\"[Organism] OR \"Saimiri boliviensis\"[Organism] OR \"Aotus nancymaae\"[Organism]) AND (STAT2[Gene] OR \"signal transducer and activator of transcription 2\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 1800:5200[SLEN] NOT pseudogene[Title] NOT \"STAT1\"[Gene] NOT chromosome[Title]",
+        "(Simiiformes[Organism]) AND STAT2[Gene] AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 1800:5200[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+      ],
+      "fallback_queries": [
+        "(Primates[Organism]) AND STAT2[Gene] AND biomol_mrna[PROP] AND 1600:5400[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "hom41_fam02_stat2_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1600,
+        "max_bp": 5200,
+        "max_domain_bp": 2600,
+        "min_aa_len": 500,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.40
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Hyaluronidase-2 Extracellular-Matrix Enzyme (HYAL2)",
+      "physiological_role": "Lysosomal and GPI-anchored hyaluronan-degrading enzyme on chromosome 3p21.31 carrying a positively selected East Asian Neanderthal-introgressed UV-response haplotype",
+      "gene_symbol": "HYAL2",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Homo sapiens\"[Organism] OR \"Pan troglodytes\"[Organism] OR \"Pan paniscus\"[Organism] OR \"Gorilla gorilla\"[Organism] OR \"Pongo abelii\"[Organism] OR \"Pongo pygmaeus\"[Organism] OR \"Symphalangus syndactylus\"[Organism] OR \"Nomascus leucogenys\"[Organism] OR \"Macaca mulatta\"[Organism] OR \"Papio anubis\"[Organism] OR \"Chlorocebus sabaeus\"[Organism] OR \"Rhinopithecus roxellana\"[Organism] OR \"Callithrix jacchus\"[Organism] OR \"Saimiri boliviensis\"[Organism] OR \"Aotus nancymaae\"[Organism]) AND (HYAL2[Gene] OR \"hyaluronidase 2\"[Title] OR \"hyaluronidase-2\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 1000:3400[SLEN] NOT pseudogene[Title] NOT \"HYAL1\"[Gene] NOT \"HYAL3\"[Gene] NOT chromosome[Title]",
+        "(Simiiformes[Organism]) AND HYAL2[Gene] AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 1000:3400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+      ],
+      "fallback_queries": [
+        "(Primates[Organism]) AND HYAL2[Gene] AND biomol_mrna[PROP] AND 900:3600[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "hom41_fam03_hyal2_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 900,
+        "max_bp": 3400,
+        "max_domain_bp": 1500,
+        "min_aa_len": 300,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.40
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Enamel Maturation Metalloproteinase Enamelysin (MMP20)",
+      "physiological_role": "Zinc-dependent dental enamel protease cleaving amelogenin and ameloblastin during amelogenesis across hominins and great apes",
+      "gene_symbol": "MMP20",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"Homo sapiens\"[Organism] OR \"Pan troglodytes\"[Organism] OR \"Pan paniscus\"[Organism] OR \"Gorilla gorilla\"[Organism] OR \"Pongo abelii\"[Organism] OR \"Pongo pygmaeus\"[Organism] OR \"Symphalangus syndactylus\"[Organism] OR \"Nomascus leucogenys\"[Organism] OR \"Macaca mulatta\"[Organism] OR \"Papio anubis\"[Organism] OR \"Chlorocebus sabaeus\"[Organism] OR \"Colobus angolensis\"[Organism] OR \"Callithrix jacchus\"[Organism] OR \"Saimiri boliviensis\"[Organism] OR \"Aotus nancymaae\"[Organism]) AND (MMP20[Gene] OR enamelysin[Title] OR \"matrix metallopeptidase 20\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 1000:3200[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Simiiformes[Organism]) AND MMP20[Gene] AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 1000:3200[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+      ],
+      "fallback_queries": [
+        "(Primates[Organism]) AND MMP20[Gene] AND biomol_mrna[PROP] AND 900:3400[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "hom41_fam04_mmp20_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 900,
+        "max_bp": 3200,
+        "max_domain_bp": 1500,
+        "min_aa_len": 300,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.40
+      },
+      "msa_min_occ": 0.65
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "2Z7X",
+    "chain_id": "B",
+    "het_chain_id": "C",
+    "het_resname": "PLM",
+    "het_resseq": 101,
+    "metal_resname": null,
+    "anchor_resname": "GLN",
+    "anchor_atom_name": "NE2",
+    "cys_site": 316,
+    "pdb_filename": "hominini_tlr1_2z7x.pdb",
+    "gene_symbol": "TLR1",
+    "template_label": "2Z7X Chain B (2.10 A Human TLR1 Ectodomain Bound to Tri-Acylated Lipopeptide Pam3CSK4 PLM C 101)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Gln{cys} / 2Z7X Gln316 (Amide-Lipid Hydrogen-Bond Clamp NE2-PLM C 101 O2 = {fe_sg} A)",
+      "Phe312 & Phe323 Hydrophobic Lipid-Channel Lining (2.99-3.83 A to PLM C 101)",
+      "Thr336 & Arg337 TLR1-TLR2 Dimerization Interface Rim (3.79-3.85 A to PLM C 101)",
+      "LRR9-LRR12 Central Ectodomain Horseshoe (Polymorphic N248S / Archaic Introgression Context)",
+      "C-Terminal Transmembrane-Proximal LRR Region (Human I602S NF-kB Signaling Switch)"
+    ],
+    "srs1_range": [25, 115],
+    "fg_lid_range": [120, 235],
+    "i_helix_range": [240, 345],
+    "cys_loop_range": [350, 420],
+    "l_helix_range": [425, 476]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Intraspecies Hominini mtDNA Skylines (Modern, Archaic & Pan Sisters, R1-R6)",
+      "region_label": "Deep Sub-Saharan African Homo sapiens L0-L2 Complete mtDNA",
+      "clade_lineage": "Hominini Homo sapiens (Africa L0-L2)",
+      "locus_name": "Mitochondrial Coding Core (1Ne Deep Africa)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.017,
+      "source_id": "P41-R1",
+      "locality": "Southern, Central & West African L0-L2 Populations",
+      "cache_key": "hom41_pop_r1_hsap_africa_l0l2_v1",
+      "query": "\"Homo sapiens\"[Organism] AND mitochondrion[Filter] AND 16450:16650[SLEN] AND (\"L0d\"[All Fields] OR \"L0k\"[All Fields] OR \"L0a\"[All Fields] OR \"L1b\"[All Fields] OR \"L1c\"[All Fields] OR \"L2a\"[All Fields] OR \"L2c\"[All Fields]) NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 16450,
+      "max_bp": 16650
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Intraspecies Hominini mtDNA Skylines (Modern, Archaic & Pan Sisters, R1-R6)",
+      "region_label": "Global Out-of-Africa Homo sapiens M & N/R Complete mtDNA",
+      "clade_lineage": "Hominini Homo sapiens (Global M/N/R)",
+      "locus_name": "Mitochondrial Coding Core (1Ne Global OOA)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.017,
+      "source_id": "P41-R2",
+      "locality": "Global Eurasian, Oceanian & Americas M/N/R Populations",
+      "cache_key": "hom41_pop_r2_hsap_global_mnr_v1",
+      "query": "\"Homo sapiens\"[Organism] AND mitochondrion[Filter] AND 16450:16650[SLEN] AND (\"haplogroup M\"[Title] OR \"haplogroup N\"[Title] OR \"haplogroup U\"[Title] OR \"haplogroup H\"[Title] OR \"haplogroup P\"[Title]) NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 16450,
+      "max_bp": 16650
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Intraspecies Hominini mtDNA Skylines (Modern, Archaic & Pan Sisters, R1-R6)",
+      "region_label": "Eurasian Neanderthal Complete mtDNA (Homo sapiens neanderthalensis)",
+      "clade_lineage": "Hominini Homo sapiens neanderthalensis",
+      "locus_name": "Mitochondrial Coding Core (1Ne Archaic)",
+      "locus_tag": "ND5",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.017,
+      "source_id": "P41-R3",
+      "locality": "Eurasian Neanderthal Cave Horizons (Altai, Vindija, Goyet, Chagyrskaya, El Sidron, Stajnia)",
+      "cache_key": "hom41_pop_r3_neand_mito_v1",
+      "query": "(\"Homo sapiens neanderthalensis\"[Organism] OR \"Homo neanderthalensis\"[Organism]) AND mitochondrion[Filter] AND 15500:17000[SLEN] NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 15500,
+      "max_bp": 17000
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Intraspecies Hominini mtDNA Skylines (Modern, Archaic & Pan Sisters, R1-R6)",
+      "region_label": "Western Chimpanzee Control Region D-loop (Pan troglodytes verus)",
+      "clade_lineage": "Hominini Pan troglodytes verus",
+      "locus_name": "Mitochondrial Control Region D-loop (1Ne Sister)",
+      "locus_tag": "DLOOP",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.08,
+      "source_id": "P41-R4",
+      "locality": "Upper Guinean West African Forest Block",
+      "cache_key": "hom41_pop_r4_ptverus_dloop_v1",
+      "query": "\"Pan troglodytes verus\"[Organism] AND (\"D-loop\"[Title] OR \"control region\"[Title] OR \"hypervariable\"[Title]) AND 340:520[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 340,
+      "max_bp": 520
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Intraspecies Hominini mtDNA Skylines (Modern, Archaic & Pan Sisters, R1-R6)",
+      "region_label": "Eastern Chimpanzee Control Region D-loop (Pan troglodytes schweinfurthii)",
+      "clade_lineage": "Hominini Pan troglodytes schweinfurthii",
+      "locus_name": "Mitochondrial Control Region D-loop (1Ne Sister)",
+      "locus_tag": "DLOOP",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.08,
+      "source_id": "P41-R5",
+      "locality": "Albertine Rift & East-Central African Forest Corridor",
+      "cache_key": "hom41_pop_r5_ptschw_dloop_v1",
+      "query": "\"Pan troglodytes schweinfurthii\"[Organism] AND (\"D-loop\"[Title] OR \"control region\"[Title] OR \"hypervariable\"[Title]) AND 340:520[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 340,
+      "max_bp": 520
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Intraspecies Hominini mtDNA Skylines (Modern, Archaic & Pan Sisters, R1-R6)",
+      "region_label": "Bonobo Complete Mitogenomes (Pan paniscus)",
+      "clade_lineage": "Hominini Pan paniscus",
+      "locus_name": "Mitochondrial Coding Core (1Ne Sister)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.017,
+      "source_id": "P41-R6",
+      "locality": "Congo Basin South of the Congo River",
+      "cache_key": "hom41_pop_r6_ppaniscus_mito_v1",
+      "query": "\"Pan paniscus\"[Organism] AND mitochondrion[Filter] AND 16000:17000[SLEN] NOT UNVERIFIED[Title]",
+      "fallback_query": "",
+      "min_bp": 16000,
+      "max_bp": 17000
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Intraspecies Human Diploid Nuclear Polymorphic Loci (4Ne Controls, L1-L6)",
+      "region_label": "Homo sapiens Nuclear MC1R Coding Polymorphism",
+      "clade_lineage": "Hominini Homo sapiens (MC1R)",
+      "locus_name": "Nuclear MC1R CDS (4Ne Pigmentation)",
+      "locus_tag": "MC1R",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0012,
+      "source_id": "P41-L1",
+      "locality": "Global Human Photoprotection & Pigmentation Populations",
+      "cache_key": "hom41_pop_l1_hsap_mc1r_v1",
+      "query": "\"Homo sapiens\"[Organism] AND MC1R[Gene] AND 850:1100[SLEN] NOT chromosome[Title] NOT BAC[Title] NOT synthetic[Title]",
+      "fallback_query": "",
+      "min_bp": 850,
+      "max_bp": 1100
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Intraspecies Human Diploid Nuclear Polymorphic Loci (4Ne Controls, L1-L6)",
+      "region_label": "Homo sapiens Nuclear FUT2 Secretor/Non-Secretor Polymorphism",
+      "clade_lineage": "Hominini Homo sapiens (FUT2)",
+      "locus_name": "Nuclear FUT2 CDS (4Ne Pathogen Resistance)",
+      "locus_tag": "FUT2",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0012,
+      "source_id": "P41-L2",
+      "locality": "Global Human Secretor/Non-Secretor Populations",
+      "cache_key": "hom41_pop_l2_hsap_fut2_v1",
+      "query": "\"Homo sapiens\"[Organism] AND FUT2[Gene] AND 900:1300[SLEN] NOT chromosome[Title] NOT \"whole genome\"[Title] NOT synthetic[Title]",
+      "fallback_query": "",
+      "min_bp": 900,
+      "max_bp": 1300
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Intraspecies Human Diploid Nuclear Polymorphic Loci (4Ne Controls, L1-L6)",
+      "region_label": "Homo sapiens Nuclear CCR5 Chemokine Receptor Polymorphism",
+      "clade_lineage": "Hominini Homo sapiens (CCR5)",
+      "locus_name": "Nuclear CCR5 CDS (4Ne Innate Immunity)",
+      "locus_tag": "CCR5",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0012,
+      "source_id": "P41-L3",
+      "locality": "Global Human CCR5 Allelic Diversity Cohorts",
+      "cache_key": "hom41_pop_l3_hsap_ccr5_v1",
+      "query": "\"Homo sapiens\"[Organism] AND CCR5[Gene] AND 900:1300[SLEN] NOT chromosome[Title] NOT \"whole genome\"[Title] NOT synthetic[Title]",
+      "fallback_query": "",
+      "min_bp": 900,
+      "max_bp": 1300
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Intraspecies Human Diploid Nuclear Polymorphic Loci (4Ne Controls, L1-L6)",
+      "region_label": "Homo sapiens Nuclear HBB Beta-Globin Polymorphism",
+      "clade_lineage": "Hominini Homo sapiens (HBB)",
+      "locus_name": "Nuclear HBB Locus (4Ne Malarial Balancing Selection)",
+      "locus_tag": "HBB",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0012,
+      "source_id": "P41-L4",
+      "locality": "Global & Tropical Malarial-Belt Human Populations",
+      "cache_key": "hom41_pop_l4_hsap_hbb_v1",
+      "query": "\"Homo sapiens\"[Organism] AND HBB[Gene] AND 420:650[SLEN] NOT chromosome[Title] NOT \"whole genome\"[Title] NOT synthetic[Title]",
+      "fallback_query": "",
+      "min_bp": 420,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Intraspecies Human Diploid Nuclear Polymorphic Loci (4Ne Controls, L1-L6)",
+      "region_label": "Homo sapiens Nuclear ABO Glycosyltransferase Polymorphism",
+      "clade_lineage": "Hominini Homo sapiens (ABO)",
+      "locus_name": "Nuclear ABO CDS (4Ne Balancing Selection)",
+      "locus_tag": "ABO",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0012,
+      "source_id": "P41-L5",
+      "locality": "Global Human ABO Blood-Group Populations",
+      "cache_key": "hom41_pop_l5_hsap_abo_v1",
+      "query": "\"Homo sapiens\"[Organism] AND ABO[Gene] AND 750:1150[SLEN] NOT chromosome[Title] NOT \"whole genome\"[Title] NOT synthetic[Title]",
+      "fallback_query": "",
+      "min_bp": 750,
+      "max_bp": 1150
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Intraspecies Human Diploid Nuclear Polymorphic Loci (4Ne Controls, L1-L6)",
+      "region_label": "Homo sapiens Nuclear ACKR1/DARC Duffy Antigen Polymorphism",
+      "clade_lineage": "Hominini Homo sapiens (ACKR1/DARC)",
+      "locus_name": "Nuclear ACKR1 CDS (4Ne Plasmodium vivax Selection)",
+      "locus_tag": "ACKR1",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0012,
+      "source_id": "P41-L6",
+      "locality": "Sub-Saharan African & Global Duffy Blood-Group Populations",
+      "cache_key": "hom41_pop_l6_hsap_darc_v1",
+      "query": "\"Homo sapiens\"[Organism] AND (ACKR1[Gene] OR DARC[Gene] OR \"Duffy\"[Title]) AND 800:1400[SLEN] NOT chromosome[Title] NOT \"whole genome\"[Title] NOT synthetic[Title]",
+      "fallback_query": "",
+      "min_bp": 800,
+      "max_bp": 1400
+    }
+  ],
+  "skyline_epochs": [
+    { "label": "Epoch 1: Middle Pleistocene Deep Stem", "age_max_ka": 260, "age_min_ka": 130, "period_label": "260-130 ka (MIS 8-6)", "ecological_context": "Crown H. sapiens L0 divergence in southern/eastern Africa and early Neanderthal divergence" },
+    { "label": "Epoch 2: Eemian & Early Dispersal", "age_max_ka": 130, "age_min_ka": 60, "period_label": "130-60 ka (MIS 5-4)", "ecological_context": "Pan-African L1-L6 diversification and initial Out-of-Africa L3 bottlenecks" },
+    { "label": "Epoch 3: Archaic Contact & Expansion", "age_max_ka": 60, "age_min_ka": 35, "period_label": "60-35 ka (MIS 3)", "ecological_context": "Eurasian Neanderthal/Denisovan contact pulses (TLR1, STAT2, HYAL2) and Neanderthal decline" },
+    { "label": "Epoch 4: Last Glacial Maximum Refugia", "age_max_ka": 35, "age_min_ka": 15, "period_label": "35-15 ka (LGM)", "ecological_context": "Upper Paleolithic Eurasian refugia and Pan equatorial forest fragmentation" },
+    { "label": "Epoch 5: Holocene Demographic Surge", "age_max_ka": 15, "age_min_ka": 3, "period_label": "15-3 ka (Holocene)", "ecological_context": "Post-glacial human agricultural expansion and strong pathogen/diet selection (FUT2, HBB, ACKR1)" },
+    { "label": "Epoch 6: Late Holocene to Present", "age_max_ka": 3, "age_min_ka": 0, "period_label": "3 ka-Present", "ecological_context": "Global human growth vs. sharp habitat contraction across Western/Eastern chimpanzees and bonobos" }
+  ],
+  "supp_s2_cohort_code": "R4",
+  "haplotype_panels": [
+    {
+      "panel_id": "Hominini FUT2 Secretor & Non-Secretor Functional Allele Network",
+      "fasta_filename": "cohort_hom41_fut2_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "FUT2",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 3,
+      "queries": [
+        {
+          "cache_key": "hom41_hap_fut2_hsap_se",
+          "group_label": "H. sapiens Secretor",
+          "target_n": 36,
+          "min_bp": 900,
+          "max_bp": 1400,
+          "query": "\"Homo sapiens\"[Organism] AND FUT2[Gene] AND 900:1400[SLEN] NOT pseudogene[Title] NOT chromosome[Title] NOT \"whole genome\"[Title] NOT synthetic[Title]"
+        },
+        {
+          "cache_key": "hom41_hap_fut2_hsap_nonsec",
+          "group_label": "H. sapiens Non-Secretor",
+          "target_n": 28,
+          "min_bp": 900,
+          "max_bp": 1400,
+          "query": "\"Homo sapiens\"[Organism] AND FUT2[Gene] AND (non-secretor[All Fields] OR \"se\"[Title] OR variant[All Fields] OR allele[Title]) AND 900:1400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "hom41_hap_fut2_pan",
+          "group_label": "Pan (Chimp & Bonobo)",
+          "target_n": 14,
+          "min_bp": 900,
+          "max_bp": 2400,
+          "query": "(\"Pan troglodytes\"[Organism] OR \"Pan paniscus\"[Organism]) AND FUT2[Gene] AND 900:2400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "hom41_hap_fut2_out",
+          "group_label": "Gorilla & Pongo",
+          "target_n": 12,
+          "min_bp": 900,
+          "max_bp": 2400,
+          "query": "(\"Gorilla gorilla\"[Organism] OR \"Pongo abelii\"[Organism] OR \"Pongo pygmaeus\"[Organism]) AND FUT2[Gene] AND 900:2400[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Hominini CCR5 Chemokine Receptor Functional Allele Network",
+      "fasta_filename": "cohort_hom41_ccr5_alleles.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "CCR5",
+      "label_suffix": "",
+      "min_occ": 0.65,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 3,
+      "queries": [
+        {
+          "cache_key": "hom41_hap_ccr5_hsap_global_v2",
+          "group_label": "H. sapiens Global CDS",
+          "target_n": 40,
+          "min_bp": 900,
+          "max_bp": 1350,
+          "query": "\"Homo sapiens\"[Organism] AND CCR5[Gene] AND (cds[Feature Key] OR mRNA[Filter] OR coding[Title]) AND 900:1350[SLEN] NOT promoter[Title] NOT upstream[Title] NOT regulatory[Title] NOT flanking[Title] NOT pseudogene[Title] NOT chromosome[Title] NOT \"whole genome\"[Title] NOT synthetic[Title]"
+        },
+        {
+          "cache_key": "hom41_hap_ccr5_hsap_delta_v2",
+          "group_label": "H. sapiens Variant/d32",
+          "target_n": 24,
+          "min_bp": 900,
+          "max_bp": 1350,
+          "query": "\"Homo sapiens\"[Organism] AND CCR5[Gene] AND (allele[Title] OR variant[Title] OR delta32[All Fields] OR \"32-bp\"[All Fields]) AND (cds[Feature Key] OR mRNA[Filter] OR coding[Title]) AND 900:1350[SLEN] NOT promoter[Title] NOT upstream[Title] NOT regulatory[Title] NOT flanking[Title] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "hom41_hap_ccr5_pan_v2",
+          "group_label": "Pan (Chimp & Bonobo)",
+          "target_n": 14,
+          "min_bp": 900,
+          "max_bp": 2400,
+          "query": "(\"Pan troglodytes\"[Organism] OR \"Pan paniscus\"[Organism]) AND CCR5[Gene] AND 900:2400[SLEN] NOT KP235489[Accession] NOT promoter[Title] NOT pseudogene[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "hom41_hap_ccr5_out_v2",
+          "group_label": "Gorilla & Pongo",
+          "target_n": 12,
+          "min_bp": 900,
+          "max_bp": 2400,
+          "query": "(\"Gorilla gorilla\"[Organism] OR \"Pongo abelii\"[Organism] OR \"Pongo pygmaeus\"[Organism]) AND CCR5[Gene] AND 900:2400[SLEN] NOT promoter[Title] NOT pseudogene[Title] NOT chromosome[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Family Hominidae Root (Pongo [A_T001..003] + Homininae [A_T004..G_T064])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Middle Miocene Sivapithecus-calibrated Hominidae crown (~12.5-18.0 Ma; Springer et al. 2012 / Kuderna et al. 2023 Science)",
+      "target_age_ma": 15.2,
+      "ci_min_ma": 12.5,
+      "ci_max_ma": 18.0,
+      "trophic_guild": "Asian orangutan outgroups vs. African great apes and hominins",
+      "key_enzymes_or_loci": "14-partition COX1-phased mitogenome + TLR1 (2Z7X) + MMP20",
+      "ecosystem_role": "Afro-Asian great-ape divergence and thick molar enamel evolution",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001", "A_T002", "A_T003", "A_T004", "A_T005",
+        "B_T006", "B_T007", "B_T008", "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Subfamily Homininae (Gorilla [A_T004..005] + Hominini [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Late Miocene Chororapithecus/Homininae split (~7.0-11.0 Ma; Besenbacher et al. 2019 / Kuderna et al. 2023)",
+      "target_age_ma": 8.8,
+      "ci_min_ma": 7.0,
+      "ci_max_ma": 11.0,
+      "trophic_guild": "Gorillini rooting sister vs. Pan-Homo Hominini clade",
+      "key_enzymes_or_loci": "COX1 + CYTB + ND5 + TLR1 (2Z7X) + STAT2",
+      "ecosystem_role": "African rainforest-to-woodland knuckle-walking vs. bipedal split",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T004", "A_T005",
+        "B_T006", "B_T007", "B_T008", "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Tribe Hominini (Pan Sisters [B] + Genus Homo [C]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Late Miocene-Pliocene Sahelanthropus/Ardipithecus Pan-Homo divergence (~5.2-8.2 Ma; Prufer et al. 2012 / Kuderna et al. 2023)",
+      "target_age_ma": 6.5,
+      "ci_min_ma": 5.2,
+      "ci_max_ma": 8.2,
+      "trophic_guild": "Pan chimpanzee-bonobo sisters vs. bipedal archaic and modern Homo",
+      "key_enzymes_or_loci": "14-partition mitogenome + TLR1 + STAT2 + HYAL2 + MMP20",
+      "ecosystem_role": "Direct sister-taxon divergence boundary separating Pan from Homo",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T006", "B_T007", "B_T008", "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014",
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Genus Pan Sister Crown (Pan paniscus + 4 Pan troglodytes Subspecies [B])",
+      "sector_code": "[B]",
+      "fossil_or_biogeo_anchor": "Plio-Pleistocene Congo River Pan paniscus vs. P. troglodytes split (~1.2-2.5 Ma; Bjork et al. 2011 / Prufer et al. 2012)",
+      "target_age_ma": 1.8,
+      "ci_min_ma": 1.2,
+      "ci_max_ma": 2.5,
+      "trophic_guild": "Congo Basin bonobos vs. four equatorial chimpanzee subspecies",
+      "key_enzymes_or_loci": "Pan complete mitogenomes + D-loop (R4/R5/R6)",
+      "ecosystem_role": "Direct intraspecific diversity benchmark against modern Homo sapiens",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T006", "B_T007", "B_T008", "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Genus Homo mtDNA Crown (Sima + Denisovans [C_T015..020] + Neanderthal/H. sapiens)",
+      "sector_code": "[C]-[G]",
+      "fossil_or_biogeo_anchor": "Early-to-Middle Pleistocene Homo mtDNA coalescence (~0.78-1.25 Ma; Krause et al. 2010 / Meyer et al. 2014 Nature)",
+      "target_age_ma": 0.98,
+      "ci_min_ma": 0.78,
+      "ci_max_ma": 1.25,
+      "trophic_guild": "Basal Denisovan-Sima maternal lineage vs. Neanderthal-modern Homo clade",
+      "key_enzymes_or_loci": "14-partition Homo mitogenomes + STAT2 + TLR1",
+      "ecosystem_role": "Deep Middle Pleistocene Afro-Eurasian hominin stem coalescence",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T015", "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Neanderthal + Modern Homo sapiens mtDNA Sister Clade",
+      "sector_code": "[C]-[G]",
+      "fossil_or_biogeo_anchor": "Middle Pleistocene Neanderthal-H. sapiens mtDNA divergence (~0.33-0.54 Ma; Posth et al. 2017 Nat. Commun.)",
+      "target_age_ma": 0.42,
+      "ci_min_ma": 0.33,
+      "ci_max_ma": 0.54,
+      "trophic_guild": "Eurasian Neanderthals vs. Pan-African/global modern Homo sapiens",
+      "key_enzymes_or_loci": "Hohlenstein-Stadel + Altai + Vindija + Global H. sapiens mtDNA",
+      "ecosystem_role": "Post-introgression African-to-Neanderthal mtDNA replacement horizon",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032",
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Crown Eurasian Homo neanderthalensis mtDNA (HST + Altai + Late Clade)",
+      "sector_code": "[C]-[D]",
+      "fossil_or_biogeo_anchor": "Middle-to-Late Pleistocene Crown Neanderthal mtDNA coalescence (~0.20-0.36 Ma; Posth et al. 2017 / Petr et al. 2020)",
+      "target_age_ma": 0.27,
+      "ci_min_ma": 0.20,
+      "ci_max_ma": 0.36,
+      "trophic_guild": "Basal Hohlenstein-Stadel/Altai vs. Late European Neanderthals",
+      "key_enzymes_or_loci": "12 unique Neanderthal mitogenomes (R3 skyline + HYAL2/TLR1)",
+      "ecosystem_role": "Late Pleistocene Neanderthal turnover and demographic bottleneck",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Modern Homo sapiens mtDNA (Deep African L0 vs. L1-L6/M/N/R [E]-[G])",
+      "sector_code": "[E]-[G]",
+      "fossil_or_biogeo_anchor": "Middle-to-Late Pleistocene modern human mtDNA TMRCA (~0.135-0.220 Ma; Fu et al. 2013 Curr. Biol. / Rito et al. 2013)",
+      "target_age_ma": 0.175,
+      "ci_min_ma": 0.135,
+      "ci_max_ma": 0.220,
+      "trophic_guild": "Deep southern African L0d/L0k lineages vs. pan-African L1-L6 & global M/N/R",
+      "key_enzymes_or_loci": "32 unique H. sapiens OTUs + FUT2 + CCR5 + MC1R + HBB + ACKR1",
+      "ecosystem_role": "Deep African intraspecific structure and global Out-of-Africa expansion",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T033", "E_T034", "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "E_T033",
+      "p2_tip": "G_T055",
+      "p3_tip": "D_T025",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Modern human African L0d vs. Eurasian rCRS against Vindija Neanderthal relative to Pan troglodytes verus"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "G_T055",
+      "p2_tip": "G_T058",
+      "p3_tip": "C_T017",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Eurasian rCRS vs. Melanesian Q1 against Denisova-3 relative to Pan troglodytes verus"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "D_T025",
+      "p2_tip": "C_T017",
+      "p3_tip": "C_T015",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Vindija Neanderthal vs. Denisova-3 against Sima de los Huesos relative to Pan troglodytes verus"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "B_T006",
+      "p2_tip": "B_T009",
+      "p3_tip": "G_T055",
+      "outgroup_tip": "A_T004",
+      "interpretation": "Sister-genus sorting: Pan paniscus + Pan troglodytes verus vs. Homo sapiens relative to Gorilla gorilla"
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Intraspecies Phylogenomics",
+    "Super-BLAST OTU Isolation",
+    "Hominini Diversity",
+    "TLR1 PDB 2Z7X",
+    "STAT2 HYAL2 MMP20",
+    "FUT2 CCR5 Haplotypes",
+    "Neanderthal Denisovan",
+    "African L0-L6"
+  ],
+  "genetic_loci_summary": [
+    "COX1", "COX2", "COX3", "CYTB", "ND1", "ND2", "ND3", "ND4", "ND4L", "ND5", "ND6", "ATP6", "12S mt-rRNA", "16S mt-rRNA",
+    "TLR1 (PDB 2Z7X)", "STAT2", "HYAL2", "MMP20", "MC1R", "FUT2", "CCR5", "HBB", "ABO", "ACKR1"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Jin, M. S., Kim, S. E., Heo, J. Y., Lee, M. E., Kim, H. M., Paik, S.-G., Lee, H., & Lee, J.-O. (2007). Crystal structure of the TLR1-TLR2 heterodimer induced by binding of a tri-acylated lipopeptide. Cell, 130(6), 1071-1082. DOI: 10.1016/j.cell.2007.09.008",
+      "url": "https://doi.org/10.1016/j.cell.2007.09.008"
+    },
+    {
+      "text": "Dannemann, M., Andres, A. M., & Kelso, J. (2016). Introgression of Neandertal- and Denisovan-like haplotypes contributes to adaptive variation in human Toll-like receptors. American Journal of Human Genetics, 98(1), 22-33. DOI: 10.1016/j.ajhg.2015.11.015",
+      "url": "https://doi.org/10.1016/j.ajhg.2015.11.015"
+    },
+    {
+      "text": "Mendez, F. L., Watkins, J. C., & Hammer, M. F. (2012). Global genetic variation at OAS1 provides evidence of archaic admixture in Melanesian populations and STAT2 introgression. American Journal of Human Genetics, 91(2), 265-274. DOI: 10.1016/j.ajhg.2012.06.015",
+      "url": "https://doi.org/10.1016/j.ajhg.2012.06.015"
+    },
+    {
+      "text": "Ding, Q., Hu, Y., Xu, S., Wang, J., & Jin, L. (2014). Neanderthal introgression at chromosome 3p21.31 was under positive natural selection in East Asians. Molecular Biology and Evolution, 31(3), 683-695. DOI: 10.1093/molbev/mst260",
+      "url": "https://doi.org/10.1093/molbev/mst260"
+    },
+    {
+      "text": "Meyer, M., Fu, Q., Aximu-Petri, A., et al. (2014). A mitochondrial genome sequence of a hominin from Sima de los Huesos. Nature, 505(7483), 403-406. DOI: 10.1038/nature12788",
+      "url": "https://doi.org/10.1038/nature12788"
+    },
+    {
+      "text": "Posth, C., Wissing, C., Kitagawa, K., et al. (2017). Deeply divergent archaic mitochondrial genome provides lower time boundary for African gene flow into Neanderthals. Nature Communications, 8, 16046. DOI: 10.1038/ncomms16046",
+      "url": "https://doi.org/10.1038/ncomms16046"
+    },
+    {
+      "text": "Fu, Q., Mittnik, A., Johnson, P. L. F., et al. (2013). A revised timescale for human evolution based on ancient mitochondrial genomes. Current Biology, 23(7), 553-559. DOI: 10.1016/j.cub.2013.02.044",
+      "url": "https://doi.org/10.1016/j.cub.2013.02.044"
+    },
+    {
+      "text": "Rito, T., Richards, M. B., Fernandes, V., et al. (2013). The first modern human dispersals across Africa. PLoS ONE, 8(11), e80031. DOI: 10.1371/journal.pone.0080031",
+      "url": "https://doi.org/10.1371/journal.pone.0080031"
+    },
+    {
+      "text": "Bjork, A., Liu, W., Wertheim, J. O., Hahn, B. H., & Worobey, M. (2011). Evolutionary history of chimpanzees inferred from complete mitochondrial genomes. Molecular Biology and Evolution, 28(1), 615-623. DOI: 10.1093/molbev/msq227",
+      "url": "https://doi.org/10.1093/molbev/msq227"
+    },
+    {
+      "text": "Prufer, K., Munch, K., Hellmann, I., et al. (2012). The bonobo genome compared with the chimpanzee and human genomes. Nature, 486(7404), 527-531. DOI: 10.1038/nature11128",
+      "url": "https://doi.org/10.1038/nature11128"
+    },
+    {
+      "text": "Fu, Q., et al. (2026). Enamel proteins from six Homo erectus specimens across China. Nature. DOI: 10.1038/s41586-026-10478-8",
+      "url": "https://doi.org/10.1038/s41586-026-10478-8"
+    },
+    {
+      "text": "Kuderna, L. F. K., et al. (2023). A global catalog of whole-genome diversity from 233 primate species. Science, 380(6648), 906-913. DOI: 10.1126/science.abn7829",
+      "url": "https://doi.org/10.1126/science.abn7829"
+    },
+    {
+      "text": "To, T.-H., Jung, M., Lycett, S., & Gascuel, O. (2016). Fast Dating Using Least-Squares Criteria and Algorithms. Systematic Biology, 65(1), 82-97. DOI: 10.1093/sysbio/syv068",
+      "url": "https://doi.org/10.1093/sysbio/syv068"
+    },
+    {
+      "text": "Mirarab, S., et al. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian Coalescent Inference of Past Population Dynamics from Molecular Sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic Analysis by Maximum Likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [15.2, 1.8, 0.98, 0.27, 0.175, 0.12, 0.065],
+    "backbone_node_ages": [0.175, 0.27, 0.42, 0.98, 1.8, 6.5],
+    "fig1_max_ma": 18,
+    "fig1_eras": [
+      ["Mid Miocene", 18.0, 11.63, "#f1f5f9"],
+      ["Late Miocene", 11.63, 5.33, "#f8fafc"],
+      ["Pliocene", 5.33, 2.58, "#f1f5f9"],
+      ["Pleist.-Hol.", 2.58, 0, "#f8fafc"]
+    ],
+    "fig1_ticks": [18, 15, 12, 9, 6, 3, 1, 0],
+    "fig1_node_y_slots": [3.0, 6.5, 11.0, 18.0, 24.5, 36.5, 31.5, 51.0],
+    "fig1_clade_cards": [
+      ["[A]", 0, 4, "Hominidae Root (n=5)", "Pongo abelii, P. pygmaeus, P. tapanuliensis, Gorilla", "Rooting Outgroup Tier (7.8%)"],
+      ["[B]", 5, 13, "Pan Sisters (n=9)", "Pan paniscus + 4 P. troglodytes subspecies", "Direct Sister Comparison (14.1%)"],
+      ["[C]", 14, 23, "Archaic Homo I (n=10)", "Sima, Denisova 2/3/8/20/21, HST, Altai, Chagyrskaya", "Deep Archaic Stem & Denisovans"],
+      ["[D]", 24, 31, "Late Neanderthal (n=8)", "Vindija, Mezmaiskaya, Les Cottes, Goyet, Stajnia", "Late Eurasian Neanderthals"],
+      ["[E]", 32, 43, "African L0-L2 (n=12)", "L0d, L0k, L0a, L1b, L1c, L2a, L2c, L2d", "Deep Sub-Saharan H. sapiens Root"],
+      ["[F]", 44, 53, "L3-L6 & Ancient (n=10)", "L5, L6, L4, L3b/f, Kostenki-14, Dolni Vestonice", "East Africa & Upper Paleolithic"],
+      ["[G]", 54, 63, "Global M & N/R (n=10)", "rCRS, M1a, P, Q1, N, D4, B4, A2, C1, J1c", "Out-of-Africa Global Expansion"]
+    ],
+    "fig1_web_svg": "hominini-intraspecies-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Intraspecies Hominini Diversity Across 64 Unique OTUs (Nodes I-VIII)",
+    "fig1_caption": "Strictly bifurcating autocorrelated relaxed-clock chronogram (TimeTreeLSD2) inferred across 64 BLAST*-isolated Hominidae and Hominini OTUs (50 modern and archaic Homo, 9 Pan sister subspecies, 5 Gorilla/Pongo rooting outgroups) with two-sided 95% HPD bars on all internal vertices.",
+    "fig2_sec_ranges": [
+      ["[A]", 0, 4, "Outgroups (n=5)", ""],
+      ["[B]", 5, 13, "Pan Sisters (n=9)", "8,3,2,3"],
+      ["[C]", 14, 23, "Archaic Homo I (n=10)", "9,3,2,3"],
+      ["[D]", 24, 31, "Late Neanderthal (n=8)", "7,3,2,2"],
+      ["[E]", 32, 43, "African L0-L2 (n=12)", "11,4,2,3"],
+      ["[F]", 44, 53, "L3-L6 & Ancient (n=10)", "9,3,2,3"],
+      ["[G]", 54, 63, "Global M & N/R (n=10)", "9,3,2,3"]
+    ],
+    "fig2_web_svg": "hominini-intraspecies-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of 64 Unique Hominini OTUs Contrasting Homo Diversity Against Pan Sisters",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across all 64 BLAST*-isolated OTUs contrasting Hominidae rooting outgroups ([A]), Pan subspecies sisters ([B]), archaic Homo ([C]-[D]), and deep African to global Homo sapiens ([E]-[G]).",
+    "fig3_sec_tip_anchors": [
+      ["Node I", "A:T001", 0],
+      ["Node II", "A:T004", 1],
+      ["Node III", "B:T006", 2],
+      ["Node IV", "B:T006", 3],
+      ["Node V", "C:T015", 4],
+      ["Node VI", "C:T021", 5],
+      ["Node VII", "C:T021", 6],
+      ["Node VIII", "E:T033", 7]
+    ],
+    "fig3_abba_arc_tips": ["E_T033", "D_T025"],
+    "fig3_web_svg": "hominini-intraspecies-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-OTU Multi-Partition Quartet Coalescent Tree & ABBA-BABA Contrasts Across Modern Homo, Archaics & Pan",
+    "fig3_caption": "Complete 64-OTU bifurcating quartet coalescent topology across 14 COX1-phased mitochondrial partitions reconciling deep African L0-L2, East African L3-L6, Upper Paleolithic, global M/N/R, Late/Early Neanderthals, Denisovans, and Sima de los Huesos against Pan sister subspecies and Hominidae outgroups.",
+    "fig4a_web_svg": "hominini-intraspecies-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Intraspecies Hominini mtDNA Coalescent Skylines Across African, Global, Neanderthal & Pan Cohorts (R1-R6)",
+    "fig4a_caption": "Six single-species Hominini mitochondrial coalescent skylines (25,000 MCMC generations) contrasting deep African L0-L2 Homo sapiens (R1), global Out-of-Africa M/N/R (R2), and Eurasian Neanderthals (R3) directly against Western chimpanzee (R4), Eastern chimpanzee (R5), and bonobo (R6).",
+    "fig4b_web_svg": "hominini-intraspecies-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Multi-Locus Human Diploid Nuclear Polymorphism Skylines (MC1R, FUT2, CCR5, HBB, ABO & ACKR1; L1-L6)",
+    "fig4b_caption": "Six single-species Homo sapiens diploid nuclear (4Ne) coalescent skylines contrasting pigmentation (MC1R), pathogen-resistance (FUT2, CCR5), and malarial/blood-group balancing selection loci (HBB, ABO, ACKR1).",
+    "fig5_short_fam_titles": [
+      "Innate TLR1 (2Z7X)",
+      "Interferon STAT2",
+      "ECM/UV HYAL2",
+      "Enamel MMP20"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: TLR1 (2Z7X)",
+      "FAM-02: Interferon STAT2",
+      "FAM-03: ECM/UV HYAL2",
+      "FAM-04: Enamel MMP20"
+    ],
+    "fig5_panel_d_header": "Panel D | Human TLR1 (PDB 2Z7X B) Lipopeptide Channel & Gln316 Clamp",
+    "fig5_panel_d_upper_subtitle": "Upper: Human TLR1 Ectodomain Threaded onto 2Z7X Chain B + Pam3CSK4",
+    "fig5_web_svg": "hominini-intraspecies-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Hominid Coding Motif Alignments, 61-State Codon Selection & TLR1 (2Z7X) Lipopeptide Threading",
+    "fig5_caption": "Translated Vertebrate Code-1 amino-acid motif alignments across four Hominini adaptive-introgression and craniodental nuclear families (TLR1, STAT2, HYAL2, MMP20), Goldman-Yang dN/dS estimates, 32-chain RuNIE sweeps, and 3D TLR1 lipopeptide-channel geometry threaded onto PDB 2Z7X Chain B bound to Pam3CSK4 PLM C 101.",
+    "fig6_web_svg": "hominini-intraspecies-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Super-BLAST Unique-OTU Isolation + Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B (12 Hominini mtDNA and human diploid nuclear skylines).",
+    "fig6_clade_label": "Intraspecies Hominini",
+    "fig6_p450_label": "TLR1 (2Z7X) / STAT2 / HYAL2 / MMP20",
+    "fig6_its_label": "Pan t. verus D-loop (R4)",
+    "supp_s1_fasta_name": "supp_s1_tlr1_cds.fasta",
+    "supp_s1_title": "FAM-01 Innate-Immunity Toll-Like Receptor 1 (TLR1) Coding Alignment (Code 1)",
+    "supp_s1_source": "VAL-SET-080-HOMININI-INTRASPECIES-DIVERSITY (FAM-01 TLR1)",
+    "supp_s1_stem": "hominini-intraspecies-supp-s1-tlr1-alignview",
+    "supp_s2_title": "Cohort R4 Western Chimpanzee Non-Coding Control Region D-loop (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-080-HOMININI-INTRASPECIES-DIVERSITY (Cohort R4 Pan t. verus D-loop)",
+    "supp_s2_stem": "hominini-intraspecies-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Intraspecies Hominini Mitochondrial COX1 (64 BLAST*-Isolated OTUs, Code 2) Alignment",
+    "supp_s3_source": "VAL-SET-080-HOMININI-INTRASPECIES-DIVERSITY (Mitochondrial COX1 Code 2)",
+    "supp_s3_stem": "hominini-intraspecies-supp-s3-cox1-ry3-alignview"
+  },
+  "manuscript_prose": {
+    "section1_title": "Intraspecies Hominini Diversity, Archaic Introgression, and Sister-Taxon Comparisons",
+    "section1_paragraphs": [
+      "Intraspecies genetic diversity within Homo sapiens—together with its reticulate Pleistocene contact with Eurasian Neanderthals, Denisovans, and Middle Pleistocene Sima de los Huesos populations—stands in marked contrast to the deeper, river-fragmented subspecies structure of our closest living sister genus, Pan [6, 9, 10, 12, 13]. Recent 2024–2026 paleogenomic and paleoproteomic analyses of Chinese Homo erectus enamel matrices, deep African stem-lineage signals, and archaic-introgressed innate-immunity and extracellular-matrix loci show that resolving human evolutionary mechanisms requires dense within-species sampling benchmarked directly against Pan sister subspecies and Hominidae rooting outgroups [6, 7, 8, 15, 16].",
+      "Conventional interspecies primate phylogenies typically include only one or two modern human reference genomes alongside dozens of distant monkeys, obscuring maternal coalescence across southern African L0d and L0k, Central African L1 and L2, East African L3–L6, Upper Paleolithic, and global M and N/R lineages. Conversely, unscreened intraspecific GenBank downloads often contain clonal zero-SNP duplicates, mislabeled accessions, or nuclear-mitochondrial pseudogenes that distort bootstrap support and demographic trajectories. Executing BLAST-based sequence-similarity validation and pairwise identity deduplication prior to alignment isolates genuinely unique operational taxonomic units (OTUs) while quantifying sharp identity boundaries across modern Homo sapiens, archaic Homo, Pan sisters, and Gorilla and Pongo outgroups [1, 2, 3, 4].",
+      "Here we assemble a three-tier intraspecies Hominini dataset uniting 64 BLAST-isolated unique complete mitogenomes—50 modern and archaic Homo lineages (78.1%), 9 Pan sister-subspecies isolates (14.1%), and 5 Gorilla and Pongo rooting outgroups (7.8%)—partitioned across 14 COX1-phased mitochondrial loci (L = 12,100 aligned columns), paired with 61-state codon selection across four archaic-introgression and craniodental nuclear families (TLR1 threaded onto PDB 2Z7X, STAT2, HYAL2, and MMP20), twelve conspecific coalescent skylines spanning six Hominini mtDNA cohorts and six human diploid nuclear loci (MC1R, FUT2, CCR5, HBB, ABO, and ACKR1; N = 256 total isolates), and dense FUT2 and CCR5 functional allele networks [5, 6, 7, 8]."
+    ],
+    "section1_p1": "Sixty-four BLAST-isolated Hominidae and Hominini OTUs partition modern and archaic Homo diversity directly against Pan subspecies sisters and Gorilla/Pongo rooting outgroups.",
+    "section1_p2": "Fourteen COX1-phased mitochondrial partitions (12,100 aligned columns), TLR1 (PDB 2Z7X) lipopeptide threading, twelve Hominini/nuclear skylines (N = 256), and dense FUT2/CCR5 networks quantify intraspecific human evolution.",
+    "section2_title": "BLAST-Isolated 64-OTU Supermatrix and Relaxed-Clock Hominini Chronology",
+    "section2_paragraphs": [
+      "Pre-alignment BLAST sequence-similarity screening across 98 candidate Hominidae complete mitogenomes quarantined 16 anomalous NCBI entries (including nuclear-mitochondrial pseudogene stops and out-of-core hits), removed clonal zero-SNP duplicates, and isolated 64 unique OTUs spanning 422 verified NCBI records (3.46 Mb raw sequence; 111 outlier submissions excluded). Native pairwise BLAST auditing across all 63 completeness-gated OTUs (>= 80.0% supermatrix occupancy across L = 12,100 aligned columns across all 14 COX1-phased mitochondrial partitions; mean occupancy = 98.5%; 1,256 RY3 parsimony-informative sites) confirmed 63/63 homology pass, zero residual zero-SNP duplicate pairs across 1,953 pairwise comparisons, and mean COX1 identity of 95.62% (range 84.56%–100.00%; mean K2P distance = 0.0479). Edge-linked Partitioned-RY3 (k = 233 free parameters; RCFV = 0.0004) achieved the top marginal log-likelihood (-29,478.58 nats; mean UFBoot2 = 93.7%), outperforming concatenated RY3 (-29,753.07 nats; delta ln L = -274.49), unrecoded four-state GTR+F+I+G4 (-45,968.36 nats; delta ln L = -16,489.77; RCFV = 0.0056), and the unphased zero-beaker control (-405,704.15 nats; RCFV = 0.2023) [1, 2, 3, 4].",
+      "Partitioned maximum likelihood recovered 100% monophyly across all eight scored clades with two-stage multilocus GENESITE bootstrap support (B = 500) of 100.0% on six nodes and 99.6% on the Neanderthal–Homo sapiens sister split and crown Neanderthal node. Autocorrelated relaxed-clock dating produced centered two-sided 95% HPD credible intervals on every internal vertex, placing crown Hominidae (Node I) at 16.30 Ma [14.59–18.56], Homininae (Node II) at 8.05 Ma [7.22–9.23], Tribe Hominini (Node III) at 5.47 Ma [4.87–6.15], genus Pan sister crown (Node IV) at 2.03 Ma [1.68–2.39], genus Homo mtDNA crown (Node V, Sima plus Denisovans versus Neanderthal–modern Homo) at 0.98 Ma [0.84–1.15], Neanderthal–H. sapiens mtDNA divergence (Node VI) at 0.48 Ma [0.41–0.57], crown Eurasian Neanderthals (Node VII, anchored by Hohlenstein-Stadel) at 0.28 Ma [0.21–0.34], and crown modern Homo sapiens (Node VIII, basal southern African L0d/L0k versus L1–L6 and global M/N/R) at 0.20 Ma [0.18–0.25], closely tracking independent paleogenomic timescales [9, 10, 11, 12, 13, 16]."
+    ],
+    "section3_title": "Sixty-Four-OTU Quartet Coalescent Topology and ABBA-BABA Contrasts",
+    "section3_paragraphs": [
+      "Quartet coalescent reconciliation across all 14 individual mitochondrial gene trees evaluated 8,736,420 induced quartets across the complete 64-OTU panel (normalized quartet score Q = 0.74) and recovered strong local posterior probability across every major backbone split [18]. Deep Hominidae and Hominini splits showed near-complete gene-tree concordance—Hominidae root (Node I: Q1 = 0.8571, LPP = 0.9999, 1.54 CU), Homininae (Node II: Q1 = 1.0000, LPP = 1.0000, 2.34 CU), Hominini (Node III: Q1 = 1.0000, LPP = 1.0000, 2.34 CU), genus Pan crown (Node IV: Q1 = 1.0000, LPP = 1.0000, 2.34 CU), and genus Homo crown (Node V: Q1 = 1.0000, LPP = 1.0000, 2.34 CU)—while shorter Middle-to-Late Pleistocene internodes exhibited elevated locus-level discordance across Neanderthal–H. sapiens (Node VI: Q1 = 0.5333, LPP = 0.8420, 0.36 CU), crown Neanderthals (Node VII: Q1 = 0.7131, LPP = 0.9942, 0.84 CU), and crown modern H. sapiens (Node VIII: Q1 = 0.6093, LPP = 0.9500, 0.53 CU) [9, 10, 11].",
+      "Four-taxon Patterson's D contrasts across the supermatrix isolated a pronounced archaic maternal-affinity asymmetry alongside neutral outgroup expectations. Pairing Vindija-33.16 Neanderthal and Denisova-3 against Middle Pleistocene Sima de los Huesos (outgroup Pan troglodytes verus; ABBA-3) yielded 15 BBAA, 35 ABBA, and 9 BABA sites (D = +0.5909, Z = 3.92), directly recovering the documented mitochondrial clustering of Iberian Sima de los Huesos with Altai Denisovans relative to Late Pleistocene Neanderthals [9]. Conversely, African L0d versus Eurasian rCRS against Vindija Neanderthal (ABBA-1: 62 BBAA, 12 ABBA, 12 BABA; D = 0.0000, Z = 0.00), Eurasian rCRS versus Melanesian Q1 against Denisova-3 (ABBA-2: 126 BBAA, 3 ABBA, 1 BABA; D = +0.5000, Z = 1.00), and Pan paniscus plus P. t. verus versus Homo sapiens against Gorilla gorilla (ABBA-4: 340 BBAA, 74 ABBA, 69 BABA; D = +0.0350, Z = 0.42) reflected symmetric maternal sorting without statistically significant mitochondrial introgression [9, 10, 14]."
+    ],
+    "section4_title": "Codon Selection on TLR1 (PDB 2Z7X), STAT2, HYAL2, and MMP20",
+    "section4_body": "Translated Vertebrate Nuclear Code-1 alignments evaluate purifying and diversifying selection across archaic-introgression immune loci (TLR1, STAT2, HYAL2) and dental enamel protease MMP20.",
+    "section4_paragraphs": [
+      "Frame-locked Vertebrate Nuclear Code-1 codon alignments (n = 12 Simiiformes orthologs per family, zero internal stops) uncovered distinct evolutionary pressures across the four functional nuclear families [6, 7, 8, 15, 20]. Toll-like receptor 1 (FAM-01, TLR1, 786 codons) showed statistically significant diversifying selection (M0 omega = 0.5374; M2a vs. M1a LRT = 9.98, p = 0.0068; omega2 = 3.1004 across 10.6% of codons), peaking at Ser317 (BEB P = 0.9910) alongside Gly313 (P = 0.9071), Glu321 (P = 0.8737), and the human polymorphic archaic-introgression position Asn248 (P = 0.8421) [6]. Type-I interferon regulator STAT2 (FAM-02, 851 codons) exhibited stronger episodic positive selection (M0 omega = 0.3129; LRT = 15.08, p = 0.0005; omega2 = 9.1484 across 1.0% of codons), identifying two sites above Pr >= 0.95 (Pro739 at P = 0.9967 and Thr193 at P = 0.9714, plus Gln779 at P = 0.9483) [7]. By contrast, chromosome 3p21.31 hyaluronidase HYAL2 (FAM-03, 473 codons) remained under strict purifying constraint (M0 omega = 0.1962; LRT = 0.23, p = 0.8921; zero BEB sites >= 0.95) [8], while dental enamel protease MMP20 (FAM-04, 483 codons) showed overall purifying constraint with a borderline C-terminal hemopexin-domain signal (M0 omega = 0.2656; LRT = 5.04, p = 0.0804; Gln393 at P = 0.9655) [15].",
+      "Kabsch structural threading of human TLR1 (NM_003263.4) onto the 2.10 Å human TLR1–TLR2–Pam3CSK4 crystal structure (PDB 2Z7X Chain B bound to lipopeptide PLM C 101 [5]) achieved 99.6% sequence identity across the aligned ectodomain (454/456 residues; 520 template C-alpha coordinates; Kabsch RMSD = 0.0000 Å; TM-score = 1.0000; active-site pocket volume = 450.6 Å³; AutoDock Vina binding affinity = -4.02 kcal/mol) and preserved the exact 2.57 Å crystallographic hydrogen-bond clamp between Gln316 NE2 and the Pam3CSK4 amide carbonyl oxygen (PLM C 101 O2). The highest-scoring diversifying selection residue across the entire 786-codon TLR1 reading frame—Ser317 (BEB P = 0.9910)—sits immediately adjacent to the Gln316 lipopeptide clamp and hydrophobic channel rim (Phe312, Gly313, Phe323), indicating candidate pathogen-driven tuning directly around the tri-acylated bacterial lipid recognition cleft [5, 6]."
+    ],
+    "section5_title": "Intraspecies Hominini Skylines and FUT2/CCR5 Functional Allele Networks",
+    "section5_paragraphs": [
+      "Twelve single-species coalescent skylines totaling N = 256 isolates (25,000 MCMC generations; ESS = 1,258.6–4,850.2) contrasted maternal Hominini demographic histories directly against diploid human nuclear polymorphic loci [12, 13, 19]. Deep Sub-Saharan African Homo sapiens L0–L2 mitogenomes (R1: N = 36, 2,594 bp, pi = 0.0050, Tajima's D = -0.772) maintained high long-term maternal effective size (591.9k to 531.1k scaled Ne), whereas global Out-of-Africa M/N/R (R2: N = 8, 198 bp, pi = 0.0404, D = -1.869) and Eurasian Neanderthals (R3: N = 36, 2,597 bp, D = -2.556) recorded strong negative Tajima's D and an ~8.9-fold late-stage Neanderthal contraction (1.69M to 189.9k scaled Ne), contrasting against Pan troglodytes verus (R4: N = 15, 300 bp, D = +0.533), Pan troglodytes schweinfurthii (R5: N = 13, 411 bp, D = -1.607), and Pan paniscus (R6: N = 6, 285 bp, pi = 0.0627, D = -1.405). Across the six diploid human nuclear loci (4Ne), MC1R (L1: N = 36, 951 bp, D = -1.138), FUT2 (L2: N = 26, 996 bp, D = -1.736), CCR5 (L3: N = 31, 999 bp, D = -2.612), and ABO (L5: N = 13, 921 bp, D = -2.167) exhibited negative site-frequency skews consistent with post-glacial demographic growth and directional sweeps, whereas HBB (L4: N = 8, 234 bp, D = +1.588) and ACKR1/Duffy (L6: N = 28, 1,008 bp, D = -0.303) retained elevated intermediate-frequency variation compatible with malarial balancing selection.",
+      "Dense minimum-spanning haplotype networks enforced strict canonical species-boundary separation during clustering (maximum intra-cluster step threshold = 3 SNPs) and quantified cluster and node recovery via Felsenstein nonparametric site-resampling bootstrap (B = 200 replicates), verifying multi-cluster topology well above the >= 3-cluster threshold on both focal human functional genes. The Hominini FUT2 secretor and non-secretor network (Figure 7A; N = 51 sequences, H = 40 unique haplotypes across 1,032 aligned bp, Hd = 0.9898, pi = 0.0086, Tajima's D = -1.167, kmax = 2) partitioned into 4 single-species clusters (Hudson FST = 0.5918; cluster bootstrap 92%–100%, node support 74%–100%) around a star-like human secretor/non-secretor hub (H01, degree = 21, betweenness Cb = 0.7409, bootstrap 99%), with red dashed species boundaries cleanly isolating Homo sapiens (Cluster I, 99%) from Pongo pygmaeus (Cluster II, 100%), Pan troglodytes (Cluster III, 100%), and Gorilla gorilla (Cluster IV, 92%). After filtering out non-coding upstream CCR5 promoter records and the anomalous human-like Pan submission KP235489.1, the homologous Hominini CCR5 coding-sequence network (Figure 7B; N = 68 sequences, H = 46 haplotypes across 1,056 aligned bp, Hd = 0.9561, pi = 0.0071, D = -1.939, kmax = 2) resolved 8 single-species clusters (FST = 0.6176; node support 34%–100%): all six Pan, Gorilla, and Pongo clusters achieved 100% bootstrap support (Clusters II–VII), while the two Homo sapiens clusters (major hub H01, n = 13, degree = 28, Cb = 0.9025, linked by a 4-SNP same-species bridge to H44) each scored 54% because site resampling drops one of the four separating SNPs in ~46% of draws."
+    ],
+    "section6_intro": "Super-BLAST unique-OTU isolation audits, Node I–VIII relaxed-clock calibrations, 14-partition per-locus ModelTest BIC budgets, 32-chain pipeline comparisons, Goldman-Yang codon selection tests across TLR1, STAT2, HYAL2, and MMP20, twelve conspecific Hominini and human nuclear skylines, and FUT2/CCR5 haplotype network metrics are compiled in Tables 1 through 4C.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Intraspecies Hominini Coalescence and Pan Sister Benchmarking.** Concentrating 78.1% of sampled OTUs (50 of 64) within modern and archaic Homo while anchoring 14.1% (9 OTUs) across Pan paniscus and all four Pan troglodytes subspecies and 7.8% (5 OTUs) in Gorilla and Pongo resolves Pleistocene human diversity without forfeiting root polarity [9, 10, 11, 12, 13]. Relaxed-clock dating directly illustrates the demographic asymmetry between the two sister genera: crown Pan diversification spans 2.03 Ma [1.68–2.39] across central African forest blocks, ten times older than crown modern Homo sapiens mtDNA coalescence at 0.20 Ma [0.18–0.25] (rooted in southern African L0d and L0k), while archaic Homo lineages extend maternal coalescence back to 0.98 Ma [0.84–1.15] via Sima de los Huesos and Denisovans (ABBA-3 D = +0.5909, Z = 3.92) [9, 10, 12, 13].",
+      "**Pocket-Rim Selection on Archaic-Introgressed TLR1 (PDB 2Z7X) and Interferon STAT2.** Integrating 61-state codon models with PDB 2Z7X structural threading (RMSD = 0.0000 Å, TM = 1.0000, Vina affinity = -4.02 kcal/mol) reveals a precise structural correspondence in TLR1: while Gln316 maintains a rigid 2.57 Å hydrogen bond to the Pam3CSK4 amide carbonyl inside the hydrophobic channel [5], immediately adjacent residue Ser317 (BEB P = 0.9910) and neighboring pocket-rim sites (Gly313, Glu321) plus polymorphic ectodomain site Asn248 (P = 0.8421) show elevated nonsynonymous substitution consistent with pathogen-mediated diversifying selection across the archaic-introgressed TLR6–TLR1–TLR10 locus [6]. Parallel positive selection in STAT2 (LRT = 15.08, p = 0.0005; Pro739 P = 0.9967, Thr193 P = 0.9714) contrasts with strict coding conservation in East Asian introgressed HYAL2 (M0 omega = 0.1962, p = 0.8921), supporting a two-mode model in which archaic introgression acts both through direct ectodomain/transactivation protein tuning (TLR1, STAT2) and cis-regulatory expression shifts (HYAL2) [6, 7, 8].",
+      "**Craniodental Conservation (MMP20) and Multi-Locus Human Polymorphism Networks.** Enamelysin (MMP20) maintains strong catalytic conservation across primates (M0 omega = 0.2656) with localized variation in the C-terminal hemopexin-like domain (Gln393 P = 0.9655), complementing recent 2026 hominin enamel proteome comparisons [15]. Within modern human populations, pairing maternal African L0–L2, global Out-of-Africa M/N/R, and Neanderthal skylines with six diploid nuclear loci (MC1R, FUT2, CCR5, HBB, ABO, ACKR1) and species-delimited FUT2 (FST = 0.5918, 4 clusters) and CCR5 (FST = 0.6176, 8 clusters) coding allelic networks highlights how Holocene pathogen exposure and local adaptation leave sharply divergent site-frequency signatures across immune and surface-receptor genes even inside a young, recently expanded species [12, 19].",
+      "**Study Limitations.** Four methodological boundaries constrain interpretation. First, the 64-OTU supermatrix tracks uniparentally inherited mitochondrial genomes because individually matched phased nuclear whole-genome haplotypes are not uniformly deposited in NCBI nuccore across all 50 ancient and modern Homo isolates; Sima de los Huesos (C:T015) also fell just below the 80% supermatrix completeness gate due to ancient DNA gaps and was retained in the 64-OTU coalescent and ABBA-BABA compartments rather than concatenated ML. Second, eight conspecific skyline cohorts (R2 N = 8, R4 N = 15, R5 N = 13, R6 N = 6, L2 N = 26, L4 N = 8, L5 N = 13, L6 N = 28) remain below the 30-isolate target after strict homogeneity filtering, and non-neutral selection on FUT2, CCR5, HBB, ABO, and ACKR1 departs from strict neutral Kingman coalescent assumptions; for the CCR5 haplotype network, non-coding upstream promoter records and the anomalous human-like Pan submission KP235489.1 (1 SNP from human CDS) were excluded to maintain strictly homologous coding sequences. Third, PDB 2Z7X threading evaluates the soluble chimeric TLR1 ectodomain crystal bound to synthetic Pam3CSK4 rather than full-length membrane-embedded TLR1–TLR2 signaling complexes. Fourth, all conclusions derive strictly from in-silico comparative genomics on public NCBI and RCSB PDB records and represent candidate statistical correlations requiring functional experimental verification."
+    ],
+    "abstract_context": "Resolving intraspecies Hominini diversity across 64 BLAST-isolated OTUs (50 Homo, 9 Pan sisters, 5 Hominidae outgroups), TLR1 (PDB 2Z7X) lipopeptide threading, and multi-locus human polymorphism networks.",
+    "executive_summary_lead": "unites 64 BLAST-isolated unique complete mitogenomes (50 modern and archaic Homo lineages, 9 Pan sister-subspecies isolates, and 5 Gorilla/Pongo rooting outgroups) across 14 COX1-phased partitions (12,100 aligned columns) with crystallographic TLR1 (PDB 2Z7X) threading, four nuclear selection families (TLR1, STAT2, HYAL2, MMP20), 12 conspecific Hominini and human nuclear skylines (N = 256), and species-delimited FUT2/CCR5 allelic networks",
+    "latex_intro": "Intraspecies Hominini phylogenomic diversity synthesis across 64 BLAST-isolated unique OTUs uniting 50 modern and archaic Homo lineages with Pan sister subspecies, TLR1 (PDB 2Z7X) lipopeptide threading, and multi-locus human nuclear polymorphism networks.",
+    "seed_base": 20261241,
+    "abstract_override": "Intraspecies genetic diversity within Homo sapiens and archaic Eurasian hominins contrasts sharply with deeper subspecies divergence in Pan, yet standard interspecies primate trees under-sample within-species lineages while unscreened downloads suffer from clonal duplicates and contaminants. Here we implement a three-tier intraspecies Hominini framework combining BLAST-based unique-OTU isolation with 14-partition COX1-phased mitogenomics across 64 unique OTUs: 50 modern and archaic Homo lineages (78.1%, spanning African L0–L2, L3–L6, Upper Paleolithic, global M/N/R, Neanderthals, Denisovans, and Sima de los Huesos), 9 Pan sister-subspecies isolates (14.1%), and 5 Gorilla and Pongo outgroups (7.8%). Native BLAST auditing confirmed 63/63 completeness-gated OTUs (L = 12,100 aligned columns; zero zero-SNP duplicates; mean COX1 identity = 95.62%). Partitioned-RY3 achieved the top marginal log-likelihood (-29,478.58 nats; RCFV = 0.0004), recovering 100% monophyly across all eight nodes (99.6%–100.0% GENESITE bootstrap) and 8.74 million coalescent quartets (Sima–Denisovan ABBA-3 D = +0.5909, Z = 3.92). Relaxed-clock dating placed Hominini at 5.47 Ma, crown Pan at 2.03 Ma, genus Homo at 0.98 Ma, crown Neanderthals at 0.28 Ma, and crown Homo sapiens at 0.20 Ma [0.18–0.25]. Codon models identified diversifying selection on TLR1 (LRT = 9.98, p = 0.0068; Ser317 P = 0.991 adjacent to the 2.57 Å Gln316–Pam3CSK4 clamp in PDB 2Z7X, RMSD = 0.0000 Å, Vina = -4.02 kcal/mol) and STAT2 (p = 0.0005), purifying constraint on HYAL2 and MMP20, and species-delimited FUT2 (FST = 0.5918) and CCR5 (FST = 0.6176) coding allelic networks."
+  }
+}

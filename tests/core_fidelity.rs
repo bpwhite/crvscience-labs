@@ -624,7 +624,9 @@ fn test_pipelines_7_to_9_and_master_dag_chaining_fidelity() {
         .contains("POLYMORPHIC SEGREGATING SITES ALIGNMENT"));
     assert_eq!(haplo_report.large_dataset_cohort.diversity_metrics.total_sequences_n, 4);
     assert_eq!(haplo_report.large_dataset_cohort.diversity_metrics.unique_haplotypes_h, 4);
-    assert_eq!(haplo_report.large_dataset_cohort.clusters.len(), 3);
+    // All 4 distinct species (Thunnus thynnus, Thunnus obesus, Katsuwonus pelamis, Xiphias gladius)
+    // remain in separate clusters under canonical species-boundary enforcement.
+    assert_eq!(haplo_report.large_dataset_cohort.clusters.len(), 4);
     assert!(haplo_report
         .large_dataset_cohort
         .visualizations

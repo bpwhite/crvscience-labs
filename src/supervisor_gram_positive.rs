@@ -594,6 +594,7 @@ pub(crate) fn gram_positive_stage4_specs() -> (
     let pdb_spec = PdbTemplateSpec {
         pdb_id: "1BU7".to_string(),
         chain_id: "A".to_string(),
+        het_chain_id: None,
         het_resname: "HEM".to_string(),
         het_resseq: 999,
         metal_resname: None,

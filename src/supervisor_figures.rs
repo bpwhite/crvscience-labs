@@ -4455,6 +4455,7 @@ fn render_bemisia_fig5_selection_and_sweep(
         let is_prestin_7lgu = pdb.template_pdb_code.contains("7LGU");
         let is_obp3_4z39 = pdb.template_pdb_code.contains("4Z39");
         let is_p2x4_4dw1 = pdb.template_pdb_code.contains("4DW1");
+        let is_tlr1_2z7x = pdb.template_pdb_code.contains("2Z7X");
         let is_non_heme = !pdb.het_atoms.is_empty() && !pdb.het_atoms.iter().any(|h| h.atom_name == "FE");
         // Domain legend callouts in Upper Viewport corners
         if is_col4_1li1 {
@@ -4492,6 +4493,11 @@ fn render_bemisia_fig5_selection_and_sweep(
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Left/Right Flipper Domains</text>"##);
             svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● TM1–TM2 Pore Vestibule</text>"##);
             svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Orthosteric ATP Cleft (Arg298 / Lys316)</text>"##);
+        } else if is_tlr1_2z7x {
+            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● LRR1–LRR6 N-Terminal Solenoid</text>"##);
+            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● LRR9–LRR12 Central Horseshoe (N248)</text>"##);
+            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Lipid-Channel Rim (Phe312 / Ser317 ω₂)</text>"##);
+            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Gln316–PLM Amide-Lipid Clamp</text>"##);
         } else if is_universal_ae || is_non_heme {
             svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● P-Loop / Switch I (Thr24 Mg²⁺)</text>"##);
             svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● C-Term / Switch Core</text>"##);
@@ -4526,6 +4532,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Glycerol Ligand (GOL A 201, 6 Atoms) &amp; Thr7/Thr27–Oγ1 Anchor</text>"##);
             } else if is_p2x4_4dw1 {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound ATP Agonist (ATP A 508, 31 Atoms) &amp; Arg298–O2G Salt Bridge</text>"##);
+            } else if is_tlr1_2z7x {
+                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Pam3CSK4 Lipid (PLM C 101, 17 Atoms) &amp; Gln316–NE2 Clamp</text>"##);
             } else {
                 svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site GDP (28 Atoms) + Mg²⁺ A 221 &amp; Thr24–Oγ1 Bond</text>"##);
             }
@@ -4600,6 +4608,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     "6-Cysteine OBP3 Hydrophobic (E)-β-Farnesene Cavity &amp; Thr7/Thr27 Rim"
                 } else if is_p2x4_4dw1 {
                     "P2X4 Orthosteric ATP Cleft (Arg298 / Lys316 / Asn296) &amp; Pore-Gating Vestibule"
+                } else if is_tlr1_2z7x {
+                    "TLR1 Hydrophobic Channel (Phe312 / Gln316 / Ser317 / Phe323) &amp; TLR2 Interface"
                 } else {
                     "P-Loop Walker A (GDGGTGKT) &amp; Switch II (DTAGQE)"
                 }
@@ -4723,7 +4733,7 @@ fn render_bemisia_fig5_selection_and_sweep(
                     mx, my, rad, mx, my + 2.3, metal_lbl
                 ));
             }
-            if (is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19 || is_prestin_7lgu || is_obp3_4z39 || is_p2x4_4dw1) && thr24_pill_info.is_none() {
+            if (is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19 || is_prestin_7lgu || is_obp3_4z39 || is_p2x4_4dw1 || is_tlr1_2z7x) && thr24_pill_info.is_none() {
                 if let Some((sgx, sgy, sgz, cys_num, nz_dist)) = pdb.proximal_cys_sg {
                     let og_raw = proj_lig(sgx, sgy, sgz);
                     let ox = og_raw.0.clamp(1136.0, 1290.0);
@@ -4734,6 +4744,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     ));
                     let atom_lbl = if is_p2x4_4dw1 {
                         "NH2"
+                    } else if is_tlr1_2z7x {
+                        "NE2"
                     } else if is_prestin_7lgu || is_obp3_4z39 {
                         "Oγ"
                     } else if is_pipt_4j05 {
@@ -4780,6 +4792,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                     format!("Thr27 (ORF {}) Oγ1–GOL = {:.2} Å", cys_num, mg_dist)
                 } else if is_p2x4_4dw1 {
                     format!("Arg298 (ORF {}) NH2–ATP = {:.2} Å", cys_num, mg_dist)
+                } else if is_tlr1_2z7x {
+                    format!("Gln316 (ORF {}) NE2–PLM = {:.2} Å", cys_num, mg_dist)
                 } else {
                     format!("Thr24 (ORF {}) Oγ1–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
                 };
@@ -4804,6 +4818,8 @@ fn render_bemisia_fig5_selection_and_sweep(
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Glycerol C1–C3  ● Hydroxyl O1–O3  ● Thr27 Oγ1 H-Bond  ● 6-Cys Hydrophobic Funnel</text>"##);
             } else if is_p2x4_4dw1 {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● ATP Triphosphate P  ● Ribose/Phosphate O⁻  ● Adenine N  ● Arg298 NH2 Salt Bridge</text>"##);
+            } else if is_tlr1_2z7x {
+                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Palmitoyl Acyl C1–C16  ● Ester/Amide O2  ● Gln316 NE2 H-Bond  ● TLR1 Lipid Channel</text>"##);
             } else {
                 svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺  ● α/β-PO₄ P  ● Guanine N  ● Phosphate/Ribose O⁻  ● Thr24 Oγ1</text>"##);
             }
@@ -5012,6 +5028,8 @@ fn render_bemisia_fig5_selection_and_sweep(
             (pdb.template_pdb_code.split(" (").next().unwrap_or("4Z39 Chain A"), "GOL")
         } else if is_p2x4_4dw1 {
             (pdb.template_pdb_code.split(" (").next().unwrap_or("4DW1 Chain A"), "ATP")
+        } else if is_tlr1_2z7x {
+            (pdb.template_pdb_code.split(" (").next().unwrap_or("2Z7X Chain B"), "PLM")
         } else if is_non_heme {
             (pdb.template_pdb_code.split(" (").next().unwrap_or("1BYU_A"), "GDP/MG")
         } else if is_bacterial {
@@ -5040,6 +5058,7 @@ fn render_bemisia_fig5_selection_and_sweep(
             Some(p) if is_prestin_7lgu => format!(" | Ser398 Oγ–Cl⁻ = {:.2} Å", p.4),
             Some(p) if is_obp3_4z39 => format!(" | Thr27 Oγ1–GOL = {:.2} Å", p.4),
             Some(p) if is_p2x4_4dw1 => format!(" | Arg298 NH2–ATP = {:.2} Å", p.4),
+            Some(p) if is_tlr1_2z7x => format!(" | Gln316 NE2–PLM = {:.2} Å", p.4),
             Some(p) if is_non_heme => format!(" | Mg²⁺–Oγ1 = {:.2} Å", p.4),
             Some(p) => format!(" | Fe–Sγ = {:.2} Å", p.4),
             None => String::new(),

@@ -1996,27 +1996,34 @@ pub fn compute_empirical_pocket_and_vina(
         ((round4(lig_c[0]), round4(lig_c[1]), round4(lig_c[2])), 0.0, round4(rad))
     };
 
-    // 3. True Kabsch Superposition & TM-score against alternate crystallographic chain if present
+    // 3. True Kabsch Superposition & TM-score against alternate homomeric crystallographic chain if present
     let mut kabsch_rmsd = 0.0_f64;
     let mut tm_score = 1.0_f64;
     if let Some(pdb_raw) = raw_pdb_text {
-        let mut chain_b_map: HashMap<usize, [f64; 3]> = HashMap::new();
+        let mut primary_res3: HashMap<usize, String> = HashMap::new();
+        let mut chain_b_map: HashMap<usize, ([f64; 3], String)> = HashMap::new();
         let mut alt_chain: Option<char> = None;
         for line in pdb_raw.lines() {
             let lb = line.as_bytes();
             if lb.len() >= 54 && lb.starts_with(b"ATOM  ") {
                 let ch = lb[21] as char;
-                if ch != primary_chain && ch != ' ' {
+                if crate::prng_util::pdb_col_str(lb, 12, 16).trim() != "CA" {
+                    continue;
+                }
+                let res3 = crate::prng_util::pdb_col_str(lb, 17, 20).trim().to_string();
+                let Ok(rs) = crate::prng_util::pdb_col_str(lb, 22, 26).trim().parse::<usize>() else { continue };
+                if ch == primary_chain {
+                    primary_res3.entry(rs).or_insert(res3);
+                } else if ch != ' ' {
                     let chosen = *alt_chain.get_or_insert(ch);
-                    if ch == chosen && crate::prng_util::pdb_col_str(lb, 12, 16).trim() == "CA" {
-                        if let (Ok(rs), Ok(x), Ok(y), Ok(z)) = (
-                            crate::prng_util::pdb_col_str(lb, 22, 26).trim().parse::<usize>(),
+                    if ch == chosen {
+                        if let (Ok(x), Ok(y), Ok(z)) = (
                             crate::prng_util::pdb_col_str(lb, 30, 38).trim().parse::<f64>(),
                             crate::prng_util::pdb_col_str(lb, 38, 46).trim().parse::<f64>(),
                             crate::prng_util::pdb_col_str(lb, 46, 54).trim().parse::<f64>(),
                         ) {
                             if x.is_finite() && y.is_finite() && z.is_finite() {
-                                chain_b_map.entry(rs).or_insert([x, y, z]);
+                                chain_b_map.entry(rs).or_insert(([x, y, z], res3));
                             }
                         }
                     }
@@ -2025,13 +2032,18 @@ pub fn compute_empirical_pocket_and_vina(
         }
         let mut p_pts = Vec::new();
         let mut q_pts = Vec::new();
+        let mut identical_res = 0usize;
         for &(rs, ax, ay, az) in chain_a_cas {
-            if let Some(&b_xyz) = chain_b_map.get(&rs) {
+            if let Some((b_xyz, b_res3)) = chain_b_map.get(&rs) {
                 p_pts.push([ax, ay, az]);
-                q_pts.push(b_xyz);
+                q_pts.push(*b_xyz);
+                if primary_res3.get(&rs).map(|r| r == b_res3).unwrap_or(false) {
+                    identical_res += 1;
+                }
             }
         }
-        if p_pts.len() >= 30 {
+        let is_homomeric_copy = p_pts.len() >= 30 && (identical_res as f64 / p_pts.len() as f64) >= 0.80;
+        if is_homomeric_copy {
             let (_, r, tm, _) = kabsch_superpose_and_tm_native(&p_pts, &q_pts, true);
             kabsch_rmsd = round4(r);
             tm_score = round4(tm);
@@ -2066,6 +2078,19 @@ pub fn analyze_pdb_file_empirically(
     if lig.is_empty() && ligand_res_seq.is_some() {
         let (_, lig_any) = parse_pdb_receptor_and_ligand(pdb_path, chain_id, ligand_id, None)?;
         lig = lig_any;
+    }
+    if lig.is_empty() {
+        for alt_ch in ['C', 'A', 'B', 'D', 'E'] {
+            if alt_ch == chain_id {
+                continue;
+            }
+            if let Ok((_, lig_x)) = parse_pdb_receptor_and_ligand(pdb_path, alt_ch, ligand_id, ligand_res_seq) {
+                if !lig_x.is_empty() {
+                    lig = lig_x;
+                    break;
+                }
+            }
+        }
     }
     let raw = std::fs::read_to_string(pdb_path).ok();
     Ok(compute_empirical_pocket_and_vina(

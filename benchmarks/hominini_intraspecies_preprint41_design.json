@@ -1,0 +1,161 @@
+{
+  "benchmark_id": "hominini-intraspecies-preprint41-design-v1",
+  "title": "Intraspecies Hominini Diversity Across 64 BLAST*-Isolated OTUs: 14-Partition Full Mitogenome Phylogenomics, TLR1 (PDB 2Z7X) Lipopeptide Threading, and Multi-Locus Human Polymorphism Networks",
+  "fixed_before_first_run": "2026-12-17",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context Intraspecies validation sweep at PREPRINT-41 dimensions (64 unique BLAST*-isolated OTUs: 50 target Homo lineages [78.1%: deep African L0-L2, East African L3-L6, ancient Upper Paleolithic, global M/N/R, Late/Early Neanderthals, Denisovans, and Sima de los Huesos] + 9 Pan subspecies sisters [14.1%] + 5 Gorilla/Pongo rooting outgroups [7.8%] x 14 full COX1-phased mitochondrial partitions under Vertebrate Code 2 + 4 nuclear adaptive-introgression/enamel families [TLR1 PDB 2Z7X, STAT2, HYAL2, MMP20] + 12 conspecific skylines [6 mtDNA + 6 human nuclear loci] + dense FUT2/CCR5 focal-gene haplotype networks) scored against established Hominidae and Hominini clades (VAL-SET-080).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-41",
+    "species": 64,
+    "loci": 14
+  },
+  "sources": [
+    {
+      "key": "Jin2007",
+      "citation": "Jin et al. (2007) Cell 130(6): 1071-1082 (PDB 2Z7X Human TLR1-TLR2-Pam3CSK4)",
+      "doi": "10.1016/j.cell.2007.09.008"
+    },
+    {
+      "key": "Dannemann2016",
+      "citation": "Dannemann et al. (2016) AJHG 98(1): 22-33 (Archaic TLR6-TLR1-TLR10 introgression)",
+      "doi": "10.1016/j.ajhg.2015.11.015"
+    },
+    {
+      "key": "Mendez2012",
+      "citation": "Mendez et al. (2012) AJHG 91(2): 265-274 (Denisovan STAT2 introgression in Melanesia)",
+      "doi": "10.1016/j.ajhg.2012.06.015"
+    },
+    {
+      "key": "Ding2014",
+      "citation": "Ding et al. (2014) MBE 31(3): 683-695 (Neanderthal HYAL2 introgression in East Asia)",
+      "doi": "10.1093/molbev/mst260"
+    },
+    {
+      "key": "Meyer2014",
+      "citation": "Meyer et al. (2014) Nature 505: 403-406 (Sima de los Huesos mitogenome)",
+      "doi": "10.1038/nature12788"
+    },
+    {
+      "key": "Posth2017",
+      "citation": "Posth et al. (2017) Nature Communications 8: 16046 (Hohlenstein-Stadel deep Neanderthal mtDNA)",
+      "doi": "10.1038/ncomms16046"
+    },
+    {
+      "key": "Fu2026",
+      "citation": "Fu et al. (2026) Nature (Chinese Homo erectus enamel proteome & Denisovan links)",
+      "doi": "10.1038/s41586-026-10478-8"
+    },
+    {
+      "key": "Rito2013",
+      "citation": "Rito et al. (2013) PLoS ONE 8(11): e80031 (First modern human dispersals across Africa L0)",
+      "doi": "10.1371/journal.pone.0080031"
+    }
+  ],
+  "taxon_group": "Hominidae",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND3",
+    "ND4",
+    "ND4L",
+    "ND5",
+    "ND6",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": ["Ponginae", "Gorillini"],
+    "Sector_B": ["Pan"],
+    "Sector_C": ["Archaic_Homo", "Denisovan", "Neanderthal_Early"],
+    "Sector_D": ["Neanderthal_Late"],
+    "Sector_E": ["Hsap_African_L0", "Hsap_African_L1", "Hsap_African_L2"],
+    "Sector_F": ["Hsap_African_L3", "Hsap_African_L4", "Hsap_African_L5L6", "Hsap_Ancient_UP"],
+    "Sector_G": ["Hsap_Global_R", "Hsap_Global_M", "Hsap_Global_Oceania", "Hsap_Global_N", "Hsap_Global_D", "Hsap_Global_B", "Hsap_Global_A", "Hsap_Global_C", "Hsap_Global_Q", "Hsap_Global_J"]
+  },
+  "species_per_family": {
+    "Ponginae": 3,
+    "Gorillini": 2,
+    "Pan": 9,
+    "Archaic_Homo": 1,
+    "Denisovan": 5,
+    "Neanderthal_Early": 4,
+    "Neanderthal_Late": 8,
+    "Hsap_African_L0": 6,
+    "Hsap_African_L1": 2,
+    "Hsap_African_L2": 4,
+    "Hsap_African_L3": 3,
+    "Hsap_African_L4": 1,
+    "Hsap_African_L5L6": 2,
+    "Hsap_Ancient_UP": 4,
+    "Hsap_Global_R": 1,
+    "Hsap_Global_M": 1,
+    "Hsap_Global_Oceania": 1,
+    "Hsap_Global_N": 1,
+    "Hsap_Global_D": 1,
+    "Hsap_Global_B": 1,
+    "Hsap_Global_A": 1,
+    "Hsap_Global_C": 1,
+    "Hsap_Global_Q": 1,
+    "Hsap_Global_J": 1
+  },
+  "scored_clades": [
+    {
+      "id": "ponginae",
+      "name": "Subfamily Ponginae Outgroup (Pongo [A_T001..003])",
+      "families": ["Ponginae"]
+    },
+    {
+      "id": "homininae",
+      "name": "Subfamily Homininae (Gorilla + Pan + Homo [A_T004..G_T064])",
+      "families": ["Gorillini", "Pan", "Archaic_Homo", "Denisovan", "Neanderthal_Early", "Neanderthal_Late", "Hsap_African_L0", "Hsap_African_L1", "Hsap_African_L2", "Hsap_African_L3", "Hsap_African_L4", "Hsap_African_L5L6", "Hsap_Ancient_UP", "Hsap_Global_R", "Hsap_Global_M", "Hsap_Global_Oceania", "Hsap_Global_N", "Hsap_Global_D", "Hsap_Global_B", "Hsap_Global_A", "Hsap_Global_C", "Hsap_Global_Q", "Hsap_Global_J"]
+    },
+    {
+      "id": "hominini",
+      "name": "Tribe Hominini (Pan + Genus Homo [B]-[G])",
+      "families": ["Pan", "Archaic_Homo", "Denisovan", "Neanderthal_Early", "Neanderthal_Late", "Hsap_African_L0", "Hsap_African_L1", "Hsap_African_L2", "Hsap_African_L3", "Hsap_African_L4", "Hsap_African_L5L6", "Hsap_Ancient_UP", "Hsap_Global_R", "Hsap_Global_M", "Hsap_Global_Oceania", "Hsap_Global_N", "Hsap_Global_D", "Hsap_Global_B", "Hsap_Global_A", "Hsap_Global_C", "Hsap_Global_Q", "Hsap_Global_J"]
+    },
+    {
+      "id": "pan_sisters",
+      "name": "Genus Pan Sister Clade (P. paniscus + 4 P. troglodytes Subspecies [B])",
+      "families": ["Pan"]
+    },
+    {
+      "id": "genus_homo",
+      "name": "Genus Homo mtDNA Crown (Sima + Denisovan + Neanderthal + H. sapiens [C]-[G])",
+      "families": ["Archaic_Homo", "Denisovan", "Neanderthal_Early", "Neanderthal_Late", "Hsap_African_L0", "Hsap_African_L1", "Hsap_African_L2", "Hsap_African_L3", "Hsap_African_L4", "Hsap_African_L5L6", "Hsap_Ancient_UP", "Hsap_Global_R", "Hsap_Global_M", "Hsap_Global_Oceania", "Hsap_Global_N", "Hsap_Global_D", "Hsap_Global_B", "Hsap_Global_A", "Hsap_Global_C", "Hsap_Global_Q", "Hsap_Global_J"]
+    },
+    {
+      "id": "neanderthal_hsap",
+      "name": "Neanderthal + Modern Homo sapiens mtDNA Sister Clade",
+      "families": ["Neanderthal_Early", "Neanderthal_Late", "Hsap_African_L0", "Hsap_African_L1", "Hsap_African_L2", "Hsap_African_L3", "Hsap_African_L4", "Hsap_African_L5L6", "Hsap_Ancient_UP", "Hsap_Global_R", "Hsap_Global_M", "Hsap_Global_Oceania", "Hsap_Global_N", "Hsap_Global_D", "Hsap_Global_B", "Hsap_Global_A", "Hsap_Global_C", "Hsap_Global_Q", "Hsap_Global_J"]
+    },
+    {
+      "id": "neanderthal_crown",
+      "name": "Crown Eurasian Homo neanderthalensis mtDNA ([C_T021..D_T032])",
+      "families": ["Neanderthal_Early", "Neanderthal_Late"]
+    },
+    {
+      "id": "homo_sapiens_crown",
+      "name": "Crown Modern Homo sapiens mtDNA (L0-L6, Ancient UP & Global M/N/R [E]-[G])",
+      "families": ["Hsap_African_L0", "Hsap_African_L1", "Hsap_African_L2", "Hsap_African_L3", "Hsap_African_L4", "Hsap_African_L5L6", "Hsap_Ancient_UP", "Hsap_Global_R", "Hsap_Global_M", "Hsap_Global_Oceania", "Hsap_Global_N", "Hsap_Global_D", "Hsap_Global_B", "Hsap_Global_A", "Hsap_Global_C", "Hsap_Global_Q", "Hsap_Global_J"]
+    }
+  ],
+  "report_only_clades": [
+    {
+      "id": "denisova_sima",
+      "name": "Denisovan + Sima de los Huesos Basal Homo mtDNA Clade",
+      "families": ["Archaic_Homo", "Denisovan"]
+    },
+    {
+      "id": "gorillini",
+      "name": "Tribe Gorillini Outgroup (Gorilla gorilla & G. beringei)",
+      "families": ["Gorillini"]
+    }
+  ]
+}

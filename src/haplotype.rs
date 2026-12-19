@@ -21,6 +21,10 @@ use std::time::Instant;
 /// and adaptive coarse-graining + SVG/DOT/JSON network rendering is engaged as primary view.
 pub const ASCII_DETAILED_HAPLOTYPE_LIMIT: usize = 30;
 
+/// Default number of Felsenstein nonparametric site-resampling bootstrap replicates for
+/// haplotype cluster and node recovery support.
+pub const HAPLOTYPE_BOOTSTRAP_REPLICATES: usize = 200;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SegregatingMutation {
     pub alignment_pos_1based: usize,
@@ -40,6 +44,8 @@ pub struct HaplotypeNode {
     pub member_accessions: Vec<String>,
     pub mutations_from_modal_ref: Vec<SegregatingMutation>,
     pub is_cluster_hub: bool,
+    #[serde(default)]
+    pub bootstrap_support_pct: f64,
     pub sequence: String,
 }
 
@@ -68,6 +74,8 @@ pub struct HaplotypeClusterGroup {
     pub dominant_population: String,
     #[serde(default)]
     pub dominant_species: String,
+    #[serde(default)]
+    pub bootstrap_support_pct: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +115,8 @@ pub struct HaplotypeClusterCohortReport {
     pub cohort_id: String,
     pub cohort_title: String,
     pub max_cluster_step_threshold: usize,
+    #[serde(default)]
+    pub bootstrap_replicates: usize,
     pub diversity_metrics: PopulationDiversityMetrics,
     pub clusters: Vec<HaplotypeClusterGroup>,
     pub haplotypes: Vec<HaplotypeNode>,
@@ -123,6 +133,226 @@ pub struct HaplotypePipelineReport {
     pub small_dataset_cohort: HaplotypeClusterCohortReport,
     pub large_dataset_cohort: HaplotypeClusterCohortReport,
     pub emergent_synthesis: Vec<String>,
+}
+
+/// Compute Felsenstein nonparametric site-resampling bootstrap support (`B` replicates)
+/// for haplotype clusters and individual haplotype nodes under canonical-species-guarded
+/// connected-components clustering.
+#[allow(clippy::too_many_arguments)]
+fn compute_haplotype_cluster_bootstrap(
+    cohort_id: &str,
+    haplotypes: &mut [HaplotypeNode],
+    clusters: &mut [HaplotypeClusterGroup],
+    cluster_assignments: &[usize],
+    hap_dom_species: &[String],
+    max_cluster_step_threshold: usize,
+    align_len: usize,
+    n_reps: usize,
+) {
+    let h_count = haplotypes.len();
+    if h_count == 0 || clusters.is_empty() {
+        return;
+    }
+    if align_len == 0 || n_reps == 0 {
+        for cl in clusters.iter_mut() {
+            cl.bootstrap_support_pct = 100.0;
+        }
+        for hap in haplotypes.iter_mut() {
+            hap.bootstrap_support_pct = 100.0;
+        }
+        return;
+    }
+
+    // Identify polymorphic columns across unique haplotypes for fast exact multinomial resampling
+    let seq_bytes: Vec<&[u8]> = haplotypes.iter().map(|h| h.sequence.as_bytes()).collect();
+    let mut var_cols: Vec<usize> = Vec::new();
+    let mut col_to_var: Vec<Option<usize>> = vec![None; align_len];
+    for c in 0..align_len {
+        let mut first_base = 0u8;
+        let mut is_var = false;
+        for sb in &seq_bytes {
+            if c >= sb.len() {
+                continue;
+            }
+            let b = sb[c].to_ascii_uppercase();
+            if matches!(b, b'A' | b'C' | b'G' | b'T') {
+                if first_base == 0 {
+                    first_base = b;
+                } else if b != first_base {
+                    is_var = true;
+                    break;
+                }
+            }
+        }
+        if is_var {
+            col_to_var[c] = Some(var_cols.len());
+            var_cols.push(c);
+        }
+    }
+
+    let n_var = var_cols.len();
+    if n_var == 0 {
+        for cl in clusters.iter_mut() {
+            cl.bootstrap_support_pct = 100.0;
+        }
+        for hap in haplotypes.iter_mut() {
+            hap.bootstrap_support_pct = 100.0;
+        }
+        return;
+    }
+
+    // Precompute differing variable-site indices for every upper-triangular pair (i < j)
+    let mut pair_diff_vars: Vec<Vec<usize>> = vec![Vec::new(); h_count * h_count];
+    for i in 0..h_count {
+        for j in (i + 1)..h_count {
+            let mut diffs = Vec::new();
+            for (vi, &col) in var_cols.iter().enumerate() {
+                if col < seq_bytes[i].len() && col < seq_bytes[j].len() {
+                    let a = seq_bytes[i][col].to_ascii_uppercase();
+                    let b = seq_bytes[j][col].to_ascii_uppercase();
+                    if matches!(a, b'A' | b'C' | b'G' | b'T')
+                        && matches!(b, b'A' | b'C' | b'G' | b'T')
+                        && a != b
+                    {
+                        diffs.push(vi);
+                    }
+                }
+            }
+            pair_diff_vars[i * h_count + j] = diffs;
+        }
+    }
+
+    // Precompute canonical-species compatibility matrix
+    let sp_compat = |u: usize, v: usize| -> bool {
+        let su = &hap_dom_species[u];
+        let sv = &hap_dom_species[v];
+        su.is_empty() || sv.is_empty() || su == sv
+    };
+
+    // Precompute observed cluster member lists & hub indices
+    let c_count = clusters.len();
+    let mut obs_members: Vec<Vec<usize>> = vec![Vec::new(); c_count];
+    let mut obs_hub: Vec<usize> = vec![0usize; c_count];
+    let mut has_hub: Vec<bool> = vec![false; c_count];
+    for (idx, &cid) in cluster_assignments.iter().enumerate() {
+        if cid < c_count {
+            if !has_hub[cid] && haplotypes[idx].is_cluster_hub {
+                obs_hub[cid] = idx;
+                has_hub[cid] = true;
+            }
+            obs_members[cid].push(idx);
+        }
+    }
+    for cid in 0..c_count {
+        if !has_hub[cid] && !obs_members[cid].is_empty() {
+            obs_hub[cid] = obs_members[cid][0];
+        }
+    }
+
+    // Deterministic cohort-seeded PRNG via shared splitmix64 + DeterministicLcg64
+    let mut seed_hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in cohort_id.as_bytes() {
+        seed_hash ^= b as u64;
+        seed_hash = seed_hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    seed_hash ^= ((h_count as u64) << 32) ^ (align_len as u64);
+    let mut rng = crate::prng_util::DeterministicLcg64::new(crate::prng_util::splitmix64(seed_hash));
+
+    let mut cluster_hits = vec![0usize; c_count];
+    let mut node_hits = vec![0usize; h_count];
+    let mut weights = vec![0usize; n_var];
+    let mut boot_comp = vec![usize::MAX; h_count];
+    let mut boot_comp_sizes: Vec<usize> = Vec::with_capacity(c_count * 2);
+    let mut queue: Vec<usize> = Vec::with_capacity(h_count);
+
+    for _rep in 0..n_reps {
+        // 1. Exact Felsenstein multinomial column resample over all `align_len` columns
+        weights.fill(0);
+        for _ in 0..align_len {
+            let col = rng.gen_range_usize(align_len);
+            if let Some(vi) = col_to_var[col] {
+                weights[vi] += 1;
+            }
+        }
+
+        // 2. Canonical-species-guarded connected-components clustering on bootstrapped distances
+        boot_comp.fill(usize::MAX);
+        boot_comp_sizes.clear();
+        for start in 0..h_count {
+            if boot_comp[start] != usize::MAX {
+                continue;
+            }
+            let comp_id = boot_comp_sizes.len();
+            let mut sz = 0usize;
+            boot_comp[start] = comp_id;
+            queue.clear();
+            queue.push(start);
+            while let Some(curr) = queue.pop() {
+                sz += 1;
+                for next in 0..h_count {
+                    if boot_comp[next] != usize::MAX || !sp_compat(curr, next) {
+                        continue;
+                    }
+                    let (a, b) = if curr < next { (curr, next) } else { (next, curr) };
+                    let mut d_boot = 0usize;
+                    let mut exceeded = false;
+                    for &vi in &pair_diff_vars[a * h_count + b] {
+                        d_boot += weights[vi];
+                        if d_boot > max_cluster_step_threshold {
+                            exceeded = true;
+                            break;
+                        }
+                    }
+                    if !exceeded {
+                        boot_comp[next] = comp_id;
+                        queue.push(next);
+                    }
+                }
+            }
+            boot_comp_sizes.push(sz);
+        }
+
+        // 3. Score recovery of each observed cluster & haplotype node
+        for c_idx in 0..c_count {
+            let members = &obs_members[c_idx];
+            if members.is_empty() {
+                continue;
+            }
+            let hub = obs_hub[c_idx];
+            let hub_bc = boot_comp[hub];
+            let mut retained = 0usize;
+            for &m in members {
+                if boot_comp[m] == hub_bc {
+                    retained += 1;
+                }
+            }
+            let no_foreign_merge = boot_comp_sizes[hub_bc] == retained;
+            if members.len() == 1 {
+                if no_foreign_merge {
+                    cluster_hits[c_idx] += 1;
+                    node_hits[hub] += 1;
+                }
+            } else {
+                if no_foreign_merge && retained * 2 >= members.len() {
+                    cluster_hits[c_idx] += 1;
+                    node_hits[hub] += 1;
+                }
+                for &m in members {
+                    if m != hub && no_foreign_merge && boot_comp[m] == hub_bc {
+                        node_hits[m] += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    let denom = n_reps as f64;
+    for (c_idx, cl) in clusters.iter_mut().enumerate() {
+        cl.bootstrap_support_pct = round4((cluster_hits[c_idx] as f64 / denom) * 100.0);
+    }
+    for (i, hap) in haplotypes.iter_mut().enumerate() {
+        hap.bootstrap_support_pct = round4((node_hits[i] as f64 / denom) * 100.0);
+    }
 }
 
 /// Normalize a raw organism/taxon string into a lowercase canonical species key
@@ -371,6 +601,7 @@ fn analyze_haplotype_clusters_from_aligned(
                 member_accessions: accessions,
                 mutations_from_modal_ref: muts,
                 is_cluster_hub: false,
+                bootstrap_support_pct: 0.0,
                 sequence: seq_str.clone(),
             }
         })
@@ -403,6 +634,25 @@ fn analyze_haplotype_clusters_from_aligned(
     }
 
     // 5. Connected-components Haplotype Clustering at `max_cluster_step_threshold`
+    // Determine each haplotype's canonical dominant species so distinct species never fuse into
+    // the same dashed cluster hull even on conserved genes separated by <= max_cluster_step_threshold SNPs.
+    let hap_dom_species: Vec<String> = (0..h_count)
+        .map(|idx| {
+            let mut sp_cnt: BTreeMap<String, usize> = BTreeMap::new();
+            for &m_idx in &seq_groups[idx].1 {
+                let sp_k = canonical_species_key(&aligned[m_idx].taxon);
+                if !sp_k.is_empty() {
+                    *sp_cnt.entry(sp_k).or_insert(0) += 1;
+                }
+            }
+            sp_cnt
+                .into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+                .map(|(k, _)| k)
+                .unwrap_or_else(|| canonical_species_key(&haplotypes[idx].primary_taxon))
+        })
+        .collect();
+
     let mut visited = vec![false; h_count];
     let mut cluster_assignments = vec![0usize; h_count];
     let mut clusters = Vec::new();
@@ -422,7 +672,14 @@ fn analyze_haplotype_clusters_from_aligned(
             comp.push(curr);
             cluster_assignments[curr] = cluster_num - 1;
             for next in 0..h_count {
-                if !visited[next] && step_matrix[curr][next] <= max_cluster_step_threshold {
+                let sp_curr = &hap_dom_species[curr];
+                let sp_next = &hap_dom_species[next];
+                let compatible_species =
+                    sp_curr.is_empty() || sp_next.is_empty() || sp_curr == sp_next;
+                if !visited[next]
+                    && compatible_species
+                    && step_matrix[curr][next] <= max_cluster_step_threshold
+                {
                     visited[next] = true;
                     queue.push(next);
                 }
@@ -502,8 +759,21 @@ fn analyze_haplotype_clusters_from_aligned(
             },
             dominant_population: dominant_pop,
             dominant_species,
+            bootstrap_support_pct: 0.0,
         });
     }
+
+    // 5b. Nonparametric site-resampling bootstrap (B = 200) for cluster & node recovery support
+    compute_haplotype_cluster_bootstrap(
+        cohort_id,
+        &mut haplotypes,
+        &mut clusters,
+        &cluster_assignments,
+        &hap_dom_species,
+        max_cluster_step_threshold,
+        align_len,
+        HAPLOTYPE_BOOTSTRAP_REPLICATES,
+    );
 
     // 6. Construct Minimum Spanning Network (Prim's MST + TCS single-step reticulation loops)
     let mut msn_edges = Vec::new();
@@ -779,6 +1049,7 @@ fn analyze_haplotype_clusters_from_aligned(
         cohort_id: cohort_id.to_string(),
         cohort_title: cohort_title.to_string(),
         max_cluster_step_threshold,
+        bootstrap_replicates: HAPLOTYPE_BOOTSTRAP_REPLICATES,
         diversity_metrics,
         clusters,
         haplotypes,
@@ -850,12 +1121,13 @@ fn build_adaptive_visualizations(
         let hub_bar = "█".repeat(hub.sample_count.clamp(1, 16));
 
         ascii_net.push_str(&format!(
-            "╔══ {} : {} [n = {} samples | {} haplotypes | max radius = {} SNPs] ══╗\n",
+            "╔══ {} : {} [n = {} samples | {} haplotypes | max radius = {} SNPs | Boot = {:.0}%] ══╗\n",
             cl.cluster_id,
             cl.cluster_label,
             cl.total_samples,
             cl.unique_haplotypes,
-            cl.max_internal_step_radius
+            cl.max_internal_step_radius,
+            cl.bootstrap_support_pct
         ));
         ascii_net.push_str(&format!(
             "║  ★ HUB ({})  {:16}  n={:<2} ({:>5.1}%)  Taxon: {} [{}]\n",
@@ -1080,10 +1352,11 @@ fn build_adaptive_visualizations(
         let color = palette[(c_num - 1) % palette.len()];
         let width = 0.35 + (hap.sample_count as f64).sqrt() * 0.18;
         dot.push_str(&format!(
-            "  \"{}\" [label=\"{}\\n(n={})\", width={:.2}, fillcolor=\"{}\", penwidth={}];\n",
+            "  \"{}\" [label=\"{}\\n(n={} | {:.0}%)\", width={:.2}, fillcolor=\"{}\", penwidth={}];\n",
             hap.haplotype_id,
             hap.haplotype_id,
             hap.sample_count,
+            hap.bootstrap_support_pct,
             width,
             color,
             if hap.is_cluster_hub { "2.5" } else { "1.2" }
@@ -2161,17 +2434,25 @@ fn render_standalone_svg_haplotype_network(
     } else {
         ""
     };
+    let has_boot_support = clusters.iter().any(|c| c.bootstrap_support_pct > 0.0)
+        || haplotypes.iter().any(|h| h.bootstrap_support_pct > 0.0);
+    let boot_subtitle = if has_boot_support {
+        format!(" • Node % = cluster bootstrap (B={})", HAPLOTYPE_BOOTSTRAP_REPLICATES)
+    } else {
+        String::new()
+    };
     let mut svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {:.0} {:.0}\" width=\"100%\" style=\"max-width:1080px;background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;\">\n\
          <rect x=\"0\" y=\"0\" width=\"{:.0}\" height=\"{:.0}\" fill=\"#ffffff\"/>\n\
          <text x=\"200\" y=\"26\" fill=\"#0f172a\" font-size=\"13.5\" font-weight=\"700\">{}</text>\n\
-         <text x=\"200\" y=\"43\" fill=\"#475569\" font-size=\"10\">TCS / Minimum Spanning Haplotype Network • Pie area ∝ sample size (n) • Dots = inferred mutational steps • Dashed hulls = clusters{}</text>\n",
+         <text x=\"200\" y=\"43\" fill=\"#475569\" font-size=\"9.5\">TCS / Minimum Spanning Network • Pie ∝ n • Dots = steps • Dashed hulls = clusters{}{}</text>\n",
         width,
         height,
         width,
         height,
         xml_escape_haplo(title),
-        boundary_subtitle
+        boundary_subtitle,
+        boot_subtitle
     );
 
     // 5. Render padded convex-hull polygons per multi-haplotype cluster (`I, II, III...`)
@@ -2224,7 +2505,11 @@ fn render_standalone_svg_haplotype_network(
             drawn_hull_num += 1;
             let rom = roman_numeral(drawn_hull_num);
             let dom = cl.dominant_population.chars().take(26).collect::<String>();
-            let line1 = format!("Cluster {}", rom);
+            let line1 = if cl.bootstrap_support_pct > 0.0 {
+                format!("Cluster {} ({:.0}%)", rom, cl.bootstrap_support_pct)
+            } else {
+                format!("Cluster {}", rom)
+            };
             let line2 = format!("({})", dom);
             let hw1 = (line1.chars().count() as f64) * 2.80 + 4.0;
             let hw2 = (line2.chars().count() as f64) * 2.35 + 4.0;
@@ -2678,15 +2963,49 @@ fn render_standalone_svg_haplotype_network(
         } else {
             short_num
         };
-        if r >= 9.5 {
-            let fsize = if r >= 12.0 { "9.5" } else { "8.0" };
-            svg.push_str(&format!(
-                "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.0\" paint-order=\"stroke\" font-size=\"{}\" font-weight=\"700\" text-anchor=\"middle\">{}</text>\n",
-                x,
-                y + 3.2,
-                fsize,
-                xml_escape_haplo(label_txt)
-            ));
+        let boot_txt = if hap.bootstrap_support_pct > 0.0 {
+            format!("{:.0}%", hap.bootstrap_support_pct)
+        } else {
+            String::new()
+        };
+        if r >= 13.5 {
+            if !boot_txt.is_empty() {
+                svg.push_str(&format!(
+                    "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.0\" paint-order=\"stroke\" font-size=\"9.0\" font-weight=\"700\" text-anchor=\"middle\"><tspan x=\"{:.1}\" dy=\"-1.2\">{}</tspan><tspan x=\"{:.1}\" dy=\"8.4\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"1.8\" font-size=\"6.8\" font-weight=\"700\">{}</tspan></text>\n",
+                    x,
+                    y,
+                    x,
+                    xml_escape_haplo(label_txt),
+                    x,
+                    xml_escape_haplo(&boot_txt)
+                ));
+            } else {
+                svg.push_str(&format!(
+                    "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.0\" paint-order=\"stroke\" font-size=\"9.5\" font-weight=\"700\" text-anchor=\"middle\">{}</text>\n",
+                    x,
+                    y + 3.2,
+                    xml_escape_haplo(label_txt)
+                ));
+            }
+        } else if r >= 9.5 {
+            if !boot_txt.is_empty() {
+                svg.push_str(&format!(
+                    "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.7\" paint-order=\"stroke\" font-size=\"7.3\" font-weight=\"700\" text-anchor=\"middle\"><tspan x=\"{:.1}\" dy=\"-0.8\">{}</tspan><tspan x=\"{:.1}\" dy=\"6.6\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"1.5\" font-size=\"5.5\" font-weight=\"700\">{}</tspan></text>\n",
+                    x,
+                    y,
+                    x,
+                    xml_escape_haplo(label_txt),
+                    x,
+                    xml_escape_haplo(&boot_txt)
+                ));
+            } else {
+                svg.push_str(&format!(
+                    "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.0\" paint-order=\"stroke\" font-size=\"8.0\" font-weight=\"700\" text-anchor=\"middle\">{}</text>\n",
+                    x,
+                    y + 3.2,
+                    xml_escape_haplo(label_txt)
+                ));
+            }
         } else if n_haps <= 60 || hap.is_cluster_hub || hap.sample_count >= 2 {
             // Pick the compass angle maximizing clearance from neighboring nodes
             let mut best_lx = x + r + 3.0;
@@ -2711,11 +3030,16 @@ fn render_standalone_svg_haplotype_network(
                     best_ly = ty + 3.0;
                 }
             }
+            let ext_lbl = if !boot_txt.is_empty() && (hap.is_cluster_hub || hap.sample_count >= 2) {
+                format!("{} ({})", label_txt, boot_txt)
+            } else {
+                label_txt.to_string()
+            };
             svg.push_str(&format!(
                 "  <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#0f172a\" stroke=\"#ffffff\" stroke-width=\"2.4\" paint-order=\"stroke\" font-size=\"8.5\" font-weight=\"700\" text-anchor=\"middle\">{}</text>\n",
                 best_lx,
                 best_ly,
-                xml_escape_haplo(label_txt)
+                xml_escape_haplo(&ext_lbl)
             ));
         }
     }
@@ -3802,5 +4126,135 @@ mod tests {
         assert!(!rep_single.visualizations.svg_vector_network.contains("Species Boundary"));
         assert!(!rep_single.visualizations.ascii_cluster_network_viewpoint.contains("SPECIES BOUNDARY"));
         assert!(!rep_single.visualizations.graphviz_dot_network.contains("Species Boundary"));
+    }
+
+    #[test]
+    fn test_close_sister_species_never_merge_into_same_cluster() {
+        let mk_seq = |mutations: &[(usize, u8)]| -> String {
+            let mut b = vec![b'A'; 40];
+            for &(pos, ch) in mutations {
+                b[pos] = ch;
+            }
+            String::from_utf8(b).unwrap()
+        };
+        let mk_rec = |id: &str, taxon: &str, pop: &str, seq: String| FastaRecord {
+            id: id.to_string(),
+            accession: id.to_string(),
+            taxon: taxon.to_string(),
+            common_name: String::new(),
+            family: pop.to_string(),
+            gene: "CCR5".to_string(),
+            sequence: seq,
+            description: format!("{} {}", id, taxon),
+            cached_from_disk: true,
+        };
+
+        let recs = vec![
+            mk_rec("H1", "Homo sapiens", "H. sapiens Global CDS", mk_seq(&[])),
+            mk_rec("H2", "Homo sapiens", "H. sapiens Global CDS", mk_seq(&[(0, b'C')])),
+            mk_rec("P1", "Pan troglodytes", "Pan (Chimp & Bonobo)", mk_seq(&[(5, b'G'), (6, b'G')])),
+            mk_rec("P2", "Pan troglodytes verus", "Pan (Chimp & Bonobo)", mk_seq(&[(5, b'G'), (6, b'G'), (7, b'T')])),
+        ];
+
+        let rep = analyze_haplotype_clusters_prealigned(
+            "test-close-sister-species-split",
+            "Close Sister Species Split Test",
+            &recs,
+            5,
+        );
+        assert_eq!(rep.clusters.len(), 2, "Homo sapiens and Pan troglodytes must occupy separate clusters even at 2 SNPs <= threshold 5");
+        assert_eq!(
+            rep.msn_edges.iter().filter(|e| e.crosses_species_boundary).count(),
+            1,
+            "Expected exactly 1 red dashed Species Boundary bridge between Homo sapiens and Pan troglodytes"
+        );
+        assert!(rep.visualizations.svg_vector_network.contains("Species Boundary"));
+    }
+
+    #[test]
+    fn test_haplotype_cluster_bootstrap_support_range_and_svg_labels() {
+        let mk_seq = |mutations: &[(usize, u8)]| -> String {
+            let mut b = vec![b'A'; 120];
+            for &(pos, ch) in mutations {
+                b[pos] = ch;
+            }
+            String::from_utf8(b).unwrap()
+        };
+        let mk_rec = |id: &str, taxon: &str, pop: &str, seq: String| FastaRecord {
+            id: id.to_string(),
+            accession: id.to_string(),
+            taxon: taxon.to_string(),
+            common_name: String::new(),
+            family: pop.to_string(),
+            gene: "CCR5".to_string(),
+            sequence: seq,
+            description: format!("{} {}", id, taxon),
+            cached_from_disk: true,
+        };
+
+        // Species alpha: hub (n=3), close 1-SNP satellite, and boundary 3-SNP satellite (threshold = 3)
+        // Species beta: well-separated by 18 SNPs
+        let mut beta_muts: Vec<(usize, u8)> = (40..58).map(|p| (p, b'G')).collect();
+        let beta_hub = mk_seq(&beta_muts);
+        beta_muts.push((60, b'C'));
+        let beta_sat = mk_seq(&beta_muts);
+
+        let recs = vec![
+            mk_rec("A1", "Species alpha", "Alpha", mk_seq(&[])),
+            mk_rec("A2", "Species alpha", "Alpha", mk_seq(&[])),
+            mk_rec("A3", "Species alpha", "Alpha", mk_seq(&[])),
+            mk_rec("A4", "Species alpha", "Alpha", mk_seq(&[(1, b'C')])),
+            mk_rec("A5", "Species alpha", "Alpha", mk_seq(&[(2, b'T'), (3, b'T'), (4, b'T')])),
+            mk_rec("B1", "Species beta", "Beta", beta_hub.clone()),
+            mk_rec("B2", "Species beta", "Beta", beta_hub),
+            mk_rec("B3", "Species beta", "Beta", beta_sat),
+        ];
+
+        let rep = analyze_haplotype_clusters_prealigned(
+            "test-haplo-bootstrap",
+            "Haplotype Cluster Bootstrap Test",
+            &recs,
+            3,
+        );
+        assert_eq!(rep.bootstrap_replicates, HAPLOTYPE_BOOTSTRAP_REPLICATES);
+        assert_eq!(rep.clusters.len(), 2);
+        for cl in &rep.clusters {
+            assert!(
+                (0.0..=100.0).contains(&cl.bootstrap_support_pct),
+                "Cluster bootstrap out of range: {}",
+                cl.bootstrap_support_pct
+            );
+            assert!(
+                cl.bootstrap_support_pct >= 95.0,
+                "Expected >= 95% support for isolated species cluster {}, got {}",
+                cl.cluster_id,
+                cl.bootstrap_support_pct
+            );
+        }
+        for hap in &rep.haplotypes {
+            assert!((0.0..=100.0).contains(&hap.bootstrap_support_pct));
+        }
+
+        let sat_1snp = rep
+            .haplotypes
+            .iter()
+            .find(|h| h.member_accessions.contains(&"A4".to_string()))
+            .unwrap();
+        let sat_3snp = rep
+            .haplotypes
+            .iter()
+            .find(|h| h.member_accessions.contains(&"A5".to_string()))
+            .unwrap();
+        assert!(
+            sat_1snp.bootstrap_support_pct > sat_3snp.bootstrap_support_pct,
+            "1-SNP satellite ({:.1}%) should exceed boundary 3-SNP satellite ({:.1}%) under site resampling",
+            sat_1snp.bootstrap_support_pct,
+            sat_3snp.bootstrap_support_pct
+        );
+        assert!(rep.visualizations.svg_vector_network.contains("cluster bootstrap (B=200)"));
+        assert!(rep.visualizations.svg_vector_network.contains("%</tspan>"));
+        assert!(rep.visualizations.ascii_cluster_network_viewpoint.contains("Boot ="));
+        assert!(rep.visualizations.graphviz_dot_network.contains(" | "));
+        verify_layout_invariants(&rep, "haplo-bootstrap");
     }
 }

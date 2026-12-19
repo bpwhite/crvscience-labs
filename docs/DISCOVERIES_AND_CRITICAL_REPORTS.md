@@ -5,19 +5,20 @@
 ---
 
 <!-- AUTO-LABS-SUMMARY:START -->
-## Validated Preprints (`39`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`102` Total Reports)
+## Validated Preprints (`40`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`102` Total Reports)
 
 - **Total Lab Discovery Entries**: **102** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
-  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-39`, `v2.0.12`)**: **39** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
+  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-40`, `v2.0.12`)**: **40** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
   - **✅ Validated Head-to-Head Tool Calibrations**: **38** native-vs-external tool calibration benchmarks (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`)
-  - **🔬 Pipeline & Model-Calibration Benchmarks**: **2** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
+  - **🔬 Pipeline & Model-Calibration Benchmarks**: **1** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
   - **Curated Validation Dataset Registry**: **80** datasets (`VAL-SET-001` through `VAL-SET-080`)
 
-#### ✅ 39 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-39`, `v2.0.12`)
+#### ✅ 40 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-40`, `v2.0.12`)
 
 | ID & Status | Preprint Monograph Title & Live Link | Master Concept Zenodo DOI | Signal Rating | Validation Set Provenance |
 | :--- | :--- | :--- | :--- | :--- |
 | **#156** `✅ Verified Preprint` | **[Chondrichthyes V2R/OlfC Olfactory Receptor Expansion, Class C GPCR (PDB 5K5S) L-Amino-Acid Threading, and Elasmobranch Sensory Phylogenomics](https://crvscience.com/labs/discoveries/shark-olfactory-receptor-expansion)** | [`10.5281/zenodo.25403711`](https://doi.org/10.5281/zenodo.25403711) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-079-SHARK-OLFACTORY-EXPANSION` |
+| **#155** `✅ Verified Preprint` | **[Intraspecies Hominini Diversity Across 64 Unique OTUs via Partitioned Mitogenomics, TLR1 (PDB 2Z7X) Lipopeptide Threading, and Multi-Locus Human Polymorphism Networks](https://crvscience.com/labs/discoveries/hominini-intraspecies-diversity)** | [`10.5281/zenodo.25403954`](https://doi.org/10.5281/zenodo.25403954) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-080-HOMININI-INTRASPECIES-DIVERSITY` |
 | **#153** `✅ Verified Preprint` | **[Mesozoic Radiation of Ostariophysi via 31-Locus Partitioned Phylogenomics, P2X4 (PDB 4DW1) ATP-Cleft Modeling, and Weberian-Electrogenic Adaptation](https://crvscience.com/labs/discoveries/ostariophysi-radiation-phylogenomics)** | [`10.5281/zenodo.25301487`](https://doi.org/10.5281/zenodo.25301487) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-077-OSTARIOPHYSI-RADIATION` |
 | **#152** `✅ Verified Preprint` | **[Mesozoic-Cenozoic Radiation of Aphidoidea via 23-Locus Partitioned Phylogenomics, OBP3 (PDB 4Z39) Semiochemical Pocket Threading, and Insecticide-Target Selection](https://crvscience.com/labs/discoveries/aphidoidea-radiation-phylogenomics)** | [`10.5281/zenodo.25019953`](https://doi.org/10.5281/zenodo.25019953) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-076-APHIDOIDEA-RADIATION` |
 | **#151** `✅ Verified Preprint` | **[Origin of Chiroptera Across Boreoeutheria via 35-Locus Partitioned Phylogenomics, Prestin (PDB 7LGU) Anion Pocket Modeling, and Antiviral Innate Remodeling](https://crvscience.com/labs/discoveries/chiroptera-origin-phylogenomics)** | [`10.5281/zenodo.24733830`](https://doi.org/10.5281/zenodo.24733830) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-075-CHIROPTERA-ORIGIN-TIMETREE` |
@@ -62,7 +63,7 @@
 | # & Validation Status | Entry Title | Scope Tier | Beaker Signal | Date |
 | :--- | :--- | :--- | :--- | :--- |
 | **#156** `✅ Verified Preprint` | [Chondrichthyes V2R/OlfC Olfactory Receptor Expansion, Class C GPCR (PDB 5K5S) L-Amino-Acid Threading, and Elasmobranch Sensory Phylogenomics](https://crvscience.com/labs/discoveries/shark-olfactory-receptor-expansion) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 18, 2026 |
-| **#155** `🔬 Pipeline Benchmark` | [Intraspecies Hominini Diversity Across 64 Unique OTUs via Partitioned Mitogenomics, TLR1 (PDB 2Z7X) Lipopeptide Threading, and Multi-Locus Human Polymorphism Networks](https://crvscience.com/labs/discoveries/hominini-intraspecies-diversity) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 18, 2026 |
+| **#155** `✅ Verified Preprint` | [Intraspecies Hominini Diversity Across 64 Unique OTUs via Partitioned Mitogenomics, TLR1 (PDB 2Z7X) Lipopeptide Threading, and Multi-Locus Human Polymorphism Networks](https://crvscience.com/labs/discoveries/hominini-intraspecies-diversity) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 18, 2026 |
 | **#154** `🔬 Pipeline Benchmark` | [Pleistocene Hominin Admixture Networks Across Catarrhini via 27-Locus Phylogenomics, OAS1 (PDB 4IG8) Antiviral Threading, and Enamel-Neurodevelopmental Selection](https://crvscience.com/labs/discoveries/hominin-admixture-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 17, 2026 |
 | **#153** `✅ Verified Preprint` | [Mesozoic Radiation of Ostariophysi via 31-Locus Partitioned Phylogenomics, P2X4 (PDB 4DW1) ATP-Cleft Modeling, and Weberian-Electrogenic Adaptation](https://crvscience.com/labs/discoveries/ostariophysi-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 16, 2026 |
 | **#152** `✅ Verified Preprint` | [Mesozoic-Cenozoic Radiation of Aphidoidea via 23-Locus Partitioned Phylogenomics, OBP3 (PDB 4Z39) Semiochemical Pocket Threading, and Insecticide-Target Selection](https://crvscience.com/labs/discoveries/aphidoidea-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 9, 2026 |

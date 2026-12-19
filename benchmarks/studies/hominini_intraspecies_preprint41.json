@@ -7,7 +7,7 @@
   "validation_set_id": "VAL-SET-080-HOMININI-INTRASPECIES-DIVERSITY",
   "preprint_label": "PREPRINT-41",
   "preprint_version": "1.0.0",
-  "concept_doi": "",
+  "concept_doi": "10.5281/zenodo.25403954",
   "remediation_note": "",
   "telemetry_filename": "hominini-intraspecies-telemetry.json",
   "companion_label": "Lab Discovery #155",

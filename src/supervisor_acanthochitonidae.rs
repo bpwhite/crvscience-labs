@@ -4544,7 +4544,9 @@ pub fn export_acanthochitonidae_manuscript_and_staged_bundle(
         "bodyHtml": body_for_drafts
     });
     let disc_draft_path = run_ms_dir.join("acanthochitonidae-discovery-draft.json");
-    fs::write(&disc_draft_path, sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&discovery_draft).unwrap()))
+    let discovery_draft_json = serde_json::to_string_pretty(&discovery_draft)
+        .map_err(|e| format!("Failed serializing discovery draft: {}", e))?;
+    fs::write(&disc_draft_path, sanitize_no_scratch_extensions(&discovery_draft_json))
         .map_err(|e| format!("Failed writing discovery draft: {}", e))?;
     written.push(disc_draft_path.to_string_lossy().to_string());
 
@@ -4581,7 +4583,9 @@ pub fn export_acanthochitonidae_manuscript_and_staged_bundle(
         "bodyHtml": body_for_drafts
     });
     let staged_preprint_path = staged_dir.join("acanthochitonidae-phylogenomics-preprint-draft.json");
-    fs::write(&staged_preprint_path, sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&preprint_draft).unwrap()))
+    let preprint_draft_json = serde_json::to_string_pretty(&preprint_draft)
+        .map_err(|e| format!("Failed serializing staged preprint draft: {}", e))?;
+    fs::write(&staged_preprint_path, sanitize_no_scratch_extensions(&preprint_draft_json))
         .map_err(|e| format!("Failed writing staged preprint draft: {}", e))?;
     written.push(staged_preprint_path.to_string_lossy().to_string());
 
@@ -5377,7 +5381,9 @@ pub fn run_acanthochitonidae_supermatrix_viz_diagnostic(
         "supermatrix_gated_ufboot_pct": sup_boot_pct,
     });
     let out_json = tree_dir.join("supermatrix_coverage_summary.json");
-    fs::write(&out_json, serde_json::to_string_pretty(&diag_json).unwrap())
+    let diag_json_str = serde_json::to_string_pretty(&diag_json)
+        .map_err(|e| format!("Failed serializing {:?}: {}", out_json, e))?;
+    fs::write(&out_json, diag_json_str)
         .map_err(|e| format!("Failed writing {:?}: {}", out_json, e))?;
 
     Ok(out_svg.to_string_lossy().to_string())

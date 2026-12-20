@@ -1059,14 +1059,16 @@ fn build_synthetic_calibration_cohort(
                 }
             }
         }
-        query_cds = String::from_utf8(q_bytes).unwrap();
+        query_cds = String::from_utf8(q_bytes)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
 
         let contig_body = match idx {
             // Gene 0: 4 exons (+ strand, phase-0, phase-1, phase-2 GC..AG) + upstream processed pseudogene
             0 => {
                 let mut pseudo = query_cds.clone().into_bytes();
                 pseudo[120..123].copy_from_slice(b"TAA");
-                let ps = String::from_utf8(pseudo).unwrap();
+                let ps = String::from_utf8(pseudo)
+                    .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
                 format!(
                     "{}{}{}{}{}{}{}{}{}{}{}TAA{}",
                     pad,

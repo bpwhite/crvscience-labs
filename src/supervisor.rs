@@ -2787,7 +2787,7 @@ pub fn run_autonomous_supervisor(
     }
     let empty_ages = HashMap::new();
     let parsed_root = parse_phylo_tree(&solved_newick_topology, false, &empty_ages)
-        .expect("Failed parsing solved ML tree in supervisor");
+        .ok_or_else(|| "Failed parsing solved ML tree in supervisor".to_string())?;
     let mut flat_tree = Vec::new();
     flatten_postorder(&parsed_root, &tip_to_idx, &mut flat_tree);
 

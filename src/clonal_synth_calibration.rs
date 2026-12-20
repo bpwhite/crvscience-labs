@@ -751,7 +751,9 @@ pub fn run_clonal_synth_vs_scipy_calibration(
             })
             .collect(),
     };
-    fs::write(&payload_path, serde_json::to_string(&py_in).unwrap())
+    let py_in_json = serde_json::to_string(&py_in)
+        .map_err(|e| format!("Failed serializing clonal SciPy input JSON: {}", e))?;
+    fs::write(&payload_path, py_in_json)
         .map_err(|e| format!("Failed writing clonal SciPy input JSON: {}", e))?;
 
     let py_script = r#"import json, sys, time

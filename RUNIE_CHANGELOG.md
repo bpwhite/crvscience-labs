@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.37` — December 2026)
+## Summary Telemetry (`v2.0.38` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **72 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-072`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **73 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-073`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.38`] — 2026-12-20 — `supermatrix_stage4_util.rs` Blackbird Cap Modularization, Pangenome Terminal-SV & Mitogenome Clamp Panic Fixes, Repo-Wide `serde_json`/`from_utf8`/`.parent()` Hygiene & Expanded `core_fidelity` Guardrails (`RN-2026-073`)
+
+- **Entry ID**: `RN-2026-073`
+- **Affected Modules & Docs**: `src/supermatrix_audit_util.rs`, `src/supermatrix_stage4_util.rs`, `src/pangenome.rs` (`build_native_rgfa_pangenome`, `discover_sv_events_against_backbone`, `pangenome::tests`), `src/phylo.rs` (`align_partitioned_mitogenome_loci`, `phylo::tests`), `src/bgc_mine.rs`, `src/supervisor.rs`, `src/modeltest.rs`, `src/runie_blastx.rs`, `src/kmer_complexity_calibration.rs`, `src/gpu_codon_msc.rs`, `src/clonal_synth_calibration.rs`, `src/dca_coevo_calibration.rs`, `src/kabsch_tm_calibration.rs`, `src/repeat_motif_calibration.rs`, `src/supervisor_manuscript.rs`, `src/supervisor_acanthochitonidae.rs`, `src/supervisor_basal_metazoa_manuscript.rs`, `src/supervisor_china_aus_pests_manuscript.rs`, `src/supervisor_gram_positive_manuscript.rs`, `src/supervisor_isoptera.rs`, `src/supervisor_nematoda.rs`, `src/supervisor_nudibranchs.rs`, `src/supervisor_snails.rs`, `src/supervisor_us_ag_pests_manuscript.rs`, `tests/core_fidelity.rs`, `RUNIE_CHANGELOG.md`, `README.md`
+- **Why**: `src/supermatrix_audit_util.rs` had grown to `391,809 bytes` (`382.6 KiB`, `99.64%` of the `384 KiB` GitHub Blackbird Code Search ceiling enforced by `tests/core_fidelity.rs`), leaving only `1,407 bytes` before failing search-indexing compliance; `pangenome::build_native_rgfa_pangenome` panicked on empty haplotype slices, empty references, and any 5'/3' terminal SV starting at coordinate `0` or ending at `ref_seq.len()`; `phylo::align_partitioned_mitogenome_loci` panicked in `usize::clamp(prev + 300, ref_len.saturating_sub(300))` on short/partial mitogenomes where `min > max`; and 39 production `.unwrap()` / `.expect()` sites remained across `.parent().unwrap()`, `String::from_utf8(...).unwrap()`, `serde_json::to_string` / `serde_json::to_string_pretty` `.unwrap()`, `modeltest::run_native_modeltest`, and `supervisor.rs`.
+- **Native Rust Implementation**:
+  - **Blackbird Cap Relief (`src/supermatrix_stage4_util.rs`)**: Extracted the self-contained Stage 4 codon-QC, PDB template threading, and declarative functional-family engine (`align_and_trim_codon_core_with_qc`, `align_and_trim_frame0_codon_core_with_qc`, `build_pdb_structure_from_template`, `ncbi_table_to_paml_icode`, `run_functional_families_stage4`, `DeclarativeFunctionalFamilySpec`, `PdbTemplateSpec`, `discover_entrez_with_retry_shared`) into private sibling submodule `src/supermatrix_stage4_util.rs` (`~54 KB`), re-exported transparently from `src/supermatrix_audit_util.rs` (reducing `src/supermatrix_audit_util.rs` from `391.8 KB` to `339.6 KB`, restoring `> 53 KB` of Blackbird headroom with zero public API changes).
+  - **Pangenome & Mitogenome Panic Fixes**: Hardened `pangenome::build_native_rgfa_pangenome` and `discover_sv_events_against_backbone` against empty inputs, non-UTF-8 slices, and terminal SVs (`ref_start == 0` / `ref_end == ref_seq.len()`) via boundary-safe `Option<usize>` anchor links instead of `.expect("left/right segment")`; guarded `phylo::align_partitioned_mitogenome_loci` with `if lo > hi { break; }` and eliminated bare `.last().unwrap()` calls.
+  - **Workspace-Wide Production Unwrap Elimination & `core_fidelity.rs` Guardrails**: Eliminated all remaining production `.parent().unwrap()` (`bgc_mine.rs`), `String::from_utf8(...).unwrap()` (`runie_blastx.rs`, `kmer_complexity_calibration.rs`, `gpu_codon_msc.rs`), `serde_json::to_string` / `serde_json::to_string_pretty` `.unwrap()` (14 modules across `supervisor_*` and calibration engines), `supervisor.rs` ML-tree `.expect()`, and `modeltest.rs` `.min_by(...).unwrap()` calls; extended `tests/core_fidelity.rs` static production scans (`src/` + `seqnet/src/`) to permanently forbid `.parent().unwrap()`, `from_utf8(...).unwrap()`, and `serde_json::to_string` / `serde_json::to_string_pretty` `.unwrap()` alongside runtime edge-case assertions for `pangenome` and `supermatrix_stage4_util` re-exports.
+- **Verification**: Added unit tests `pangenome::tests::build_native_rgfa_pangenome_handles_empty_and_terminal_sv_boundaries` and `phylo::tests::test_align_partitioned_mitogenome_loci_short_sequences_no_clamp_panic`; passed `cargo check --all-targets` (`0` errors, `0` warnings), targeted lib tests (`pangenome`, `phylo::tests`, `modeltest::tests`, `bgc_mine::tests`), and `cargo test --test core_fidelity`.
 
 ### [`v2.0.37`] — 2026-12-04 — Split-Matched Quartet MSC `q1` Concordance, Log10 Skyline Y-Axis Gridlines, Dynamic Figure 2 Bootstrap/Model Telemetry, Dense-Tree Bounds Safety & `figure_themes.rs` Modularization (`RN-2026-072`)
 

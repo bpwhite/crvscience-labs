@@ -288,21 +288,43 @@ pub fn run_native_modeltest(aligned: &[AlignedSequence]) -> ModelTestExecutionRe
 
     let models_evaluated = finalize_information_criteria(raw_candidates, aln_len);
 
+    let fallback_candidate = || SubstitutionModelCandidate {
+        model_name: "JC69".to_string(),
+        base_scheme: "JC69".to_string(),
+        rate_heterogeneity: "Uniform".to_string(),
+        free_parameters_k: 0,
+        ln_l: 0.0,
+        neg_ln_l: 0.0,
+        aic: 0.0,
+        delta_aic: 0.0,
+        aic_weight: 0.0,
+        aicc: 0.0,
+        delta_aicc: 0.0,
+        aicc_weight: 0.0,
+        bic: 0.0,
+        delta_bic: 0.0,
+        bic_weight: 0.0,
+        base_frequencies: [0.25; 4],
+        kappa_ti_tv: 1.0,
+        pinv: None,
+        gamma_shape_alpha: None,
+    };
+
     let best_bic = models_evaluated
         .iter()
         .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.bic, b.bic))
         .cloned()
-        .unwrap();
+        .unwrap_or_else(fallback_candidate);
     let best_aic = models_evaluated
         .iter()
         .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.aic, b.aic))
         .cloned()
-        .unwrap();
+        .unwrap_or_else(fallback_candidate);
     let best_aicc = models_evaluated
         .iter()
         .min_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.aicc, b.aicc))
         .cloned()
-        .unwrap();
+        .unwrap_or_else(fallback_candidate);
 
     let dur = round4(t0.elapsed().as_secs_f64() * 1000.0);
     let ascii_table = render_ascii_modeltest_table(

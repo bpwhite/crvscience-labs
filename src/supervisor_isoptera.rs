@@ -2617,9 +2617,11 @@ pub fn export_isoptera_manuscript_and_staged_bundle(
         "bodyHtml": body_for_drafts
     });
     let disc_draft_path = run_ms_dir.join("isoptera-discovery-draft.json");
+    let discovery_draft_json = serde_json::to_string_pretty(&discovery_draft)
+        .map_err(|e| format!("Failed serializing isoptera discovery draft: {}", e))?;
     fs::write(
         &disc_draft_path,
-        sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&discovery_draft).unwrap()),
+        sanitize_no_scratch_extensions(&discovery_draft_json),
     )
     .map_err(|e| format!("Failed writing isoptera discovery draft: {}", e))?;
     written.push(disc_draft_path.to_string_lossy().to_string());
@@ -2664,9 +2666,11 @@ pub fn export_isoptera_manuscript_and_staged_bundle(
         "bodyHtml": body_for_drafts
     });
     let staged_preprint_path = staged_dir.join("isoptera-global-radiation-preprint-draft.json");
+    let preprint_draft_json = serde_json::to_string_pretty(&preprint_draft)
+        .map_err(|e| format!("Failed serializing staged isoptera preprint draft: {}", e))?;
     fs::write(
         &staged_preprint_path,
-        sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&preprint_draft).unwrap()),
+        sanitize_no_scratch_extensions(&preprint_draft_json),
     )
     .map_err(|e| format!("Failed writing staged isoptera preprint draft: {}", e))?;
     written.push(staged_preprint_path.to_string_lossy().to_string());

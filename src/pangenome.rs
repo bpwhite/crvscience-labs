@@ -1108,13 +1108,19 @@ fn discover_sv_events_against_backbone(
         let ref_diff = ev_r_end - ev_r_start;
         let q_diff = ev_q_end - ev_q_start;
         if ref_diff >= min_var_len || q_diff >= min_var_len {
+            let inserted_seq = query_seq
+                .get(ev_q_start..ev_q_end)
+                .map(str::to_string)
+                .unwrap_or_else(|| {
+                    String::from_utf8_lossy(&q_bytes[ev_q_start..ev_q_end]).into_owned()
+                });
             events.push(DiscoveredHaplotypeEvent {
                 ref_start: ev_r_start,
                 ref_end: ev_r_end,
                 query_hap_idx,
                 query_name: query_name.to_string(),
                 query_offset: ev_q_start,
-                inserted_seq: query_seq[ev_q_start..ev_q_end].to_string(),
+                inserted_seq,
             });
         }
     }
@@ -1127,7 +1133,12 @@ pub fn build_native_rgfa_pangenome(
     haplotypes: &[(String, String)],
     min_var_len: usize,
 ) -> (Vec<RgfaSegment>, Vec<RgfaLink>, String) {
-    let (ref_name, ref_seq) = &haplotypes[0];
+    let Some((ref_name, ref_seq)) = haplotypes.first() else {
+        return (Vec::new(), Vec::new(), String::new());
+    };
+    if ref_seq.is_empty() {
+        return (Vec::new(), Vec::new(), String::new());
+    }
     let mut all_events: Vec<DiscoveredHaplotypeEvent> = Vec::new();
     for (h_idx, (h_name, h_seq)) in haplotypes.iter().enumerate().skip(1) {
         let mut evs = discover_sv_events_against_backbone(ref_seq, h_seq, h_idx, h_name, min_var_len);
@@ -1139,11 +1150,15 @@ pub fn build_native_rgfa_pangenome(
     all_events.sort_by_key(|e| (e.query_hap_idx, e.ref_start, e.ref_end));
 
     // Collect all exact reference cut points to partition H_0 into rank-0 backbone segments
-    let mut cut_points: Vec<usize> = vec![0, ref_seq.len()];
+    let ref_len = ref_seq.len();
+    let ref_bytes = ref_seq.as_bytes();
+    let mut cut_points: Vec<usize> = vec![0, ref_len];
     for ev in &all_events {
-        cut_points.push(ev.ref_start);
-        if ev.ref_end > ev.ref_start {
-            cut_points.push(ev.ref_end);
+        let rs = ev.ref_start.min(ref_len);
+        let re = ev.ref_end.min(ref_len);
+        cut_points.push(rs);
+        if re > rs {
+            cut_points.push(re);
         }
     }
     cut_points.sort_unstable();
@@ -1156,12 +1171,19 @@ pub fn build_native_rgfa_pangenome(
     for w in cut_points.windows(2) {
         let s = w[0];
         let e = w[1];
+        if e <= s || e > ref_len {
+            continue;
+        }
         let seg_idx = segments.len();
         let seg_id = format!("s{}", seg_idx + 1);
+        let seg_seq = ref_seq
+            .get(s..e)
+            .map(str::to_string)
+            .unwrap_or_else(|| String::from_utf8_lossy(&ref_bytes[s..e]).into_owned());
         segments.push(RgfaSegment {
             seg_id,
             seg_idx,
-            seq: ref_seq[s..e].to_string(),
+            seq: seg_seq,
             len_bp: e - s,
             stable_name: ref_name.clone(),
             stable_offset: s,
@@ -1195,25 +1217,27 @@ pub fn build_native_rgfa_pangenome(
     // Augment graph with unique alternate alleles in sequential haplotype order
     let mut seen_interval_seq_to_seg: HashMap<(usize, usize, String), usize> = HashMap::new();
     for ev in &all_events {
-        let left_idx = *coord_to_left_seg.get(&ev.ref_start).expect("left segment for rs");
-        let right_idx = *coord_to_right_seg.get(&ev.ref_end).expect("right segment for re");
+        let left_opt = coord_to_left_seg.get(&ev.ref_start).copied();
+        let right_opt = coord_to_right_seg.get(&ev.ref_end).copied();
 
         if ev.inserted_seq.is_empty() {
-            // Pure deletion bypassing [ref_start..ref_end]: link left_idx -> right_idx
-            if !link_seen.contains(&(left_idx, right_idx)) {
-                links.push(RgfaLink {
-                    from_seg: segments[left_idx].seg_id.clone(),
-                    from_idx: left_idx,
-                    from_orient: '+',
-                    to_seg: segments[right_idx].seg_id.clone(),
-                    to_idx: right_idx,
-                    to_orient: '+',
-                    overlap_cigar: "0M".to_string(),
-                    rank: ev.query_hap_idx,
-                    l1_bp: segments[left_idx].len_bp,
-                    l2_bp: segments[right_idx].len_bp,
-                });
-                link_seen.insert((left_idx, right_idx));
+            // Pure deletion bypassing [ref_start..ref_end]: link left_idx -> right_idx when interior
+            if let (Some(left_idx), Some(right_idx)) = (left_opt, right_opt) {
+                if !link_seen.contains(&(left_idx, right_idx)) {
+                    links.push(RgfaLink {
+                        from_seg: segments[left_idx].seg_id.clone(),
+                        from_idx: left_idx,
+                        from_orient: '+',
+                        to_seg: segments[right_idx].seg_id.clone(),
+                        to_idx: right_idx,
+                        to_orient: '+',
+                        overlap_cigar: "0M".to_string(),
+                        rank: ev.query_hap_idx,
+                        l1_bp: segments[left_idx].len_bp,
+                        l2_bp: segments[right_idx].len_bp,
+                    });
+                    link_seen.insert((left_idx, right_idx));
+                }
             }
         } else {
             let key = (ev.ref_start, ev.ref_end, ev.inserted_seq.clone());
@@ -1232,35 +1256,39 @@ pub fn build_native_rgfa_pangenome(
                 });
                 seen_interval_seq_to_seg.insert(key, new_idx);
 
-                if !link_seen.contains(&(left_idx, new_idx)) {
-                    links.push(RgfaLink {
-                        from_seg: segments[left_idx].seg_id.clone(),
-                        from_idx: left_idx,
-                        from_orient: '+',
-                        to_seg: new_id.clone(),
-                        to_idx: new_idx,
-                        to_orient: '+',
-                        overlap_cigar: "0M".to_string(),
-                        rank: ev.query_hap_idx,
-                        l1_bp: segments[left_idx].len_bp,
-                        l2_bp: len_bp,
-                    });
-                    link_seen.insert((left_idx, new_idx));
+                if let Some(left_idx) = left_opt {
+                    if !link_seen.contains(&(left_idx, new_idx)) {
+                        links.push(RgfaLink {
+                            from_seg: segments[left_idx].seg_id.clone(),
+                            from_idx: left_idx,
+                            from_orient: '+',
+                            to_seg: new_id.clone(),
+                            to_idx: new_idx,
+                            to_orient: '+',
+                            overlap_cigar: "0M".to_string(),
+                            rank: ev.query_hap_idx,
+                            l1_bp: segments[left_idx].len_bp,
+                            l2_bp: len_bp,
+                        });
+                        link_seen.insert((left_idx, new_idx));
+                    }
                 }
-                if !link_seen.contains(&(new_idx, right_idx)) {
-                    links.push(RgfaLink {
-                        from_seg: new_id,
-                        from_idx: new_idx,
-                        from_orient: '+',
-                        to_seg: segments[right_idx].seg_id.clone(),
-                        to_idx: right_idx,
-                        to_orient: '+',
-                        overlap_cigar: "0M".to_string(),
-                        rank: ev.query_hap_idx,
-                        l1_bp: len_bp,
-                        l2_bp: segments[right_idx].len_bp,
-                    });
-                    link_seen.insert((new_idx, right_idx));
+                if let Some(right_idx) = right_opt {
+                    if !link_seen.contains(&(new_idx, right_idx)) {
+                        links.push(RgfaLink {
+                            from_seg: new_id,
+                            from_idx: new_idx,
+                            from_orient: '+',
+                            to_seg: segments[right_idx].seg_id.clone(),
+                            to_idx: right_idx,
+                            to_orient: '+',
+                            overlap_cigar: "0M".to_string(),
+                            rank: ev.query_hap_idx,
+                            l1_bp: len_bp,
+                            l2_bp: segments[right_idx].len_bp,
+                        });
+                        link_seen.insert((new_idx, right_idx));
+                    }
                 }
             }
         }
@@ -2144,4 +2172,54 @@ pub fn run_pangenome_calibration_benchmark(
     .map_err(|e| e.to_string())?;
 
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_native_rgfa_pangenome_handles_empty_and_terminal_sv_boundaries() {
+        // Empty input and empty reference must not panic on &haplotypes[0].
+        let (segs0, links0, gfa0) = build_native_rgfa_pangenome(&[], 20);
+        assert!(segs0.is_empty() && links0.is_empty() && gfa0.is_empty());
+
+        let (segs_empty, links_empty, gfa_empty) =
+            build_native_rgfa_pangenome(&[("H0".to_string(), String::new())], 20);
+        assert!(segs_empty.is_empty() && links_empty.is_empty() && gfa_empty.is_empty());
+
+        // Build a 1,200 bp unique pseudo-random backbone (deterministic) with a 5' terminal
+        // replacement (ref_start == 0) and a 3' terminal deletion/replacement (ref_end == ref_len)
+        // plus an interior 60 bp deletion. Previously panicked in `.expect("left segment for rs")`
+        // and `.expect("right segment for re")`.
+        let bases = [b'A', b'C', b'G', b'T'];
+        let mut rng = crate::prng_util::DeterministicLcg64::new(0x5A17_9921_u64);
+        let ref_seq: String = (0..1200)
+            .map(|_| bases[rng.gen_range_usize(4)] as char)
+            .collect();
+
+        // H1: 5' terminal 80 bp divergence (starts at coord 0) + conserved body
+        let mut h1 = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+            .to_string();
+        h1.push_str(&ref_seq[80..]);
+
+        // H2: conserved body + 3' terminal 80 bp deletion (ends at ref_seq.len())
+        let h2 = ref_seq[..1120].to_string();
+
+        // H3: interior 60 bp deletion at [500..560]
+        let mut h3 = String::with_capacity(1140);
+        h3.push_str(&ref_seq[..500]);
+        h3.push_str(&ref_seq[560..]);
+
+        let haps = vec![
+            ("H0_ref".to_string(), ref_seq.clone()),
+            ("H1_5prime".to_string(), h1),
+            ("H2_3prime".to_string(), h2),
+            ("H3_interior_del".to_string(), h3),
+        ];
+        let (segs, links, gfa) = build_native_rgfa_pangenome(&haps, 20);
+        assert!(segs.len() >= 3, "Expected backbone + variant segments, got {}", segs.len());
+        assert!(!links.is_empty(), "Expected valid rGFA backbone/bypass links");
+        assert!(gfa.contains("S\ts1\t"));
+    }
 }

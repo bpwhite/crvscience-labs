@@ -919,7 +919,11 @@ mod tests {
                     }
                 }
             }
-            seqs.push((taxon_names[t].clone(), String::from_utf8(s).unwrap()));
+            seqs.push((
+                taxon_names[t].clone(),
+                String::from_utf8(s)
+                    .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+            ));
         }
         let space = CodonModelSpace::from_alignment(&seqs, 0);
         let pats = CodonAlignmentPatterns::from_alignment(&seqs, &space);

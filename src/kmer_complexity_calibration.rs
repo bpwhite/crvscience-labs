@@ -227,8 +227,10 @@ fn synth_coding_pair(seed: u64, mut_every: usize) -> (String, String) {
         };
     }
     (
-        String::from_utf8(focal).unwrap(),
-        String::from_utf8(sister).unwrap(),
+        String::from_utf8(focal)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        String::from_utf8(sister)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
     )
 }
 
@@ -260,8 +262,10 @@ fn synth_long_range_correlated_isochore(seed: u64, mut_every: usize) -> (String,
         };
     }
     (
-        String::from_utf8(focal).unwrap(),
-        String::from_utf8(sister).unwrap(),
+        String::from_utf8(focal)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        String::from_utf8(sister)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
     )
 }
 
@@ -283,8 +287,10 @@ fn synth_tandem_repeat_expansion(unit: &[u8], flank_seed: u64) -> (String, Strin
         sister[i] = b'A';
     }
     (
-        String::from_utf8(focal).unwrap(),
-        String::from_utf8(sister).unwrap(),
+        String::from_utf8(focal)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        String::from_utf8(sister)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
     )
 }
 
@@ -301,8 +307,10 @@ fn synth_iid_white_noise_pair(seed: u64) -> (String, String) {
         uncorr_ref.push(bases[((rng.next_u64() >> 62) & 3) as usize]);
     }
     (
-        String::from_utf8(focal).unwrap(),
-        String::from_utf8(uncorr_ref).unwrap(),
+        String::from_utf8(focal)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        String::from_utf8(uncorr_ref)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
     )
 }
 

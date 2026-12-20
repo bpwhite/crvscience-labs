@@ -1305,9 +1305,11 @@ pub fn export_bemisia_manuscript_and_staged_bundle(
         "bodyHtml": body_for_drafts
     });
     let disc_draft_path = run_ms_dir.join("bemisia-discovery-draft.json");
+    let discovery_draft_json = serde_json::to_string_pretty(&discovery_draft)
+        .map_err(|e| format!("Failed serializing discovery draft: {}", e))?;
     fs::write(
         &disc_draft_path,
-        sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&discovery_draft).unwrap()),
+        sanitize_no_scratch_extensions(&discovery_draft_json),
     )
     .map_err(|e| format!("Failed writing discovery draft: {}", e))?;
     written.push(disc_draft_path.to_string_lossy().to_string());
@@ -1348,9 +1350,11 @@ pub fn export_bemisia_manuscript_and_staged_bundle(
         "bodyHtml": body_for_drafts
     });
     let staged_preprint_path = staged_dir.join("bemisia-global-radiation-preprint-draft.json");
+    let preprint_draft_json = serde_json::to_string_pretty(&preprint_draft)
+        .map_err(|e| format!("Failed serializing staged preprint draft: {}", e))?;
     fs::write(
         &staged_preprint_path,
-        sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&preprint_draft).unwrap()),
+        sanitize_no_scratch_extensions(&preprint_draft_json),
     )
     .map_err(|e| format!("Failed writing staged preprint draft: {}", e))?;
     written.push(staged_preprint_path.to_string_lossy().to_string());
@@ -5203,7 +5207,9 @@ r#"<section class="labs-study-section">
         "references": cfg.references,
         "bodyHtml": body_for_drafts
     });
-    let disc_draft_str = sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&disc_draft).unwrap());
+    let disc_draft_json = serde_json::to_string_pretty(&disc_draft)
+        .map_err(|e| format!("Failed serializing discovery draft: {}", e))?;
+    let disc_draft_str = sanitize_no_scratch_extensions(&disc_draft_json);
     let disc_run_path = run_ms_dir.join(format!("{}-discovery-draft.json", cfg.study_slug));
     let disc_staged_path = staged_disc_dir.join(format!("{}-draft.json", cfg.discovery_slug));
     for p in [&disc_run_path, &disc_staged_path] {
@@ -5257,9 +5263,11 @@ r#"<section class="labs-study-section">
         }
     }
     let staged_preprint_path = staged_preprint_dir.join(format!("{}-draft.json", cfg.preprint_slug));
+    let preprint_draft_json = serde_json::to_string_pretty(&preprint_draft)
+        .map_err(|e| format!("Failed serializing staged preprint draft: {}", e))?;
     fs::write(
         &staged_preprint_path,
-        sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&preprint_draft).unwrap()),
+        sanitize_no_scratch_extensions(&preprint_draft_json),
     )
     .map_err(|e| e.to_string())?;
     written.push(staged_preprint_path.to_string_lossy().to_string());

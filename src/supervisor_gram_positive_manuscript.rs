@@ -1010,7 +1010,8 @@ pub fn export_gram_positive_manuscript_and_staged_bundle(
         "bodyHtml": body_for_drafts
     });
     let disc_path = run_ms_dir.join("gram-positive-discovery-draft.json");
-    fs::write(&disc_path, sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&disc_draft).unwrap())).map_err(|e| e.to_string())?;
+    let disc_draft_json = serde_json::to_string_pretty(&disc_draft).map_err(|e| e.to_string())?;
+    fs::write(&disc_path, sanitize_no_scratch_extensions(&disc_draft_json)).map_err(|e| e.to_string())?;
     written.push(disc_path.to_string_lossy().to_string());
 
     // Strictly STAGED preprint draft only (NOT in labs/preprints/ until "Preprint Verified")
@@ -1047,7 +1048,8 @@ pub fn export_gram_positive_manuscript_and_staged_bundle(
         "bodyHtml": body_for_drafts
     });
     let staged_path = staged_dir.join("gram-positive-bacteria-preprint-draft.json");
-    fs::write(&staged_path, sanitize_no_scratch_extensions(&serde_json::to_string_pretty(&preprint_draft).unwrap())).map_err(|e| e.to_string())?;
+    let preprint_draft_json = serde_json::to_string_pretty(&preprint_draft).map_err(|e| e.to_string())?;
+    fs::write(&staged_path, sanitize_no_scratch_extensions(&preprint_draft_json)).map_err(|e| e.to_string())?;
     written.push(staged_path.to_string_lossy().to_string());
 
     let full_body_with_refs = build_gram_positive_manuscript_body_html_with_run_dir(report, manifest, &labs_figures_dir, Some(run_dir), true)?;

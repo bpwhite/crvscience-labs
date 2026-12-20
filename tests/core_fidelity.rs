@@ -3106,6 +3106,9 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
     let mut non_transitive_partial_cmps = Vec::new();
     let mut to_str_unwrap_hazards = Vec::new();
     let mut raw_pdb_slice_hazards = Vec::new();
+    let mut parent_unwrap_hazards = Vec::new();
+    let mut from_utf8_unwrap_hazards = Vec::new();
+    let mut serde_to_string_unwrap_hazards = Vec::new();
     let pdb_col_slice_needles = [
         "line[12..16]",
         "line[17..20]",
@@ -3131,6 +3134,20 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         for (line_idx, line) in prod.lines().enumerate() {
             if line.contains(".to_str().unwrap()") {
                 to_str_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+            }
+            if line.contains(".parent().unwrap()") {
+                parent_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+            }
+            if (line.contains("String::from_utf8(") || line.contains("str::from_utf8("))
+                && line.contains(").unwrap()")
+            {
+                from_utf8_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+            }
+            if (line.contains("serde_json::to_string(")
+                || line.contains("serde_json::to_string_pretty("))
+                && line.contains(").unwrap()")
+            {
+                serde_to_string_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
             }
             for needle in &pdb_col_slice_needles {
                 if line.contains(needle) {
@@ -3183,6 +3200,21 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         raw_pdb_slice_hazards.is_empty(),
         "Found raw PDB `&str` byte-index slices in production src (use `prng_util::pdb_col_str`): {:?}",
         raw_pdb_slice_hazards
+    );
+    assert!(
+        parent_unwrap_hazards.is_empty(),
+        "Found `.parent().unwrap()` path panic hazards in production src (use `if let Some(parent) = p.parent()`): {:?}",
+        parent_unwrap_hazards
+    );
+    assert!(
+        from_utf8_unwrap_hazards.is_empty(),
+        "Found `from_utf8(...).unwrap()` UTF-8 panic hazards in production src (use `from_utf8_lossy` or fallible `Result`): {:?}",
+        from_utf8_unwrap_hazards
+    );
+    assert!(
+        serde_to_string_unwrap_hazards.is_empty(),
+        "Found `serde_json::to_string[_pretty](...).unwrap()` panic hazards in production src (use `.map_err(...)` or `if let Ok(...)`): {:?}",
+        serde_to_string_unwrap_hazards
     );
 
     // 1c. Verify no build/CI workflow files are added to `.github/workflows` beyond the
@@ -3408,6 +3440,42 @@ ATOM   α—Å  CA  VAL A   3      NaN     22.000  32.000  1.00 15.00           
         bio_suite::profile_hmm::P7Hmm::parse_hmmer3_ascii("HMMER3/f\nLENG 2\nHMM A C\n\nCOMPO 1.0\n")
             .is_err()
     );
+
+    // 8. Pangenome empty/terminal-SV panic-safety & supermatrix_stage4_util re-export checks
+    let (pg_empty_s, pg_empty_l, pg_empty_gfa) =
+        bio_suite::pangenome::build_native_rgfa_pangenome(&[], 20);
+    assert!(pg_empty_s.is_empty() && pg_empty_l.is_empty() && pg_empty_gfa.is_empty());
+
+    let pg_ref = "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\
+                  TGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCA\
+                  GGATCCGGATCCGGATCCGGATCCGGATCCGGATCCGGATCCGGATCCGGATCCGGATCCGGAT";
+    let pg_term = format!(
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA{}",
+        &pg_ref[40..pg_ref.len() - 40]
+    );
+    let (pg_segs, _, pg_gfa) = bio_suite::pangenome::build_native_rgfa_pangenome(
+        &[
+            ("REF".to_string(), pg_ref.to_string()),
+            ("ALT_TERM".to_string(), pg_term),
+        ],
+        20,
+    );
+    assert!(!pg_segs.is_empty() && pg_gfa.contains("S\ts1\t"));
+
+    assert_eq!(bio_suite::supermatrix_audit_util::ncbi_table_to_paml_icode(2), 1);
+    assert_eq!(bio_suite::supermatrix_audit_util::ncbi_table_to_paml_icode(11), 0);
+    let (qc_nt, qc_aa, qc_cols, _, qc_quar) =
+        bio_suite::supermatrix_audit_util::align_and_trim_codon_core_with_qc(
+            &[],
+            1,
+            false,
+            0.55,
+            30,
+            0.50,
+            0.35,
+            0.50,
+        );
+    assert!(qc_nt.is_empty() && qc_aa.is_empty() && qc_cols == 0 && qc_quar.is_empty());
 }
 
 fn normalize_rel_posix(rel_posix: &str) -> Option<String> {

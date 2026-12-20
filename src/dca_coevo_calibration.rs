@@ -367,7 +367,9 @@ fn run_scipy_mfdca_batch(
         "lam": ridge_lambda
     });
     let tmp_in = std::env::temp_dir().join("crv_dca_coevo_scipy_in.json");
-    let _ = fs::write(&tmp_in, serde_json::to_string(&payload).unwrap());
+    if let Ok(payload_json) = serde_json::to_string(&payload) {
+        let _ = fs::write(&tmp_in, payload_json);
+    }
 
     let py_script = r#"
 import json, sys, numpy as np

@@ -1096,12 +1096,15 @@ fn align_partitioned_mitogenome_loci(
         ref_bounds.push(cox1_core_len);
     }
     for p in 1..downstream_loci {
+        let prev = ref_bounds.last().copied().unwrap_or(0);
+        let lo = prev.saturating_add(300);
+        let hi = ref_len.saturating_sub(300);
+        if lo > hi {
+            break;
+        }
         let nominal = cox1_core_len + (p * rem_len) / downstream_loci;
-        let snapped = ((nominal / 3) * 3).clamp(
-            ref_bounds.last().copied().unwrap_or(0) + 300,
-            ref_len.saturating_sub(300),
-        );
-        if snapped > *ref_bounds.last().unwrap() {
+        let snapped = ((nominal / 3) * 3).clamp(lo, hi);
+        if snapped > prev {
             ref_bounds.push(snapped);
         }
     }
@@ -1133,7 +1136,7 @@ fn align_partitioned_mitogenome_loci(
                     continue;
                 }
                 let mapped_q = map_ref_coord_via_anchor_chain(r_target, ref_len, q_len, &chain);
-                let prev_q = *q_bounds.last().unwrap();
+                let prev_q = q_bounds.last().copied().unwrap_or(0).min(q_len);
                 let clamped_q = mapped_q.clamp(prev_q, q_len);
                 q_bounds.push(clamped_q);
             }
@@ -3396,5 +3399,49 @@ mod tests {
             "Expected exact additive sister clade (A:0.0200,B:0.0200), got {}",
             nwk
         );
+    }
+
+    #[test]
+    fn test_align_partitioned_mitogenome_loci_short_sequences_no_clamp_panic() {
+        // Short partial mitogenome lengths (e.g. 500 bp, 1200 bp, 3000 bp) previously panicked in
+        // `usize::clamp(prev + 300, ref_len.saturating_sub(300))` whenever `min > max`.
+        let bases = [b'A', b'C', b'G', b'T'];
+        for len in [120usize, 500, 1200, 3000] {
+            let mut rng = crate::prng_util::DeterministicLcg64::new(0xBEEF_0000_u64 + len as u64);
+            let s1: Vec<u8> = (0..len).map(|_| bases[rng.gen_range_usize(4)]).collect();
+            let mut s2 = s1.clone();
+            if len > 20 {
+                s2[10] = if s2[10] == b'A' { b'G' } else { b'A' };
+            }
+            let recs = vec![
+                FastaRecord {
+                    id: "S1".into(),
+                    accession: "S1".into(),
+                    taxon: "Taxon one".into(),
+                    common_name: "S1".into(),
+                    family: "Fam".into(),
+                    gene: "MT".into(),
+                    description: "S1".into(),
+                    sequence: String::from_utf8_lossy(&s1).into_owned(),
+                    cached_from_disk: true,
+                },
+                FastaRecord {
+                    id: "S2".into(),
+                    accession: "S2".into(),
+                    taxon: "Taxon two".into(),
+                    common_name: "S2".into(),
+                    family: "Fam".into(),
+                    gene: "MT".into(),
+                    description: "S2".into(),
+                    sequence: String::from_utf8_lossy(&s2).into_owned(),
+                    cached_from_disk: true,
+                },
+            ];
+            let (aligned, parts) = align_partitioned_mitogenome_loci(&recs, &[s1, s2], 0);
+            assert_eq!(aligned.len(), 2);
+            assert!(parts >= 1);
+            assert_eq!(aligned[0].aligned_seq.len(), aligned[1].aligned_seq.len());
+            assert!(aligned[0].aligned_seq.len() >= len);
+        }
     }
 }

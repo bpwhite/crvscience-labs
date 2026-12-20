@@ -2168,7 +2168,9 @@ fn build_ctx(
             let (raw, _) = scan_proteins(&gp, models_ext);
             let tuple = (gp.seq_id.clone(), gp.genome_bp, raw);
             if let Some(p) = cache_file.as_ref() {
-                let _ = fs::create_dir_all(p.parent().unwrap());
+                if let Some(parent) = p.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
                 let _ = fs::write(p, serde_json::to_string(&tuple).unwrap_or_default());
             }
             if keep_gp {

@@ -88,6 +88,26 @@ pub(crate) fn retry_delay_for_attempt(attempt: u32, retry_after_header: Option<&
     Duration::from_millis(base_ms.max(header_ms))
 }
 
+/// Resolve the polite NCBI Entrez `email=` parameter from an optional `NCBI_EMAIL` override,
+/// rejecting whitespace or URL query/fragment injection characters and falling back to the
+/// canonical CRV Science Labs contact address.
+pub(crate) fn resolve_ncbi_contact_email(env_override: Option<&str>) -> String {
+    if let Some(raw) = env_override {
+        let trimmed = raw.trim();
+        let valid = !trimmed.is_empty()
+            && !trimmed.chars().any(|c| {
+                c.is_whitespace() || matches!(c, '&' | '?' | '#' | '/' | '\\' | '"' | '\'')
+            })
+            && trimmed
+                .split_once('@')
+                .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.'));
+        if valid {
+            return trimmed.to_string();
+        }
+    }
+    "labs@crvscience.com".to_string()
+}
+
 /// Build the canonical cache key string from a validated accession and optional 1-based slice.
 pub(crate) fn canonical_accession_spec(
     acc: &str,
@@ -264,9 +284,11 @@ impl PoliteCacheManager {
     }
 
     /// Parse a `--cache-dir <dir>` or `--cache-dir=<dir>` CLI override shared across `bio-suite`,
-    /// `bio-suite-supervisor`, and `runie-align-view`. Stops at `--` and returns `Err` when the
+    /// `bio-suite-supervisor`, and `runie-align-view`. Stops at `--`, validates every occurrence,
+    /// honors last-wins CLI precedence when specified more than once, and returns `Err` when the
     /// flag is present without a value (or immediately followed by another option).
     pub fn parse_cli_cache_dir_override(args: &[String]) -> Result<Option<PathBuf>, String> {
+        let mut selected: Option<PathBuf> = None;
         let mut i = 0usize;
         while i < args.len() {
             let a = args[i].as_str();
@@ -276,7 +298,9 @@ impl PoliteCacheManager {
             if a == "--cache-dir" {
                 match args.get(i + 1) {
                     Some(v) if !v.is_empty() && !v.starts_with('-') => {
-                        return Ok(Some(PathBuf::from(v)));
+                        selected = Some(PathBuf::from(v));
+                        i += 2;
+                        continue;
                     }
                     _ => {
                         return Err("Option '--cache-dir' requires a directory path".to_string());
@@ -287,11 +311,11 @@ impl PoliteCacheManager {
                 if v.is_empty() {
                     return Err("Option '--cache-dir' requires a non-empty directory path".to_string());
                 }
-                return Ok(Some(PathBuf::from(v)));
+                selected = Some(PathBuf::from(v));
             }
             i += 1;
         }
-        Ok(None)
+        Ok(selected)
     }
 
     /// Resolve the canonical cache directory path following the shared CLI precedence:
@@ -408,9 +432,11 @@ impl PoliteCacheManager {
             .filter(|k| !k.is_empty());
         self.wait_for_polite_slot(ncbi_api_key.is_some());
 
+        let ncbi_email_env = std::env::var("NCBI_EMAIL").ok();
+        let ncbi_email = resolve_ncbi_contact_email(ncbi_email_env.as_deref());
         let mut url = format!(
-            "{}/efetch.fcgi?db=nuccore&id={}&rettype=fasta&retmode=text&tool=crvscience_bio_suite&email=labs@crvscience.com",
-            NCBI_EUTILS_BASE, acc
+            "{}/efetch.fcgi?db=nuccore&id={}&rettype=fasta&retmode=text&tool=crvscience_bio_suite&email={}",
+            NCBI_EUTILS_BASE, acc, ncbi_email
         );
         if let (Some(s), Some(e)) = (seq_start, seq_stop) {
             url.push_str(&format!("&seq_start={}&seq_stop={}", s, e));
@@ -648,7 +674,7 @@ pub fn parse_multi_fasta_pairs(
         }
         if let Some(rest) = t.strip_prefix('>') {
             if !cur_id.is_empty() {
-                out.push((cur_id.clone(), cur_seq.clone()));
+                out.push((std::mem::take(&mut cur_id), std::mem::take(&mut cur_seq)));
             }
             cur_id = rest.split_whitespace().next().unwrap_or(default_id).to_string();
             cur_seq.clear();
@@ -751,19 +777,30 @@ pub fn parse_accession_spec(spec: &str) -> Result<(&str, Option<usize>, Option<u
     }
 }
 
+/// Reads a multi-FASTA file into `(record_id, sequence)` pairs without panicking, redacting
+/// any local paths or credentials in I/O error messages.
+pub fn try_read_multi_fasta_pairs(
+    path: impl AsRef<Path>,
+    default_id: &str,
+    mode: FastaSeqMode,
+) -> Result<Vec<(String, String)>, String> {
+    let p = path.as_ref();
+    let content = fs::read_to_string(p).map_err(|e| {
+        format!(
+            "Failed reading FASTA {}: {}",
+            crate::privacy::redact_local_paths(&p.to_string_lossy()),
+            crate::privacy::redact_telemetry_line(&e.to_string())
+        )
+    })?;
+    Ok(parse_multi_fasta_pairs(&content, default_id, mode))
+}
+
 /// Reads an aligned or unaligned multi-FASTA file keeping uppercase letters and `-` gap characters.
 ///
 /// Panics with redacted path context if the file cannot be read, matching the standalone audit contract.
 pub fn read_multi_fasta_alpha_gap(path: impl AsRef<Path>) -> Vec<(String, String)> {
-    let p = path.as_ref();
-    let content = fs::read_to_string(p).unwrap_or_else(|e| {
-        panic!(
-            "Failed reading multi-FASTA {}: {}",
-            crate::privacy::redact_local_paths(&p.to_string_lossy()),
-            crate::privacy::redact_telemetry_line(&e.to_string())
-        )
-    });
-    parse_multi_fasta_pairs(&content, "SEQ", FastaSeqMode::UppercaseAlphaGap)
+    try_read_multi_fasta_pairs(path, "SEQ", FastaSeqMode::UppercaseAlphaGap)
+        .unwrap_or_else(|err| panic!("{}", err))
 }
 
 /// Reads a multi-FASTA file gracefully (returning empty on I/O error), uppercasing and stripping whitespace.
@@ -774,15 +811,8 @@ pub fn read_multi_fasta_lossy_upper(path: impl AsRef<Path>) -> Vec<(String, Stri
 
 /// Reads a multi-FASTA file into [`FastaRecord`] values using raw trimmed sequence lines.
 pub fn load_fasta_records_raw(path: impl AsRef<Path>, family: &str, gene: &str) -> Vec<FastaRecord> {
-    let p = path.as_ref();
-    let content = fs::read_to_string(p).unwrap_or_else(|e| {
-        panic!(
-            "Failed reading input FASTA {}: {}",
-            crate::privacy::redact_local_paths(&p.to_string_lossy()),
-            crate::privacy::redact_telemetry_line(&e.to_string())
-        )
-    });
-    parse_multi_fasta_pairs(&content, "UNKNOWN", FastaSeqMode::RawTrimmed)
+    try_read_multi_fasta_pairs(path, "UNKNOWN", FastaSeqMode::RawTrimmed)
+        .unwrap_or_else(|err| panic!("{}", err))
         .into_iter()
         .map(|(id, sequence)| FastaRecord {
             id: id.clone(),
@@ -973,6 +1003,25 @@ mod fasta_parser_tests {
             "anopheles-3way"
         ]))
         .is_err());
+        // Last-wins precedence and validation of duplicate occurrences
+        assert_eq!(
+            PoliteCacheManager::parse_cli_cache_dir_override(&sv(&[
+                "bio-suite",
+                "runie",
+                "--cache-dir",
+                "first_cache",
+                "--cache-dir=second_cache"
+            ])),
+            Ok(Some(PathBuf::from("second_cache")))
+        );
+        assert!(PoliteCacheManager::parse_cli_cache_dir_override(&sv(&[
+            "bio-suite",
+            "runie",
+            "--cache-dir",
+            "first_cache",
+            "--cache-dir"
+        ]))
+        .is_err());
 
         assert_eq!(parse_retry_after_secs(None), None);
         assert_eq!(parse_retry_after_secs(Some(" 4 ")), Some(4));
@@ -1030,5 +1079,44 @@ mod fasta_parser_tests {
             .expect_err("inverted coordinate slice must fail fast before network");
         assert!(err.contains("1 <= start <= stop"));
         assert!(!lazy_dir.exists(), "invalid accession spec must not create cache_dir");
+    }
+
+    #[test]
+    fn validates_ncbi_email_override_and_reads_multi_fasta_checked() {
+        assert_eq!(resolve_ncbi_contact_email(None), "labs@crvscience.com");
+        assert_eq!(
+            resolve_ncbi_contact_email(Some(" researcher@uni.edu ")),
+            "researcher@uni.edu"
+        );
+        assert_eq!(
+            resolve_ncbi_contact_email(Some("bad@uni.edu&api_key=leak")),
+            "labs@crvscience.com"
+        );
+        assert_eq!(
+            resolve_ncbi_contact_email(Some("not-an-email")),
+            "labs@crvscience.com"
+        );
+
+        let dir = crate::privacy::default_scratch_dir("fetch_checked_fasta_test")
+            .join(format!("pid_{}", std::process::id()));
+        let ok_file = dir.join("sample.fasta");
+        write_file_atomic(&ok_file, "\u{feff}>S1 taxon\nac-gt\n>S2\nTTGG\n")
+            .expect("write sample fasta");
+        let parsed = try_read_multi_fasta_pairs(&ok_file, "SEQ", FastaSeqMode::UppercaseAlphaGap)
+            .expect("checked multi-fasta read should succeed");
+        assert_eq!(
+            parsed,
+            vec![
+                ("S1".to_string(), "AC-GT".to_string()),
+                ("S2".to_string(), "TTGG".to_string()),
+            ]
+        );
+        let _ = fs::remove_dir_all(&dir);
+
+        let missing = PathBuf::from(r"C:\Users\alice\secret_dir\missing_cohort.fasta");
+        let err = try_read_multi_fasta_pairs(&missing, "SEQ", FastaSeqMode::UppercaseAlphaGap)
+            .expect_err("missing file must return redacted Err");
+        assert!(err.contains("missing_cohort.fasta"));
+        assert!(!err.contains("alice"), "local user path must be redacted: {}", err);
     }
 }

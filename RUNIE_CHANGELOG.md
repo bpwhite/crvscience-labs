@@ -10,14 +10,14 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.38` — December 2026)
+## Summary Telemetry (`v2.0.39` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **73 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-073`) |
-| **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-075`, `36` Empirically Verified Preprints & `18` Canonical Studies) |
-| **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-36`)** | **36 Verified Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#151`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **74 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-074`) |
+| **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-080`, `40` Zenodo-Verified [`41` Cataloged] Preprints & `18` Canonical Studies) |
+| **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`)** | **40 Zenodo-Verified (`41` Cataloged) Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#153`, `#155`–`#156`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
 | **Runtime Architecture** | Pure-Rust `candle-core` + `candle-nn` CPU Tensors + `rayon` Parallel Tempering (`GA-MCMC`) + 5-Tab Win32 `bio-suite-supervisor` GUI + Native SVG & 3D PDB Graphical Report Suite |
 
@@ -38,6 +38,18 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.39`] — 2026-12-20 — JSON-Escaped UNC/Extended Path & CLI Secret Redaction, UTF-8-Safe JSON Secret Scanning, Panic-Free `try_read_multi_fasta_pairs`, Last-Wins CLI Option Parsing, `--`-Aware Boolean Flags & 6-Doc Sync (`RN-2026-074`)
+
+- **Entry ID**: `RN-2026-074`
+- **Affected Modules & Docs**: `src/privacy.rs` (`redact_local_paths`, `has_sensitive_cred_marker`, `redact_compact_json_secrets`, `is_url_with_scheme`, `redact_url_credentials`, `privacy::tests`), `src/fetch.rs` (`resolve_ncbi_contact_email`, `PoliteCacheManager::parse_cli_cache_dir_override`, `parse_multi_fasta_pairs`, `try_read_multi_fasta_pairs`, `read_multi_fasta_alpha_gap`, `load_fasta_records_raw`, `fasta_parser_tests`), `src/main.rs` (`cli_flag_value`, `cli_has_flag`, `parse_mafft_native_args`, `subcommand_help_text`, `main`, `cli_tests`), `RUNIE_CHANGELOG.md`, `README.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, `docs/TOOL_BENCHMARK_MATRIX.md`
+- **Why**: JSON-serialized Windows UNC (`\\\\server\\share\\...`) and extended paths (`\\\\?\\C:\\...`) bypassed `redact_local_paths`; `redact_compact_json_secrets` stepped `i += 2` across `\` escapes (risking UTF-8 byte-boundary slicing on escaped multi-byte characters) and missed `refresh_token` / `api-key` / `bearer` keys; space-separated CLI secret flags (`--api-key <val>`, `--token <val>`), hyphenated query keys (`api-key=`), and `ws://`/`wss://`/`ssh://` userinfo were unredacted; `cli_flag_value` and `parse_cli_cache_dir_override` returned on the first flag occurrence (ignoring later CLI overrides and malformed duplicates); boolean flags (`--keep-raw`, `--offline`, `--json`, `--burn-in`) did not stop at `--`; `bio-suite help supervisor` lacked dedicated help and `align-view` help omitted `--snapshot-pdf`; and static preprint/dataset/version counts across `README.md`, `RUNIE_CHANGELOG.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, and `docs/TOOL_BENCHMARK_MATRIX.md` lagged behind the `40` Zenodo-verified (`41` cataloged) preprints and `VAL-SET-001`–`VAL-SET-080`.
+- **Native Rust & Documentation Implementation**:
+  1. **Privacy Hygiene (`src/privacy.rs`)**: Extended `redact_local_paths` to catch JSON-escaped UNC (`\\\\server\\...`) and extended (`\\\\?\\C:\\...`) prefixes; replaced raw `i += 2` escape stepping in `redact_compact_json_secrets` with UTF-8 char-width stepping and added `api-key`, `refresh_token`, `x-auth-token`, `proxy-authorization`, and `bearer` keys; expanded `has_sensitive_cred_marker` (hyphenated & refresh/session keys), `is_url_with_scheme` (`ws://`, `wss://`, `ssh://`), and `redact_url_credentials` (space-separated CLI secret flags).
+  2. **Fetch & FASTA Ergonomics (`src/fetch.rs`)**: Switched `PoliteCacheManager::parse_cli_cache_dir_override` to validated last-wins CLI precedence before `--`; added injection-safe `NCBI_EMAIL` override via `resolve_ncbi_contact_email`; exported panic-free `try_read_multi_fasta_pairs` (with redacted path/I/O errors, delegated by `read_multi_fasta_alpha_gap` and `load_fasta_records_raw`); removed per-record string clones in `parse_multi_fasta_pairs` via `std::mem::take`.
+  3. **CLI Ergonomics (`src/main.rs`)**: Upgraded `cli_flag_value` to validated last-wins semantics; added `--`-aware `cli_has_flag` across `--keep-raw`, `--offline`, `commands --json`, and `sweep --burn-in`; enabled positional FASTA input fallback in `parse_mafft_native_args`; added `supervisor`/`gui` subcommand help, `--snapshot-pdf`/`--cache-dir` in `align-view` help, and canonical alias notes in `bio-suite help <alias>`.
+  4. **6-Doc Synchronization**: Synchronized `v2.0.39` (`RN-2026-074`), `40` Zenodo-verified (`41` cataloged) preprints (`PREPRINT-01`–`PREPRINT-41`), `102` Lab Discoveries (`#1`–`#156`), and `VAL-SET-001`–`VAL-SET-080` across `README.md`, `RUNIE_CHANGELOG.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`, and `docs/TOOL_BENCHMARK_MATRIX.md`.
+- **Verification**: Expanded unit tests in `privacy::tests`, `fetch::fasta_parser_tests`, and `bio-suite::cli_tests`; passed `cargo check --all-targets` (`0` errors, `0` warnings), targeted lib/bin unit tests, and `cargo test --test core_fidelity` (including exact-case relative markdown link verification).
 
 ### [`v2.0.38`] — 2026-12-20 — `supermatrix_stage4_util.rs` Blackbird Cap Modularization, Pangenome Terminal-SV & Mitogenome Clamp Panic Fixes, Repo-Wide `serde_json`/`from_utf8`/`.parent()` Hygiene & Expanded `core_fidelity` Guardrails (`RN-2026-073`)
 

@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Language: Rust](https://img.shields.io/badge/Language-Rust%202021-orange.svg)](https://www.rust-lang.org/)
-[![Engine: RuNIE v2.0.38 (candle-core + rayon)](https://img.shields.io/badge/Inference-RuNIE%20v2.0.38%20GA--MCMC%20%2B%20ModelTest-8a2be2.svg)](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)
+[![Engine: RuNIE v2.0.39 (candle-core + rayon)](https://img.shields.io/badge/Inference-RuNIE%20v2.0.39%20GA--MCMC%20%2B%20ModelTest-8a2be2.svg)](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)
 [![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23969275.svg)](https://doi.org/10.5281/zenodo.23969275)
 [![Figshare DOI](https://img.shields.io/badge/Figshare%20DOI-10.6084%2Fm9.figshare.34919469-f472b6.svg)](https://doi.org/10.6084/m9.figshare.34919469)
 [![Portal: crvscience.com/labs](https://img.shields.io/badge/Portal-crvscience.com%2Flabs-00bcd4.svg)](https://crvscience.com/labs)
@@ -29,12 +29,12 @@ Every module runs in native multi-threaded Rust out of the box while offering he
 
 To keep this front page concise, detailed mathematical formulations, validation protocols, and full benchmark tables are organized into dedicated documentation pages:
 
-1. **[`docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)** — `candle-core` Tensor Markov Policy, Parallel-Tempering `GA-MCMC`, the 4-Generation Step-Up Investigation Loop, Representative Pipeline Log-Likelihood Comparisons (`Best`, `Nearest-Best`, `Medium`, `Rejected`), the **37 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-37`)**, and the **15 Core Documented Multi-Stage Studies (`17` Total Solved by `bio-suite runie`)**.
-2. **[`docs/VALIDATION_AND_CALIBRATION_PROCESS.md`](docs/VALIDATION_AND_CALIBRATION_PROCESS.md)** — The 3-Tier Research Scope System (`Tier 1: Exploratory`, `Tier 2: Validation`, `Tier 3: Scientific`), the `1🧪`–`5🧪` Beaker Signal Gate (B<sub>prior</sub> → B<sub>posterior</sub>), Dual-Pass Blinded `SHA-256` Validation (D<sub>ctx</sub>), Genomic Marker Diagnostic Horizons (`16S`, `23S`, `18S`, `ITS`, `COX1`, `RP16` Dayhoff-6), and the **Curated Validation Datasets (`VAL-SET-001`–`VAL-SET-076`)**.
+1. **[`docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`](docs/RUNIE_ARCHITECTURE_AND_STUDIES.md)** — `candle-core` Tensor Markov Policy, Parallel-Tempering `GA-MCMC`, the 4-Generation Step-Up Investigation Loop, Representative Pipeline Log-Likelihood Comparisons (`Best`, `Nearest-Best`, `Medium`, `Rejected`), the **40 Zenodo-Verified (`41` Cataloged) Empirical Preprints (`PREPRINT-01`–`PREPRINT-41`)**, and the **15 Core Documented Multi-Stage Studies (`17` Total Solved by `bio-suite runie`)**.
+2. **[`docs/VALIDATION_AND_CALIBRATION_PROCESS.md`](docs/VALIDATION_AND_CALIBRATION_PROCESS.md)** — The 3-Tier Research Scope System (`Tier 1: Exploratory`, `Tier 2: Validation`, `Tier 3: Scientific`), the `1🧪`–`5🧪` Beaker Signal Gate (B<sub>prior</sub> → B<sub>posterior</sub>), Dual-Pass Blinded `SHA-256` Validation (D<sub>ctx</sub>), Genomic Marker Diagnostic Horizons (`16S`, `23S`, `18S`, `ITS`, `COX1`, `RP16` Dayhoff-6), and the **Curated Validation Datasets (`VAL-SET-001`–`VAL-SET-080`)**.
 3. **[`docs/TOOL_BENCHMARK_MATRIX.md`](docs/TOOL_BENCHMARK_MATRIX.md)** — Complete **38-Tool Head-to-Head Comparison Table** (Native Rust vs. `MAFFT`, `IQ-TREE 2`, `PAML`, `BEAST`, `DIAMOND`, `HMMER3`, `ViennaRNA`, `US-align`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`, plus `bio-suite-supervisor` and `runie-blastx-cds`) and the active validation queue.
-4. **[`docs/DISCOVERIES_AND_CRITICAL_REPORTS.md`](docs/DISCOVERIES_AND_CRITICAL_REPORTS.md)** — Auto-synced index of all **37 Empirically Verified Preprints**, Lab Discoveries (`#1`–`#152`; `98` public discoveries cataloged), and dataset provenance mappings.
+4. **[`docs/DISCOVERIES_AND_CRITICAL_REPORTS.md`](docs/DISCOVERIES_AND_CRITICAL_REPORTS.md)** — Auto-synced index of all **40 Empirically Verified Preprints**, Lab Discoveries (`#1`–`#156`; `102` public discoveries cataloged), and dataset provenance mappings.
 5. **[`docs/SUPERVISOR_AND_GUI_GUIDE.md`](docs/SUPERVISOR_AND_GUI_GUIDE.md)** — Guide to the autonomous **`bio-suite-supervisor`** study orchestrator, `Super-BLAST` self-healing loop-back engine, and 5-tab native Win32 desktop GUI (`bio-suite-supervisor gui` & `runie-align-view`).
-6. **[`RUNIE_CHANGELOG.md`](RUNIE_CHANGELOG.md)** — Chronological engineering log of every calibration gap identified, native Rust fix implemented, and multi-stage `DAG` integrated (`RN-2026-001` through `RN-2026-073`).
+6. **[`RUNIE_CHANGELOG.md`](RUNIE_CHANGELOG.md)** — Chronological engineering log of every calibration gap identified, native Rust fix implemented, and multi-stage `DAG` integrated (`RN-2026-001` through `RN-2026-074`).
 
 ---
 
@@ -96,7 +96,7 @@ cargo build --release
 
 ---
 
-## Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-37`)
+## Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`)
 
 <!-- AUTO-FRONTPAGE-HIGHLIGHTS:START -->
 | ID & Status | Verified Preprint Title & Live Reader Link | Master Concept Zenodo DOI | Signal | Primary Validation Set |
@@ -151,17 +151,17 @@ cargo build --release
 crvscience-labs/
 ├── Cargo.toml                            # Rust crate manifest (candle-core, candle-nn, rayon, serde)
 ├── README.md                             # High-level overview, quick-start examples & repo layout
-├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..072)
+├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..074)
 ├── docs/                                 # Detailed technical & validation documentation
-│   ├── RUNIE_ARCHITECTURE_AND_STUDIES.md # Candle tensor GA-MCMC math, Step-Up loop & 37 Verified Preprints
-│   ├── VALIDATION_AND_CALIBRATION_PROCESS.md # 3-Tier system, 0🧪–5🧪 gate, Blinded SHA-256 audit & VAL-SET-001..076
+│   ├── RUNIE_ARCHITECTURE_AND_STUDIES.md # Candle tensor GA-MCMC math, Step-Up loop & 40 Verified (41 Cataloged) Preprints
+│   ├── VALIDATION_AND_CALIBRATION_PROCESS.md # 3-Tier system, 0🧪–5🧪 gate, Blinded SHA-256 audit & VAL-SET-001..080
 │   ├── TOOL_BENCHMARK_MATRIX.md          # Full 38-tool Native Rust vs. External Counterpart benchmark table
 │   ├── DISCOVERIES_AND_CRITICAL_REPORTS.md # Auto-synced Verified Preprints & Lab Discoveries index
 │   └── SUPERVISOR_AND_GUI_GUIDE.md       # Autonomous bio-suite-supervisor & 5-tab Win32 desktop GUI manual
 ├── src/
 │   ├── main.rs                           # CLI entry point & subcommand dispatcher
 │   ├── lib.rs                            # Library module exports
-│   ├── runie.rs                          # RuNIE v2.0.37: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
+│   ├── runie.rs                          # RuNIE v2.0.39: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
 │   ├── runie_tools.rs                    # Synthesized & calibrated native Rust domain operators
 │   ├── runie_blastx.rs                   # Tool #38 (`runie-blastx-cds`): Native 6-frame Murphy-10 spaced-seed blastx vs. DIAMOND
 │   ├── genome_cds_extract_util.rs        # Spliced-exon DP chainer, canonical splice refiner & unannotated genome CDS rescue
@@ -246,7 +246,7 @@ See [**`docs/SUPERVISOR_AND_GUI_GUIDE.md`**](docs/SUPERVISOR_AND_GUI_GUIDE.md) f
 
 ## How to Cite
 
-If you use **`crvscience-labs` (`bio-suite`)**, **`RuNIE` (`Rust Native Inference Engine`)**, or any of the curated validation datasets (`VAL-SET-001`–`VAL-SET-076`) in your research, software, or teaching, please cite our architecture preprint:
+If you use **`crvscience-labs` (`bio-suite`)**, **`RuNIE` (`Rust Native Inference Engine`)**, or any of the curated validation datasets (`VAL-SET-001`–`VAL-SET-080`) in your research, software, or teaching, please cite our architecture preprint:
 
 > **White, B. P.** (2026). *RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing*. CRV Science Labs Preprint Monograph (`PREPRINT-01`, `v3.0.0`, 26 pp.).  
 > - **Master Concept Zenodo DOI**: [`10.5281/zenodo.23969275`](https://doi.org/10.5281/zenodo.23969275)  

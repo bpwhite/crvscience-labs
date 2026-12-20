@@ -68,16 +68,29 @@ pub fn redact_local_paths(text: &str) -> String {
             && chars[i + 1].1 == ':'
             && (chars[i + 2].1 == '\\' || chars[i + 2].1 == '/');
         let windows_ext = at_boundary
-            && i + 4 < chars.len()
-            && ch == '\\'
-            && chars[i + 1].1 == '\\'
-            && matches!(chars[i + 2].1, '?' | '.')
-            && (chars[i + 3].1 == '\\' || chars[i + 3].1 == '/');
+            && ((i + 4 < chars.len()
+                && ch == '\\'
+                && chars[i + 1].1 == '\\'
+                && matches!(chars[i + 2].1, '?' | '.')
+                && (chars[i + 3].1 == '\\' || chars[i + 3].1 == '/'))
+                || (i + 6 < chars.len()
+                    && ch == '\\'
+                    && chars[i + 1].1 == '\\'
+                    && chars[i + 2].1 == '\\'
+                    && chars[i + 3].1 == '\\'
+                    && matches!(chars[i + 4].1, '?' | '.')
+                    && chars[i + 5].1 == '\\'));
         let windows_unc = at_boundary
-            && i + 3 < chars.len()
-            && ch == '\\'
-            && chars[i + 1].1 == '\\'
-            && chars[i + 2].1.is_ascii_alphanumeric();
+            && ((i + 3 < chars.len()
+                && ch == '\\'
+                && chars[i + 1].1 == '\\'
+                && chars[i + 2].1.is_ascii_alphanumeric())
+                || (i + 5 < chars.len()
+                    && ch == '\\'
+                    && chars[i + 1].1 == '\\'
+                    && chars[i + 2].1 == '\\'
+                    && chars[i + 3].1 == '\\'
+                    && chars[i + 4].1.is_ascii_alphanumeric()));
         let tail = if matches!(ch, '/' | 'f' | 'F') {
             Some(&text[byte_idx..])
         } else {
@@ -149,18 +162,28 @@ pub struct MetadataContextFlag {
 }
 
 fn has_sensitive_cred_marker(lower: &str) -> bool {
-    const MARKERS: [&str; 14] = [
+    const MARKERS: [&str; 24] = [
         "api_key=",
+        "api-key=",
         "apikey=",
         "x-api-key=",
         "token=",
         "access_token=",
+        "access-token=",
         "auth_token=",
+        "auth-token=",
+        "refresh_token=",
+        "refresh-token=",
         "password=",
         "passwd=",
         "secret=",
         "client_secret=",
+        "client-secret=",
         "private_key=",
+        "private-key=",
+        "session_id=",
+        "session-id=",
+        "bearer=",
         "email=",
         "auth=",
         "%40",
@@ -172,13 +195,16 @@ fn has_sensitive_cred_marker(lower: &str) -> bool {
 /// (e.g. `{"api_key":"secret"}` -> `{"api_key":"[redacted-cred]"}`) while preserving
 /// valid JSON structure and surrounding punctuation.
 fn redact_compact_json_secrets(tok: &str) -> Option<String> {
-    const JSON_KEYS: [&str; 15] = [
+    const JSON_KEYS: [&str; 20] = [
         "\"api_key\":",
+        "\"api-key\":",
         "\"apikey\":",
         "\"x-api-key\":",
+        "\"x-auth-token\":",
         "\"token\":",
         "\"access_token\":",
         "\"auth_token\":",
+        "\"refresh_token\":",
         "\"password\":",
         "\"passwd\":",
         "\"secret\":",
@@ -186,6 +212,8 @@ fn redact_compact_json_secrets(tok: &str) -> Option<String> {
         "\"private_key\":",
         "\"email\":",
         "\"authorization\":",
+        "\"proxy-authorization\":",
+        "\"bearer\":",
         "\"cookie\":",
         "\"set-cookie\":",
     ];
@@ -210,13 +238,23 @@ fn redact_compact_json_secrets(tok: &str) -> Option<String> {
                 i += 1;
                 while i < bytes.len() {
                     if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                        i += 2;
+                        let esc_len = tok[i + 1..]
+                            .chars()
+                            .next()
+                            .map(|c| c.len_utf8())
+                            .unwrap_or(0);
+                        i += 1 + esc_len;
                         continue;
                     }
                     if bytes[i] == b'"' {
                         break;
                     }
-                    i += 1;
+                    let ch_len = tok[i..]
+                        .chars()
+                        .next()
+                        .map(|c| c.len_utf8())
+                        .unwrap_or(1);
+                    i += ch_len;
                 }
                 out.push_str("[redacted-cred]");
                 if i < bytes.len() && bytes[i] == b'"' {
@@ -227,7 +265,9 @@ fn redact_compact_json_secrets(tok: &str) -> Option<String> {
                 continue;
             }
         }
-        let ch = tok[i..].chars().next().unwrap();
+        let Some(ch) = tok[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -239,6 +279,9 @@ fn is_url_with_scheme(lower: &str) -> bool {
         || lower.starts_with("https://")
         || lower.starts_with("ftp://")
         || lower.starts_with("sftp://")
+        || lower.starts_with("ws://")
+        || lower.starts_with("wss://")
+        || lower.starts_with("ssh://")
 }
 
 fn redact_url_core(url: &str) -> String {
@@ -479,10 +522,25 @@ pub fn redact_url_credentials(text: &str) -> String {
             || trimmed.eq_ignore_ascii_case("api-key")
             || trimmed.eq_ignore_ascii_case("cookie")
             || trimmed.eq_ignore_ascii_case("set-cookie");
+        let is_cli_secret_flag = matches!(
+            trimmed.to_ascii_lowercase().as_str(),
+            "--api-key"
+                | "--apikey"
+                | "--token"
+                | "--access-token"
+                | "--auth-token"
+                | "--refresh-token"
+                | "--password"
+                | "--passwd"
+                | "--secret"
+                | "--client-secret"
+                | "--private-key"
+        );
         let is_colon_secret_key = tok.ends_with(':')
             && matches!(
                 trimmed.to_ascii_lowercase().as_str(),
                 "api_key"
+                    | "api-key"
                     | "apikey"
                     | "password"
                     | "passwd"
@@ -492,9 +550,10 @@ pub fn redact_url_credentials(text: &str) -> String {
                     | "token"
                     | "access_token"
                     | "auth_token"
+                    | "refresh_token"
                     | "email"
             );
-        if is_header_key || is_colon_secret_key {
+        if is_header_key || is_colon_secret_key || is_cli_secret_flag {
             out.push_str(tok);
             redact_next_auth_value = true;
             in_cookie_header =
@@ -812,6 +871,11 @@ mod tests {
             redact_local_paths("paths=[/home/alice/crvscience-labs/runs/r.json] obj={/Users/alice/tmp/a.fa} ext=[\\\\?\\C:\\Users\\alice\\crvscience-labs\\cache\\b.fa]"),
             "paths=[runs/r.json] obj={a.fa} ext=[cache/b.fa]"
         );
+        // JSON-escaped UNC & extended Windows paths must redact without leaking server/user dirs or `\\\\?\\`
+        assert_eq!(
+            redact_local_paths("{\"unc\":\"\\\\\\\\fileserver\\\\users\\\\alice\\\\crvscience-labs\\\\runs\\\\out.json\",\"ext\":\"\\\\\\\\?\\\\C:\\\\Users\\\\alice\\\\tmp\\\\secret.fa\"}"),
+            "{\"unc\":\"runs/out.json\",\"ext\":\"secret.fa\"}"
+        );
     }
 
     #[test]
@@ -871,6 +935,15 @@ mod tests {
         assert_eq!(
             redact_local_paths("α—Å/β /home/alice/crvscience-labs/runs/r.json"),
             "α—Å/β runs/r.json"
+        );
+        // Space-separated CLI secret flags, hyphenated query keys, wss/ssh userinfo, and UTF-8 escapes in JSON secrets
+        assert_eq!(
+            redact_url_credentials("cmd --api-key live-999 --token \"tok-abc\" wss://bot:pw@stream.local/feed?api-key=XYZ ssh://ops:pw@host.local"),
+            "cmd --api-key [redacted-cred] --token \"[redacted-cred]\" wss://[redacted-cred]@stream.local/feed?...[query-redacted] ssh://[redacted-cred]@host.local"
+        );
+        assert_eq!(
+            redact_url_credentials("{\"api_key\":\"foo\\αbar\",\"refresh_token\":\"rt-777\",\"ok\":true}"),
+            "{\"api_key\":\"[redacted-cred]\",\"refresh_token\":\"[redacted-cred]\",\"ok\":true}"
         );
     }
 

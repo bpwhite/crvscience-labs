@@ -117,15 +117,18 @@ fn is_known_short_flag(tok: &str) -> bool {
 }
 
 /// Extract a CLI flag value supporting both `--flag value` and `--flag=value` forms.
-/// Stops parsing options at `--` and returns `Err` if a flag is present without a following
-/// value (or immediately followed by another flag).
+/// Stops parsing options at `--`, validates every matching occurrence, honors last-wins CLI
+/// precedence when specified more than once, and returns `Err` if a flag is present without a
+/// following value (or immediately followed by another flag).
 fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, String> {
+    let mut selected: Option<String> = None;
     let mut i = 0usize;
     while i < args.len() {
         let arg = &args[i];
         if arg == "--" {
             break;
         }
+        let mut consumed_pair = false;
         for &flag in flags {
             if arg == flag {
                 match args.get(i + 1) {
@@ -134,7 +137,9 @@ fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, Str
                             && !val.starts_with("--")
                             && !is_known_short_flag(val) =>
                     {
-                        return Ok(Some(val.clone()));
+                        selected = Some(val.clone());
+                        consumed_pair = true;
+                        break;
                     }
                     _ => {
                         return Err(format!("Option '{}' requires a value", flag));
@@ -146,13 +151,22 @@ fn cli_flag_value(args: &[String], flags: &[&str]) -> Result<Option<String>, Str
                     if val.is_empty() {
                         return Err(format!("Option '{}' requires a non-empty value", flag));
                     }
-                    return Ok(Some(val.to_string()));
+                    selected = Some(val.to_string());
+                    break;
                 }
             }
         }
-        i += 1;
+        i += if consumed_pair { 2 } else { 1 };
     }
-    Ok(None)
+    Ok(selected)
+}
+
+/// Returns `true` if any boolean CLI flag in `flags` appears in `args[1..]` prior to `--`.
+fn cli_has_flag(args: &[String], flags: &[&str]) -> bool {
+    args.iter()
+        .skip(1)
+        .take_while(|a| a.as_str() != "--")
+        .any(|a| flags.contains(&a.as_str()))
 }
 
 fn parse_aligner_mode_arg(raw: &str) -> Result<AlignerMode, String> {
@@ -360,7 +374,7 @@ fn parse_extract_cds_args(args: &[String]) -> Result<ExtractCdsCliOpts, String> 
             min_ref_coverage
         ));
     }
-    let keep_raw_genomes = args.iter().any(|a| a == "--keep-raw");
+    let keep_raw_genomes = cli_has_flag(args, &["--keep-raw"]);
     let seeder_mode = match cli_flag_value(args, &["--seeder", "--orthology"])? {
         None => bio_suite::runie_blastx::CdsSeederMode::default(),
         Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
@@ -428,7 +442,7 @@ fn parse_seqnet_runie_args(
         refill_directives,
         min_coverage,
         max_epochs,
-        offline_cache_only: args.iter().any(|a| a == "--offline"),
+        offline_cache_only: cli_has_flag(args, &["--offline"]),
         run_dir,
     })
 }
@@ -453,7 +467,24 @@ fn parse_mafft_native_strategy_arg(raw: &str) -> Result<String, String> {
 }
 
 fn parse_mafft_native_args(args: &[String]) -> Result<MafftNativeCliOpts, String> {
-    let input_fasta = cli_flag_value(args, &["--input", "-i"])?;
+    let input_fasta = match cli_flag_value(args, &["--input", "-i"])? {
+        Some(v) => Some(v),
+        None => extract_first_positional_arg(
+            args,
+            &[
+                "--input",
+                "-i",
+                "--out",
+                "-o",
+                "--cache-dir",
+                "--aligner",
+                "--strategy",
+                "--mode",
+                "--maxiterate",
+            ],
+        )
+        .map(|s| s.to_string()),
+    };
     let strategy = match cli_flag_value(args, &["--strategy", "--mode"])? {
         None => None,
         Some(raw) => Some(parse_mafft_native_strategy_arg(&raw)?),
@@ -547,12 +578,12 @@ fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
                    --offline                Run strictly from cached SQLite records without network calls",
         ),
         "mafft-native" | "runie-mafft-linsi" | "its-align" => Some(
-            "Usage: bio-suite mafft-native [OPTIONS]\n\
+            "Usage: bio-suite mafft-native [<input.fasta>] [OPTIONS]\n\
              \n\
              Run the 6-stage native Rust MAFFT-Mimetic multiple sequence aligner.\n\
              \n\
              OPTIONS:\n\
-               -i, --input <fasta>          Input multi-FASTA file (default: built-in benchmark cohort)\n\
+               -i, --input <fasta>          Input multi-FASTA file (or pass positionally; default: built-in benchmark cohort)\n\
                    --strategy <mode>        auto | linsi | einsi | qinsi | fftnsi (alias: --mode)\n\
                    --maxiterate <N>         Maximum dvtditr iterative refinement cycles (>= 1)\n\
                -o, --out <fasta>            Write aligned multi-FASTA output to <fasta>",
@@ -586,6 +617,26 @@ fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
                -i, --input <fasta>          Optional named flag equivalent to positional <genome.fasta>\n\
                -o, --out <json>             Write JSON cluster report to <json>",
         ),
+        "supervisor" | "bio-suite-supervisor" | "gui" | "suite-gui" => Some(
+            "Usage: bio-suite supervisor [run|audit|list|inspect|figures|gui|supermatrix-viz] [OPTIONS]\n\
+             \n\
+             Run or audit autonomous multi-compartment RuNIE phylogenomic studies, regenerate\n\
+             locked-format SVG/PNG/PDF figures, or launch the 5-tab Win32 desktop GUI.\n\
+             \n\
+             KEY OPTIONS:\n\
+                   --study-config <json>    Declarative study JSON under benchmarks/studies/\n\
+                   --preset <name>          Built-in study preset (e.g., anopheles-3way, isoptera-termites-26)\n\
+                   --run-id <id>            Target managed run directory under runs/<run-id>/\n\
+                   --design <mode>          3way-multifactorial | biosuite-only | external-only | tool-calibration\n\
+                   --all-studies | --all-runs  Batch audit all study configs or managed runs offline\n\
+                   --strict-audit           Enforce fail-fast audit gating on errors/warnings\n\
+               -b, --bootstrap <B>          UFBoot2 bootstrap replicates (default: 500)\n\
+               -g, --generations <N>        MCMC generations for Bayesian coalescent skylines\n\
+                   --cache-dir <dir>        Override local Entrez cache directory\n\
+                   --json                   Emit machine-readable JSON for audit/list/inspect\n\
+             \n\
+             Run `bio-suite supervisor --help` for the complete supervisor flag reference.",
+        ),
         "align-view" | "viewer" | "aliview" | "align-snapshot" => Some(
             "Usage: bio-suite align-view [OPTIONS] [<alignment.fasta>]\n\
              \n\
@@ -601,8 +652,10 @@ fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
                    --variable-only          Highlight only non-consensus variable columns\n\
                    --gff <path>             External GFF3/GTF/BED annotation track\n\
                    --auto-focal             Automatically center on highest-signal focal window\n\
+                   --cache-dir <dir>        Override local Entrez cache directory\n\
                    --snapshot-svg <svg>     Render headless publication vector SVG snapshot\n\
-                   --snapshot-png <png>     Render headless PNG snapshot",
+                   --snapshot-png <png>     Render headless PNG snapshot\n\
+                   --snapshot-pdf <pdf>     Render headless PDF snapshot (alias: --pdf)",
         ),
         "asgard-tier1" | "asgard-tier2" | "asgard-tier3" | "heimdall-tier1" | "heimdall-tier2"
         | "heimdall-tier3" | "asgard-explore" | "asgard-blind-validate" | "asgard-synthesis" => Some(
@@ -2074,6 +2127,14 @@ fn main() {
                 } else if let Some(canonical) = canonical_command_for_alias(topic) {
                     if let Some(help_text) = subcommand_help_text(canonical) {
                         println!("{}", help_text);
+                    } else if canonical != topic {
+                        println!(
+                            "Usage: bio-suite {} [--cache-dir <dir>] [--out <json>]\n\
+                             Alias for: bio-suite {}\n\
+                             \n\
+                             Run `bio-suite --help` for global options or `bio-suite commands` for all workflows.",
+                            topic, canonical
+                        );
                     } else {
                         println!(
                             "Usage: bio-suite {} [--cache-dir <dir>] [--out <json>]\n\
@@ -2109,7 +2170,7 @@ fn main() {
             return;
         }
         "commands" | "list-commands" => {
-            if args.iter().skip(2).any(|a| a == "--json") {
+            if cli_has_flag(&args, &["--json"]) {
                 let out_file = match cli_flag_value(&args, &["--out", "-o"]) {
                     Ok(v) => v,
                     Err(e) => fail_arg_error(&e),
@@ -2289,7 +2350,7 @@ fn main() {
         | "rhinolophidae-asia-astral-skyline" | "rhinolophus-skyline" | "rhinolophus-astral-skyline"
         | "anopheles-global-radiation" | "anopheles-biosuite" | "anopheles-skyline"
         | "runie" | "pipeline-inference" | "runie-sweep" | "infer-pipelines" => {
-            if cmd == "sweep" && args.iter().any(|a| a == "--burn-in") {
+            if cmd == "sweep" && cli_has_flag(&args, &["--burn-in"]) {
                 dispatch_pipeline("burn-in", &args, &cache, out_file.as_ref(), aligner_mode);
             } else {
                 dispatch_pipeline(cmd, &args, &cache, out_file.as_ref(), aligner_mode);
@@ -2369,7 +2430,7 @@ fn main() {
 #[cfg(test)]
 mod cli_tests {
     use super::{
-        build_commands_catalog_json, canonical_command_for_alias, cli_flag_value,
+        build_commands_catalog_json, canonical_command_for_alias, cli_flag_value, cli_has_flag,
         extract_agent_workflow_arg, extract_first_positional_arg, levenshtein_distance,
         parse_aligner_mode_arg, parse_extract_cds_args, parse_mafft_native_args,
         parse_mcmc_skyline_args, parse_mcmc_skyline_args_with_default_gens,
@@ -2410,6 +2471,28 @@ mod cli_tests {
 
         let args_empty_eq = sv(&["bio-suite", "runie", "--cache-dir="]);
         assert!(cli_flag_value(&args_empty_eq, &["--cache-dir"]).is_err());
+
+        // Last-wins CLI precedence and validation of later malformed occurrences
+        let args_dup = sv(&[
+            "bio-suite",
+            "runie",
+            "--out",
+            "runs/first.json",
+            "-o=runs/second.json",
+        ]);
+        assert_eq!(
+            cli_flag_value(&args_dup, &["--out", "-o"]),
+            Ok(Some("runs/second.json".to_string()))
+        );
+        let args_dup_bad = sv(&["bio-suite", "runie", "--out", "runs/first.json", "--out"]);
+        assert!(cli_flag_value(&args_dup_bad, &["--out", "-o"]).is_err());
+
+        // Boolean flags respect POSIX `--` end-of-options terminator
+        assert!(cli_has_flag(&sv(&["bio-suite", "sweep", "--burn-in"]), &["--burn-in"]));
+        assert!(!cli_has_flag(
+            &sv(&["bio-suite", "sweep", "--", "--burn-in"]),
+            &["--burn-in"]
+        ));
     }
 
     #[test]
@@ -2514,6 +2597,18 @@ mod cli_tests {
         assert_eq!(mafft.input_fasta.as_deref(), Some("in.fa"));
         assert_eq!(mafft.strategy.as_deref(), Some("linsi"));
         assert_eq!(mafft.max_iter, Some(16));
+        let mafft_pos = parse_mafft_native_args(&sv(&[
+            "bio-suite",
+            "mafft-native",
+            "--strategy",
+            "einsi",
+            "cohort.fasta",
+            "--out",
+            "aligned.fasta",
+        ]))
+        .expect("positional mafft-native FASTA should parse");
+        assert_eq!(mafft_pos.input_fasta.as_deref(), Some("cohort.fasta"));
+        assert_eq!(mafft_pos.strategy.as_deref(), Some("einsi"));
         assert!(parse_mafft_native_args(&sv(&["bio-suite", "mafft-native", "--maxiterate=0"])).is_err());
 
         let mcmc = parse_mcmc_skyline_args(&sv(&[
@@ -2529,6 +2624,8 @@ mod cli_tests {
         assert!(parse_mcmc_skyline_args(&sv(&["bio-suite", "mcmc-skyline", "--burnin-pct=95"])).is_err());
 
         for cmd in [
+            "supervisor",
+            "gui",
             "extract-cds",
             "seqnet-runie",
             "mafft-native",
@@ -2552,6 +2649,12 @@ mod cli_tests {
                 .unwrap_or_else(|| panic!("expected help text for {}", cmd));
             assert!(txt.contains("Usage: bio-suite"), "missing Usage banner for {}", cmd);
         }
+        assert!(subcommand_help_text("align-view")
+            .expect("align-view help")
+            .contains("--snapshot-pdf"));
+        assert!(subcommand_help_text("supervisor")
+            .expect("supervisor help")
+            .contains("--all-studies"));
         assert!(subcommand_help_text("nonexistent-cmd").is_none());
     }
 

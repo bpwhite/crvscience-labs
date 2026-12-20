@@ -138,7 +138,7 @@ cargo build --release
 | **#117** `✅ Verified Preprint` | **[Phylogenomic Divergence and Post-K–Pg Adaptive Radiation Across Mammalia Under FreeRate, Quartet Coalescent, and Relaxed-Clock Models](https://crvscience.com/labs/discoveries/mammalia-kpg-supertree-chronogram)** | [`10.5281/zenodo.23976160`](https://doi.org/10.5281/zenodo.23976160) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-045-MAMMALIA-PLACENTALIA-KPG-SUPERTREE-66TAXA-1.72MB` |
 | **#114** `✅ Verified Preprint` | **[Calibrated Phylogenomic Time-Tree, Basement Membrane & Neurosensory Selection, and Marine Coalescent Skylines Across Basal Metazoa](https://crvscience.com/labs/discoveries/cteno-porifera-cnidaria-timetree)** | [`10.5281/zenodo.23974572`](https://doi.org/10.5281/zenodo.23974572) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-044-BASAL-METAZOA-CTENO-PORIFERA-CNIDARIA-TIMETREE-64TAXA-1.64MB` |
 | **#113** `✅ Verified Preprint` | **[Human Out-of-Africa L3-to-M/N Mitogenome Divergence, Pleistocene Tip-Dating, Haplotype k-Core Networks, and OXPHOS Purifying Selection](https://crvscience.com/labs/discoveries/human-ooa-l3-mn-mitogenome)** | [`10.5281/zenodo.23970546`](https://doi.org/10.5281/zenodo.23970546) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-043-HUMAN-OOA-L3-MN-MITOGENOME-58TAXA-1.26MB` |
-| **#110** `✅ Verified Preprint` | **[RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing](https://crvscience.com/labs/discoveries/runie-automated-bioinformatics-preprint)** | [`10.5281/zenodo.23969275`](https://doi.org/10.5281/zenodo.23969275) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-001 through VAL-SET-066 (66 Curated Dev/Reserve & Preprint Datasets)` |
+| **#110** `✅ Verified Preprint` | **[RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing](https://crvscience.com/labs/discoveries/runie-automated-bioinformatics-preprint)** | [`10.5281/zenodo.23969275`](https://doi.org/10.5281/zenodo.23969275) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-001 through VAL-SET-077 (77 Curated Dev/Reserve & Preprint Datasets)` |
 | **#109** `✅ Verified Preprint` | **[Archosauria-to-Crown-Aves Divergence, K–Pg Neoaves Radiation, and Convergent Ratite Flight Loss Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/theropoda-crown-aves-timetree-kpg)** | [`10.5281/zenodo.23971260`](https://doi.org/10.5281/zenodo.23971260) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-042-THEROPODA-CROWN-AVES-TIMETREE-114RECORDS` |
 | **#108** `✅ Verified Preprint` | **[Phylogenomic Divergence, Hominoid Rate Slowdown, and Pleistocene Tip-Dating Across Primates Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/primate-evolution-timetree-chronogram)** | [`10.5281/zenodo.23971921`](https://doi.org/10.5281/zenodo.23971921) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-041-PRIMATE-EUARCHONTOGLIRES-TIMETREE-116RECORDS` |
 <!-- AUTO-FRONTPAGE-HIGHLIGHTS:END -->
@@ -151,7 +151,7 @@ cargo build --release
 crvscience-labs/
 ├── Cargo.toml                            # Rust crate manifest (candle-core, candle-nn, rayon, serde)
 ├── README.md                             # High-level overview, quick-start examples & repo layout
-├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..074)
+├── RUNIE_CHANGELOG.md                    # Chronological RuNIE tool-modification & pipeline ledger (RN-2026-001..079)
 ├── docs/                                 # Detailed technical & validation documentation
 │   ├── RUNIE_ARCHITECTURE_AND_STUDIES.md # Candle tensor GA-MCMC math, Step-Up loop & 40 Verified (41 Cataloged) Preprints
 │   ├── VALIDATION_AND_CALIBRATION_PROCESS.md # 3-Tier system, 0🧪–5🧪 gate, Blinded SHA-256 audit & VAL-SET-001..080
@@ -161,7 +161,7 @@ crvscience-labs/
 ├── src/
 │   ├── main.rs                           # CLI entry point & subcommand dispatcher
 │   ├── lib.rs                            # Library module exports
-│   ├── runie.rs                          # RuNIE v2.0.39: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
+│   ├── runie.rs                          # RuNIE v2.0.44: Candle tensor Markov policy + GA-MCMC + Stage 4 ModelTest
 │   ├── runie_tools.rs                    # Synthesized & calibrated native Rust domain operators
 │   ├── runie_blastx.rs                   # Tool #38 (`runie-blastx-cds`): Native 6-frame Murphy-10 spaced-seed blastx vs. DIAMOND
 │   ├── genome_cds_extract_util.rs        # Spliced-exon DP chainer, canonical splice refiner & unannotated genome CDS rescue
@@ -248,7 +248,7 @@ See [**`docs/SUPERVISOR_AND_GUI_GUIDE.md`**](docs/SUPERVISOR_AND_GUI_GUIDE.md) f
 
 If you use **`crvscience-labs` (`bio-suite`)**, **`RuNIE` (`Rust Native Inference Engine`)**, or any of the curated validation datasets (`VAL-SET-001`–`VAL-SET-080`) in your research, software, or teaching, please cite our architecture preprint:
 
-> **White, B. P.** (Nov 14, 2026). *RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing*. CRV Science Labs Preprint Monograph (`PREPRINT-01`, `v3.0.0`, 26 pp.).  
+> **White, B. P.** (Dec 16, 2026). *RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing*. CRV Science Labs Preprint Monograph (`PREPRINT-01`, `v4.0.0`).  
 > - **Master Concept Zenodo DOI**: [`10.5281/zenodo.23969275`](https://doi.org/10.5281/zenodo.23969275)  
 > - **Figshare Archive**: [`https://figshare.com/articles/preprint/_/34919469`](https://figshare.com/articles/preprint/_/34919469)  
 > - **Canonical Web Edition**: [`https://crvscience.com/labs/preprints/runie-automated-bioinformatics-preprint`](https://crvscience.com/labs/preprints/runie-automated-bioinformatics-preprint)  
@@ -261,9 +261,9 @@ If you use **`crvscience-labs` (`bio-suite`)**, **`RuNIE` (`Rust Native Inferenc
   author       = {White, Bryan P.},
   title        = {{RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing}},
   year         = {2026},
-  month        = nov,
+  month        = dec,
   publisher    = {CRV Science Labs / Zenodo},
-  version      = {3.0.0},
+  version      = {4.0.0},
   doi          = {10.5281/zenodo.23969275},
   url          = {https://doi.org/10.5281/zenodo.23969275},
   note         = {Preprint Monograph PREPRINT-01; Master Concept Zenodo DOI: 10.5281/zenodo.23969275; Web Edition: https://crvscience.com/labs/preprints/runie-automated-bioinformatics-preprint}

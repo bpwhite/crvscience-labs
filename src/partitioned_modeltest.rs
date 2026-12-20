@@ -14,12 +14,13 @@ use crate::tree_builder::{
     compress_alignment_and_estimate_rates, detect_binary_ry_columns,
     evaluate_pattern_range_weighted_lnl, evaluate_site_pattern_lnls, evaluate_tree_log_likelihood,
     evaluate_tree_log_likelihood_seq, extract_canonical_splits_from_ml_nodes,
-    finalize_tree_metrics, format_ml_newick, infer_native_ml_tree_with_bootstrap,
-    map_columns_to_patterns, optimize_branch_length_log_brent,
-    optimize_substitution_model_on_tree_parallel, optimize_substitution_model_on_tree_seq,
-    parse_newick_to_ml_nodes, run_inside_outside_pulley_pass, solve_native_ml_tree_with_fit,
-    yang_exact_discrete_gamma4_rates, CompressedAlignment, MlBootstrapReport, MlTreeNode,
-    PhyloRunModel, SingleTreeRunMetrics, ML_BRANCH_MAX, ML_BRANCH_MIN, SITE_PATTERN_CHUNK_SIZE,
+    finalize_tree_metrics, format_ml_newick, infer_native_ml_tree_with_bootstrap_returning_fit,
+    map_columns_to_patterns, optimize_substitution_model_on_tree_parallel,
+    optimize_substitution_model_on_tree_seq, parse_newick_to_ml_nodes,
+    run_inside_outside_pulley_pass, run_partitioned_inside_outside_pulley_pass,
+    solve_native_ml_tree_with_fit, yang_exact_discrete_gamma4_rates, CompressedAlignment,
+    MlBootstrapReport, MlTreeNode, PartitionPulleyMode, PartitionPulleySlice, PhyloRunModel,
+    SingleTreeRunMetrics, SITE_PATTERN_CHUNK_SIZE,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -667,6 +668,21 @@ fn is_valid_binary_tree(root: usize, nodes: &[MlTreeNode], n_taxa: usize) -> boo
     leaf_count == n_taxa
 }
 
+fn make_pulley_slices(parts: &[FittedPartition]) -> Vec<PartitionPulleySlice<'_>> {
+    parts
+        .iter()
+        .map(|p| PartitionPulleySlice {
+            aln: &p.aln,
+            q: &p.q,
+            pi: &p.pi,
+            pinv: p.pinv,
+            rate_cats: &p.rate_cats,
+            rate_r: p.rate_r,
+        })
+        .collect()
+}
+
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn try_partitioned_nni_edge(
     u: usize,
@@ -679,6 +695,7 @@ fn try_partitioned_nni_edge(
     cur_lnl: &mut f64,
     eval_cnt: &mut usize,
 ) -> bool {
+    use crate::tree_builder::{optimize_branch_length_log_brent, ML_BRANCH_MAX, ML_BRANCH_MIN};
     let expected_u_children = if side == 0 {
         (Some(child_id), Some(sib_id))
     } else {
@@ -846,56 +863,50 @@ fn optimize_partitioned_topology_and_branches(
     parts: &mut [FittedPartition],
     n_taxa: usize,
 ) -> (f64, usize, usize) {
-    let mut cur_lnl = eval_partitioned_lnl(nodes, parts);
     let mut eval_cnt = 0usize;
     let mut acc_cnt = 0usize;
     let root_id = nodes.len().saturating_sub(1);
 
-    for _pass in 0..2 {
-        let mut edges = Vec::with_capacity(n_taxa);
-        collect_partitioned_internal_edges(root_id, nodes, n_taxa, &mut edges);
-        let mut pass_acc = 0usize;
-        for (u, side, cid, sid) in edges {
-            if try_partitioned_nni_edge(u, side, cid, sid, n_taxa, nodes, parts, &mut cur_lnl, &mut eval_cnt) {
-                acc_cnt += 1;
-                pass_acc += 1;
+    // Phase 1: Joint quartet-polished NNI + full-domain `[1e-6, 3.0]` log-Brent branch optimization
+    // across all partitions in O(N·L) via the Edge-Linked Partitioned Inside-Outside Pulley engine.
+    let mut cur_lnl = f64::NEG_INFINITY;
+    {
+        let slices = make_pulley_slices(parts);
+        for pass in 0..3 {
+            let prev_lnl = cur_lnl;
+            let acc_before = acc_cnt;
+            cur_lnl = run_partitioned_inside_outside_pulley_pass(
+                nodes,
+                n_taxa,
+                &slices,
+                PartitionPulleyMode::JointNniAndBranches,
+                &mut eval_cnt,
+                &mut acc_cnt,
+            );
+            let pass_acc = acc_cnt - acc_before;
+            if pass_acc == 0 {
+                if pass == 0 {
+                    // Run one fast O(N·L) branch-only polish sweep to converge coupled edge lengths
+                    run_partitioned_inside_outside_pulley_pass(
+                        nodes,
+                        n_taxa,
+                        &slices,
+                        PartitionPulleyMode::BranchesOnly,
+                        &mut eval_cnt,
+                        &mut acc_cnt,
+                    );
+                    break;
+                }
+                if !prev_lnl.is_finite() || (cur_lnl - prev_lnl) < 0.05 {
+                    break;
+                }
             }
         }
         debug_assert!(is_valid_binary_tree(root_id, nodes, n_taxa));
-        if pass_acc == 0 {
-            break;
-        }
     }
 
-    // Coordinate edge-length optimization across all non-root branches under exact partitioned
-    // likelihood over the full [ML_BRANCH_MIN, ML_BRANCH_MAX] ([1e-6, 10.0]) domain via log-Brent.
-    for pass in 0..2 {
-        let pass_start_lnl = cur_lnl;
-        for ei in 0..root_id {
-            let prev_bl = nodes[ei].branch_len;
-            let b0 = if prev_bl.is_finite() {
-                prev_bl.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
-            } else {
-                0.05
-            };
-            let (best_b, best_l) =
-                optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 10, |b| {
-                    nodes[ei].branch_len = b;
-                    eval_partitioned_lnl(nodes, parts)
-                });
-            if best_l.is_finite() && best_l > cur_lnl {
-                nodes[ei].branch_len = best_b;
-                cur_lnl = best_l;
-            } else {
-                nodes[ei].branch_len = prev_bl;
-            }
-        }
-        if pass == 0 && (cur_lnl - pass_start_lnl) < 0.05 {
-            break;
-        }
-    }
-
-    // Re-optimize each partition's proportional rate multiplier `r_p` over [0.05, 8.0], then normalize weighted mean = 1.0
+    // Phase 2: Re-optimize each partition's proportional rate multiplier `r_p` over [0.05, 8.0],
+    // then normalize length-weighted mean rate = 1.0
     let old_rates: Vec<f64> = parts.iter().map(|p| p.rate_r).collect();
     let nodes_ro = nodes.to_vec();
     let new_rates: Vec<(f64, f64)> = parts
@@ -919,51 +930,36 @@ fn optimize_partitioned_topology_and_branches(
         .zip(parts.iter())
         .map(|(&r_old, p)| (p.rate_r.max(1e-6) / r_old.max(1e-6)).ln().abs())
         .fold(0.0_f64, f64::max);
-    cur_lnl = eval_partitioned_lnl(nodes, parts);
 
-    // If proportional partition rates shifted substantially, run a verification NNI pass so
-    // heterotachous topology improvements revealed under updated rates are captured.
+    // Phase 3: If proportional partition rates shifted substantially, run an O(N·L) verification
+    // Pulley NNI + branch sweep so heterotachous topology improvements are captured.
     if max_log_rate_shift > 0.15 {
-        let mut edges = Vec::with_capacity(n_taxa);
-        collect_partitioned_internal_edges(root_id, nodes, n_taxa, &mut edges);
-        let mut post_acc = 0usize;
-        for (u, side, cid, sid) in edges {
-            if try_partitioned_nni_edge(
-                u,
-                side,
-                cid,
-                sid,
-                n_taxa,
+        let post_acc = {
+            let slices = make_pulley_slices(parts);
+            let acc_before = acc_cnt;
+            run_partitioned_inside_outside_pulley_pass(
                 nodes,
-                parts,
-                &mut cur_lnl,
+                n_taxa,
+                &slices,
+                PartitionPulleyMode::JointNniAndBranches,
                 &mut eval_cnt,
-            ) {
-                acc_cnt += 1;
-                post_acc += 1;
+                &mut acc_cnt,
+            );
+            let delta_acc = acc_cnt - acc_before;
+            if delta_acc > 0 {
+                run_partitioned_inside_outside_pulley_pass(
+                    nodes,
+                    n_taxa,
+                    &slices,
+                    PartitionPulleyMode::BranchesOnly,
+                    &mut eval_cnt,
+                    &mut acc_cnt,
+                );
             }
-        }
+            delta_acc
+        };
         debug_assert!(is_valid_binary_tree(root_id, nodes, n_taxa));
         if post_acc > 0 {
-            for ei in 0..root_id {
-                let prev_bl = nodes[ei].branch_len;
-                let b0 = if prev_bl.is_finite() {
-                    prev_bl.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
-                } else {
-                    0.05
-                };
-                let (best_b, best_l) =
-                    optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 8, |b| {
-                        nodes[ei].branch_len = b;
-                        eval_partitioned_lnl(nodes, parts)
-                    });
-                if best_l.is_finite() && best_l > cur_lnl {
-                    nodes[ei].branch_len = best_b;
-                    cur_lnl = best_l;
-                } else {
-                    nodes[ei].branch_len = prev_bl;
-                }
-            }
             normalize_partition_rates_and_branches(nodes, parts);
         }
     }
@@ -1043,14 +1039,15 @@ pub fn infer_partitioned_supermatrix_ml_with_bootstrap(
         }
     }
 
-    let (unpart_metrics, unpart_boot) = infer_native_ml_tree_with_bootstrap(
-        raw_aligned_strings,
-        labels,
-        best_unpart_rm,
-        b_replicates,
-        seed ^ 0x1111,
-    )?;
-    let guide_fit = solve_native_ml_tree_with_fit(raw_aligned_strings, labels, &full_aln, best_unpart_rm);
+    let (unpart_metrics, unpart_boot, guide_fit) =
+        infer_native_ml_tree_with_bootstrap_returning_fit(
+            raw_aligned_strings,
+            labels,
+            best_unpart_rm,
+            b_replicates,
+            seed ^ 0x1111,
+            Some((&full_aln, &is_binary_col, &full_col_to_pat)),
+        )?;
     let guide_nodes = guide_fit.nodes.clone();
 
     // Step B: Parallel per-locus individual ModelTest on each partition
@@ -1661,27 +1658,27 @@ fn run_partitioned_genesite_ufboot_stage(
         }
     }
 
-    // Identity-replicate & partitioned NNI stationarity self-consistency gate
+    // Identity-replicate & partitioned NNI stationarity self-consistency gate (O(N·L) Pulley)
     let mut id_nodes = part_nodes.clone();
-    let mut id_lnl = *part_exact_lnl;
-    let id_root = id_nodes.len().saturating_sub(1);
-    let mut id_edges = Vec::with_capacity(n_taxa);
-    collect_partitioned_internal_edges(id_root, &id_nodes, n_taxa, &mut id_edges);
-    for (u, side, cid, sid) in id_edges {
-        if try_partitioned_nni_edge(
-            u,
-            side,
-            cid,
-            sid,
-            n_taxa,
+    let id_acc_before = *nni_acc;
+    let id_pulley_lnl = {
+        let slices = make_pulley_slices(fitted_parts);
+        run_partitioned_inside_outside_pulley_pass(
             &mut id_nodes,
-            fitted_parts,
-            &mut id_lnl,
+            n_taxa,
+            &slices,
+            PartitionPulleyMode::NniStationarityOnly,
             nni_eval,
-        ) {
-            *nni_acc += 1;
-        }
-    }
+            nni_acc,
+        )
+    };
+    let id_lnl = if *nni_acc == id_acc_before {
+        *part_exact_lnl
+    } else if id_pulley_lnl.is_finite() {
+        id_pulley_lnl
+    } else {
+        eval_partitioned_lnl(&id_nodes, fitted_parts)
+    };
     let (mut ref_split_entries, ref_split_set) =
         extract_canonical_splits_from_ml_nodes(part_nodes, n_taxa);
     let (_, id_split_set) = extract_canonical_splits_from_ml_nodes(&id_nodes, n_taxa);
@@ -2262,29 +2259,26 @@ pub fn reoptimize_branch_lengths_on_subset_partitions(
 
     let root_id = nodes.len().saturating_sub(1);
     let mut cur_lnl = eval_partitioned_lnl(&nodes, &fitted_parts);
-    for pass in 0..2 {
-        let pass_start_lnl = cur_lnl;
-        for ei in 0..root_id {
-            let prev_bl = nodes[ei].branch_len;
-            let b0 = if prev_bl.is_finite() {
-                prev_bl.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
-            } else {
-                0.05
-            };
-            let (best_b, best_l) =
-                optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 10, |b| {
-                    nodes[ei].branch_len = b;
-                    eval_partitioned_lnl(&nodes, &fitted_parts)
-                });
-            if best_l.is_finite() && best_l > cur_lnl {
-                nodes[ei].branch_len = best_b;
-                cur_lnl = best_l;
-            } else {
-                nodes[ei].branch_len = prev_bl;
+    {
+        let slices = make_pulley_slices(&fitted_parts);
+        let mut nni_eval = 0usize;
+        let mut nni_acc = 0usize;
+        for pass in 0..2 {
+            let pass_start_lnl = cur_lnl;
+            let pass_lnl = run_partitioned_inside_outside_pulley_pass(
+                &mut nodes,
+                n_taxa,
+                &slices,
+                PartitionPulleyMode::BranchesOnly,
+                &mut nni_eval,
+                &mut nni_acc,
+            );
+            if pass_lnl.is_finite() {
+                cur_lnl = pass_lnl;
             }
-        }
-        if pass == 0 && (cur_lnl - pass_start_lnl) < 0.02 {
-            break;
+            if pass == 0 && (cur_lnl - pass_start_lnl) < 0.02 {
+                break;
+            }
         }
     }
     normalize_partition_rates_and_branches(&mut nodes, &mut fitted_parts);
@@ -3389,6 +3383,176 @@ mod tests {
                 "Recovered internal branch should be well-conditioned, got {:.4}",
                 nodes[4].branch_len
             );
+
+            // Also verify the O(N·L) Pulley NniStationarityOnly path escapes the same traps
+            let mut pulley_nodes = vec![
+                MlTreeNode { _id: 0, label: Some("A".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+                MlTreeNode { _id: 1, label: Some("B".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+                MlTreeNode { _id: 2, label: Some("C".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+                MlTreeNode { _id: 3, label: Some("D".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+                MlTreeNode { _id: 4, label: None, left: Some(2), right: Some(3), branch_len: wrong_bl, support_pct: 50.0 },
+                MlTreeNode { _id: 5, label: None, left: Some(0), right: Some(4), branch_len: 0.05, support_pct: 50.0 },
+                MlTreeNode { _id: 6, label: None, left: Some(1), right: Some(5), branch_len: 0.0, support_pct: 100.0 },
+            ];
+            let slices = make_pulley_slices(&parts);
+            let (mut p_ev, mut p_acc) = (0usize, 0usize);
+            let p_lnl = run_partitioned_inside_outside_pulley_pass(
+                &mut pulley_nodes,
+                4,
+                &slices,
+                PartitionPulleyMode::NniStationarityOnly,
+                &mut p_ev,
+                &mut p_acc,
+            );
+            let (_, p_splits) = extract_canonical_splits_from_ml_nodes(&pulley_nodes, 4);
+            assert!(
+                p_acc >= 1 && p_splits.contains(&vec![0b1010u64]),
+                "Pulley NniStationarityOnly must escape wrong_bl={wrong_bl} to (A,C)|(B,D); p_acc={p_acc}"
+            );
+            let p_exact = eval_partitioned_lnl(&pulley_nodes, &parts);
+            assert!((p_lnl - p_exact).abs() < 1e-8);
+            assert!((p_exact - cur_lnl).abs() < 1e-3);
         }
+    }
+
+    #[test]
+    fn test_partitioned_pulley_branch_reopt_parity_and_subset_clock_consistency() {
+        let mut rng = DeterministicLcg64::new(splitmix64(0x2026_1220_39));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let root: Vec<u8> = (0..900).map(|_| bases[rng.gen_range_usize(4)]).collect();
+        let mutate = |src: &[u8], n_muts: usize, r: &mut DeterministicLcg64| -> Vec<u8> {
+            let mut out = src.to_vec();
+            for _ in 0..n_muts {
+                let pos = r.gen_range_usize(out.len());
+                out[pos] = bases[r.gen_range_usize(4)];
+            }
+            out
+        };
+
+        let mut labels = Vec::with_capacity(12);
+        let mut seqs = Vec::with_capacity(12);
+        for c in 0..4 {
+            let clade = mutate(&root, 65, &mut rng);
+            for t in 0..3 {
+                labels.push(format!("Sp{}_{}", c + 1, t + 1));
+                seqs.push(String::from_utf8(mutate(&clade, 28, &mut rng)).unwrap());
+            }
+        }
+        let parts_in = vec![
+            PartitionLocusInput {
+                locus_name: "NUC_1".into(),
+                locus_class: "Nuclear CDS".into(),
+                protein_coding: false,
+                is_nuclear: true,
+                start_col_1based: 1,
+                end_col_1based: 300,
+            },
+            PartitionLocusInput {
+                locus_name: "NUC_2".into(),
+                locus_class: "Nuclear CDS".into(),
+                protein_coding: false,
+                is_nuclear: true,
+                start_col_1based: 301,
+                end_col_1based: 600,
+            },
+            PartitionLocusInput {
+                locus_name: "COX1".into(),
+                locus_class: "Mito PCG".into(),
+                protein_coding: false,
+                is_nuclear: false,
+                start_col_1based: 601,
+                end_col_1based: 900,
+            },
+        ];
+
+        let res = infer_partitioned_supermatrix_ml_with_bootstrap(&seqs, &labels, &parts_in, 24, 39)
+            .expect("12-taxon 3-locus partitioned ML run must succeed");
+        assert!(res.partitioned_bootstrap.estimator_self_consistent);
+
+        // Verify reoptimize_branch_lengths_on_subset_partitions works cleanly for both nuclear-only
+        // and all-partitions via the O(N·L) Partitioned Pulley BranchesOnly engine
+        let nuc_nwk = reoptimize_branch_lengths_on_subset_partitions(
+            &res.partitioned_metrics.newick_tree,
+            &seqs,
+            &labels,
+            &res,
+            true,
+        )
+        .expect("Nuclear subset branch re-optimization must succeed");
+        let all_nwk = reoptimize_branch_lengths_on_subset_partitions(
+            &res.partitioned_metrics.newick_tree,
+            &seqs,
+            &labels,
+            &res,
+            false,
+        )
+        .expect("All-partition subset branch re-optimization must succeed");
+
+        let nuc_nodes = parse_newick_to_ml_nodes(&nuc_nwk, &labels).expect("Parse nuclear Newick");
+        let all_nodes = parse_newick_to_ml_nodes(&all_nwk, &labels).expect("Parse all-part Newick");
+        let (_, orig_splits) = extract_canonical_splits_from_ml_nodes(
+            &parse_newick_to_ml_nodes(&res.partitioned_metrics.newick_tree, &labels).unwrap(),
+            labels.len(),
+        );
+        let (_, nuc_splits) = extract_canonical_splits_from_ml_nodes(&nuc_nodes, labels.len());
+        let (_, all_splits) = extract_canonical_splits_from_ml_nodes(&all_nodes, labels.len());
+        assert_eq!(orig_splits, nuc_splits, "BranchesOnly nuclear re-opt must preserve topology");
+        assert_eq!(orig_splits, all_splits, "BranchesOnly all-part re-opt must preserve topology");
+
+        // Compare Pulley BranchesOnly vs reference full-tree coordinate branch optimization from perturbed branches
+        let fitted_all = build_fitted_partitions_from_summary(&all_nodes, &res, &seqs, false);
+        let mut perturbed_pulley = all_nodes.clone();
+        let root_id = perturbed_pulley.len() - 1;
+        for nd in perturbed_pulley.iter_mut().take(root_id) {
+            nd.branch_len = 0.25;
+        }
+        let mut perturbed_ref = perturbed_pulley.clone();
+        let lnl_start = eval_partitioned_lnl(&perturbed_pulley, &fitted_all);
+
+        let slices = make_pulley_slices(&fitted_all);
+        let (mut ev, mut acc) = (0usize, 0usize);
+        let mut pulley_lnl = f64::NEG_INFINITY;
+        for _ in 0..2 {
+            pulley_lnl = run_partitioned_inside_outside_pulley_pass(
+                &mut perturbed_pulley,
+                labels.len(),
+                &slices,
+                PartitionPulleyMode::BranchesOnly,
+                &mut ev,
+                &mut acc,
+            );
+        }
+        let exact_pulley_lnl = eval_partitioned_lnl(&perturbed_pulley, &fitted_all);
+        assert!(
+            (pulley_lnl - exact_pulley_lnl).abs() < 1e-8,
+            "Pulley BranchesOnly lnL ({pulley_lnl:.10}) must match full-tree lnL ({exact_pulley_lnl:.10})"
+        );
+        assert!(exact_pulley_lnl > lnl_start + 50.0);
+
+        // Single-pass reference full-tree coordinate ascent for accuracy comparison
+        let mut ref_lnl = lnl_start;
+        for ei in 0..root_id {
+            let prev = perturbed_ref[ei].branch_len;
+            let (best_b, best_l) = crate::tree_builder::optimize_branch_length_log_brent(
+                prev,
+                crate::tree_builder::ML_BRANCH_MIN,
+                crate::tree_builder::ML_BRANCH_MAX,
+                9,
+                |b| {
+                    perturbed_ref[ei].branch_len = b;
+                    eval_partitioned_lnl(&perturbed_ref, &fitted_all)
+                },
+            );
+            if best_l.is_finite() && best_l > ref_lnl {
+                perturbed_ref[ei].branch_len = best_b;
+                ref_lnl = best_l;
+            } else {
+                perturbed_ref[ei].branch_len = prev;
+            }
+        }
+        assert!(
+            exact_pulley_lnl >= ref_lnl - 0.05,
+            "O(N·L) Pulley BranchesOnly ({exact_pulley_lnl:.4}) must match/exceed full-tree coordinate ascent ({ref_lnl:.4})"
+        );
     }
 }

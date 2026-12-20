@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.40` — December 2026)
+## Summary Telemetry (`v2.0.41` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **75 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-075`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **76 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-076`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-080`, `40` Zenodo-Verified [`41` Cataloged] Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`)** | **40 Zenodo-Verified (`41` Cataloged) Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#153`, `#155`–`#156`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.41`] — 2026-12-20 — O(N·L) Edge-Linked Partitioned Inside-Outside Pulley Principle Engine (`Rayon` Multi-Partition + 3-Way Quartet Parallelism) & Zero-Duplicate Unpartitioned Guide Reuse (`RN-2026-076`)
+
+- **Entry ID**: `RN-2026-076`
+- **Affected Modules & Docs**: `src/tree_builder.rs` (`PartitionPulleySlice`, `PartitionPulleyMode`, `run_partitioned_inside_outside_pulley_pass`, `run_inside_outside_pulley_pass`, `infer_native_ml_tree_with_bootstrap_returning_fit`, `tree_builder::tests`), `src/partitioned_modeltest.rs` (`make_pulley_slices`, `optimize_partitioned_topology_and_branches`, `reoptimize_branch_lengths_on_subset_partitions`, `run_partitioned_genesite_ufboot_stage`, `infer_partitioned_supermatrix_ml_with_bootstrap`, `partitioned_modeltest::tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Why**: Edge-linked proportional partitioned ML topology search (`optimize_partitioned_topology_and_branches`), subset nuclear/full clock branch re-optimization (`reoptimize_branch_lengths_on_subset_partitions`), and the identity-replicate partitioned NNI stationarity check (`run_partitioned_genesite_ufboot_stage`) previously evaluated full-tree `eval_partitioned_lnl` (`O(N·L)` across all `2N - 1` nodes) on every single branch-length and NNI candidate evaluation (`O(N²·L)` total complexity per pass across 32–64+ taxon supermatrices). In addition, `infer_partitioned_supermatrix_ml_with_bootstrap` executed `solve_native_ml_tree_with_fit` (plus alignment compression, RY column detection, and column-to-pattern mapping) twice on the full supermatrix—once inside `infer_native_ml_tree_with_bootstrap` and a second time immediately afterward for `guide_fit`.
+- **Native Rust Implementation**:
+  1. **Partitioned Inside-Outside Pulley Principle Engine (`src/tree_builder.rs`)**: Implemented `run_partitioned_inside_outside_pulley_pass` (with `PartitionPulleySlice` and `PartitionPulleyMode::{JointNniAndBranches, BranchesOnly, NniStationarityOnly}`), reusing flat contiguous `FlatCl`/`FlatScale`/`EdgeEvalContext`, `LEAF_CL_LUT`, `eval_edge_lnl_cached_flat`, and `optimize_branch_length_log_brent` with per-partition effective branch length `t * rate_r[p]`. Parallelizes per-partition postorder initialization, 3-way quartet NNI topology scoring via `rayon::join`, and per-partition combine/propagate/log-likelihood evaluation (with deterministic fixed-index summation), while preserving Topology-0 outside-CL reuse and the Euler-tour `revisit_swapped_left` revisit. Also skipped unused root `down_branch_cl[root_id]` propagation in `run_inside_outside_pulley_pass`.
+  2. **O(N²·L) → O(N·L) Partitioned ML & Clock Re-Optimization (`src/partitioned_modeltest.rs`)**: Migrated `optimize_partitioned_topology_and_branches` (initial joint NNI + branch polish and post-rate-shift verification), `reoptimize_branch_lengths_on_subset_partitions` (`--nuclear-clock`/`--redate`), and `run_partitioned_genesite_ufboot_stage` (identity-replicate `NniStationarityOnly` check) onto `run_partitioned_inside_outside_pulley_pass`.
+  3. **Zero-Duplicate Unpartitioned Guide Reuse (`src/tree_builder.rs`, `src/partitioned_modeltest.rs`)**: Added `infer_native_ml_tree_with_bootstrap_returning_fit` accepting caller-precomputed `(&CompressedAlignment, &[bool], &[usize])` and returning `(SingleTreeRunMetrics, MlBootstrapReport, FittedMlTreeState)` so `infer_partitioned_supermatrix_ml_with_bootstrap` reuses the solved unpartitioned ML tree and model state directly without running a second full-supermatrix `solve_native_ml_tree_with_fit`.
+- **Verification**: Added targeted unit tests (`tree_builder::tests::test_partitioned_pulley_matches_full_tree_lnl_and_recovers_nni_and_branches` and `partitioned_modeltest::tests::test_partitioned_pulley_branch_reopt_parity_and_subset_clock_consistency`, plus `NniStationarityOnly` collapsed/overlong NNI escape checks in `test_partitioned_nni_escapes_collapsed_and_overlong_wrong_internal_edges`); passed `cargo check --all-targets` (`0` errors, `0` warnings), targeted module unit tests, and `cargo test --test core_fidelity`.
 
 ### [`v2.0.40`] — 2026-12-20 — Log-Space Multi-Scale Brent Branch Optimization (`[1e-6, 3.0]`), Pulley Euler-Tour Swapped-Subtree Revisit, Collapsed/Long-Edge NNI Escape, Quartet `SH-aLRT` Δln L Fix & Valid `+I+G4` `pinv` Bounds (`RN-2026-075`)
 

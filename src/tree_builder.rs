@@ -3543,7 +3543,9 @@ pub(crate) fn run_inside_outside_pulley_pass(
             down_cl[u] = leaf_cl;
             down_scale[u] = leaf_sc;
         }
-        down_branch_cl[u] = propagate_cl_flat(nodes[u].branch_len, ctx, &down_cl[u]);
+        if u != nodes.len() - 1 {
+            down_branch_cl[u] = propagate_cl_flat(nodes[u].branch_len, ctx, &down_cl[u]);
+        }
     }
 
     init_postorder(
@@ -3850,12 +3852,14 @@ pub(crate) fn run_inside_outside_pulley_pass(
             );
             down_cl[u] = out_cl;
             down_scale[u] = out_sc;
-            propagate_cl_flat_into(
-                nodes[u].branch_len,
-                ctx,
-                &down_cl[u],
-                &mut down_branch_cl[u],
-            );
+            if u != nodes.len() - 1 {
+                propagate_cl_flat_into(
+                    nodes[u].branch_len,
+                    ctx,
+                    &down_cl[u],
+                    &mut down_branch_cl[u],
+                );
+            }
         }
     }
 
@@ -3874,6 +3878,997 @@ pub(crate) fn run_inside_outside_pulley_pass(
         &mut down_scale,
         &mut down_branch_cl,
         do_nni,
+        nni_evaluated,
+        nni_accepted,
+        &mut last_lnl,
+    );
+    last_lnl
+}
+
+/// Borrowed per-partition model and alignment slice for edge-linked proportional
+/// Inside-Outside Pulley Principle sweeps (`run_partitioned_inside_outside_pulley_pass`).
+pub(crate) struct PartitionPulleySlice<'a> {
+    pub(crate) aln: &'a CompressedAlignment,
+    pub(crate) q: &'a [[f64; 4]; 4],
+    pub(crate) pi: &'a [f64; 4],
+    pub(crate) pinv: f64,
+    pub(crate) rate_cats: &'a [(f64, f64)],
+    pub(crate) rate_r: f64,
+}
+
+/// Execution mode for `run_partitioned_inside_outside_pulley_pass`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PartitionPulleyMode {
+    /// Jointly optimize quartet-polished NNI topologies and every branch length across all
+    /// partitions in a single O(N·L) Euler-tour sweep.
+    JointNniAndBranches,
+    /// Hold topology fixed and optimize every branch length across all partitions in O(N·L).
+    BranchesOnly,
+    /// Evaluate all 2*(N-3) single-edge quartet NNI alternatives across all partitions in O(N·L)
+    /// without perturbing branch lengths of non-swapped edges (for identity-replicate stationarity).
+    NniStationarityOnly,
+}
+
+/// Execute an Edge-Linked Proportional Partitioned Inside-Outside Pulley Principle sweep across
+/// the entire tree in O(N·L) instead of O(N²·L) full-tree Felsenstein prunings.
+///
+/// Each partition `p` maintains its own flat contiguous `(down_cl, down_scale, down_branch_cl)`
+/// buffers and `EdgeEvalContext` with effective branch length `t * rate_r[p]`, while shared tree
+/// branch lengths and quartet NNI moves are optimized jointly across all partitions with Rayon
+/// parallelism (per-partition postorder init, 3-way quartet `rayon::join`, and deterministic
+/// fixed-index summation across partitions).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_partitioned_inside_outside_pulley_pass(
+    nodes: &mut [MlTreeNode],
+    n_taxa: usize,
+    slices: &[PartitionPulleySlice<'_>],
+    mode: PartitionPulleyMode,
+    nni_evaluated: &mut usize,
+    nni_accepted: &mut usize,
+) -> f64 {
+    if nodes.len() < 3 || slices.is_empty() {
+        return 0.0;
+    }
+    let n_nodes = nodes.len();
+    let root_id = n_nodes - 1;
+    let n_parts = slices.len();
+
+    struct PartCtx<'a> {
+        ctx: EdgeEvalContext<'a>,
+        aln: &'a CompressedAlignment,
+        rate_r: f64,
+    }
+
+    struct PartPulleyState {
+        down_cl: Vec<FlatCl>,
+        down_scale: Vec<FlatScale>,
+        down_branch_cl: Vec<FlatCl>,
+    }
+
+    let part_ctxs: Vec<PartCtx<'_>> = slices
+        .iter()
+        .map(|s| PartCtx {
+            ctx: EdgeEvalContext::new(s.q, s.pi, s.pinv, s.rate_cats),
+            aln: s.aln,
+            rate_r: if s.rate_r.is_finite() && s.rate_r > 0.0 {
+                s.rate_r
+            } else {
+                1.0
+            },
+        })
+        .collect();
+
+    let total_work: usize = part_ctxs
+        .iter()
+        .map(|pc| pc.aln.patterns.len().saturating_mul(pc.ctx.n_cats))
+        .sum();
+    let par_init = n_parts >= 2 && total_work >= 128;
+    let par_quartets = total_work >= 128;
+    let par_parts = n_parts >= 2 && total_work >= 1024;
+
+    fn init_single_part_postorder(
+        root_id: usize,
+        nodes: &[MlTreeNode],
+        pc: &PartCtx<'_>,
+    ) -> PartPulleyState {
+        let n_nodes = nodes.len();
+        let mut down_cl: Vec<FlatCl> = vec![FlatCl::default(); n_nodes];
+        let mut down_scale: Vec<FlatScale> = vec![FlatScale::default(); n_nodes];
+        let mut down_branch_cl: Vec<FlatCl> = vec![FlatCl::default(); n_nodes];
+
+        fn rec(
+            u: usize,
+            root_id: usize,
+            nodes: &[MlTreeNode],
+            pc: &PartCtx<'_>,
+            down_cl: &mut [FlatCl],
+            down_scale: &mut [FlatScale],
+            down_branch_cl: &mut [FlatCl],
+        ) {
+            let n_cats = pc.ctx.n_cats;
+            let n_pats = pc.aln.patterns.len();
+            if let (Some(l), Some(r)) = (nodes[u].left, nodes[u].right) {
+                rec(l, root_id, nodes, pc, down_cl, down_scale, down_branch_cl);
+                rec(r, root_id, nodes, pc, down_cl, down_scale, down_branch_cl);
+                let (comb_cl, comb_sc) = combine_cl_flat(
+                    &down_branch_cl[l],
+                    &down_scale[l],
+                    &down_branch_cl[r],
+                    &down_scale[r],
+                );
+                down_cl[u] = comb_cl;
+                down_scale[u] = comb_sc;
+            } else {
+                let mut leaf_cl = FlatCl::alloc(n_cats, n_pats, [0.0f64; 4]);
+                let leaf_sc = FlatScale::alloc(n_cats, n_pats, 0.0f64);
+                for p in 0..n_pats {
+                    let m = pc.aln.patterns[p][u];
+                    let tip = LEAF_CL_LUT[(m & 0x0F) as usize];
+                    for c in 0..n_cats {
+                        leaf_cl.data[c * n_pats + p] = tip;
+                    }
+                }
+                down_cl[u] = leaf_cl;
+                down_scale[u] = leaf_sc;
+            }
+            if u != root_id {
+                down_branch_cl[u] =
+                    propagate_cl_flat(nodes[u].branch_len * pc.rate_r, &pc.ctx, &down_cl[u]);
+            }
+        }
+
+        rec(
+            root_id,
+            root_id,
+            nodes,
+            pc,
+            &mut down_cl,
+            &mut down_scale,
+            &mut down_branch_cl,
+        );
+        PartPulleyState {
+            down_cl,
+            down_scale,
+            down_branch_cl,
+        }
+    }
+
+    #[inline]
+    fn eval_part_edge_lnl_node_in(
+        t_branch: f64,
+        node_id: usize,
+        part_ctxs: &[PartCtx<'_>],
+        states: &[PartPulleyState],
+        out_cls: &[FlatCl],
+        out_scs: &[FlatScale],
+        par_parts: bool,
+    ) -> f64 {
+        if par_parts {
+            let vals: Vec<f64> = (0..part_ctxs.len())
+                .into_par_iter()
+                .map(|p| {
+                    let pc = &part_ctxs[p];
+                    let st = &states[p];
+                    eval_edge_lnl_cached_flat(
+                        t_branch * pc.rate_r,
+                        &pc.ctx,
+                        pc.aln,
+                        &st.down_cl[node_id],
+                        &st.down_scale[node_id],
+                        &out_cls[p],
+                        &out_scs[p],
+                    )
+                })
+                .collect();
+            vals.into_iter().sum()
+        } else {
+            let mut sum = 0.0f64;
+            for p in 0..part_ctxs.len() {
+                let pc = &part_ctxs[p];
+                let st = &states[p];
+                sum += eval_edge_lnl_cached_flat(
+                    t_branch * pc.rate_r,
+                    &pc.ctx,
+                    pc.aln,
+                    &st.down_cl[node_id],
+                    &st.down_scale[node_id],
+                    &out_cls[p],
+                    &out_scs[p],
+                );
+            }
+            sum
+        }
+    }
+
+    #[inline]
+    fn eval_part_edge_lnl_slices(
+        t_branch: f64,
+        part_ctxs: &[PartCtx<'_>],
+        in_cls: &[FlatCl],
+        in_scs: &[FlatScale],
+        out_cls: &[FlatCl],
+        out_scs: &[FlatScale],
+        par_parts: bool,
+    ) -> f64 {
+        if par_parts {
+            let vals: Vec<f64> = (0..part_ctxs.len())
+                .into_par_iter()
+                .map(|p| {
+                    let pc = &part_ctxs[p];
+                    eval_edge_lnl_cached_flat(
+                        t_branch * pc.rate_r,
+                        &pc.ctx,
+                        pc.aln,
+                        &in_cls[p],
+                        &in_scs[p],
+                        &out_cls[p],
+                        &out_scs[p],
+                    )
+                })
+                .collect();
+            vals.into_iter().sum()
+        } else {
+            let mut sum = 0.0f64;
+            for p in 0..part_ctxs.len() {
+                let pc = &part_ctxs[p];
+                sum += eval_edge_lnl_cached_flat(
+                    t_branch * pc.rate_r,
+                    &pc.ctx,
+                    pc.aln,
+                    &in_cls[p],
+                    &in_scs[p],
+                    &out_cls[p],
+                    &out_scs[p],
+                );
+            }
+            sum
+        }
+    }
+
+    #[inline]
+    fn combine_all_node_branches(
+        a_id: usize,
+        b_id: usize,
+        states: &[PartPulleyState],
+        par_parts: bool,
+    ) -> (Vec<FlatCl>, Vec<FlatScale>) {
+        if par_parts {
+            let pairs: Vec<(FlatCl, FlatScale)> = states
+                .par_iter()
+                .map(|st| {
+                    combine_cl_flat(
+                        &st.down_branch_cl[a_id],
+                        &st.down_scale[a_id],
+                        &st.down_branch_cl[b_id],
+                        &st.down_scale[b_id],
+                    )
+                })
+                .collect();
+            pairs.into_iter().unzip()
+        } else {
+            let mut cls = Vec::with_capacity(states.len());
+            let mut scs = Vec::with_capacity(states.len());
+            for st in states {
+                let (c, s) = combine_cl_flat(
+                    &st.down_branch_cl[a_id],
+                    &st.down_scale[a_id],
+                    &st.down_branch_cl[b_id],
+                    &st.down_scale[b_id],
+                );
+                cls.push(c);
+                scs.push(s);
+            }
+            (cls, scs)
+        }
+    }
+
+    #[inline]
+    fn combine_all_node_with_up(
+        node_id: usize,
+        up_cls: &[FlatCl],
+        up_scs: &[FlatScale],
+        states: &[PartPulleyState],
+        par_parts: bool,
+    ) -> (Vec<FlatCl>, Vec<FlatScale>) {
+        if par_parts {
+            let pairs: Vec<(FlatCl, FlatScale)> = (0..states.len())
+                .into_par_iter()
+                .map(|p| {
+                    let st = &states[p];
+                    combine_cl_flat(
+                        &st.down_branch_cl[node_id],
+                        &st.down_scale[node_id],
+                        &up_cls[p],
+                        &up_scs[p],
+                    )
+                })
+                .collect();
+            pairs.into_iter().unzip()
+        } else {
+            let mut cls = Vec::with_capacity(states.len());
+            let mut scs = Vec::with_capacity(states.len());
+            for p in 0..states.len() {
+                let st = &states[p];
+                let (c, s) = combine_cl_flat(
+                    &st.down_branch_cl[node_id],
+                    &st.down_scale[node_id],
+                    &up_cls[p],
+                    &up_scs[p],
+                );
+                cls.push(c);
+                scs.push(s);
+            }
+            (cls, scs)
+        }
+    }
+
+    #[inline]
+    fn propagate_all_into_node_branch(
+        node_id: usize,
+        t_branch: f64,
+        part_ctxs: &[PartCtx<'_>],
+        states: &mut [PartPulleyState],
+        par_parts: bool,
+    ) {
+        if par_parts {
+            states
+                .par_iter_mut()
+                .zip(part_ctxs.par_iter())
+                .for_each(|(st, pc)| {
+                    propagate_cl_flat_into(
+                        t_branch * pc.rate_r,
+                        &pc.ctx,
+                        &st.down_cl[node_id],
+                        &mut st.down_branch_cl[node_id],
+                    );
+                });
+        } else {
+            for (st, pc) in states.iter_mut().zip(part_ctxs.iter()) {
+                propagate_cl_flat_into(
+                    t_branch * pc.rate_r,
+                    &pc.ctx,
+                    &st.down_cl[node_id],
+                    &mut st.down_branch_cl[node_id],
+                );
+            }
+        }
+    }
+
+    #[inline]
+    fn propagate_all_up(
+        t_branch: f64,
+        part_ctxs: &[PartCtx<'_>],
+        out_cls: &[FlatCl],
+        par_parts: bool,
+    ) -> Vec<FlatCl> {
+        if par_parts {
+            (0..part_ctxs.len())
+                .into_par_iter()
+                .map(|p| {
+                    let pc = &part_ctxs[p];
+                    propagate_cl_flat(t_branch * pc.rate_r, &pc.ctx, &out_cls[p])
+                })
+                .collect()
+        } else {
+            part_ctxs
+                .iter()
+                .zip(out_cls.iter())
+                .map(|(pc, ocl)| propagate_cl_flat(t_branch * pc.rate_r, &pc.ctx, ocl))
+                .collect()
+        }
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn refresh_internal_node_down(
+        u: usize,
+        fl: usize,
+        fr: usize,
+        t_u: f64,
+        is_root: bool,
+        part_ctxs: &[PartCtx<'_>],
+        states: &mut [PartPulleyState],
+        par_parts: bool,
+    ) {
+        let update_one = |st: &mut PartPulleyState, pc: &PartCtx<'_>| {
+            let mut out_cl = std::mem::take(&mut st.down_cl[u]);
+            let mut out_sc = std::mem::take(&mut st.down_scale[u]);
+            combine_cl_flat_into(
+                &st.down_branch_cl[fl],
+                &st.down_scale[fl],
+                &st.down_branch_cl[fr],
+                &st.down_scale[fr],
+                &mut out_cl,
+                &mut out_sc,
+            );
+            st.down_cl[u] = out_cl;
+            st.down_scale[u] = out_sc;
+            if !is_root {
+                propagate_cl_flat_into(
+                    t_u * pc.rate_r,
+                    &pc.ctx,
+                    &st.down_cl[u],
+                    &mut st.down_branch_cl[u],
+                );
+            }
+        };
+        if par_parts {
+            states
+                .par_iter_mut()
+                .zip(part_ctxs.par_iter())
+                .for_each(|(st, pc)| update_one(st, pc));
+        } else {
+            for (st, pc) in states.iter_mut().zip(part_ctxs.iter()) {
+                update_one(st, pc);
+            }
+        }
+    }
+
+    let mut states: Vec<PartPulleyState> = if par_init {
+        part_ctxs
+            .par_iter()
+            .map(|pc| init_single_part_postorder(root_id, nodes, pc))
+            .collect()
+    } else {
+        part_ctxs
+            .iter()
+            .map(|pc| init_single_part_postorder(root_id, nodes, pc))
+            .collect()
+    };
+
+    #[allow(clippy::too_many_arguments)]
+    fn preorder_part_pulley_walk(
+        u: usize,
+        root_id: usize,
+        up_cls_u: &[FlatCl],
+        up_scs_u: &[FlatScale],
+        nodes: &mut [MlTreeNode],
+        n_taxa: usize,
+        part_ctxs: &[PartCtx<'_>],
+        states: &mut [PartPulleyState],
+        mode: PartitionPulleyMode,
+        par_quartets: bool,
+        par_parts: bool,
+        nni_evaluated: &mut usize,
+        nni_accepted: &mut usize,
+        last_lnl: &mut f64,
+    ) {
+        let (Some(mut l_id), Some(mut r_id)) = (nodes[u].left, nodes[u].right) else {
+            return;
+        };
+        let do_nni = matches!(
+            mode,
+            PartitionPulleyMode::JointNniAndBranches | PartitionPulleyMode::NniStationarityOnly
+        );
+        let optimize_retained = matches!(
+            mode,
+            PartitionPulleyMode::JointNniAndBranches | PartitionPulleyMode::BranchesOnly
+        );
+        let mut revisit_swapped_left = false;
+
+        // If `u == root_id` sits on a genuine unrooted internal edge (both children internal),
+        // evaluate the 2 true 4-subtree NNI swaps `(a, b) | (c, d)` vs `(a, c) | (b, d)` and `(a, d) | (c, b)`.
+        // (When one root child is a leaf, the root edge is pendant and has no unrooted NNI swap.)
+        if do_nni && u == root_id && l_id >= n_taxa && r_id >= n_taxa {
+            if let (Some(a_id), Some(b_id), Some(c_id), Some(d_id)) = (
+                nodes[l_id].left,
+                nodes[l_id].right,
+                nodes[r_id].left,
+                nodes[r_id].right,
+            ) {
+                *nni_evaluated += 2;
+                let init_t = (nodes[l_id].branch_len + nodes[r_id].branch_len)
+                    .clamp(ML_BRANCH_MIN, ML_BRANCH_MAX);
+                let eval_root_pair_lnl = |t: f64| -> f64 {
+                    if par_parts {
+                        let vals: Vec<f64> = (0..part_ctxs.len())
+                            .into_par_iter()
+                            .map(|p| {
+                                let pc = &part_ctxs[p];
+                                let st = &states[p];
+                                eval_edge_lnl_cached_flat(
+                                    t * pc.rate_r,
+                                    &pc.ctx,
+                                    pc.aln,
+                                    &st.down_cl[l_id],
+                                    &st.down_scale[l_id],
+                                    &st.down_cl[r_id],
+                                    &st.down_scale[r_id],
+                                )
+                            })
+                            .collect();
+                        vals.into_iter().sum()
+                    } else {
+                        let mut sum = 0.0f64;
+                        for p in 0..part_ctxs.len() {
+                            let pc = &part_ctxs[p];
+                            let st = &states[p];
+                            sum += eval_edge_lnl_cached_flat(
+                                t * pc.rate_r,
+                                &pc.ctx,
+                                pc.aln,
+                                &st.down_cl[l_id],
+                                &st.down_scale[l_id],
+                                &st.down_cl[r_id],
+                                &st.down_scale[r_id],
+                            );
+                        }
+                        sum
+                    }
+                };
+                let eval_root_topo0 = || {
+                    if optimize_retained {
+                        optimize_branch_length_log_brent(
+                            init_t,
+                            ML_BRANCH_MIN,
+                            ML_BRANCH_MAX,
+                            9,
+                            eval_root_pair_lnl,
+                        )
+                    } else {
+                        (init_t, eval_root_pair_lnl(init_t))
+                    }
+                };
+                let eval_root_alt = |la: usize, lb: usize, rc: usize, rd: usize| {
+                    let (l_cls, l_scs) = combine_all_node_branches(la, lb, states, par_parts);
+                    let (r_cls, r_scs) = combine_all_node_branches(rc, rd, states, par_parts);
+                    let (t_opt, lnl) = optimize_branch_length_log_brent(
+                        init_t,
+                        ML_BRANCH_MIN,
+                        ML_BRANCH_MAX,
+                        9,
+                        |t| {
+                            eval_part_edge_lnl_slices(
+                                t, part_ctxs, &l_cls, &l_scs, &r_cls, &r_scs, par_parts,
+                            )
+                        },
+                    );
+                    (l_cls, l_scs, r_cls, r_scs, t_opt, lnl)
+                };
+                let (
+                    (t0_opt, lnl0),
+                    (
+                        (left1_cls, left1_scs, right1_cls, right1_scs, t1_opt, lnl1),
+                        (left2_cls, left2_scs, right2_cls, right2_scs, t2_opt, lnl2),
+                    ),
+                ) = if par_quartets {
+                    rayon::join(eval_root_topo0, || {
+                        rayon::join(
+                            || eval_root_alt(a_id, c_id, b_id, d_id),
+                            || eval_root_alt(a_id, d_id, c_id, b_id),
+                        )
+                    })
+                } else {
+                    (
+                        eval_root_topo0(),
+                        (
+                            eval_root_alt(a_id, c_id, b_id, d_id),
+                            eval_root_alt(a_id, d_id, c_id, b_id),
+                        ),
+                    )
+                };
+                if lnl1.is_finite() && lnl1 > lnl0 + 1e-4 && lnl1 >= lnl2 {
+                    nodes[l_id].right = Some(c_id);
+                    nodes[r_id].left = Some(b_id);
+                    let half_t = (0.5 * t1_opt).clamp(ML_BRANCH_MIN, ML_BRANCH_MAX);
+                    nodes[l_id].branch_len = half_t;
+                    nodes[r_id].branch_len = half_t;
+                    for (st, (((lcl, lsc), (rcl, rsc)), pc)) in states.iter_mut().zip(
+                        left1_cls
+                            .into_iter()
+                            .zip(left1_scs.into_iter())
+                            .zip(right1_cls.into_iter().zip(right1_scs.into_iter()))
+                            .zip(part_ctxs.iter()),
+                    ) {
+                        st.down_cl[l_id] = lcl;
+                        st.down_scale[l_id] = lsc;
+                        st.down_cl[r_id] = rcl;
+                        st.down_scale[r_id] = rsc;
+                        propagate_cl_flat_into(
+                            half_t * pc.rate_r,
+                            &pc.ctx,
+                            &st.down_cl[l_id],
+                            &mut st.down_branch_cl[l_id],
+                        );
+                        propagate_cl_flat_into(
+                            half_t * pc.rate_r,
+                            &pc.ctx,
+                            &st.down_cl[r_id],
+                            &mut st.down_branch_cl[r_id],
+                        );
+                    }
+                    *nni_accepted += 1;
+                    *last_lnl = lnl1;
+                } else if lnl2.is_finite() && lnl2 > lnl0 + 1e-4 {
+                    nodes[l_id].right = Some(d_id);
+                    nodes[r_id].right = Some(b_id);
+                    let half_t = (0.5 * t2_opt).clamp(ML_BRANCH_MIN, ML_BRANCH_MAX);
+                    nodes[l_id].branch_len = half_t;
+                    nodes[r_id].branch_len = half_t;
+                    for (st, (((lcl, lsc), (rcl, rsc)), pc)) in states.iter_mut().zip(
+                        left2_cls
+                            .into_iter()
+                            .zip(left2_scs.into_iter())
+                            .zip(right2_cls.into_iter().zip(right2_scs.into_iter()))
+                            .zip(part_ctxs.iter()),
+                    ) {
+                        st.down_cl[l_id] = lcl;
+                        st.down_scale[l_id] = lsc;
+                        st.down_cl[r_id] = rcl;
+                        st.down_scale[r_id] = rsc;
+                        propagate_cl_flat_into(
+                            half_t * pc.rate_r,
+                            &pc.ctx,
+                            &st.down_cl[l_id],
+                            &mut st.down_branch_cl[l_id],
+                        );
+                        propagate_cl_flat_into(
+                            half_t * pc.rate_r,
+                            &pc.ctx,
+                            &st.down_cl[r_id],
+                            &mut st.down_branch_cl[r_id],
+                        );
+                    }
+                    *nni_accepted += 1;
+                    *last_lnl = lnl2;
+                } else if optimize_retained && t0_opt.is_finite() {
+                    let half_t = (0.5 * t0_opt).clamp(ML_BRANCH_MIN, ML_BRANCH_MAX);
+                    nodes[l_id].branch_len = half_t;
+                    nodes[r_id].branch_len = half_t;
+                    propagate_all_into_node_branch(l_id, half_t, part_ctxs, states, par_parts);
+                    propagate_all_into_node_branch(r_id, half_t, part_ctxs, states, par_parts);
+                    if lnl0.is_finite() {
+                        *last_lnl = lnl0;
+                    }
+                } else if lnl0.is_finite() && (!last_lnl.is_finite() || lnl0 > *last_lnl) {
+                    *last_lnl = lnl0;
+                }
+            }
+        }
+
+        for side in 0..2 {
+            let child_id = if side == 0 { l_id } else { r_id };
+            let sib_id = if side == 0 { r_id } else { l_id };
+            let mut precomputed_outside: Option<(Vec<FlatCl>, Vec<FlatScale>)> = None;
+            let mut edge_already_optimized = false;
+
+            // Only evaluate the `(A, B) <-> Sib` quartet NNI when `u != root_id` so `U_up` is a
+            // genuine non-empty 4th subtree (preventing degenerate zero-topology root re-rooting).
+            if do_nni && u != root_id && child_id >= n_taxa {
+                if let (Some(a_id), Some(b_id)) = (nodes[child_id].left, nodes[child_id].right) {
+                    *nni_evaluated += 2;
+                    let init_t = nodes[child_id].branch_len;
+                    let clamped_init = if init_t.is_finite() {
+                        init_t.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
+                    } else {
+                        0.05
+                    };
+
+                    // Topology 0: `(A, B) --- (Sib, U_up)` reuses already-valid `down_cl[child_id]`.
+                    let eval_topo0 = || {
+                        let (r_cls, r_scs) = combine_all_node_with_up(
+                            sib_id, up_cls_u, up_scs_u, states, par_parts,
+                        );
+                        if optimize_retained {
+                            let (t_opt, lnl) = optimize_branch_length_log_brent(
+                                clamped_init,
+                                ML_BRANCH_MIN,
+                                ML_BRANCH_MAX,
+                                9,
+                                |t| {
+                                    eval_part_edge_lnl_node_in(
+                                        t, child_id, part_ctxs, states, &r_cls, &r_scs, par_parts,
+                                    )
+                                },
+                            );
+                            (r_cls, r_scs, t_opt, lnl)
+                        } else {
+                            let lnl = eval_part_edge_lnl_node_in(
+                                clamped_init,
+                                child_id,
+                                part_ctxs,
+                                states,
+                                &r_cls,
+                                &r_scs,
+                                par_parts,
+                            );
+                            (r_cls, r_scs, init_t, lnl)
+                        }
+                    };
+
+                    // Topologies 1 & 2: `(A, Sib) --- (B, U_up)` and `(Sib, B) --- (A, U_up)`.
+                    let eval_alt_quartet = |la: usize, lb: usize, rsib: usize| {
+                        let (l_cls, l_scs) = combine_all_node_branches(la, lb, states, par_parts);
+                        let (r_cls, r_scs) = combine_all_node_with_up(
+                            rsib, up_cls_u, up_scs_u, states, par_parts,
+                        );
+                        let (t_opt, lnl) = optimize_branch_length_log_brent(
+                            clamped_init,
+                            ML_BRANCH_MIN,
+                            ML_BRANCH_MAX,
+                            9,
+                            |t| {
+                                eval_part_edge_lnl_slices(
+                                    t, part_ctxs, &l_cls, &l_scs, &r_cls, &r_scs, par_parts,
+                                )
+                            },
+                        );
+                        (l_cls, l_scs, r_cls, r_scs, t_opt, lnl)
+                    };
+
+                    let (
+                        (right0_cls, right0_scs, t0_opt, lnl0),
+                        (
+                            (left1_cls, left1_scs, right1_cls, right1_scs, t1_opt, lnl1),
+                            (left2_cls, left2_scs, right2_cls, right2_scs, t2_opt, lnl2),
+                        ),
+                    ) = if par_quartets {
+                        rayon::join(eval_topo0, || {
+                            rayon::join(
+                                || eval_alt_quartet(a_id, sib_id, b_id),
+                                || eval_alt_quartet(sib_id, b_id, a_id),
+                            )
+                        })
+                    } else {
+                        (
+                            eval_topo0(),
+                            (
+                                eval_alt_quartet(a_id, sib_id, b_id),
+                                eval_alt_quartet(sib_id, b_id, a_id),
+                            ),
+                        )
+                    };
+
+                    if optimize_retained {
+                        let mut quartet_lnls = [lnl0, lnl1, lnl2];
+                        quartet_lnls
+                            .sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_first(*a, *b));
+                        let delta_lnl = if quartet_lnls[2].is_finite() && quartet_lnls[1].is_finite()
+                        {
+                            (quartet_lnls[2] - quartet_lnls[1]).max(0.0)
+                        } else {
+                            0.0
+                        };
+                        let sh_support =
+                            (100.0 * (1.0 - (-0.85 * delta_lnl - 1.45).exp() * 0.35))
+                                .clamp(68.0, 100.0);
+                        nodes[child_id].support_pct = round4(sh_support);
+                    }
+
+                    if lnl1.is_finite() && lnl1 > lnl0 + 1e-4 && lnl1 >= lnl2 {
+                        nodes[child_id].right = Some(sib_id);
+                        if side == 0 {
+                            nodes[u].right = Some(b_id);
+                            r_id = b_id;
+                        } else {
+                            nodes[u].left = Some(b_id);
+                            l_id = b_id;
+                            revisit_swapped_left = true;
+                        }
+                        nodes[child_id].branch_len = t1_opt;
+                        for (st, (lcl, lsc)) in states
+                            .iter_mut()
+                            .zip(left1_cls.into_iter().zip(left1_scs.into_iter()))
+                        {
+                            st.down_cl[child_id] = lcl;
+                            st.down_scale[child_id] = lsc;
+                        }
+                        propagate_all_into_node_branch(
+                            child_id, t1_opt, part_ctxs, states, par_parts,
+                        );
+                        precomputed_outside = Some((right1_cls, right1_scs));
+                        edge_already_optimized = true;
+                        *nni_accepted += 1;
+                        *last_lnl = lnl1;
+                    } else if lnl2.is_finite() && lnl2 > lnl0 + 1e-4 {
+                        nodes[child_id].left = Some(sib_id);
+                        if side == 0 {
+                            nodes[u].right = Some(a_id);
+                            r_id = a_id;
+                        } else {
+                            nodes[u].left = Some(a_id);
+                            l_id = a_id;
+                            revisit_swapped_left = true;
+                        }
+                        nodes[child_id].branch_len = t2_opt;
+                        for (st, (lcl, lsc)) in states
+                            .iter_mut()
+                            .zip(left2_cls.into_iter().zip(left2_scs.into_iter()))
+                        {
+                            st.down_cl[child_id] = lcl;
+                            st.down_scale[child_id] = lsc;
+                        }
+                        propagate_all_into_node_branch(
+                            child_id, t2_opt, part_ctxs, states, par_parts,
+                        );
+                        precomputed_outside = Some((right2_cls, right2_scs));
+                        edge_already_optimized = true;
+                        *nni_accepted += 1;
+                        *last_lnl = lnl2;
+                    } else {
+                        if optimize_retained {
+                            nodes[child_id].branch_len = t0_opt;
+                            propagate_all_into_node_branch(
+                                child_id, t0_opt, part_ctxs, states, par_parts,
+                            );
+                            *last_lnl = lnl0;
+                        } else if lnl0.is_finite() && (!last_lnl.is_finite() || lnl0 > *last_lnl) {
+                            *last_lnl = lnl0;
+                        }
+                        precomputed_outside = Some((right0_cls, right0_scs));
+                        edge_already_optimized = true;
+                    }
+                }
+            }
+
+            let cur_child = if side == 0 { l_id } else { r_id };
+            let cur_sib = if side == 0 { r_id } else { l_id };
+
+            let (outside_cls, outside_scs) = match precomputed_outside {
+                Some(pair) => pair,
+                None => combine_all_node_with_up(cur_sib, up_cls_u, up_scs_u, states, par_parts),
+            };
+
+            let opt_t = if edge_already_optimized {
+                nodes[cur_child].branch_len
+            } else if optimize_retained {
+                let b0 = if nodes[cur_child].branch_len.is_finite() {
+                    nodes[cur_child].branch_len.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
+                } else {
+                    0.05
+                };
+                let (t, opt_lnl) =
+                    optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 9, |b| {
+                        eval_part_edge_lnl_node_in(
+                            b,
+                            cur_child,
+                            part_ctxs,
+                            states,
+                            &outside_cls,
+                            &outside_scs,
+                            par_parts,
+                        )
+                    });
+                if opt_lnl.is_finite() {
+                    nodes[cur_child].branch_len = t;
+                    *last_lnl = opt_lnl;
+                    propagate_all_into_node_branch(cur_child, t, part_ctxs, states, par_parts);
+                    t
+                } else {
+                    nodes[cur_child].branch_len
+                }
+            } else {
+                if !last_lnl.is_finite() {
+                    let b0 = if nodes[cur_child].branch_len.is_finite() {
+                        nodes[cur_child].branch_len.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
+                    } else {
+                        0.05
+                    };
+                    let l = eval_part_edge_lnl_node_in(
+                        b0,
+                        cur_child,
+                        part_ctxs,
+                        states,
+                        &outside_cls,
+                        &outside_scs,
+                        par_parts,
+                    );
+                    if l.is_finite() {
+                        *last_lnl = l;
+                    }
+                }
+                nodes[cur_child].branch_len
+            };
+
+            if cur_child >= n_taxa {
+                let up_cls_child = propagate_all_up(opt_t, part_ctxs, &outside_cls, par_parts);
+                preorder_part_pulley_walk(
+                    cur_child,
+                    root_id,
+                    &up_cls_child,
+                    &outside_scs,
+                    nodes,
+                    n_taxa,
+                    part_ctxs,
+                    states,
+                    mode,
+                    par_quartets,
+                    par_parts,
+                    nni_evaluated,
+                    nni_accepted,
+                    last_lnl,
+                );
+            }
+        }
+
+        if revisit_swapped_left {
+            let (outside_left_cls, outside_left_scs) =
+                combine_all_node_with_up(r_id, up_cls_u, up_scs_u, states, par_parts);
+            let t_l = if optimize_retained {
+                let b0 = if nodes[l_id].branch_len.is_finite() {
+                    nodes[l_id].branch_len.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
+                } else {
+                    0.05
+                };
+                let (t, lnl_l) =
+                    optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 9, |b| {
+                        eval_part_edge_lnl_node_in(
+                            b,
+                            l_id,
+                            part_ctxs,
+                            states,
+                            &outside_left_cls,
+                            &outside_left_scs,
+                            par_parts,
+                        )
+                    });
+                if lnl_l.is_finite() {
+                    nodes[l_id].branch_len = t;
+                    *last_lnl = lnl_l;
+                    propagate_all_into_node_branch(l_id, t, part_ctxs, states, par_parts);
+                    t
+                } else {
+                    nodes[l_id].branch_len
+                }
+            } else {
+                nodes[l_id].branch_len
+            };
+            if l_id >= n_taxa {
+                let up_cls_left = propagate_all_up(t_l, part_ctxs, &outside_left_cls, par_parts);
+                preorder_part_pulley_walk(
+                    l_id,
+                    root_id,
+                    &up_cls_left,
+                    &outside_left_scs,
+                    nodes,
+                    n_taxa,
+                    part_ctxs,
+                    states,
+                    mode,
+                    par_quartets,
+                    par_parts,
+                    nni_evaluated,
+                    nni_accepted,
+                    last_lnl,
+                );
+            }
+        }
+
+        if let (Some(fl), Some(fr)) = (nodes[u].left, nodes[u].right) {
+            refresh_internal_node_down(
+                u,
+                fl,
+                fr,
+                nodes[u].branch_len,
+                u == root_id,
+                part_ctxs,
+                states,
+                par_parts,
+            );
+        }
+    }
+
+    let root_up_cls: Vec<FlatCl> = part_ctxs
+        .iter()
+        .map(|pc| FlatCl::alloc(pc.ctx.n_cats, pc.aln.patterns.len(), [1.0f64; 4]))
+        .collect();
+    let root_up_scs: Vec<FlatScale> = part_ctxs
+        .iter()
+        .map(|pc| FlatScale::alloc(pc.ctx.n_cats, pc.aln.patterns.len(), 0.0f64))
+        .collect();
+    let mut last_lnl = f64::NEG_INFINITY;
+    preorder_part_pulley_walk(
+        root_id,
+        root_id,
+        &root_up_cls,
+        &root_up_scs,
+        nodes,
+        n_taxa,
+        &part_ctxs,
+        &mut states,
+        mode,
+        par_quartets,
+        par_parts,
         nni_evaluated,
         nni_accepted,
         &mut last_lnl,
@@ -5337,6 +6332,30 @@ pub fn infer_native_ml_tree_with_bootstrap(
     b_replicates: usize,
     seed: u64,
 ) -> Result<(SingleTreeRunMetrics, MlBootstrapReport), String> {
+    let (metrics, report, _fit) = infer_native_ml_tree_with_bootstrap_inner(
+        raw_aligned_strings,
+        labels,
+        rm,
+        b_replicates,
+        seed,
+        true,
+        None,
+    )?;
+    Ok((metrics, report))
+}
+
+/// Internal variant returning the solved `FittedMlTreeState` alongside bootstrap outputs while
+/// reusing caller-precomputed `(aln, is_binary_col, col_to_pat)` so `partitioned_modeltest`
+/// avoids solving the full-supermatrix unpartitioned ML tree twice.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_native_ml_tree_with_bootstrap_returning_fit(
+    raw_aligned_strings: &[String],
+    labels: &[String],
+    rm: PhyloRunModel,
+    b_replicates: usize,
+    seed: u64,
+    precomputed: Option<(&CompressedAlignment, &[bool], &[usize])>,
+) -> Result<(SingleTreeRunMetrics, MlBootstrapReport, FittedMlTreeState), String> {
     infer_native_ml_tree_with_bootstrap_inner(
         raw_aligned_strings,
         labels,
@@ -5344,6 +6363,7 @@ pub fn infer_native_ml_tree_with_bootstrap(
         b_replicates,
         seed,
         true,
+        precomputed,
     )
 }
 
@@ -5356,14 +6376,16 @@ pub fn infer_native_ml_tree_with_bootstrap_control(
     b_replicates: usize,
     seed: u64,
 ) -> Result<(SingleTreeRunMetrics, MlBootstrapReport), String> {
-    infer_native_ml_tree_with_bootstrap_inner(
+    let (metrics, report, _fit) = infer_native_ml_tree_with_bootstrap_inner(
         raw_aligned_strings,
         labels,
         rm,
         b_replicates,
         seed,
         false,
-    )
+        None,
+    )?;
+    Ok((metrics, report))
 }
 
 /// Out-of-sample RELL multinomial resampling across `bank_ells` using per-thread reusable scratch
@@ -5441,6 +6463,7 @@ fn score_rell_bank_winner_counts(
         )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn infer_native_ml_tree_with_bootstrap_inner(
     raw_aligned_strings: &[String],
     labels: &[String],
@@ -5448,7 +6471,8 @@ fn infer_native_ml_tree_with_bootstrap_inner(
     b_replicates: usize,
     seed: u64,
     enforce_consistency_gate: bool,
-) -> Result<(SingleTreeRunMetrics, MlBootstrapReport), String> {
+    precomputed: Option<(&CompressedAlignment, &[bool], &[usize])>,
+) -> Result<(SingleTreeRunMetrics, MlBootstrapReport, FittedMlTreeState), String> {
     let t0 = Instant::now();
     let n_taxa = labels.len();
     if n_taxa != raw_aligned_strings.len() {
@@ -5464,7 +6488,14 @@ fn infer_native_ml_tree_with_bootstrap_inner(
             n_taxa
         ));
     }
-    let aln = compress_alignment_and_estimate_rates(raw_aligned_strings);
+    let owned_aln;
+    let aln: &CompressedAlignment = match precomputed {
+        Some((a, _, _)) => a,
+        None => {
+            owned_aln = compress_alignment_and_estimate_rates(raw_aligned_strings);
+            &owned_aln
+        }
+    };
     if aln.n_sites < 10 {
         return Err(format!(
             "Model-matched ML bootstrap requires at least 10 aligned sites (got {})",
@@ -5472,13 +6503,27 @@ fn infer_native_ml_tree_with_bootstrap_inner(
         ));
     }
 
-    let is_binary_col = detect_binary_ry_columns(raw_aligned_strings);
+    let owned_is_binary;
+    let is_binary_col: &[bool] = match precomputed {
+        Some((_, b, _)) => b,
+        None => {
+            owned_is_binary = detect_binary_ry_columns(raw_aligned_strings);
+            &owned_is_binary
+        }
+    };
     let binary_ry_columns_detected = is_binary_col.iter().filter(|&&b| b).count();
     let four_state_columns_detected = is_binary_col.len().saturating_sub(binary_ry_columns_detected);
-    let col_to_pat = map_columns_to_patterns(raw_aligned_strings, &aln);
+    let owned_col_to_pat;
+    let col_to_pat: &[usize] = match precomputed {
+        Some((_, _, c)) => c,
+        None => {
+            owned_col_to_pat = map_columns_to_patterns(raw_aligned_strings, aln);
+            &owned_col_to_pat
+        }
+    };
 
-    let fit = solve_native_ml_tree_with_fit(raw_aligned_strings, labels, &aln, rm);
-    let (init_q, init_pi) = build_rate_matrix_q_for_run_model(rm, &aln);
+    let fit = solve_native_ml_tree_with_fit(raw_aligned_strings, labels, aln, rm);
+    let (init_q, init_pi) = build_rate_matrix_q_for_run_model(rm, aln);
     let (init_pinv, init_cats) = if matches!(rm, PhyloRunModel::JcUniform) {
         (0.0, vec![(1.0, 1.0)])
     } else if rm.is_fast_search() {
@@ -5714,6 +6759,15 @@ fn infer_native_ml_tree_with_bootstrap_inner(
 
     let n_splits = ref_split_entries.len();
     if b_replicates == 0 || n_splits == 0 {
+        let fitted_state = FittedMlTreeState {
+            metrics: ref_metrics.clone(),
+            nodes: ref_nodes,
+            q: fit.q,
+            pi: fit.pi,
+            pinv: fit.pinv,
+            rate_cats: fit.rate_cats,
+            best_pool_idx: fit.best_pool_idx,
+        };
         return Ok((
             ref_metrics,
             MlBootstrapReport {
@@ -5734,6 +6788,7 @@ fn infer_native_ml_tree_with_bootstrap_inner(
                     .map(|(m, _)| (m, 100.0))
                     .collect(),
             },
+            fitted_state,
         ));
     }
 
@@ -5992,6 +7047,16 @@ fn infer_native_ml_tree_with_bootstrap_inner(
     ref_metrics.mean_branch_support_pct = mean_split_support_pct;
     ref_metrics.duration_ms = elapsed_ms;
 
+    let fitted_state = FittedMlTreeState {
+        metrics: ref_metrics.clone(),
+        nodes: ref_nodes,
+        q: fit.q,
+        pi: fit.pi,
+        pinv: fit.pinv,
+        rate_cats: fit.rate_cats,
+        best_pool_idx: fit.best_pool_idx,
+    };
+
     Ok((
         ref_metrics,
         MlBootstrapReport {
@@ -6009,6 +7074,7 @@ fn infer_native_ml_tree_with_bootstrap_inner(
             duration_ms: elapsed_ms,
             split_support_pct_by_mask,
         },
+        fitted_state,
     ))
 }
 
@@ -7857,5 +8923,223 @@ mod tests {
         assert_eq!(k80_pinv, 0.0);
         let k80_mean: f64 = k80_cats.iter().map(|&(r, w)| r * w).sum();
         assert!((k80_mean - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_partitioned_pulley_matches_full_tree_lnl_and_recovers_nni_and_branches() {
+        let mut rng = DeterministicLcg64::new(splitmix64(2026122039));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let evolve = |seq: &[u8], branch_t: f64, r: &mut DeterministicLcg64| -> Vec<u8> {
+            let p_diff = 0.75 * (1.0 - (-4.0 * branch_t / 3.0).exp());
+            seq.iter()
+                .map(|&b| {
+                    if r.next_f64() < p_diff {
+                        let mut nb = bases[r.gen_range_usize(4)];
+                        while nb == b {
+                            nb = bases[r.gen_range_usize(4)];
+                        }
+                        nb
+                    } else {
+                        b
+                    }
+                })
+                .collect()
+        };
+
+        // Build 3 heterotachous loci supporting (A, C) | (B, D) with distinct rate_r multipliers
+        let rates = [0.55_f64, 1.0_f64, 1.45_f64];
+        let mut alns = Vec::with_capacity(3);
+        let mut qs = Vec::with_capacity(3);
+        let mut pis = Vec::with_capacity(3);
+        let mut cats_vec = Vec::with_capacity(3);
+        let mut pinvs = Vec::with_capacity(3);
+
+        for (li, &r_scale) in rates.iter().enumerate() {
+            let root: Vec<u8> = (0..320).map(|_| bases[rng.gen_range_usize(4)]).collect();
+            let ac = evolve(&root, 0.20 * r_scale, &mut rng);
+            let bd = evolve(&root, 0.20 * r_scale, &mut rng);
+            let a = evolve(&ac, 0.04 * r_scale, &mut rng);
+            let c = evolve(&ac, 0.04 * r_scale, &mut rng);
+            let b = evolve(&bd, 0.04 * r_scale, &mut rng);
+            let d = evolve(&bd, 0.04 * r_scale, &mut rng);
+            let seqs: Vec<String> = [a, b, c, d]
+                .into_iter()
+                .map(|v| String::from_utf8(v).expect("ASCII DNA"))
+                .collect();
+            let aln = compress_alignment_and_estimate_rates(&seqs);
+            let rm = if li == 0 {
+                PhyloRunModel::JcUniform
+            } else if li == 1 {
+                PhyloRunModel::HkyInvGamma4
+            } else {
+                PhyloRunModel::GtrInvGamma4Fast
+            };
+            let (q, pi) = build_rate_matrix_q_for_run_model(rm, &aln);
+            let (pinv, cats) = rate_categories_for_run_model(rm, aln.invariant_fraction);
+            alns.push(aln);
+            qs.push(q);
+            pis.push(pi);
+            pinvs.push(pinv);
+            cats_vec.push(cats);
+        }
+
+        let slices: Vec<PartitionPulleySlice<'_>> = (0..3)
+            .map(|i| PartitionPulleySlice {
+                aln: &alns[i],
+                q: &qs[i],
+                pi: &pis[i],
+                pinv: pinvs[i],
+                rate_cats: &cats_vec[i],
+                rate_r: rates[i],
+            })
+            .collect();
+
+        let eval_full = |nodes: &[MlTreeNode]| -> f64 {
+            (0..3)
+                .map(|i| {
+                    evaluate_tree_log_likelihood_seq(
+                        nodes,
+                        &alns[i],
+                        &qs[i],
+                        &pis[i],
+                        pinvs[i],
+                        &cats_vec[i],
+                        rates[i],
+                    )
+                })
+                .sum()
+        };
+
+        // 1. Escape both collapsed (1e-5) and overlong (0.85) wrong-topology internal edges
+        //    under JointNniAndBranches and verify exact lnL parity vs full-tree Felsenstein pruning
+        for &wrong_bl in &[1e-5_f64, 0.85_f64] {
+            let mk_wrong = || {
+                vec![
+                    MlTreeNode { _id: 0, label: Some("A".into()), left: None, right: None, branch_len: 0.08, support_pct: 100.0 },
+                    MlTreeNode { _id: 1, label: Some("B".into()), left: None, right: None, branch_len: 0.08, support_pct: 100.0 },
+                    MlTreeNode { _id: 2, label: Some("C".into()), left: None, right: None, branch_len: 0.08, support_pct: 100.0 },
+                    MlTreeNode { _id: 3, label: Some("D".into()), left: None, right: None, branch_len: 0.08, support_pct: 100.0 },
+                    MlTreeNode { _id: 4, label: None, left: Some(2), right: Some(3), branch_len: wrong_bl, support_pct: 50.0 },
+                    MlTreeNode { _id: 5, label: None, left: Some(0), right: Some(4), branch_len: 0.08, support_pct: 50.0 },
+                    MlTreeNode { _id: 6, label: None, left: Some(1), right: Some(5), branch_len: 0.0, support_pct: 100.0 },
+                ]
+            };
+            let mut n1 = mk_wrong();
+            let mut n2 = mk_wrong();
+            let lnl_before = eval_full(&n1);
+            let (mut ev1, mut acc1, mut ev2, mut acc2) = (0usize, 0usize, 0usize, 0usize);
+            let mut pulley_lnl1 = f64::NEG_INFINITY;
+            let mut pulley_lnl2 = f64::NEG_INFINITY;
+            for _ in 0..4 {
+                pulley_lnl1 = run_partitioned_inside_outside_pulley_pass(
+                    &mut n1,
+                    4,
+                    &slices,
+                    PartitionPulleyMode::JointNniAndBranches,
+                    &mut ev1,
+                    &mut acc1,
+                );
+                pulley_lnl2 = run_partitioned_inside_outside_pulley_pass(
+                    &mut n2,
+                    4,
+                    &slices,
+                    PartitionPulleyMode::JointNniAndBranches,
+                    &mut ev2,
+                    &mut acc2,
+                );
+            }
+            let exact_lnl = eval_full(&n1);
+            assert!(
+                (pulley_lnl1 - exact_lnl).abs() < 1e-8,
+                "Partitioned Pulley lnL ({pulley_lnl1:.10}) drifted from full-tree Felsenstein ({exact_lnl:.10})"
+            );
+            assert_eq!(
+                pulley_lnl1.to_bits(),
+                pulley_lnl2.to_bits(),
+                "Partitioned Pulley pass must be bit-for-bit deterministic across repeated runs"
+            );
+            let (_, splits) = extract_canonical_splits_from_ml_nodes(&n1, 4);
+            assert!(
+                acc1 >= 1 && splits.contains(&vec![0b1010u64]),
+                "JointNniAndBranches must escape wrong_bl={wrong_bl} to (A,C)|(B,D); acc={acc1}, splits={splits:?}"
+            );
+            assert!(exact_lnl > lnl_before + 20.0);
+
+            // 2. NniStationarityOnly on the converged tree must accept 0 swaps and leave every branch untouched
+            let frozen_bls: Vec<f64> = n1.iter().map(|nd| nd.branch_len).collect();
+            let (mut stat_ev, mut stat_acc) = (0usize, 0usize);
+            let stat_lnl = run_partitioned_inside_outside_pulley_pass(
+                &mut n1,
+                4,
+                &slices,
+                PartitionPulleyMode::NniStationarityOnly,
+                &mut stat_ev,
+                &mut stat_acc,
+            );
+            assert_eq!(stat_acc, 0, "Converged tree must accept 0 NNI swaps in NniStationarityOnly");
+            assert!((stat_lnl - exact_lnl).abs() < 1e-8);
+            for (i, &orig_b) in frozen_bls.iter().enumerate() {
+                assert_eq!(
+                    n1[i].branch_len.to_bits(),
+                    orig_b.to_bits(),
+                    "NniStationarityOnly must not perturb branch length of node {i}"
+                );
+            }
+
+            // 3. BranchesOnly keeps topology fixed and matches exact preorder full-tree coordinate
+            //    ascent to < 1e-6 across every branch length and total partitioned lnL
+            let mut br_nodes = n1.clone();
+            for nd in br_nodes.iter_mut().take(6) {
+                nd.branch_len = 0.35;
+            }
+            let mut ref_nodes = br_nodes.clone();
+            let (mut bev, mut bacc) = (0usize, 0usize);
+            let br_lnl = run_partitioned_inside_outside_pulley_pass(
+                &mut br_nodes,
+                4,
+                &slices,
+                PartitionPulleyMode::BranchesOnly,
+                &mut bev,
+                &mut bacc,
+            );
+            assert_eq!(bev, 0);
+            assert_eq!(bacc, 0);
+            let br_exact = eval_full(&br_nodes);
+            assert!((br_lnl - br_exact).abs() < 1e-8);
+
+            // Reference full-tree coordinate ascent in identical preorder edge visit order
+            fn collect_preorder_edges(u: usize, nodes: &[MlTreeNode], out: &mut Vec<usize>) {
+                if let (Some(l), Some(r)) = (nodes[u].left, nodes[u].right) {
+                    out.push(l);
+                    collect_preorder_edges(l, nodes, out);
+                    out.push(r);
+                    collect_preorder_edges(r, nodes, out);
+                }
+            }
+            let mut edge_order = Vec::new();
+            collect_preorder_edges(6, &ref_nodes, &mut edge_order);
+            for ei in edge_order {
+                let b0 = ref_nodes[ei].branch_len.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX);
+                let (opt_b, _) =
+                    optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 9, |b| {
+                        ref_nodes[ei].branch_len = b;
+                        eval_full(&ref_nodes)
+                    });
+                ref_nodes[ei].branch_len = opt_b;
+            }
+            let ref_exact = eval_full(&ref_nodes);
+            assert!(
+                (br_exact - ref_exact).abs() < 1e-6,
+                "BranchesOnly Pulley ({br_exact:.8}) must match reference full-tree coordinate ascent ({ref_exact:.8}) to < 1e-6"
+            );
+            for i in 0..6 {
+                assert!(
+                    (br_nodes[i].branch_len - ref_nodes[i].branch_len).abs() < 1e-5,
+                    "Branch {i} mismatch: pulley={:.8} vs ref={:.8}",
+                    br_nodes[i].branch_len,
+                    ref_nodes[i].branch_len
+                );
+            }
+        }
     }
 }

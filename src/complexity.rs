@@ -170,7 +170,7 @@ pub fn scan_sliding_windows_parallel(
         .filter(|b| matches!(b, b'A' | b'C' | b'G' | b'T'))
         .collect();
 
-    if seq.len() < window_size {
+    if window_size == 0 || step_size == 0 || seq.len() < window_size {
         return Vec::new();
     }
 
@@ -459,7 +459,7 @@ pub fn compute_dna_walk_hurst(seq: &[u8]) -> f64 {
 
 /// G4Hunter sliding-window G-Quadruplex propensity scorer (Bedrat et al., Nucleic Acids Res 2016).
 pub fn scan_g4hunter(seq: &[u8], window: usize, threshold: f64) -> (f64, usize) {
-    if seq.len() < window {
+    if window == 0 || seq.len() < window {
         return (0.0, 0);
     }
     let mut per_base_score = vec![0.0f64; seq.len()];
@@ -584,4 +584,23 @@ fn linear_slope(xs: &[f64], ys: &[f64]) -> Option<f64> {
 #[inline]
 pub fn round4(val: f64) -> f64 {
     (val * 10000.0).round() / 10000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn complexity_sliding_window_and_g4hunter_guard_zero_window_and_step() {
+        let dna = "GGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGG";
+        assert!(scan_sliding_windows_parallel(dna, 0, 5).is_empty());
+        assert!(scan_sliding_windows_parallel(dna, 10, 0).is_empty());
+        assert!(scan_sliding_windows_parallel(dna, 0, 0).is_empty());
+        assert!(scan_sliding_windows_parallel("", 10, 5).is_empty());
+
+        let (g4_zero_w, hits_zero_w) = scan_g4hunter(dna.as_bytes(), 0, 1.2);
+        assert_eq!((g4_zero_w, hits_zero_w), (0.0, 0));
+        assert!(g4_zero_w.is_finite());
+        assert_eq!(kmer_shannon_entropy(dna.as_bytes(), 0), 0.0);
+    }
 }

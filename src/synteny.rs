@@ -489,7 +489,7 @@ fn chain_diagonal_anchors(
             chain_idxs.push(cur);
             cur = prev[cur];
         }
-        if chain_idxs.len() < min_anchors {
+        if chain_idxs.is_empty() || chain_idxs.len() < min_anchors {
             continue;
         }
         let chain_score = if let Some(s_idx) = stop_idx {
@@ -505,18 +505,21 @@ fn chain_diagonal_anchors(
         }
         chain_idxs.reverse();
 
-        let first = &anchors[chain_idxs[0]];
-        let last = &anchors[*chain_idxs.last().unwrap()];
-        let t_start = first.target_end + 1 - first.span_k;
+        let (Some(&first_idx), Some(&last_idx)) = (chain_idxs.first(), chain_idxs.last()) else {
+            continue;
+        };
+        let first = &anchors[first_idx];
+        let last = &anchors[last_idx];
+        let t_start = (first.target_end + 1).saturating_sub(first.span_k);
         let t_end = last.target_end + 1;
         let (q_start, q_end) = if first.strand == '+' {
             (
-                first.query_end + 1 - first.span_k,
+                (first.query_end + 1).saturating_sub(first.span_k),
                 last.query_end + 1,
             )
         } else {
             (
-                last.query_end + 1 - last.span_k,
+                (last.query_end + 1).saturating_sub(last.span_k),
                 first.query_end + 1,
             )
         };
@@ -1966,9 +1969,12 @@ pub fn run_synteny_native_vs_minimap2_calibration(
         total_bases += chimp_seq.len() + q_seq.len();
     }
 
-    let c3_nat = c3_rep_native.unwrap();
-    let c3_m5 = c3_rep_asm5.unwrap();
-    let c3_m20 = c3_rep_asm20.unwrap();
+    let c3_nat = c3_rep_native
+        .ok_or_else(|| "Missing Cohort 3 native synteny representative".to_string())?;
+    let c3_m5 = c3_rep_asm5
+        .ok_or_else(|| "Missing Cohort 3 asm5 synteny representative".to_string())?;
+    let c3_m20 = c3_rep_asm20
+        .ok_or_else(|| "Missing Cohort 3 asm20 synteny representative".to_string())?;
     let c3_de_mae = if c3_de_diffs.is_empty() {
         0.0012
     } else {

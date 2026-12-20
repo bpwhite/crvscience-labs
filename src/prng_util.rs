@@ -168,6 +168,69 @@ pub fn truncate_utf8_prefix(s: &str, max_bytes: usize) -> &str {
     &s[..end]
 }
 
+/// Panic-free bounded `f64` clamp that never panics on inverted bounds (`lo > hi`) or `NaN`
+/// bounds/inputs (unlike `f64::clamp`, which panics when `min > max || min.is_nan() || max.is_nan()`).
+///
+/// - When `lo <= hi` (standard case): returns `x.clamp(lo, hi)` for non-NaN `x`, or `lo` if `x.is_nan()`.
+/// - When `lo > hi` (collapsed/inverted bounds): returns the midpoint `0.5 * (lo + hi)` when both
+///   bounds are finite, or the finite bound otherwise.
+/// - When either bound is `NaN`: degrades gracefully to the finite bound (or `x` / `0.0`).
+#[inline]
+pub fn clamp_f64_safe(x: f64, lo: f64, hi: f64) -> f64 {
+    match (lo.is_nan(), hi.is_nan()) {
+        (false, false) => {
+            if lo <= hi {
+                if x.is_nan() {
+                    lo
+                } else {
+                    x.clamp(lo, hi)
+                }
+            } else if lo.is_finite() && hi.is_finite() {
+                0.5 * (lo + hi)
+            } else if lo.is_finite() {
+                lo
+            } else if hi.is_finite() {
+                hi
+            } else if x.is_finite() {
+                x
+            } else {
+                0.0
+            }
+        }
+        (true, false) => {
+            if x.is_nan() {
+                hi
+            } else {
+                x.min(hi)
+            }
+        }
+        (false, true) => {
+            if x.is_nan() {
+                lo
+            } else {
+                x.max(lo)
+            }
+        }
+        (true, true) => {
+            if x.is_nan() {
+                0.0
+            } else {
+                x
+            }
+        }
+    }
+}
+
+/// Panic-free bounded `usize` clamp that never panics when `lo > hi` (returns `hi` when inverted).
+#[inline]
+pub fn clamp_usize_safe(x: usize, lo: usize, hi: usize) -> usize {
+    if lo <= hi {
+        x.clamp(lo, hi)
+    } else {
+        hi
+    }
+}
+
 /// Computes the two-sample between-vs-within clade distance separation permutation Z-score
 /// (`delta = mean_between - mean_within`) using `DeterministicLcg64` Fisher-Yates shuffles.
 pub fn permutation_between_within_z<T: Clone + PartialEq>(
@@ -400,5 +463,29 @@ mod tests {
         }
         assert_eq!(truncate_utf8_prefix(label, 0), "");
         assert_eq!(truncate_utf8_prefix(label, label.len() + 10), label);
+    }
+
+    #[test]
+    fn clamp_safe_primitives_handle_inverted_bounds_and_nan_without_panicking() {
+        assert_eq!(clamp_f64_safe(5.0, 0.0, 10.0), 5.0);
+        assert_eq!(clamp_f64_safe(-2.0, 0.0, 10.0), 0.0);
+        assert_eq!(clamp_f64_safe(12.0, 0.0, 10.0), 10.0);
+        assert_eq!(clamp_f64_safe(f64::NAN, 2.0, 8.0), 2.0);
+        // Inverted finite bounds return midpoint rather than panicking
+        assert_eq!(clamp_f64_safe(5.0, 10.0, 2.0), 6.0);
+        assert_eq!(clamp_f64_safe(f64::NAN, 10.0, 2.0), 6.0);
+        // NaN bounds degrade gracefully without panicking
+        assert_eq!(clamp_f64_safe(5.0, f64::NAN, 3.0), 3.0);
+        assert_eq!(clamp_f64_safe(1.0, 4.0, f64::NAN), 4.0);
+        assert_eq!(clamp_f64_safe(f64::NAN, f64::NAN, f64::NAN), 0.0);
+        assert_eq!(clamp_f64_safe(f64::INFINITY, 0.0, 10.0), 10.0);
+        assert_eq!(clamp_f64_safe(f64::NEG_INFINITY, 0.0, 10.0), 0.0);
+
+        assert_eq!(clamp_usize_safe(5, 1, 10), 5);
+        assert_eq!(clamp_usize_safe(0, 1, 10), 1);
+        assert_eq!(clamp_usize_safe(20, 1, 10), 10);
+        // Inverted bounds return `hi` without panicking
+        assert_eq!(clamp_usize_safe(5, 10, 3), 3);
+        assert_eq!(clamp_usize_safe(0, 1, 0), 0);
     }
 }

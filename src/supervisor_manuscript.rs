@@ -2039,7 +2039,9 @@ fn format_prose_html_with_citations(raw: &str, max_ref: usize) -> String {
                 }
             }
         }
-        let ch = styled[cursor..].chars().next().unwrap();
+        let Some(ch) = styled[cursor..].chars().next() else {
+            break;
+        };
         out.push(ch);
         cursor += ch.len_utf8();
     }
@@ -2165,7 +2167,9 @@ fn format_prose_tex_with_citations(raw: &str, max_ref: usize) -> String {
                     }
                 }
             }
-            let ch = s[cur..].chars().next().unwrap();
+            let Some(ch) = s[cur..].chars().next() else {
+                break;
+            };
             c_out.push(ch);
             cur += ch.len_utf8();
         }

@@ -298,9 +298,9 @@ fn render_basal_fig1_chronogram(
                 xml_esc(org)
             ));
             fb.fill_rect(nx as i32 - 2, ny as i32 - 2, 4, 4, rgb);
-        } else {
-            let y_first = y_of(n.children.first().unwrap().y_slot);
-            let y_last = y_of(n.children.last().unwrap().y_slot);
+        } else if let (Some(first_ch), Some(last_ch)) = (n.children.first(), n.children.last()) {
+            let y_first = y_of(first_ch.y_slot);
+            let y_last = y_of(last_ch.y_slot);
             svg.push_str(&format!(
                 r##"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.8" stroke-linecap="butt"/>"##,
                 nx, y_first, nx, y_last, col
@@ -430,7 +430,11 @@ fn render_basal_fig1_chronogram(
 
         if is_primary {
             let badge_w = 132.0_f64;
-            let badge_cx = nx.clamp(x_root + badge_w * 0.5 + 2.0, x_tips - badge_w * 0.5 - 4.0);
+            let badge_cx = crate::prng_util::clamp_f64_safe(
+                nx,
+                x_root + badge_w * 0.5 + 2.0,
+                x_tips - badge_w * 0.5 - 4.0,
+            );
             let badge_y = (ny - 22.0).max(46.0);
             svg.push_str(&format!(
                 r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="17" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="{}" stroke-width="1.2"/>"##,

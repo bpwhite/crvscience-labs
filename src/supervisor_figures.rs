@@ -632,11 +632,11 @@ pub(crate) fn select_codon_motif_window(
         .saturating_sub(lead_codons)
         .min(n_codons.saturating_sub(win_cod));
     let end_cod = (start_cod + win_cod).min(n_codons).max(start_cod + 1);
-    let s1 = (start_cod * 3 + 1).clamp(1, total_cols);
-    let e1 = (end_cod * 3).clamp(s1, total_cols);
-    let m_s1 = (motif_cod_s * 3 + 1).clamp(s1, e1);
-    let m_e1 = (motif_cod_e * 3).clamp(m_s1, e1);
-    let hover_col = (hit_codon * 3 + 1).clamp(s1, e1);
+    let s1 = crate::prng_util::clamp_usize_safe(start_cod * 3 + 1, 1, total_cols);
+    let e1 = crate::prng_util::clamp_usize_safe(end_cod * 3, s1, total_cols);
+    let m_s1 = crate::prng_util::clamp_usize_safe(motif_cod_s * 3 + 1, s1, e1);
+    let m_e1 = crate::prng_util::clamp_usize_safe(motif_cod_e * 3, m_s1, e1);
+    let hover_col = crate::prng_util::clamp_usize_safe(hit_codon * 3 + 1, s1, e1);
     (s1, e1, m_s1, m_e1, hover_col)
 }
 
@@ -1268,8 +1268,9 @@ fn reroot_raw_tree_on_outgroup(root: RawNewickNode, basal_tip: Option<&str>) -> 
             .map(|&(v, l, b)| build_dir(v, u, l, b, graph))
             .collect();
         while kids.len() > 2 {
-            let r = kids.pop().unwrap();
-            let l = kids.pop().unwrap();
+            let (Some(r), Some(l)) = (kids.pop(), kids.pop()) else {
+                break;
+            };
             kids.push(RawNewickNode {
                 label: if ufb > 0.0 { format!("{:.0}", ufb) } else { String::new() },
                 branch_len: 0.0,
@@ -1360,8 +1361,9 @@ fn raw_to_annotated_bif(raw: &RawNewickNode) -> AnnotatedBif {
     });
     let ufb = raw.label.trim().parse::<f64>().unwrap_or(0.0).clamp(0.0, 100.0);
     while kids.len() > 2 {
-        let r = kids.pop().unwrap();
-        let l = kids.pop().unwrap();
+        let (Some(r), Some(l)) = (kids.pop(), kids.pop()) else {
+            break;
+        };
         let stats = SortStats {
             min_sec_rank: l.stats.min_sec_rank.min(r.stats.min_sec_rank),
             sec_sum: l.stats.sec_sum + r.stats.sec_sum,
@@ -1967,9 +1969,9 @@ fn render_bemisia_fig1_chronogram(
                 xml_esc(&org_short)
             ));
             fb.fill_rect(nx as i32 - 2, ny as i32 - 2, 4, 4, rgb);
-        } else {
-            let y_first = y_of(n.children.first().unwrap().y_slot);
-            let y_last = y_of(n.children.last().unwrap().y_slot);
+        } else if let (Some(first_ch), Some(last_ch)) = (n.children.first(), n.children.last()) {
+            let y_first = y_of(first_ch.y_slot);
+            let y_last = y_of(last_ch.y_slot);
             // Exact 90-degree butt-capped vertical bar between leftChild.y and rightChild.y (0.0 px T-stub!)
             svg.push_str(&format!(
                 r##"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.8" stroke-linecap="butt"/>"##,
@@ -2131,12 +2133,20 @@ fn render_bemisia_fig1_chronogram(
             (-146.0, 0.0),
             (146.0, 0.0),
         ];
-        let mut badge_cx = (bx + dx).clamp(x_root + badge_w * 0.5 + 2.0, x_tips - badge_w * 0.5 - 6.0);
-        let mut badge_cy = (by + dy).clamp(52.0, 1152.0);
+        let mut badge_cx = crate::prng_util::clamp_f64_safe(
+            bx + dx,
+            x_root + badge_w * 0.5 + 2.0,
+            x_tips - badge_w * 0.5 - 6.0,
+        );
+        let mut badge_cy = crate::prng_util::clamp_f64_safe(by + dy, 52.0, 1152.0);
         let mut best_clear = f64::NEG_INFINITY;
         for &(edx, edy) in &extra_offsets {
-            let cx = (bx + dx + edx).clamp(x_root + badge_w * 0.5 + 2.0, x_tips - badge_w * 0.5 - 6.0);
-            let cy = (by + dy + edy).clamp(52.0, 1152.0);
+            let cx = crate::prng_util::clamp_f64_safe(
+                bx + dx + edx,
+                x_root + badge_w * 0.5 + 2.0,
+                x_tips - badge_w * 0.5 - 6.0,
+            );
+            let cy = crate::prng_util::clamp_f64_safe(by + dy + edy, 52.0, 1152.0);
             let badge_hit = placed_badges
                 .iter()
                 .any(|&(ox, oy)| (cx - ox).abs() < badge_w + 6.0 && (cy - oy).abs() < badge_h + 10.0);
@@ -2227,7 +2237,9 @@ fn render_bemisia_fig1_chronogram(
                 y0, y0, y1, y1, col
             ));
         }
-        let &(best_i0, best_i1) = sec_runs.iter().max_by_key(|&&(lo, hi)| hi - lo).unwrap();
+        let Some(&(best_i0, best_i1)) = sec_runs.iter().max_by_key(|&&(lo, hi)| hi - lo) else {
+            continue;
+        };
         let ym = 0.5 * ((y_of(best_i0 as f64) - 4.0) + (y_of(best_i1 as f64) + 4.0));
         card_anchors.push(CardAnchor {
             sec,
@@ -2450,7 +2462,9 @@ fn render_bemisia_fig2_circular_phylogram(
             continue;
         }
         let sec_total: usize = sec_runs.iter().map(|&(lo, hi)| hi - lo + 1).sum();
-        let &(best_lo, best_hi) = sec_runs.iter().max_by_key(|&&(lo, hi)| hi - lo).unwrap();
+        let Some(&(best_lo, best_hi)) = sec_runs.iter().max_by_key(|&&(lo, hi)| hi - lo) else {
+            continue;
+        };
         let a0 = ang_of_idx(best_lo as f64 - 0.42);
         let a1 = ang_of_idx(best_hi as f64 + 0.42);
         active_pills.push(ActiveCircPill {
@@ -2754,8 +2768,9 @@ pub(crate) fn to_msc_plot_node(n: &ParsedPhyloNode) -> QuartetMscPlotNode {
         let mut kids: Vec<QuartetMscPlotNode> = n.children.iter().map(to_msc_plot_node).collect();
         // Binarize any root trifurcation cleanly without altering empirical CU lengths
         while kids.len() > 2 {
-            let c_last = kids.pop().unwrap();
-            let c_prev = kids.pop().unwrap();
+            let (Some(c_last), Some(c_prev)) = (kids.pop(), kids.pop()) else {
+                break;
+            };
             let min_sr = c_prev.min_sec_rank.min(c_last.min_sec_rank);
             let min_ti = c_prev.min_tip_idx.min(c_last.min_tip_idx);
             let sec = if c_prev.sector == c_last.sector {
@@ -3887,9 +3902,9 @@ pub(crate) fn render_bemisia_skyline_6panel(
                     xp, yr, pcol
                 ));
                 if ei == 1 || (ei == second_pill_idx && second_pill_idx > 1) {
-                    let pill_x = (xp - 39.0).clamp(gx0 + 2.0, gx1 - 80.0);
+                    let pill_x = crate::prng_util::clamp_f64_safe(xp - 39.0, gx0 + 2.0, gx1 - 80.0);
                     let pill_cx = pill_x + 39.0;
-                    let pill_y = (yr + 10.0).clamp(gy0 + 8.0, gy1 - 28.0);
+                    let pill_y = crate::prng_util::clamp_f64_safe(yr + 10.0, gy0 + 8.0, gy1 - 28.0);
                     svg.push_str(&format!(
                         r##"<rect x="{:.1}" y="{:.1}" width="78" height="22" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#cbd5e1" stroke-width="0.8"/>"##,
                         pill_x, pill_y

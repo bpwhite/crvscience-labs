@@ -3109,6 +3109,11 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
     let mut parent_unwrap_hazards = Vec::new();
     let mut from_utf8_unwrap_hazards = Vec::new();
     let mut serde_to_string_unwrap_hazards = Vec::new();
+    let mut next_unwrap_hazards = Vec::new();
+    let mut first_last_unwrap_hazards = Vec::new();
+    let mut pop_unwrap_hazards = Vec::new();
+    let mut minmax_key_unwrap_hazards = Vec::new();
+    let mut find_unwrap_hazards = Vec::new();
     let pdb_col_slice_needles = [
         "line[12..16]",
         "line[17..20]",
@@ -3148,6 +3153,25 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
                 && line.contains(").unwrap()")
             {
                 serde_to_string_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+            }
+            if !line.trim_start().starts_with("//") {
+                if line.contains(".next().unwrap()") {
+                    next_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+                }
+                if line.contains(".first().unwrap()") || line.contains(".last().unwrap()") {
+                    first_last_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+                }
+                if line.contains(".pop().unwrap()") {
+                    pop_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+                }
+                if (line.contains(".max_by_key(") || line.contains(".min_by_key("))
+                    && line.contains(").unwrap()")
+                {
+                    minmax_key_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+                }
+                if line.contains(".find(") && line.contains(").unwrap()") {
+                    find_unwrap_hazards.push(format!("{}:{}", p.display(), line_idx + 1));
+                }
             }
             for needle in &pdb_col_slice_needles {
                 if line.contains(needle) {
@@ -3215,6 +3239,31 @@ fn test_rust_warning_hygiene_nan_safe_ordering_and_edge_case_panic_safety() {
         serde_to_string_unwrap_hazards.is_empty(),
         "Found `serde_json::to_string[_pretty](...).unwrap()` panic hazards in production src (use `.map_err(...)` or `if let Ok(...)`): {:?}",
         serde_to_string_unwrap_hazards
+    );
+    assert!(
+        next_unwrap_hazards.is_empty(),
+        "Found `.next().unwrap()` iterator panic hazards in production src (use `if let Some(...)` or `let Some(...) else`): {:?}",
+        next_unwrap_hazards
+    );
+    assert!(
+        first_last_unwrap_hazards.is_empty(),
+        "Found `.first()/.last().unwrap()` slice panic hazards in production src: {:?}",
+        first_last_unwrap_hazards
+    );
+    assert!(
+        pop_unwrap_hazards.is_empty(),
+        "Found `.pop().unwrap()` stack panic hazards in production src: {:?}",
+        pop_unwrap_hazards
+    );
+    assert!(
+        minmax_key_unwrap_hazards.is_empty(),
+        "Found `.min_by_key()/.max_by_key().unwrap()` iterator panic hazards in production src: {:?}",
+        minmax_key_unwrap_hazards
+    );
+    assert!(
+        find_unwrap_hazards.is_empty(),
+        "Found `.find(...).unwrap()` iterator panic hazards in production src: {:?}",
+        find_unwrap_hazards
     );
 
     // 1c. Verify no build/CI workflow files are added to `.github/workflows` beyond the
@@ -3476,6 +3525,31 @@ ATOM   α—Å  CA  VAL A   3      NaN     22.000  32.000  1.00 15.00           
             0.50,
         );
     assert!(qc_nt.is_empty() && qc_aa.is_empty() && qc_cols == 0 && qc_quar.is_empty());
+
+    // 9. Shared panic-free clamp primitives + complexity/DAG-pipelines zero-window, jagged & NaN safety
+    assert_eq!(bio_suite::prng_util::clamp_f64_safe(5.0, 10.0, 2.0), 6.0);
+    assert_eq!(bio_suite::prng_util::clamp_f64_safe(f64::NAN, 1.0, 4.0), 1.0);
+    assert_eq!(bio_suite::prng_util::clamp_usize_safe(5, 10, 3), 3);
+
+    assert!(scan_sliding_windows_parallel("ACGTACGTACGT", 0, 4).is_empty());
+    assert!(scan_sliding_windows_parallel("ACGTACGTACGT", 4, 0).is_empty());
+    assert_eq!(scan_g4hunter(b"GGGTTAGGGTTAGGG", 0, 1.2), (0.0, 0));
+
+    let jagged_msa: Vec<&[u8]> = vec![b"HDKMWY", b"HD", b"QEKMWY", b"QE"];
+    let jagged_mi = compute_apc_corrected_mi_and_potts_couplings(&jagged_msa);
+    assert_eq!(jagged_mi.len(), 1);
+    assert!(jagged_mi[0].2.is_finite() && jagged_mi[0].3.is_finite());
+
+    let (vn_j, fl_j, rc_j) = compute_3d_contact_laplacian_spectral_metrics(&[
+        vec![0.0, 4.0, f64::NAN],
+        vec![4.0],
+        vec![f64::INFINITY, 1.0, 0.0],
+    ]);
+    assert!(vn_j.is_finite() && fl_j.is_finite() && rc_j.is_finite());
+
+    let (h_nan, jsd_nan, ks_nan) =
+        compute_mutational_spectrum_jsd_and_ks(&[f64::NAN, -2.0, 8.0], &[1.0, f64::INFINITY, 1.0]);
+    assert!(h_nan.is_finite() && jsd_nan.is_finite() && ks_nan.is_finite());
 }
 
 fn normalize_rel_posix(rel_posix: &str) -> Option<String> {

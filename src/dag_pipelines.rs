@@ -100,11 +100,11 @@ pub struct CoEvoPipelineReport {
 pub fn compute_apc_corrected_mi_and_potts_couplings(
     msa: &[&[u8]],
 ) -> Vec<(usize, usize, f64, f64, f64)> {
-    if msa.is_empty() || msa[0].is_empty() {
+    let l_cols = msa.iter().map(|r| r.len()).min().unwrap_or(0);
+    if msa.is_empty() || l_cols == 0 {
         return Vec::new();
     }
     let n_seq = msa.len() as f64;
-    let l_cols = msa[0].len();
 
     // Single-column entropies H_i
     let mut h_col = vec![0.0f64; l_cols];
@@ -156,7 +156,7 @@ pub fn compute_apc_corrected_mi_and_potts_couplings(
     // Map each alignment symbol into 4 physicochemical/nucleotide states for exact mfDCA precision matrix inversion
     let mapped_msa: Vec<Vec<usize>> = msa
         .iter()
-        .map(|row| row.iter().map(|&b| (b as usize) % 4).collect())
+        .map(|row| row[..l_cols].iter().map(|&b| (b as usize) % 4).collect())
         .collect();
     let (f_apc_mat, _) =
         crate::dca_coevo_calibration::evaluate_native_mfdca_and_mi(&mapped_msa, 4, 0.10, 0.05);
@@ -526,14 +526,20 @@ pub fn compute_3d_contact_laplacian_spectral_metrics(adj: &[Vec<f64>]) -> (f64, 
     let mut lap = vec![vec![0.0f64; n]; n];
     let mut trace = 0.0f64;
     for i in 0..n {
-        let deg: f64 = adj[i].iter().enumerate().filter(|&(j, _)| j != i).map(|(_, &w)| w).sum();
-        lap[i][i] = deg;
-        trace += deg;
+        let mut deg = 0.0f64;
         for j in 0..n {
             if i != j {
-                lap[i][j] = -adj[i][j];
+                let w = adj[i]
+                    .get(j)
+                    .copied()
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(0.0);
+                lap[i][j] = -w;
+                deg += w;
             }
         }
+        lap[i][i] = deg;
+        trace += deg;
     }
 
     // Jacobi eigenvalue solver for real symmetric matrix `lap`
@@ -929,8 +935,16 @@ pub fn compute_mutational_spectrum_jsd_and_ks(
     if n == 0 {
         return (0.0, 0.0, 0.0);
     }
-    let sum_c: f64 = clone_counts[..n].iter().sum::<f64>().max(1e-12);
-    let sum_r: f64 = neutral_counts[..n].iter().sum::<f64>().max(1e-12);
+    let sum_c: f64 = clone_counts[..n]
+        .iter()
+        .map(|&v| if v.is_finite() { v.max(0.0) } else { 0.0 })
+        .sum::<f64>()
+        .max(1e-12);
+    let sum_r: f64 = neutral_counts[..n]
+        .iter()
+        .map(|&v| if v.is_finite() { v.max(0.0) } else { 0.0 })
+        .sum::<f64>()
+        .max(1e-12);
 
     let mut h_clone = 0.0f64;
     let mut h_ref = 0.0f64;
@@ -940,8 +954,18 @@ pub fn compute_mutational_spectrum_jsd_and_ks(
     let mut max_ks = 0.0f64;
 
     for i in 0..n {
-        let p = clone_counts[i] / sum_c;
-        let q = neutral_counts[i] / sum_r;
+        let cv = if clone_counts[i].is_finite() {
+            clone_counts[i].max(0.0)
+        } else {
+            0.0
+        };
+        let rv = if neutral_counts[i].is_finite() {
+            neutral_counts[i].max(0.0)
+        } else {
+            0.0
+        };
+        let p = cv / sum_c;
+        let q = rv / sum_r;
         let m = 0.5 * (p + q);
         if p > 1e-12 {
             h_clone -= p * p.log2();
@@ -1293,4 +1317,38 @@ pub fn run_master_dag_chain_agent() -> Result<MasterDagChainReport, String> {
         condensate_synthesis: condensate,
         clonal_synthesis: clonal,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dag_pipelines_metrics_handle_jagged_and_nan_inputs_without_panicking() {
+        // Jagged MSA (row 1 shorter than row 0, plus empty row case)
+        let jagged_empty: Vec<&[u8]> = vec![b"HDKMWY", b""];
+        assert!(compute_apc_corrected_mi_and_potts_couplings(&jagged_empty).is_empty());
+
+        let jagged_short: Vec<&[u8]> = vec![b"HDKMWY", b"HD", b"QEKMWY", b"QE"];
+        let cpl = compute_apc_corrected_mi_and_potts_couplings(&jagged_short);
+        assert_eq!(cpl.len(), 1);
+        assert!(cpl[0].2.is_finite() && cpl[0].3.is_finite() && cpl[0].4.is_finite());
+
+        // Jagged + NaN contact matrix for Laplacian spectral metrics
+        let jagged_adj = vec![
+            vec![0.0, 5.0, f64::NAN],
+            vec![5.0],
+            vec![f64::INFINITY, 2.0, 0.0],
+        ];
+        let (vn, fiedler, ricci) = compute_3d_contact_laplacian_spectral_metrics(&jagged_adj);
+        assert!(vn.is_finite() && fiedler.is_finite() && ricci.is_finite());
+
+        // NaN and negative counts in mutational spectrum JSD/KS
+        let (h_c, jsd, ks) = compute_mutational_spectrum_jsd_and_ks(
+            &[f64::NAN, -3.0, 10.0, 2.0],
+            &[1.0, f64::INFINITY, 1.0, 1.0],
+        );
+        assert!(h_c.is_finite() && jsd.is_finite() && ks.is_finite());
+        assert!(jsd >= 0.0 && ks >= 0.0);
+    }
 }

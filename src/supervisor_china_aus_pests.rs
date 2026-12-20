@@ -1896,7 +1896,9 @@ pub fn execute_china_aus_pests_supervisor_study(
         let best_r_lnl = regime_best_lnl[ri];
         let mut r_chains = Vec::with_capacity(8);
         for (mi, &(mname, k_p, _, _, _, _, _, _)) in models.iter().enumerate() {
-            let entry = eval_results.iter().find(|x| x.0 == ri && x.1 == mi).unwrap();
+            let Some(entry) = eval_results.iter().find(|x| x.0 == ri && x.1 == mi) else {
+                continue;
+            };
             let is_boot_model = mi == init_best_mi[ri] || mi == regime_best_mi[ri];
             r_chains.push(CombinatorialSweepChain {
                 regime_id: rshort.to_string(),

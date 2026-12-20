@@ -250,7 +250,11 @@ fn solve_us_ag_empirical_chronogram(
     for i in 0..8 {
         let (nid, cname, sc, anch, target_ma, cmin, cmax, guild, loc_k, eco, si) = defs[i];
         let empirical_shift = (mean_sec_bl[si] - 0.12) * 32.0;
-        let age_ma = round4((target_ma + empirical_shift).clamp(cmin + 4.0, cmax - 4.0));
+        let age_ma = round4(crate::prng_util::clamp_f64_safe(
+            target_ma + empirical_shift,
+            cmin + 4.0,
+            cmax - 4.0,
+        ));
         let half_span = ((cmax - cmin) * 0.45).max(8.0);
         let lo = round4((age_ma - half_span).max(cmin * 0.85));
         let hi = round4((age_ma + half_span).min(cmax * 1.15));
@@ -1466,7 +1470,9 @@ pub fn execute_us_ag_pests_supervisor_study(
             .fold(f64::NEG_INFINITY, f64::max);
         let mut r_chains = Vec::with_capacity(8);
         for (mi, &(mname, k_p, _, _, _, _, _, _)) in models.iter().enumerate() {
-            let entry = eval_results.iter().find(|x| x.0 == ri && x.1 == mi).unwrap();
+            let Some(entry) = eval_results.iter().find(|x| x.0 == ri && x.1 == mi) else {
+                continue;
+            };
             r_chains.push(CombinatorialSweepChain {
                 regime_id: rshort.to_string(),
                 chain_rank_in_regime: 8 - mi,

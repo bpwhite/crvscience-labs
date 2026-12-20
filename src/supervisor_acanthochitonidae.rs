@@ -2234,7 +2234,9 @@ pub fn execute_acanthochitonidae_supervisor_study(
         let r_short = reg_defs[ri].1;
         let mut r_chains: Vec<CombinatorialSweepChain> = Vec::with_capacity(8);
         for (mi, &(mname, k_p, _, _, _, _, _, _)) in models.iter().enumerate() {
-            let entry = eval_results.iter().find(|x| x.0 == ri && x.1 == mi).unwrap();
+            let Some(entry) = eval_results.iter().find(|x| x.0 == ri && x.1 == mi) else {
+                continue;
+            };
             let lnl = entry.2;
             let aic = entry.3;
             let bic = entry.4;

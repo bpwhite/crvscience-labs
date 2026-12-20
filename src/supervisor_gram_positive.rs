@@ -822,7 +822,11 @@ fn solve_bacterial_empirical_chronogram(
     for i in 0..8 {
         let (nid, cname, sc, anch, target_ma, cmin, cmax, guild, loc_k, eco, si) = defs[i];
         let empirical_shift = (mean_sec_bl[si] - 0.14) * 140.0;
-        let mut age_ma = round4((target_ma + empirical_shift).clamp(cmin + 15.0, cmax - 15.0));
+        let mut age_ma = round4(crate::prng_util::clamp_f64_safe(
+            target_ma + empirical_shift,
+            cmin + 15.0,
+            cmax - 15.0,
+        ));
         if i <= 5 && age_ma >= prev_backbone_age - 35.0 {
             age_ma = round4((prev_backbone_age - 45.0).max(cmin + 10.0));
         }

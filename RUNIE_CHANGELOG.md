@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.43` — December 2026)
+## Summary Telemetry (`v2.0.44` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **78 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-078`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **79 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-079`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-080`, `40` Zenodo-Verified [`41` Cataloged] Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`)** | **40 Zenodo-Verified (`41` Cataloged) Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#153`, `#155`–`#156`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.44`] — 2026-12-20 — Panic-Free Bounded Clamping Primitives (`clamp_f64_safe`/`clamp_usize_safe`), Public-API Zero-Window & Jagged-Input Panic Fixes, Zero Remaining Iterator/Slice Production `.unwrap()` Hazards & Expanded `core_fidelity` Guardrails (`RN-2026-079`)
+
+- **Entry ID**: `RN-2026-079`
+- **Affected Modules & Docs**: `src/prng_util.rs` (`clamp_f64_safe`, `clamp_usize_safe`), `src/complexity.rs` (`scan_sliding_windows_parallel`, `scan_g4hunter`), `src/dag_pipelines.rs` (`compute_apc_corrected_mi_and_potts_couplings`, `compute_3d_contact_laplacian_spectral_metrics`, `compute_mutational_spectrum_jsd_and_ks`), `src/synteny.rs`, `src/genome_cds_extract_util.rs`, `src/empirical_inference_util.rs`, `src/timetree_calibration.rs`, `src/partitioned_modeltest.rs`, `src/haplotype.rs`, `src/supervisor_figures.rs`, `src/supervisor_basal_metazoa_figures.rs`, `src/supervisor_manuscript.rs`, `src/supervisor_acanthochitonidae.rs`, `src/supervisor_china_aus_pests.rs`, `src/supervisor_us_ag_pests.rs`, `src/supervisor_gram_positive.rs`, `tests/core_fidelity.rs`, `RUNIE_CHANGELOG.md`, `README.md`
+- **Why**: Several public `bio-suite` library entrypoints panicked or returned `NaN` on boundary inputs: `complexity::scan_sliding_windows_parallel` panicked on `step_size == 0` (`step_by(0)`) and produced `NaN` on `window_size == 0`, `complexity::scan_g4hunter` panicked/divided by zero on `window == 0`, `dag_pipelines::compute_apc_corrected_mi_and_potts_couplings` and `compute_3d_contact_laplacian_spectral_metrics` panicked with index-out-of-bounds on jagged MSAs/contact matrices (with NaN poisoning in Laplacian & mutational JSD/KS), `synteny::chain_collinear_anchors` risked empty-chain indexing and unsigned underflow, dynamic `.clamp(lo, hi)` sites across layout/clock/optimization modules panicked if inverted bounds (`lo > hi`) or `NaN` bounds occurred, and 18 remaining production iterator/slice `.unwrap()` calls (`.next()`, `.first()`, `.last()`, `.pop()`, `.max_by_key()`, `.find()`) remained across 9 core library modules.
+- **Native Rust Implementation**:
+  1. **Shared Panic-Free Clamping Primitives (`src/prng_util.rs`)**: Added `clamp_f64_safe(x, lo, hi)` (midpoint fallback on inverted finite bounds `lo > hi` and graceful NaN degradation without ever panicking) and `clamp_usize_safe(x, lo, hi)`, migrating vulnerable dynamic-bound `.clamp(...)` call sites across `supervisor_figures.rs`, `supervisor_basal_metazoa_figures.rs`, `haplotype.rs`, `empirical_inference_util.rs`, `timetree_calibration.rs`, `partitioned_modeltest.rs`, `supervisor_gram_positive.rs`, and `supervisor_us_ag_pests.rs`.
+  2. **Public-API Edge-Case Panic & NaN Hardening (`src/complexity.rs`, `src/dag_pipelines.rs`, `src/synteny.rs`)**: Added zero-window/zero-step early returns to `scan_sliding_windows_parallel` and `scan_g4hunter`, rectangular min-column truncation (`l_cols` + `row[..l_cols]`) to `compute_apc_corrected_mi_and_potts_couplings`, bounds-checked finite-filtered adjacency reads to `compute_3d_contact_laplacian_spectral_metrics`, non-finite/negative count filtering to `compute_mutational_spectrum_jsd_and_ks`, and `saturating_sub` + fallible `ok_or_else(...)` error propagation in `src/synteny.rs`.
+  3. **Zero Production Iterator/Slice `.unwrap()` Calls & Expanded Static/Runtime Guardrails (`tests/core_fidelity.rs`)**: Eliminated all 18 remaining production `.next().unwrap()`, `.first()/.last().unwrap()`, `.pop().unwrap()`, `.max_by_key().unwrap()`, and `.find().unwrap()` sites across `src/` and locked all 5 invariants permanently into `tests/core_fidelity.rs` across both `src/` and `seqnet/src/` alongside runtime edge-case assertions.
+- **Verification**: Added targeted unit tests in `prng_util::tests`, `complexity::tests`, and `dag_pipelines::tests`, plus 5 workspace-wide static guardrails and runtime edge-case assertions in `tests/core_fidelity.rs`; passed `cargo check --all-targets` (`0` errors, `0` warnings), targeted module unit tests, and `cargo test --test core_fidelity`.
 
 ### [`v2.0.43`] — 2026-12-20 — Modular `figure_pdb_profiles`, 3×3 Jacobi PCA Ligand Projection, Multi-Metal Figure 5 Panel D Rendering, Dynamic SVG Pill/Corner Bounds & Unified Supplemental S1 Gene Resolution (`RN-2026-078`)
 

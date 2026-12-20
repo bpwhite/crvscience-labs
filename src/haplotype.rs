@@ -2600,10 +2600,16 @@ fn render_standalone_svg_haplotype_network(
             let max_sb_pills = if n_haps > 60 { 12usize } else { 22usize };
             let mut best_t = 0.50_f64;
             let mut best_off = 0.0_f64;
-            let mut best_mx = (x1 + ux * ((p_start + p_end) * 0.5))
-                .clamp(plot_x0 + pill_hw + 2.0, plot_x1 - pill_hw - 2.0);
-            let mut best_my = (y1 + uy * ((p_start + p_end) * 0.5))
-                .clamp(plot_y0 + pill_hh + 2.0, plot_y1 - pill_hh - 2.0);
+            let mut best_mx = crate::prng_util::clamp_f64_safe(
+                x1 + ux * ((p_start + p_end) * 0.5),
+                plot_x0 + pill_hw + 2.0,
+                plot_x1 - pill_hw - 2.0,
+            );
+            let mut best_my = crate::prng_util::clamp_f64_safe(
+                y1 + uy * ((p_start + p_end) * 0.5),
+                plot_y0 + pill_hh + 2.0,
+                plot_y1 - pill_hh - 2.0,
+            );
             let mut best_node_clr = f64::NEG_INFINITY;
             let mut best_badge_clr = f64::NEG_INFINITY;
             let mut best_seg_clr = f64::NEG_INFINITY;
@@ -2615,10 +2621,16 @@ fn render_standalone_svg_haplotype_network(
                 let base_mx = x1 + ux * mid;
                 let base_my = y1 + uy * mid;
                 for &off in &[0.0_f64, 14.0, -14.0, 22.0, -22.0] {
-                    let cx_p =
-                        (base_mx + nx_p * off).clamp(plot_x0 + pill_hw + 2.0, plot_x1 - pill_hw - 2.0);
-                    let cy_p =
-                        (base_my + ny_p * off).clamp(plot_y0 + pill_hh + 2.0, plot_y1 - pill_hh - 2.0);
+                    let cx_p = crate::prng_util::clamp_f64_safe(
+                        base_mx + nx_p * off,
+                        plot_x0 + pill_hw + 2.0,
+                        plot_x1 - pill_hw - 2.0,
+                    );
+                    let cy_p = crate::prng_util::clamp_f64_safe(
+                        base_my + ny_p * off,
+                        plot_y0 + pill_hh + 2.0,
+                        plot_y1 - pill_hh - 2.0,
+                    );
                     let node_clr = pos
                         .iter()
                         .enumerate()
@@ -2748,8 +2760,16 @@ fn render_standalone_svg_haplotype_network(
                 // Compact crimson step badge on dense edges where a 78px pill would collide
                 let c_hw = 14.0_f64;
                 let c_hh = 6.5_f64;
-                let mut cb_mx = (x1 + ux * ((p_start + p_end) * 0.5)).clamp(plot_x0 + 18.0, plot_x1 - 18.0);
-                let mut cb_my = (y1 + uy * ((p_start + p_end) * 0.5)).clamp(plot_y0 + 10.0, plot_y1 - 10.0);
+                let mut cb_mx = crate::prng_util::clamp_f64_safe(
+                    x1 + ux * ((p_start + p_end) * 0.5),
+                    plot_x0 + 18.0,
+                    plot_x1 - 18.0,
+                );
+                let mut cb_my = crate::prng_util::clamp_f64_safe(
+                    y1 + uy * ((p_start + p_end) * 0.5),
+                    plot_y0 + 10.0,
+                    plot_y1 - 10.0,
+                );
                 let mut cb_score = f64::NEG_INFINITY;
                 let mut cb_best_node_clr = f64::NEG_INFINITY;
                 let mut cb_best_badge_clr = f64::NEG_INFINITY;
@@ -2758,8 +2778,16 @@ fn render_standalone_svg_haplotype_network(
                     let base_mx = x1 + ux * mid;
                     let base_my = y1 + uy * mid;
                     for &off in &[0.0_f64, 12.0, -12.0, 20.0, -20.0, 28.0, -28.0] {
-                        let cx_p = (base_mx + nx_p * off).clamp(plot_x0 + 18.0, plot_x1 - 18.0);
-                        let cy_p = (base_my + ny_p * off).clamp(plot_y0 + 10.0, plot_y1 - 10.0);
+                        let cx_p = crate::prng_util::clamp_f64_safe(
+                            base_mx + nx_p * off,
+                            plot_x0 + 18.0,
+                            plot_x1 - 18.0,
+                        );
+                        let cy_p = crate::prng_util::clamp_f64_safe(
+                            base_my + ny_p * off,
+                            plot_y0 + 10.0,
+                            plot_y1 - 10.0,
+                        );
                         let node_clr = pos
                             .iter()
                             .enumerate()
@@ -2848,16 +2876,32 @@ fn render_standalone_svg_haplotype_network(
         } else if steps > 6 {
             let nx_p = -uy;
             let ny_p = ux;
-            let mut best_mx = (x1 + ux * ((p_start + p_end) * 0.5)).clamp(plot_x0 + 18.0, plot_x1 - 18.0);
-            let mut best_my = (y1 + uy * ((p_start + p_end) * 0.5)).clamp(plot_y0 + 10.0, plot_y1 - 10.0);
+            let mut best_mx = crate::prng_util::clamp_f64_safe(
+                x1 + ux * ((p_start + p_end) * 0.5),
+                plot_x0 + 18.0,
+                plot_x1 - 18.0,
+            );
+            let mut best_my = crate::prng_util::clamp_f64_safe(
+                y1 + uy * ((p_start + p_end) * 0.5),
+                plot_y0 + 10.0,
+                plot_y1 - 10.0,
+            );
             let mut best_score = f64::NEG_INFINITY;
             for &t_frac in &[0.50_f64, 0.35, 0.65, 0.25, 0.75, 0.18, 0.82] {
                 let mid = p_start + seg_len * t_frac;
                 let base_mx = x1 + ux * mid;
                 let base_my = y1 + uy * mid;
                 for &off in &[0.0_f64, 12.0, -12.0, 20.0, -20.0, 28.0, -28.0] {
-                    let cx_p = (base_mx + nx_p * off).clamp(plot_x0 + 18.0, plot_x1 - 18.0);
-                    let cy_p = (base_my + ny_p * off).clamp(plot_y0 + 10.0, plot_y1 - 10.0);
+                    let cx_p = crate::prng_util::clamp_f64_safe(
+                        base_mx + nx_p * off,
+                        plot_x0 + 18.0,
+                        plot_x1 - 18.0,
+                    );
+                    let cy_p = crate::prng_util::clamp_f64_safe(
+                        base_my + ny_p * off,
+                        plot_y0 + 10.0,
+                        plot_y1 - 10.0,
+                    );
                     let node_clr = pos
                         .iter()
                         .enumerate()
@@ -3081,14 +3125,14 @@ fn render_standalone_svg_haplotype_network(
 
         let min_lx = (plot_x0 + half_w).min((plot_x0 + plot_x1) * 0.5);
         let max_lx = (plot_x1 - half_w).max((plot_x0 + plot_x1) * 0.5);
-        let mut best_lx = hull_cx.clamp(min_lx, max_lx);
-        let mut best_ly = (min_y - 17.0).clamp(plot_y0 + 6.0, height - 20.5);
+        let mut best_lx = crate::prng_util::clamp_f64_safe(hull_cx, min_lx, max_lx);
+        let mut best_ly = crate::prng_util::clamp_f64_safe(min_y - 17.0, plot_y0 + 6.0, height - 20.5);
         let mut best_own_gap = 0.0_f64;
         let mut best_score = f64::NEG_INFINITY;
 
         for (raw_lx, raw_ly, offset_pen) in candidates {
-            let lx = raw_lx.clamp(min_lx, max_lx);
-            let ly = raw_ly.clamp(plot_y0 + 6.0, height - 20.5);
+            let lx = crate::prng_util::clamp_f64_safe(raw_lx, min_lx, max_lx);
+            let ly = crate::prng_util::clamp_f64_safe(raw_ly, plot_y0 + 6.0, height - 20.5);
             let top_y = ly - 10.0;
             let bot_y = ly + 14.5;
             let left_x = lx - half_w;

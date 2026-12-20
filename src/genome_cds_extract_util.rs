@@ -720,7 +720,9 @@ pub fn chain_exons_and_extract_cds(
         for &h in &s_hsps {
             let mut placed = false;
             for cl in clusters.iter_mut().rev().take(4) {
-                let last = cl.last().unwrap();
+                let Some(last) = cl.last() else {
+                    continue;
+                };
                 let gen_gap = if strand_plus {
                     h.g_start.saturating_sub(last.g_end)
                 } else {
@@ -900,7 +902,7 @@ pub fn chain_exons_and_extract_cds(
                 let mut cur_start = chain[0].l_start;
                 let mut cur_chain_lo = 0usize;
                 let first_p_start = chain[0].p_start;
-                let last_p_end = chain.last().unwrap().p_end;
+                let last_p_end = chain.last().map(|h| h.p_end).unwrap_or(first_p_start);
 
                 let mut cur_hsp = chain[0];
                 for (ci_rel, &nxt) in chain.iter().enumerate().skip(1) {

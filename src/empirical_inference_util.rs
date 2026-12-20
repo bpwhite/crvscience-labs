@@ -451,7 +451,7 @@ pub fn solve_empirical_lsd2_core(
                 let mut init_t = match (b_min[u], b_max[u]) {
                     (Some(lo), Some(hi)) => {
                         let mid = cal_priors[u].map(|p| p.0).unwrap_or(0.5 * (lo + hi));
-                        (0.5 * max_ch + 0.5 * mid).clamp(lo, hi)
+                        crate::prng_util::clamp_f64_safe(0.5 * max_ch + 0.5 * mid, lo, hi)
                     }
                     (Some(lo), None) => lo.max(max_ch.min(root_cap)),
                     (None, Some(hi)) => max_ch.min(hi),
@@ -485,16 +485,23 @@ pub fn solve_empirical_lsd2_core(
                     }
                 }
                 if den_r > 1e-12 {
-                    r0 = (num_r / den_r).clamp(init_r * 0.25, init_r * 4.0).max(1e-8);
+                    r0 = crate::prng_util::clamp_f64_safe(
+                        num_r / den_r,
+                        init_r * 0.25,
+                        init_r * 4.0,
+                    )
+                    .max(1e-8);
                 }
                 let lo_ln = (r0 * 0.25).ln();
                 let hi_ln = (r0 * 4.0).ln();
                 for u in 1..n_nodes {
                     if let Some(pid) = nodes[u].parent_id {
                         let dt_u = (t[pid] - t[u]).max(min_gap);
-                        let obs_ln = (branches[u].max(1e-6) / dt_u)
-                            .ln()
-                            .clamp((r0 * 0.18).ln(), (r0 * 5.5).ln());
+                        let obs_ln = crate::prng_util::clamp_f64_safe(
+                            (branches[u].max(1e-6) / dt_u).ln(),
+                            (r0 * 0.18).ln(),
+                            (r0 * 5.5).ln(),
+                        );
                         let k_subs = (l_sites * branches[u]).max(0.0);
                         let info_data = if k_subs > 0.20 {
                             1.0 / (1.0 / k_subs + 0.18 * 0.18)
@@ -508,7 +515,7 @@ pub fn solve_empirical_lsd2_core(
                             num_u += 0.45 * tau_auto * (ln_r[cid] - rate_shocks[cid]);
                             den_u += 0.45 * tau_auto;
                         }
-                        ln_r[u] = (num_u / den_u).clamp(lo_ln, hi_ln);
+                        ln_r[u] = crate::prng_util::clamp_f64_safe(num_u / den_u, lo_ln, hi_ln);
                         r_edge[u] = ln_r[u].exp();
                     }
                 }
@@ -570,14 +577,18 @@ pub fn solve_empirical_lsd2_core(
                 let lo_feas = min_from_children.max(cal_lo);
                 let hi_feas = max_from_parent.min(cal_hi);
                 let t_new = if lo_feas <= hi_feas {
-                    t_prop.clamp(lo_feas, hi_feas)
+                    crate::prng_util::clamp_f64_safe(t_prop, lo_feas, hi_feas)
                 } else {
                     let m_lo = min_from_children.max(b_min[u].unwrap_or(0.0));
                     let m_hi = max_from_parent.min(b_max[u].unwrap_or(f64::INFINITY));
                     if m_lo <= m_hi {
-                        t_prop.clamp(m_lo, m_hi)
+                        crate::prng_util::clamp_f64_safe(t_prop, m_lo, m_hi)
                     } else {
-                        t_prop.clamp(min_from_children, max_from_parent.max(min_from_children))
+                        crate::prng_util::clamp_f64_safe(
+                            t_prop,
+                            min_from_children,
+                            max_from_parent.max(min_from_children),
+                        )
                     }
                 };
                 max_step_delta = max_step_delta.max((t_new - t[u]).abs());
@@ -940,7 +951,9 @@ pub fn solve_empirical_lsd2_from_ml_tree(
         } else {
             // Binarize if an internal vertex has >2 outgoing children
             while child_edges.len() > 2 {
-                let last = child_edges.pop().unwrap();
+                let Some(last) = child_edges.pop() else {
+                    break;
+                };
                 add_rooted_sub(last.0, g_idx, last.1, tid, graph, out, desc);
             }
             for (c_idx, c_bl) in child_edges {

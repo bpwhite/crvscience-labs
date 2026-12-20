@@ -1137,7 +1137,7 @@ pub(crate) fn solve_lsd2_active_set_core(
                     }
 
                     if den_delta > 1e-12 && d_min <= d_max {
-                        let delta = (num_delta / den_delta).clamp(d_min, d_max);
+                        let delta = crate::prng_util::clamp_f64_safe(num_delta / den_delta, d_min, d_max);
                         if delta.abs() > 1e-13 {
                             for &v in &members {
                                 t[v] += delta;
@@ -1495,7 +1495,11 @@ pub(crate) fn solve_native_lsd2_chronogram_with_trace(
 
             let var_b = (b_eff + c_smooth / l_sites) / l_sites
                 + (sigma_clock * b_eff.max(1e-4)).powi(2);
-            let r_local = (b_eff / dt).clamp(solved_r * 0.15, solved_r * 6.0);
+            let r_local = crate::prng_util::clamp_f64_safe(
+                b_eff / dt,
+                solved_r * 0.15,
+                solved_r * 6.0,
+            );
             let r_eff = 0.5 * (solved_r + r_local);
             edge_fisher_j[u] = (r_eff * r_eff) / var_b.max(1e-14);
         }

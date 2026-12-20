@@ -136,10 +136,14 @@ where
     let is_better = |cand: f64, best: f64| -> bool {
         cand.is_finite() && (!best.is_finite() || cand > best)
     };
-    let mut best_x = grid.first().copied().unwrap_or(0.5 * (lo + hi)).clamp(lo, hi);
+    let mut best_x = crate::prng_util::clamp_f64_safe(
+        grid.first().copied().unwrap_or(0.5 * (lo + hi)),
+        lo,
+        hi,
+    );
     let mut best_y = eval(best_x);
     for &x in grid.iter().skip(1) {
-        let xc = x.clamp(lo, hi);
+        let xc = crate::prng_util::clamp_f64_safe(x, lo, hi);
         if (xc - best_x).abs() <= 1e-12 {
             continue;
         }
@@ -153,7 +157,7 @@ where
         let mut left_bound = lo;
         let mut right_bound = hi;
         for &x in grid {
-            let xc = x.clamp(lo, hi);
+            let xc = crate::prng_util::clamp_f64_safe(x, lo, hi);
             if xc < best_x - 1e-9 && xc > left_bound {
                 left_bound = xc;
             }

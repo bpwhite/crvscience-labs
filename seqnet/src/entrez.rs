@@ -25,8 +25,134 @@ fn truncate_utf8_safe(s: &mut String, max_bytes: usize) {
     s.truncate(cut);
 }
 
-/// Strips verbose Entrez URL query parameters, credentials (`api_key`, `token`, `password`,
-/// `secret`, `email`, `%40`, URL userinfo, auth headers), and local filesystem paths from
+fn sanitize_entrez_path_core(core: &str) -> Option<&str> {
+    let core_lower = core.to_ascii_lowercase();
+    let is_win_abs = core.len() >= 3
+        && core.as_bytes()[0].is_ascii_alphabetic()
+        && core.as_bytes()[1] == b':'
+        && matches!(core.as_bytes()[2], b'\\' | b'/');
+    let is_unix_or_unc_or_file = core.starts_with("/Users/")
+        || core.starts_with("/home/")
+        || core.starts_with("/root/")
+        || (core.len() >= 7
+            && core.starts_with("/mnt/")
+            && core.as_bytes()[5].is_ascii_alphabetic()
+            && core.as_bytes()[6] == b'/')
+        || core.starts_with(r"\\")
+        || core_lower.starts_with("file://");
+    if !is_win_abs && !is_unix_or_unc_or_file {
+        return None;
+    }
+    let path_body = if core_lower.starts_with("file://") {
+        &core[7..]
+    } else {
+        core
+    };
+    let parts: Vec<&str> = path_body
+        .split(['\\', '/'])
+        .filter(|p| !p.is_empty())
+        .collect();
+    let mut norm: &[&str] = &parts;
+    if norm.first().is_some_and(|p| matches!(*p, "?" | ".")) {
+        norm = &norm[1..];
+    }
+    let is_unc_ext = norm
+        .first()
+        .is_some_and(|p| p.eq_ignore_ascii_case("unc"));
+    if is_unc_ext {
+        norm = &norm[1..];
+    }
+    if norm.first().is_some_and(|p| p.eq_ignore_ascii_case("localhost")) {
+        norm = &norm[1..];
+    }
+    if norm.len() >= 2 && norm[0].eq_ignore_ascii_case("mnt") && norm[1].len() == 1 {
+        norm = &norm[2..];
+    } else if norm
+        .first()
+        .is_some_and(|p| p.len() == 2 && p.as_bytes()[0].is_ascii_alphabetic() && p.as_bytes()[1] == b':')
+    {
+        norm = &norm[1..];
+    }
+    if norm.is_empty() {
+        Some("[redacted-path]")
+    } else if (norm.len() == 1 && norm[0].eq_ignore_ascii_case("root"))
+        || (norm.len() == 2
+            && (norm[0].eq_ignore_ascii_case("users") || norm[0].eq_ignore_ascii_case("home")))
+        || (norm.len() == 3
+            && (core.starts_with(r"\\") || is_unc_ext)
+            && (norm[1].eq_ignore_ascii_case("users") || norm[1].eq_ignore_ascii_case("home")))
+    {
+        Some("[redacted-home]")
+    } else if norm.len() == 1 && (core.starts_with(r"\\") || is_unc_ext) {
+        Some("[redacted-path]")
+    } else {
+        Some(norm.last().copied().unwrap_or("[redacted-path]"))
+    }
+}
+
+fn sanitize_entrez_url_core(core: &str) -> Option<String> {
+    let core_lower = core.to_ascii_lowercase();
+    let has_cred_marker = |s: &str| -> bool {
+        s.contains("api_key=")
+            || s.contains("api-key=")
+            || s.contains("apikey=")
+            || s.contains("email=")
+            || s.contains("token=")
+            || s.contains("password=")
+            || s.contains("secret=")
+            || s.contains("%40")
+    };
+    if let Some(fcgi_idx) = core_lower.find(".fcgi?") {
+        return Some(format!("{}?...[query-redacted]", &core[..fcgi_idx + 5]));
+    }
+    if !(core_lower.starts_with("http://")
+        || core_lower.starts_with("https://")
+        || core_lower.starts_with("ftp://")
+        || core_lower.starts_with("sftp://")
+        || core_lower.starts_with("ws://")
+        || core_lower.starts_with("wss://")
+        || core_lower.starts_with("ssh://"))
+    {
+        return None;
+    }
+    let scheme_end = core.find("://").map(|p| p + 3).unwrap_or(0);
+    let after = &core[scheme_end..];
+    let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
+    let authority = &after[..auth_end];
+    let rest = &after[auth_end..];
+    let mut out = String::with_capacity(core.len());
+    out.push_str(&core[..scheme_end]);
+    if let Some(at_idx) = authority.rfind('@') {
+        out.push_str("[redacted-cred]@");
+        out.push_str(&authority[at_idx + 1..]);
+    } else {
+        out.push_str(authority);
+    }
+    if let Some(q_idx) = rest.find('?') {
+        let q_low = rest[q_idx + 1..].to_ascii_lowercase();
+        if has_cred_marker(&q_low) || q_low.contains('@') {
+            out.push_str(&rest[..q_idx]);
+            out.push_str("?...[query-redacted]");
+        } else {
+            out.push_str(rest);
+        }
+    } else if let Some(h_idx) = rest.find('#') {
+        let h_low = rest[h_idx + 1..].to_ascii_lowercase();
+        if has_cred_marker(&h_low) || h_low.contains('@') {
+            out.push_str(&rest[..h_idx]);
+            out.push_str("#...[fragment-redacted]");
+        } else {
+            out.push_str(rest);
+        }
+    } else {
+        out.push_str(rest);
+    }
+    Some(out)
+}
+
+/// Strips verbose Entrez URL query parameters, credentials (`api_key`, `api-key`, `token`,
+/// `password`, `secret`, `email`, `%40`, URL userinfo including quoted URLs, auth headers, and
+/// CLI secret flags), and local filesystem paths (without leaking bare home-dir usernames) from
 /// transient HTTP/network error messages before logging to stderr.
 fn sanitize_entrez_err_str(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len().min(264));
@@ -35,97 +161,138 @@ fn sanitize_entrez_err_str(raw: &str) -> String {
         if !out.is_empty() {
             out.push(' ');
         }
-        let trimmed = tok.trim_matches(|c: char| {
-            matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | '{' | '}' | ':' | ',' | ';')
-        });
+        let lead_len = tok
+            .bytes()
+            .take_while(|b| matches!(b, b'"' | b'\'' | b'(' | b'[' | b'{' | b'<'))
+            .count();
+        let trail_len = tok[lead_len..]
+            .bytes()
+            .rev()
+            .take_while(|b| {
+                matches!(
+                    b,
+                    b'"' | b'\'' | b')' | b']' | b'}' | b'>' | b':' | b',' | b';'
+                )
+            })
+            .count();
+        let core_end = tok.len().saturating_sub(trail_len);
+        let prefix = &tok[..lead_len];
+        let core = &tok[lead_len..core_end];
+        let suffix = &tok[core_end..];
+        let core_lower = core.to_ascii_lowercase();
+
         if redact_next_auth {
-            if trimmed.eq_ignore_ascii_case("bearer") || trimmed.eq_ignore_ascii_case("basic") {
+            if core_lower == "bearer" || core_lower == "basic" {
                 out.push_str(tok);
                 continue;
             }
             redact_next_auth = false;
+            out.push_str(prefix);
             out.push_str("[redacted-cred]");
+            out.push_str(suffix);
             continue;
         }
-        if trimmed.eq_ignore_ascii_case("authorization")
-            || trimmed.eq_ignore_ascii_case("proxy-authorization")
-            || trimmed.eq_ignore_ascii_case("x-api-key")
-            || trimmed.eq_ignore_ascii_case("api-key")
-            || trimmed.eq_ignore_ascii_case("bearer")
-            || trimmed.eq_ignore_ascii_case("basic")
-        {
+        if matches!(
+            core_lower.as_str(),
+            "authorization"
+                | "proxy-authorization"
+                | "x-api-key"
+                | "x-auth-token"
+                | "api-key"
+                | "cookie"
+                | "set-cookie"
+                | "bearer"
+                | "basic"
+                | "--api-key"
+                | "--ncbi-api-key"
+                | "--token"
+                | "--password"
+                | "--secret"
+        ) {
             out.push_str(tok);
             redact_next_auth = true;
             continue;
         }
-        let lower = tok.to_ascii_lowercase();
-        if let Some(fcgi_idx) = lower.find(".fcgi?") {
-            out.push_str(&tok[..fcgi_idx + 5]);
-            out.push_str("?...[query-redacted]");
-            if tok.ends_with(':') {
-                out.push(':');
-            }
-        } else if lower.starts_with("http://")
-            || lower.starts_with("https://")
-            || lower.starts_with("ftp://")
-            || lower.starts_with("sftp://")
-        {
-            let scheme_end = tok.find("://").map(|p| p + 3).unwrap_or(0);
-            let after = &tok[scheme_end..];
-            let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
-            let authority = &after[..auth_end];
-            let rest = &after[auth_end..];
-            out.push_str(&tok[..scheme_end]);
-            if let Some(at_idx) = authority.rfind('@') {
-                out.push_str("[redacted-cred]@");
-                out.push_str(&authority[at_idx + 1..]);
+        let has_cred_marker = |s: &str| -> bool {
+            s.contains("api_key=")
+                || s.contains("api-key=")
+                || s.contains("apikey=")
+                || s.contains("email=")
+                || s.contains("token=")
+                || s.contains("password=")
+                || s.contains("secret=")
+                || s.contains("%40")
+        };
+        if let Some(redacted_url) = sanitize_entrez_url_core(core) {
+            out.push_str(prefix);
+            out.push_str(&redacted_url);
+            out.push_str(suffix);
+        } else if let Some(redacted_path) = sanitize_entrez_path_core(core) {
+            out.push_str(prefix);
+            out.push_str(redacted_path);
+            out.push_str(suffix);
+        } else if let Some((k, v)) = core.split_once('=') {
+            if let Some(redacted_url) = sanitize_entrez_url_core(v) {
+                out.push_str(prefix);
+                out.push_str(k);
+                out.push('=');
+                out.push_str(&redacted_url);
+                out.push_str(suffix);
+            } else if let Some(redacted_path) = sanitize_entrez_path_core(v) {
+                out.push_str(prefix);
+                out.push_str(k);
+                out.push('=');
+                out.push_str(redacted_path);
+                out.push_str(suffix);
+            } else if has_cred_marker(&core_lower)
+                || (v.contains('@') && v.contains('.') && !v.contains("://"))
+            {
+                out.push_str(prefix);
+                out.push_str("[redacted-param]");
+                out.push_str(suffix);
             } else {
-                out.push_str(authority);
+                out.push_str(tok);
             }
-            if let Some(q_idx) = rest.find('?') {
-                let q_low = rest[q_idx + 1..].to_ascii_lowercase();
-                if q_low.contains("api_key=")
-                    || q_low.contains("apikey=")
-                    || q_low.contains("email=")
-                    || q_low.contains("token=")
-                    || q_low.contains("password=")
-                    || q_low.contains("secret=")
-                    || q_low.contains("%40")
-                    || q_low.contains('@')
+        } else if has_cred_marker(&core_lower)
+            || (core.contains('@') && core.contains('.') && !core.contains("://"))
+        {
+            out.push_str(prefix);
+            out.push_str("[redacted-param]");
+            out.push_str(suffix);
+        } else if let Some((k, v)) = core.split_once(':') {
+            let k_low = k.to_ascii_lowercase();
+            let k_clean = k_low.trim_matches(|c: char| matches!(c, '"' | '\''));
+            if !v.is_empty()
+                && matches!(
+                    k_clean,
+                    "x-api-key"
+                        | "x-auth-token"
+                        | "api-key"
+                        | "api_key"
+                        | "apikey"
+                        | "authorization"
+                        | "proxy-authorization"
+                        | "cookie"
+                        | "set-cookie"
+                        | "token"
+                        | "password"
+                        | "secret"
+                )
+            {
+                if matches!(k_clean, "authorization" | "proxy-authorization")
+                    && (v.eq_ignore_ascii_case("bearer") || v.eq_ignore_ascii_case("basic"))
                 {
-                    out.push_str(&rest[..q_idx]);
-                    out.push_str("?...[query-redacted]");
+                    out.push_str(tok);
+                    redact_next_auth = true;
                 } else {
-                    out.push_str(rest);
+                    out.push_str(prefix);
+                    out.push_str(k);
+                    out.push_str(":[redacted-cred]");
+                    out.push_str(suffix);
                 }
             } else {
-                out.push_str(rest);
+                out.push_str(tok);
             }
-        } else if lower.contains("api_key=")
-            || lower.contains("apikey=")
-            || lower.contains("email=")
-            || lower.contains("token=")
-            || lower.contains("password=")
-            || lower.contains("secret=")
-            || lower.contains("%40")
-            || (trimmed.contains('@') && trimmed.contains('.') && !trimmed.contains("://"))
-        {
-            out.push_str("[redacted-param]");
-        } else if (trimmed.len() >= 3
-            && trimmed.as_bytes()[0].is_ascii_alphabetic()
-            && trimmed.as_bytes()[1] == b':'
-            && matches!(trimmed.as_bytes()[2], b'\\' | b'/'))
-            || trimmed.starts_with("/Users/")
-            || trimmed.starts_with("/home/")
-            || trimmed.starts_with("/root/")
-            || trimmed.starts_with(r"\\")
-        {
-            let leaf = trimmed
-                .split(['\\', '/'])
-                .filter(|p| !p.is_empty())
-                .next_back()
-                .unwrap_or("[redacted-path]");
-            out.push_str(leaf);
         } else {
             out.push_str(tok);
         }
@@ -1272,6 +1439,17 @@ mod entrez_tests {
         assert!(!msg.contains("k999"));
         assert!(!msg.contains("alice"));
         assert!(msg.contains("a.xml"));
+
+        // Quoted URLs, compact colon headers, bare home directories, and fragment tokens must all redact cleanly.
+        let quoted_and_home = sanitize_entrez_err_str(
+            r#"GET "https://alice:pw99@proxy.local/api?api-key=XYZ" X-API-Key:k777 home=C:\Users\alice dir=/home/bob/ uri=https://auth.local/cb#access_token=tok1"#,
+        );
+        assert!(!quoted_and_home.contains("pw99"), "quoted URL userinfo leaked: {}", quoted_and_home);
+        assert!(!quoted_and_home.contains("XYZ"), "hyphenated api-key leaked: {}", quoted_and_home);
+        assert!(!quoted_and_home.contains("k777"), "compact X-API-Key leaked: {}", quoted_and_home);
+        assert!(!quoted_and_home.contains("alice"), "bare Windows home username leaked: {}", quoted_and_home);
+        assert!(!quoted_and_home.contains("bob"), "bare Unix home username leaked: {}", quoted_and_home);
+        assert!(!quoted_and_home.contains("tok1"), "URL fragment token leaked: {}", quoted_and_home);
 
         // Ensure multi-byte UTF-8 characters spanning byte 257 never panic on truncation.
         let mut long_utf8 = "x".repeat(256);

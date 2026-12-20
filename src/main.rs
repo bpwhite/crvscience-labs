@@ -195,11 +195,50 @@ fn parse_modeltest_mode_arg(raw: &str) -> Result<ModelTestMode, String> {
     }
 }
 
-/// Extract the first positional argument after the subcommand (`args[2..]`), skipping known
+const GLOBAL_VALUE_FLAGS: &[&str] = &["--out", "-o", "--cache-dir", "--aligner"];
+
+/// Locate the subcommand token `(index, cmd)` in `args[1..]`, skipping any leading global
+/// flags (`--out`/`-o`, `--cache-dir`, `--aligner` in either space-separated or `=` forms)
+/// so invocations such as `bio-suite --cache-dir cache runie` work identically to
+/// `bio-suite runie --cache-dir cache`. Stops at `--`.
+fn extract_subcommand_arg(args: &[String]) -> Option<(usize, &str)> {
+    let mut i = 1usize;
+    while i < args.len() {
+        let tok = args[i].as_str();
+        if tok == "--" {
+            return None;
+        }
+        if GLOBAL_VALUE_FLAGS.contains(&tok) {
+            match args.get(i + 1) {
+                Some(v) if !v.is_empty() && !v.starts_with("--") && !is_known_short_flag(v) => {
+                    i += 2;
+                    continue;
+                }
+                _ => return None,
+            }
+        }
+        if GLOBAL_VALUE_FLAGS
+            .iter()
+            .any(|f| tok.strip_prefix(f).is_some_and(|rest| rest.starts_with('=')))
+        {
+            i += 1;
+            continue;
+        }
+        if tok.starts_with('-') {
+            return None;
+        }
+        return Some((i, tok));
+    }
+    None
+}
+
+/// Extract the first positional argument after the subcommand, skipping known
 /// flags and their space-separated values so flags may appear either before or after positional
-/// operands (e.g., `bio-suite bgc-detect --out report.json genome.fasta`).
+/// operands (e.g., `bio-suite --cache-dir cache bgc-detect --out report.json genome.fasta`).
 fn extract_first_positional_arg<'a>(args: &'a [String], value_flags: &[&str]) -> Option<&'a str> {
-    let mut i = 2usize;
+    let mut i = extract_subcommand_arg(args)
+        .map(|(cmd_idx, _)| cmd_idx + 1)
+        .unwrap_or(2);
     while i < args.len() {
         let tok = args[i].as_str();
         if tok == "--" {
@@ -243,18 +282,24 @@ fn extract_agent_workflow_arg<'a>(args: &'a [String]) -> Option<&'a str> {
 }
 
 /// Detect whether `args` requests top-level help (`Some(None)`) or subcommand-specific help
-/// (`Some(Some(topic))`), supporting both `bio-suite <cmd> --help` and `bio-suite help <cmd>`.
+/// (`Some(Some(topic))`), supporting `bio-suite --help`, `bio-suite help <cmd>`,
+/// `bio-suite <cmd> --help`, `bio-suite agent <wf> --help`, and leading global flags
+/// (e.g., `bio-suite --cache-dir cache extract-cds --help`).
 fn resolve_help_target<'a>(args: &'a [String]) -> Option<Option<&'a str>> {
-    let cmd = match args.get(1) {
-        None => return Some(None),
-        Some(c) => c.as_str(),
-    };
-    if matches!(cmd, "--help" | "-h") {
+    if args.len() <= 1 {
         return Some(None);
     }
+    let has_help_flag = args
+        .iter()
+        .skip(1)
+        .take_while(|a| a.as_str() != "--")
+        .any(|a| a == "--help" || a == "-h");
+    let Some((cmd_idx, cmd)) = extract_subcommand_arg(args) else {
+        return has_help_flag.then_some(None);
+    };
     if cmd == "help" {
         let topic = args
-            .get(2)
+            .get(cmd_idx + 1)
             .map(|s| s.as_str())
             .filter(|t| !t.is_empty() && !t.starts_with('-'));
         return Some(topic);
@@ -269,11 +314,7 @@ fn resolve_help_target<'a>(args: &'a [String]) -> Option<Option<&'a str>> {
             | "viewer"
             | "aliview"
             | "align-snapshot"
-    ) && args
-        .iter()
-        .skip(2)
-        .take_while(|a| a.as_str() != "--")
-        .any(|a| a == "--help" || a == "-h")
+    ) && has_help_flag
     {
         if matches!(cmd, "agent" | "pipeline") {
             if let Some(wf) = extract_agent_workflow_arg(args) {
@@ -752,6 +793,16 @@ fn subcommand_help_text(cmd: &str) -> Option<&'static str> {
              \n\
              List all canonical bio-suite subcommands grouped by category (or emit JSON with --json).",
         ),
+        "version" | "--version" | "-V" => Some(
+            "Usage: bio-suite version | --version | -V\n\
+             \n\
+             Print the bio-suite package version and GPL-3.0-or-later license banner and exit.",
+        ),
+        "help" | "--help" | "-h" => Some(
+            "Usage: bio-suite help [<command>]\n\
+             \n\
+             Show top-level CLI usage or detailed options for a specific subcommand or alias.",
+        ),
         _ => None,
     }
 }
@@ -955,15 +1006,48 @@ fn levenshtein_distance(a: &str, b: &str) -> usize {
     prev[b_chars.len()]
 }
 
+const SUGGESTABLE_ALIASES: &[&str] = &[
+    "bio-suite-supervisor",
+    "genome-cds-extract",
+    "runie-mafft-linsi",
+    "iqtree-compare",
+    "astral-compare",
+    "paml-compare",
+    "codeml-compare",
+    "diamond-compare",
+    "minimap2-compare",
+    "prodigal-compare",
+    "hmmer-compare",
+    "viennarna-compare",
+    "lsd2-compare",
+    "beast-compare",
+    "runie-mcmc",
+    "coi-barcode-cluster",
+    "chr1-unbiased-scan",
+];
+
 fn suggest_closest_command(cmd: &str) -> Option<&'static str> {
     let lower = cmd.to_ascii_lowercase();
-    CANONICAL_COMMANDS
+    let best_canonical = CANONICAL_COMMANDS
         .iter()
         .copied()
-        .map(|cand| (cand, levenshtein_distance(&lower, cand)))
-        .filter(|&(_, d)| d <= 3)
-        .min_by_key(|&(cand, d)| (d, cand))
-        .map(|(cand, _)| cand)
+        .map(|cand| (levenshtein_distance(&lower, cand), 0u8, cand))
+        .filter(|&(d, _, _)| d <= 3);
+    let best_alias = SUGGESTABLE_ALIASES
+        .iter()
+        .copied()
+        .filter_map(|alias| {
+            let d = levenshtein_distance(&lower, alias);
+            if d <= 2 {
+                canonical_command_for_alias(alias).map(|canon| (d, 1u8, canon))
+            } else {
+                None
+            }
+        });
+    best_canonical
+        .chain(best_alias)
+        .min_by_key(|&(d, rank, cand)| (d, rank, cand))
+        .map(|(_, _, cand)| cand)
 }
 
 fn print_usage() {
@@ -2159,7 +2243,47 @@ fn main() {
         return;
     }
 
-    let cmd = args.get(1).map(|s| s.as_str()).unwrap_or("help");
+    let subcmd = extract_subcommand_arg(&args);
+    let cmd = match subcmd {
+        Some((_, c)) => c,
+        None => {
+            if cli_has_flag(&args, &["--version", "-V"]) {
+                "version"
+            } else {
+                // Validate global flags first so e.g. `bio-suite --out` or `bio-suite --aligner bogus`
+                // emits a precise argument error rather than an opaque "Unknown command: '--out'".
+                if let Err(e) = cli_flag_value(&args, &["--out", "-o"]) {
+                    fail_arg_error(&e);
+                }
+                if let Err(e) = PoliteCacheManager::parse_cli_cache_dir_override(&args) {
+                    fail_arg_error(&e);
+                }
+                if let Ok(Some(s)) = cli_flag_value(&args, &["--aligner"]) {
+                    if let Err(e) = parse_aligner_mode_arg(&s) {
+                        fail_arg_error(&e);
+                    }
+                } else if let Err(e) = cli_flag_value(&args, &["--aligner"]) {
+                    fail_arg_error(&e);
+                }
+                let raw = args.get(1).map(|s| s.as_str()).unwrap_or("");
+                if raw.starts_with('-')
+                    && !GLOBAL_VALUE_FLAGS.contains(&raw)
+                    && !GLOBAL_VALUE_FLAGS
+                        .iter()
+                        .any(|f| raw.strip_prefix(f).is_some_and(|r| r.starts_with('=')))
+                {
+                    eprintln!(
+                        "[bio-suite] Unknown option or command: '{}'.",
+                        bio_suite::privacy::redact_telemetry_line(raw)
+                    );
+                } else {
+                    eprintln!("[bio-suite] Missing subcommand after global options.");
+                }
+                eprintln!("[bio-suite] Run `bio-suite --help` or `bio-suite commands` for available subcommands.");
+                std::process::exit(2);
+            }
+        }
+    };
 
     match cmd {
         "version" | "--version" | "-V" => {
@@ -2282,7 +2406,11 @@ fn main() {
                     }
                     Err(e) => fail_with_redacted_error("[bio-suite fetch] Error", e),
                 },
-                _ => {
+                other => {
+                    eprintln!(
+                        "[bio-suite fetch] Unknown fetch target: '{}'.",
+                        bio_suite::privacy::redact_telemetry_line(other)
+                    );
                     eprintln!("Usage: bio-suite fetch [coi-barcodes | chr1-section-a] [--out <json>]");
                     std::process::exit(2);
                 }
@@ -2431,11 +2559,12 @@ fn main() {
 mod cli_tests {
     use super::{
         build_commands_catalog_json, canonical_command_for_alias, cli_flag_value, cli_has_flag,
-        extract_agent_workflow_arg, extract_first_positional_arg, levenshtein_distance,
-        parse_aligner_mode_arg, parse_extract_cds_args, parse_mafft_native_args,
-        parse_mcmc_skyline_args, parse_mcmc_skyline_args_with_default_gens,
-        parse_modeltest_mode_arg, parse_seqnet_runie_args, resolve_help_target,
-        subcommand_help_text, suggest_closest_command, CANONICAL_COMMANDS,
+        extract_agent_workflow_arg, extract_first_positional_arg, extract_subcommand_arg,
+        levenshtein_distance, parse_aligner_mode_arg, parse_extract_cds_args,
+        parse_mafft_native_args, parse_mcmc_skyline_args,
+        parse_mcmc_skyline_args_with_default_gens, parse_modeltest_mode_arg,
+        parse_seqnet_runie_args, resolve_help_target, subcommand_help_text,
+        suggest_closest_command, CANONICAL_COMMANDS, SUGGESTABLE_ALIASES,
     };
     use bio_suite::modeltest::ModelTestMode;
     use bio_suite::phylo::AlignerMode;
@@ -2814,5 +2943,66 @@ mod cli_tests {
             );
         }
         assert_eq!(canonical_command_for_alias("totally-unknown-cmd"), None);
+    }
+
+    #[test]
+    fn supports_leading_global_flags_alias_suggestions_and_canonical_registry_parity() {
+        // Global flags before subcommand resolve cleanly across help, fetch, bgc-detect, mafft-native, and agent
+        let lead_runie = sv(&["bio-suite", "--cache-dir", "my_cache", "runie"]);
+        assert_eq!(extract_subcommand_arg(&lead_runie), Some((3, "runie")));
+
+        let lead_eq_fetch = sv(&["bio-suite", "--out=runs/chr1.json", "fetch", "chr1-section-a"]);
+        assert_eq!(extract_subcommand_arg(&lead_eq_fetch), Some((2, "fetch")));
+        assert_eq!(
+            extract_first_positional_arg(&lead_eq_fetch, &["--out", "-o", "--cache-dir", "--aligner"]),
+            Some("chr1-section-a")
+        );
+
+        let lead_bgc = sv(&["bio-suite", "--cache-dir=c", "bgc-detect", "genome.fasta"]);
+        assert_eq!(
+            extract_first_positional_arg(
+                &lead_bgc,
+                &["--out", "-o", "--cache-dir", "--aligner", "--input", "-i"]
+            ),
+            Some("genome.fasta")
+        );
+
+        let lead_help = sv(&["bio-suite", "--cache-dir", "c", "extract-cds", "--help"]);
+        assert_eq!(resolve_help_target(&lead_help), Some(Some("extract-cds")));
+
+        let missing_flag_val = sv(&["bio-suite", "--out"]);
+        assert_eq!(extract_subcommand_arg(&missing_flag_val), None);
+        assert_eq!(resolve_help_target(&missing_flag_val), None);
+
+        // Dedicated help text for `version` and `help` (not generic --cache-dir/--out fallback)
+        assert!(subcommand_help_text("version")
+            .expect("version help")
+            .contains("--version"));
+        assert!(subcommand_help_text("help")
+            .expect("help subcommand help")
+            .contains("Usage: bio-suite help"));
+
+        // Alias-aware typo suggestions map back to canonical commands
+        assert_eq!(suggest_closest_command("iqtree-compar"), Some("tree-compare"));
+        assert_eq!(suggest_closest_command("beast-compar"), Some("mcmc-skyline"));
+        assert_eq!(suggest_closest_command("astral-compar"), Some("coalescent-compare"));
+
+        // Every canonical command is unique and round-trips through canonical_command_for_alias,
+        // and every suggestable alias maps to a valid canonical command.
+        let mut seen = std::collections::HashSet::new();
+        for &cmd in CANONICAL_COMMANDS {
+            assert!(seen.insert(cmd), "duplicate CANONICAL_COMMANDS entry: {}", cmd);
+            assert_eq!(canonical_command_for_alias(cmd), Some(cmd));
+        }
+        for &alias in SUGGESTABLE_ALIASES {
+            let target = canonical_command_for_alias(alias)
+                .unwrap_or_else(|| panic!("SUGGESTABLE_ALIASES entry '{}' must map to a canonical command", alias));
+            assert!(
+                seen.contains(target),
+                "alias '{}' mapped to non-canonical target '{}'",
+                alias,
+                target
+            );
+        }
     }
 }

@@ -4,9 +4,9 @@
 
 ---
 
-## 1. Overview & `RuNIE v2.0.39` Architecture (`GNU GPL-3.0`)
+## 1. Overview & `RuNIE v2.0.45` Architecture (`GNU GPL-3.0`)
 
-**`RuNIE` (`Rust Native Inference Engine`, `v2.0.39`, expanding the archived `v2.0.2` solver baseline; Master Concept DOI: [`10.5281/zenodo.23969275`](https://doi.org/10.5281/zenodo.23969275))** is a free, open-source (**`GNU GPL-3.0`**) Bayesian workflow and pipeline inference module inside `bio-suite` (`src/runie.rs`, `src/runie_tools.rs`, `src/runie_blastx.rs`, `src/mcmc_skyline.rs`, `src/mafft_native.rs`, `src/supervisor.rs`), built on **`candle-core` + `candle-nn` CPU tensors** and **`rayon` parallel-tempering Markov chains**.
+**`RuNIE` (`Rust Native Inference Engine`, `v2.0.45`, expanding the archived `v2.0.2` solver baseline; Master Concept DOI: [`10.5281/zenodo.23969275`](https://doi.org/10.5281/zenodo.23969275))** is a free, open-source (**`GNU GPL-3.0`**) Bayesian workflow and pipeline inference module inside `bio-suite` (`src/runie.rs`, `src/runie_tools.rs`, `src/runie_blastx.rs`, `src/mcmc_skyline.rs`, `src/mafft_native.rs`, `src/supervisor.rs`), built on **`candle-core` + `candle-nn` CPU tensors** and **`rayon` parallel-tempering Markov chains**.
 
 Its primary engineering goal is to chain calibrated native Rust bioinformatics modules across biological scales over a directed acyclic graph (`DAG`) of **39 calibrated native Rust operators** (including the mandatory **Stage 4 `ModelTest` (`BIC` / `AICc` / `RCFV <= 0.050` Compositional Heterogeneity Gate)**, **6-stage `mafft-native` alignment**, **6-frame `runie-blastx-cds` translated spliced-exon extractor**, and **3-Way Native / External / Hybrid + Autonomous `bio-suite-supervisor` Combinatorial Optimization**) using zero-copy shared in-memory data structures (`23.19×` mean end-to-end CPU clock-time speedup across the `38` core validated tools in the `39`-operator vocabulary over external C/C++/Java/Python CLI binaries).
 

@@ -108,6 +108,20 @@ pub(crate) fn resolve_ncbi_contact_email(env_override: Option<&str>) -> String {
     "labs@crvscience.com".to_string()
 }
 
+/// Resolve an optional `NCBI_API_KEY` environment override, trimming surrounding whitespace
+/// and rejecting malformed keys containing whitespace, quotes, or URL query/fragment delimiters
+/// so accidental `.env` formatting artifacts never corrupt Entrez URLs.
+pub(crate) fn resolve_ncbi_api_key(env_override: Option<&str>) -> Option<String> {
+    let trimmed = env_override?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let valid = trimmed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
+    valid.then(|| trimmed.to_string())
+}
+
 /// Build the canonical cache key string from a validated accession and optional 1-based slice.
 pub(crate) fn canonical_accession_spec(
     acc: &str,
@@ -426,10 +440,8 @@ impl PoliteCacheManager {
             }
         }
 
-        let ncbi_api_key = std::env::var("NCBI_API_KEY")
-            .ok()
-            .map(|k| k.trim().to_string())
-            .filter(|k| !k.is_empty());
+        let ncbi_api_key_env = std::env::var("NCBI_API_KEY").ok();
+        let ncbi_api_key = resolve_ncbi_api_key(ncbi_api_key_env.as_deref());
         self.wait_for_polite_slot(ncbi_api_key.is_some());
 
         let ncbi_email_env = std::env::var("NCBI_EMAIL").ok();
@@ -665,6 +677,7 @@ pub fn parse_multi_fasta_pairs(
 ) -> Vec<(String, String)> {
     let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let mut out = Vec::new();
+    let mut in_record = false;
     let mut cur_id = String::new();
     let mut cur_seq = String::new();
     for line in raw.lines() {
@@ -673,9 +686,10 @@ pub fn parse_multi_fasta_pairs(
             continue;
         }
         if let Some(rest) = t.strip_prefix('>') {
-            if !cur_id.is_empty() {
+            if in_record && (!cur_id.is_empty() || !cur_seq.is_empty()) {
                 out.push((std::mem::take(&mut cur_id), std::mem::take(&mut cur_seq)));
             }
+            in_record = true;
             cur_id = rest.split_whitespace().next().unwrap_or(default_id).to_string();
             cur_seq.clear();
         } else {
@@ -712,7 +726,7 @@ pub fn parse_multi_fasta_pairs(
             }
         }
     }
-    if !cur_id.is_empty() {
+    if in_record && (!cur_id.is_empty() || !cur_seq.is_empty()) {
         out.push((cur_id, cur_seq));
     }
     out
@@ -1095,6 +1109,24 @@ mod fasta_parser_tests {
         assert_eq!(
             resolve_ncbi_contact_email(Some("not-an-email")),
             "labs@crvscience.com"
+        );
+        assert_eq!(resolve_ncbi_api_key(None), None);
+        assert_eq!(
+            resolve_ncbi_api_key(Some("  abc123_XYZ-9.0  ")),
+            Some("abc123_XYZ-9.0".to_string())
+        );
+        assert_eq!(resolve_ncbi_api_key(Some("bad&db=pubmed")), None);
+        assert_eq!(resolve_ncbi_api_key(Some("\"quoted_key\"")), None);
+        assert_eq!(resolve_ncbi_api_key(Some("has space")), None);
+
+        // Bare '>' header with empty default_id preserves non-empty sequence payload instead of dropping it
+        let bare_hdr = ">\nacgt\n>T2\ntgca\n";
+        assert_eq!(
+            parse_multi_fasta_pairs(bare_hdr, "", FastaSeqMode::UppercaseNonWhitespace),
+            vec![
+                ("".to_string(), "ACGT".to_string()),
+                ("T2".to_string(), "TGCA".to_string()),
+            ]
         );
 
         let dir = crate::privacy::default_scratch_dir("fetch_checked_fasta_test")

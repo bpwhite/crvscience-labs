@@ -36,7 +36,8 @@ fn is_path_char(c: char) -> bool {
 }
 
 /// Rewrite one absolute path token: repo-relative when it sits inside the repository,
-/// otherwise just its final component.
+/// `[redacted-home]` when it terminates at an OS home directory (never leaking the username),
+/// `[redacted-path]` for bare drive/UNC roots, and otherwise just its final component.
 fn rewrite_path(token: &str) -> String {
     let parts: Vec<&str> = token.split(['\\', '/']).filter(|p| !p.is_empty()).collect();
     if let Some(i) = parts
@@ -46,7 +47,54 @@ fn rewrite_path(token: &str) -> String {
         let rest = &parts[i + 1..];
         return if rest.is_empty() { ".".to_string() } else { rest.join("/") };
     }
-    parts.last().map(|s| s.to_string()).unwrap_or_default()
+    // Strip leading Windows extended-path (`\\?\`, `\\.\`, `\\?\UNC\`) and drive/WSL mount prefixes
+    // so bare home directories (`C:\Users\alice`, `/home/alice/`, `/Users/bob`, `\\?\C:\Users\alice`)
+    // never leak the operator's OS username as the final path component.
+    let mut norm: &[&str] = &parts;
+    if norm.first().is_some_and(|p| matches!(*p, "?" | ".")) {
+        norm = &norm[1..];
+    }
+    let is_unc_ext = norm
+        .first()
+        .is_some_and(|p| p.eq_ignore_ascii_case("unc"));
+    if is_unc_ext {
+        norm = &norm[1..];
+    }
+    if norm.len() >= 2
+        && norm[0].eq_ignore_ascii_case("mnt")
+        && norm[1].len() == 1
+        && norm[1].as_bytes()[0].is_ascii_alphabetic()
+    {
+        norm = &norm[2..];
+    } else if norm
+        .first()
+        .is_some_and(|p| p.len() == 2 && p.as_bytes()[0].is_ascii_alphabetic() && p.as_bytes()[1] == b':')
+    {
+        norm = &norm[1..];
+    }
+    if norm.is_empty() {
+        return "[redacted-path]".to_string();
+    }
+    if norm.len() == 1 && norm[0].eq_ignore_ascii_case("root") {
+        return "[redacted-home]".to_string();
+    }
+    if norm.len() == 2
+        && (norm[0].eq_ignore_ascii_case("users") || norm[0].eq_ignore_ascii_case("home"))
+    {
+        return "[redacted-home]".to_string();
+    }
+    // UNC bare user directory (`\\fileserver\users\alice` or `\\?\UNC\fileserver\users\alice`)
+    if norm.len() == 3
+        && (token.starts_with(r"\\") || is_unc_ext)
+        && (norm[1].eq_ignore_ascii_case("users") || norm[1].eq_ignore_ascii_case("home"))
+    {
+        return "[redacted-home]".to_string();
+    }
+    // Bare UNC server (`\\fileserver\`) without a leaf file name
+    if norm.len() == 1 && (token.starts_with(r"\\") || is_unc_ext) {
+        return "[redacted-path]".to_string();
+    }
+    norm.last().map(|s| (*s).to_string()).unwrap_or_default()
 }
 
 /// Replace absolute local paths (`C:\Users\...`, `C:/...`, `\\?\C:\...`, `\\?\UNC\...`,
@@ -101,6 +149,10 @@ pub fn redact_local_paths(text: &str) -> String {
                 t.len() >= 8
                     && t.as_bytes()[..7].eq_ignore_ascii_case(b"file://")
                     && (t.as_bytes()[7] == b'/'
+                        || (t.len() >= 10
+                            && t.as_bytes()[7].is_ascii_alphabetic()
+                            && t.as_bytes()[8] == b':'
+                            && matches!(t.as_bytes()[9], b'/' | b'\\'))
                         || (t.len() >= 17
                             && t.as_bytes()[7..17].eq_ignore_ascii_case(b"localhost/")))
             });
@@ -191,34 +243,34 @@ fn has_sensitive_cred_marker(lower: &str) -> bool {
     MARKERS.iter().any(|m| lower.contains(m))
 }
 
-/// Redact compact JSON string values for sensitive credential keys in place
-/// (e.g. `{"api_key":"secret"}` -> `{"api_key":"[redacted-cred]"}`) while preserving
-/// valid JSON structure and surrounding punctuation.
+/// Redact compact JSON string values for sensitive credential keys in place — supporting both
+/// unescaped (`{"api_key":"secret"}`) and backslash-escaped (`{\"api_key\":\"secret\"}`) JSON —
+/// while preserving valid JSON structure and surrounding punctuation.
 fn redact_compact_json_secrets(tok: &str) -> Option<String> {
-    const JSON_KEYS: [&str; 20] = [
-        "\"api_key\":",
-        "\"api-key\":",
-        "\"apikey\":",
-        "\"x-api-key\":",
-        "\"x-auth-token\":",
-        "\"token\":",
-        "\"access_token\":",
-        "\"auth_token\":",
-        "\"refresh_token\":",
-        "\"password\":",
-        "\"passwd\":",
-        "\"secret\":",
-        "\"client_secret\":",
-        "\"private_key\":",
-        "\"email\":",
-        "\"authorization\":",
-        "\"proxy-authorization\":",
-        "\"bearer\":",
-        "\"cookie\":",
-        "\"set-cookie\":",
+    const JSON_KEY_NAMES: [&str; 20] = [
+        "api_key",
+        "api-key",
+        "apikey",
+        "x-api-key",
+        "x-auth-token",
+        "token",
+        "access_token",
+        "auth_token",
+        "refresh_token",
+        "password",
+        "passwd",
+        "secret",
+        "client_secret",
+        "private_key",
+        "email",
+        "authorization",
+        "proxy-authorization",
+        "bearer",
+        "cookie",
+        "set-cookie",
     ];
     let lower = tok.to_ascii_lowercase();
-    if !JSON_KEYS.iter().any(|k| lower.contains(k)) {
+    if !JSON_KEY_NAMES.iter().any(|k| lower.contains(k)) {
         return None;
     }
     let bytes = tok.as_bytes();
@@ -226,14 +278,37 @@ fn redact_compact_json_secrets(tok: &str) -> Option<String> {
     let mut i = 0usize;
     let mut changed = false;
     while i < bytes.len() {
-        if let Some(key) = JSON_KEYS
-            .iter()
-            .copied()
-            .find(|k| lower[i..].starts_with(k))
-        {
-            out.push_str(&tok[i..i + key.len()]);
-            i += key.len();
-            if i < bytes.len() && bytes[i] == b'"' {
+        let mut matched: Option<(usize, bool)> = None;
+        if bytes[i] == b'"' {
+            for &name in &JSON_KEY_NAMES {
+                let end = i + 1 + name.len() + 2;
+                if end <= bytes.len()
+                    && lower[i + 1..].starts_with(name)
+                    && bytes[i + 1 + name.len()] == b'"'
+                    && bytes[i + 1 + name.len() + 1] == b':'
+                {
+                    matched = Some((end - i, false));
+                    break;
+                }
+            }
+        } else if bytes[i] == b'\\' && i + 1 < bytes.len() && bytes[i + 1] == b'"' {
+            for &name in &JSON_KEY_NAMES {
+                let end = i + 2 + name.len() + 3;
+                if end <= bytes.len()
+                    && lower[i + 2..].starts_with(name)
+                    && bytes[i + 2 + name.len()] == b'\\'
+                    && bytes[i + 2 + name.len() + 1] == b'"'
+                    && bytes[i + 2 + name.len() + 2] == b':'
+                {
+                    matched = Some((end - i, true));
+                    break;
+                }
+            }
+        }
+        if let Some((key_len, escaped_quotes)) = matched {
+            out.push_str(&tok[i..i + key_len]);
+            i += key_len;
+            if !escaped_quotes && i < bytes.len() && bytes[i] == b'"' {
                 out.push('"');
                 i += 1;
                 while i < bytes.len() {
@@ -260,6 +335,40 @@ fn redact_compact_json_secrets(tok: &str) -> Option<String> {
                 if i < bytes.len() && bytes[i] == b'"' {
                     out.push('"');
                     i += 1;
+                }
+                changed = true;
+                continue;
+            } else if escaped_quotes
+                && i + 1 < bytes.len()
+                && bytes[i] == b'\\'
+                && bytes[i + 1] == b'"'
+            {
+                out.push_str("\\\"");
+                i += 2;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' && i + 1 < bytes.len() && bytes[i + 1] == b'"' {
+                        break;
+                    }
+                    if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                        let esc_len = tok[i + 1..]
+                            .chars()
+                            .next()
+                            .map(|c| c.len_utf8())
+                            .unwrap_or(0);
+                        i += 1 + esc_len;
+                        continue;
+                    }
+                    let ch_len = tok[i..]
+                        .chars()
+                        .next()
+                        .map(|c| c.len_utf8())
+                        .unwrap_or(1);
+                    i += ch_len;
+                }
+                out.push_str("[redacted-cred]");
+                if i + 1 < bytes.len() && bytes[i] == b'\\' && bytes[i + 1] == b'"' {
+                    out.push_str("\\\"");
+                    i += 2;
                 }
                 changed = true;
                 continue;
@@ -305,6 +414,13 @@ fn redact_url_core(url: &str) -> String {
         let query_lower = rest[q_idx + 1..].to_ascii_lowercase();
         if has_sensitive_cred_marker(&query_lower) || rest[q_idx + 1..].contains('@') {
             format!("{}?...[query-redacted]", &rest[..q_idx])
+        } else {
+            rest.to_string()
+        }
+    } else if let Some(h_idx) = rest.find('#') {
+        let frag_lower = rest[h_idx + 1..].to_ascii_lowercase();
+        if has_sensitive_cred_marker(&frag_lower) || rest[h_idx + 1..].contains('@') {
+            format!("{}#...[fragment-redacted]", &rest[..h_idx])
         } else {
             rest.to_string()
         }
@@ -356,6 +472,48 @@ fn looks_like_email_address(tok: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
 }
 
+fn redact_compact_colon_secret(core: &str) -> Option<String> {
+    let (k, v) = core.split_once(':')?;
+    let k_lower = k.to_ascii_lowercase();
+    let k_clean = k_lower.trim_matches(|c: char| matches!(c, '"' | '\''));
+    if !v.is_empty()
+        && matches!(
+            k_clean,
+            "x-api-key"
+                | "api-key"
+                | "api_key"
+                | "apikey"
+                | "x-auth-token"
+                | "authorization"
+                | "proxy-authorization"
+                | "cookie"
+                | "set-cookie"
+                | "bearer"
+                | "basic"
+                | "token"
+                | "access_token"
+                | "access-token"
+                | "auth_token"
+                | "auth-token"
+                | "refresh_token"
+                | "refresh-token"
+                | "password"
+                | "passwd"
+                | "secret"
+                | "client_secret"
+                | "client-secret"
+                | "private_key"
+                | "private-key"
+        )
+        && !(matches!(k_clean, "authorization" | "proxy-authorization")
+            && (v.eq_ignore_ascii_case("bearer") || v.eq_ignore_ascii_case("basic")))
+    {
+        Some(format!("{}:[redacted-cred]", k))
+    } else {
+        None
+    }
+}
+
 fn redact_single_url_or_cred_token(tok: &str) -> String {
     if let Some(json_redacted) = redact_compact_json_secrets(tok) {
         return json_redacted;
@@ -401,6 +559,8 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
             "[redacted-cred]".to_string()
         } else if looks_like_email_address(v) {
             format!("{}=[redacted-cred]", k)
+        } else if let Some(redacted_v) = redact_compact_colon_secret(v) {
+            format!("{}={}", k, redacted_v)
         } else {
             core.to_string()
         }
@@ -410,29 +570,8 @@ fn redact_single_url_or_cred_token(tok: &str) -> String {
         } else {
             "[redacted-cred]".to_string()
         }
-    } else if let Some((k, v)) = core.split_once(':') {
-        let k_lower = k.to_ascii_lowercase();
-        let k_clean = k_lower.trim_matches(|c: char| matches!(c, '"' | '\''));
-        if !v.is_empty()
-            && matches!(
-                k_clean,
-                "x-api-key"
-                    | "api-key"
-                    | "x-auth-token"
-                    | "authorization"
-                    | "proxy-authorization"
-                    | "cookie"
-                    | "set-cookie"
-                    | "bearer"
-                    | "basic"
-            )
-            && !(matches!(k_clean, "authorization" | "proxy-authorization")
-                && (v.eq_ignore_ascii_case("bearer") || v.eq_ignore_ascii_case("basic")))
-        {
-            format!("{}:[redacted-cred]", k)
-        } else {
-            core.to_string()
-        }
+    } else if let Some(redacted_kv) = redact_compact_colon_secret(core) {
+        redacted_kv
     } else {
         core.to_string()
     };
@@ -525,7 +664,10 @@ pub fn redact_url_credentials(text: &str) -> String {
         let is_cli_secret_flag = matches!(
             trimmed.to_ascii_lowercase().as_str(),
             "--api-key"
+                | "--ncbi-api-key"
                 | "--apikey"
+                | "--x-api-key"
+                | "--x-auth-token"
                 | "--token"
                 | "--access-token"
                 | "--auth-token"
@@ -535,6 +677,8 @@ pub fn redact_url_credentials(text: &str) -> String {
                 | "--secret"
                 | "--client-secret"
                 | "--private-key"
+                | "--email"
+                | "--ncbi-email"
         );
         let is_colon_secret_key = tok.ends_with(':')
             && matches!(
@@ -546,11 +690,16 @@ pub fn redact_url_credentials(text: &str) -> String {
                     | "passwd"
                     | "secret"
                     | "client_secret"
+                    | "client-secret"
                     | "private_key"
+                    | "private-key"
                     | "token"
                     | "access_token"
+                    | "access-token"
                     | "auth_token"
+                    | "auth-token"
                     | "refresh_token"
+                    | "refresh-token"
                     | "email"
             );
         if is_header_key || is_colon_secret_key || is_cli_secret_flag {
@@ -876,6 +1025,11 @@ mod tests {
             redact_local_paths("{\"unc\":\"\\\\\\\\fileserver\\\\users\\\\alice\\\\crvscience-labs\\\\runs\\\\out.json\",\"ext\":\"\\\\\\\\?\\\\C:\\\\Users\\\\alice\\\\tmp\\\\secret.fa\"}"),
             "{\"unc\":\"runs/out.json\",\"ext\":\"secret.fa\"}"
         );
+        // Bare user home directories, bare drive roots, and 2-slash Windows file:// URIs must never leak OS usernames
+        assert_eq!(
+            redact_local_paths(r"HOME=C:\Users\alice\ unix=/home/bob/ mac=/Users/carol root=/root/ ext=\\?\C:\Users\alice unc=\\fileserver\users\dave wsl=/mnt/c/Users/eve drv=C:\ uri=file://C:/Users/alice/tmp/x.fa"),
+            "HOME=[redacted-home] unix=[redacted-home] mac=[redacted-home] root=[redacted-home] ext=[redacted-home] unc=[redacted-home] wsl=[redacted-home] drv=[redacted-path] uri=x.fa"
+        );
     }
 
     #[test]
@@ -944,6 +1098,11 @@ mod tests {
         assert_eq!(
             redact_url_credentials("{\"api_key\":\"foo\\αbar\",\"refresh_token\":\"rt-777\",\"ok\":true}"),
             "{\"api_key\":\"[redacted-cred]\",\"refresh_token\":\"[redacted-cred]\",\"ok\":true}"
+        );
+        // Backslash-escaped JSON secrets, OAuth URL fragments, compact colon key:val secrets, and --ncbi-api-key / --email flags
+        assert_eq!(
+            redact_url_credentials("body=\"{\\\"api_key\\\":\\\"esc-secret-9\\\",\\\"ok\\\":1}\" cb=https://auth.local/done#access_token=oauth99 log=password:hunter2 cmd --ncbi-api-key nk-55 --email ops@crvscience.com"),
+            "body=\"{\\\"api_key\\\":\\\"[redacted-cred]\\\",\\\"ok\\\":1}\" cb=https://auth.local/done#...[fragment-redacted] log=password:[redacted-cred] cmd --ncbi-api-key [redacted-cred] --email [redacted-cred]"
         );
     }
 

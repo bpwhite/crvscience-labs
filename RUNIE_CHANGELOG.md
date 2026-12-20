@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.44` — December 2026)
+## Summary Telemetry (`v2.0.45` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **79 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-079`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **80 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-080`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-080`, `40` Zenodo-Verified [`41` Cataloged] Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`)** | **40 Zenodo-Verified (`41` Cataloged) Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#153`, `#155`–`#156`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,18 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.45`] — 2026-12-20 — Bare Home-Directory Username, Escaped-JSON & URL-Fragment Privacy Hardening, `seqnet` Quoted-URL Redaction Fix, Injection-Safe `NCBI_API_KEY`, Leading-Global-Flag `bio-suite` CLI & 6-Doc Sync (`RN-2026-080`)
+
+- **Entry ID**: `RN-2026-080`
+- **Affected Modules & Docs**: `src/privacy.rs` (`rewrite_path`, `redact_local_paths`, `redact_compact_json_secrets`, `redact_url_core`, `redact_single_url_or_cred_token`, `redact_url_credentials`, `privacy::tests`), `seqnet/src/entrez.rs` (`sanitize_entrez_path_core`, `sanitize_entrez_url_core`, `sanitize_entrez_err_str`, `entrez_tests`), `src/fetch.rs` (`resolve_ncbi_api_key`, `parse_multi_fasta_pairs`, `fasta_parser_tests`), `src/main.rs` (`extract_subcommand_arg`, `extract_first_positional_arg`, `resolve_help_target`, `subcommand_help_text`, `suggest_closest_command`, `main`, `cli_tests`), `RUNIE_CHANGELOG.md`, `README.md`, `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md`
+- **Why**: `privacy::rewrite_path` emitted the final path segment for bare OS home directories (`C:\Users\alice\`, `/home/bob/`, `/Users/carol`, `\\?\C:\Users\alice`, `\\fileserver\users\dave`, `/mnt/c/Users/eve`), leaking the operator's username into redacted logs; backslash-escaped JSON credential payloads (`{\"api_key\":\"...\"}`), OAuth URL `#fragment` tokens, compact `password:val`/`api_key:val` tokens, 2-slash Windows `file://C:/...` URIs, and `--ncbi-api-key`/`--email` CLI flags bypassed redaction; `seqnet/src/entrez.rs::sanitize_entrez_err_str` failed to strip leading quotes before matching `https://user:pw@...` URLs (leaking quoted URL credentials) and leaked bare home usernames; `fetch::fetch_ncbi_fasta_slice` lacked `NCBI_API_KEY` injection validation and `parse_multi_fasta_pairs` dropped bare `>` sequence records when `default_id` was empty; `bio-suite` rejected global flags placed before the subcommand (e.g., `bio-suite --cache-dir cache runie`), emitted misleading generic flags in `bio-suite help version`/`help help`, ignored common aliases in typo suggestions, and `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md` lagged at `RuNIE v2.0.39`.
+- **Native Rust & Documentation Implementation**:
+  1. **Privacy & `seqnet` Entrez Redaction Parity (`src/privacy.rs`, `seqnet/src/entrez.rs`)**: Hardened `rewrite_path` to collapse bare OS home directories to `[redacted-home]` and bare drive/UNC roots to `[redacted-path]` while supporting 2-slash `file://C:/...` URIs; extended `redact_compact_json_secrets` for backslash-escaped JSON (`\"key\":\"val\"`), `redact_url_core` for sensitive `#fragment` tokens, `redact_single_url_or_cred_token` for compact `key:val` secrets, and `redact_url_credentials` for `--ncbi-api-key`/`--email`/`--ncbi-email`/`--x-api-key`/`--x-auth-token`; upgraded `seqnet/src/entrez.rs::sanitize_entrez_err_str` with `sanitize_entrez_url_core` + `sanitize_entrez_path_core` to strip surrounding quotes/punctuation and handle `key=URL`, `key=PATH`, quoted URL userinfo, `#fragment` tokens, compact colon headers, and bare home directories cleanly.
+  2. **Fetch & FASTA Hygiene (`src/fetch.rs`)**: Added `resolve_ncbi_api_key` rejecting whitespace, quotes, or URL query/fragment delimiters in `NCBI_API_KEY`, and updated `parse_multi_fasta_pairs` with explicit `in_record` tracking so non-empty sequences under bare `>` headers are preserved even when `default_id` is empty.
+  3. **CLI Ergonomics (`src/main.rs`)**: Added `extract_subcommand_arg` so leading global flags (`--out`/`-o`, `--cache-dir`, `--aligner`) before a subcommand work uniformly across dispatch, help, and positional operand extraction (`bio-suite --cache-dir cache bgc-detect genome.fasta`, `bio-suite --out=r.json fetch chr1-section-a`, `bio-suite --cache-dir cache extract-cds --help`), with fail-fast global flag validation when no subcommand is present; added dedicated `subcommand_help_text` for `version` and `help`, alias-aware typo suggestions in `suggest_closest_command`, and redacted invalid-target diagnostics in `fetch`.
+  4. **6-Doc Synchronization**: Synchronized `v2.0.45` (`RN-2026-080`) across `RUNIE_CHANGELOG.md`, `README.md`, and `docs/RUNIE_ARCHITECTURE_AND_STUDIES.md` while keeping all relative markdown links exact-case verified.
+- **Verification**: Added targeted unit tests in `privacy::tests`, `fetch::fasta_parser_tests`, `bio-suite::cli_tests`, and `bio_suite_seqnet::entrez::entrez_tests`; passed `cargo check --all-targets` (`0` errors, `0` warnings), targeted lib/bin/seqnet unit tests, and `cargo test --test core_fidelity`.
 
 ### [`v2.0.44`] — 2026-12-20 — Panic-Free Bounded Clamping Primitives (`clamp_f64_safe`/`clamp_usize_safe`), Public-API Zero-Window & Jagged-Input Panic Fixes, Zero Remaining Iterator/Slice Production `.unwrap()` Hazards & Expanded `core_fidelity` Guardrails (`RN-2026-079`)
 

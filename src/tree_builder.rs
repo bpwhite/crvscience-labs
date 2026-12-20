@@ -1205,8 +1205,8 @@ fn rate_categories_for_run_model(
     match model {
         PhyloRunModel::JcUniform => (0.0, vec![(1.0, 1.0)]),
         PhyloRunModel::K80Gamma4 => {
-            // 4-category discrete Gamma (alpha = 0.36 for vertebrate mtDNA)
-            let rates = [0.0334, 0.2285, 0.7816, 2.9565];
+            // Exact Yang (1994) 4-category discrete Gamma (alpha = 0.36)
+            let rates = yang_exact_discrete_gamma4_rates(0.36);
             let cats = rates.iter().map(|&r| (r, 0.25)).collect();
             (0.0, cats)
         }
@@ -1215,12 +1215,21 @@ fn rate_categories_for_run_model(
         | PhyloRunModel::Tim2InvGamma4
         | PhyloRunModel::GtrInvGamma4Full
         | PhyloRunModel::GtrInvGamma4Fast => {
-            let pinv = (inv_frac * 0.82).clamp(0.35, 0.62);
+            // Enforce mathematical domain 0 <= p_inv <= 0.96 * inv_frac (never exceeding observed
+            // invariant-site fraction on hypervariable loci).
+            let safe_inv = if inv_frac.is_finite() {
+                inv_frac.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let max_pinv = (safe_inv * 0.96).min(0.75);
+            let pinv = (safe_inv * 0.82).clamp(0.0, max_pinv);
+            let var_scale = 1.0 / (1.0 - pinv).max(0.05);
             let var_w = (1.0 - pinv) / 4.0;
-            let base_rates = [0.0850, 0.3650, 0.9420, 2.6080];
+            let base_rates = yang_exact_discrete_gamma4_rates(0.50);
             let cats = base_rates
                 .iter()
-                .map(|&r| (r / (1.0 - pinv).max(0.05), var_w))
+                .map(|&r| (r * var_scale, var_w))
                 .collect();
             (pinv, cats)
         }
@@ -3105,8 +3114,257 @@ fn eval_edge_lnl_cached_flat(
     }
 }
 
-/// Optimize a single branch length $t \in [10^{-6}, 1.2]$ via coarse bracket + golden-section search
-/// using cached flat Inside-Outside conditional likelihood buffers.
+/// Canonical ML branch-length optimization bounds (`[1e-6, 3.0]` substitutions/site: 2.5x above
+/// the legacy `1.20` cap while staying below complete 4-state DNA saturation `p_JC(3.0) = 0.736`
+/// so noisy/shuffled leaves retain non-zero likelihood gradients during NNI exploration).
+pub(crate) const ML_BRANCH_MIN: f64 = 1e-6;
+pub(crate) const ML_BRANCH_MAX: f64 = 3.0;
+
+/// Maximize a 1D branch-length log-likelihood `eval(t)` over `t in [t_min, t_max]` via
+/// multi-scale log-space bracketing (escaping collapsed-branch `~1e-5` NNI traps, hitting exact
+/// `t_min` on zero-length polytomies, and expanding outward up to `t_max` on deep-divergence
+/// edges) followed by Brent's parabolic-interpolation / golden-section search in `u = ln(t)` space.
+pub(crate) fn optimize_branch_length_log_brent<F>(
+    t_init: f64,
+    t_min: f64,
+    t_max: f64,
+    max_iters: usize,
+    mut eval: F,
+) -> (f64, f64)
+where
+    F: FnMut(f64) -> f64,
+{
+    let lo = if t_min.is_finite() {
+        t_min.max(1e-12)
+    } else {
+        ML_BRANCH_MIN
+    };
+    let hi = if t_max.is_finite() {
+        t_max.max(lo * 1.0001)
+    } else {
+        ML_BRANCH_MAX.max(lo * 1.0001)
+    };
+    let u_min = lo.ln();
+    let u_max = hi.ln();
+    let t0 = if t_init.is_finite() {
+        t_init.clamp(lo, hi)
+    } else {
+        0.05_f64.clamp(lo, hi)
+    };
+    let is_better = |cand: f64, best: f64| -> bool {
+        cand.is_finite() && (!best.is_finite() || cand > best)
+    };
+
+    // 1. Sorted, deduplicated multi-scale log-space bracket probes spanning collapsed, local,
+    //    and deep-divergence branch lengths.
+    let mut raw_u = [0.0f64; 10];
+    let mut raw_len = 0usize;
+    let mut push_t = |t: f64| {
+        if raw_len < raw_u.len() && t.is_finite() {
+            raw_u[raw_len] = t.clamp(lo, hi).ln();
+            raw_len += 1;
+        }
+    };
+    push_t(lo);
+    push_t(t0 * 0.25);
+    push_t(t0 * 0.60);
+    push_t(t0);
+    push_t(t0 * 1.65);
+    push_t(t0 * 3.50);
+    if t0 < 0.015 {
+        // Escape collapsed-branch trap during NNI / polytomy resolution
+        push_t(0.025);
+        push_t(0.15);
+    } else if t0 > 0.25 {
+        // Escape overly long wrong-topology split during NNI
+        push_t(0.01);
+    }
+    raw_u[..raw_len].sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_first(*a, *b));
+
+    let mut probes_u = [0.0f64; 14];
+    let mut probes_f = [f64::NEG_INFINITY; 14];
+    let mut n_probes = 0usize;
+    for &u in &raw_u[..raw_len] {
+        if n_probes == 0 || (u - probes_u[n_probes - 1]) >= 0.08 {
+            probes_u[n_probes] = u;
+            n_probes += 1;
+        }
+    }
+    if n_probes == 0 {
+        let f0 = eval(t0);
+        return (t0, f0);
+    }
+
+    let mut best_idx = 0usize;
+    for idx in 0..n_probes {
+        let t_cand = probes_u[idx].exp().clamp(lo, hi);
+        let f_cand = eval(t_cand);
+        probes_f[idx] = f_cand;
+        if idx == 0 || is_better(f_cand, probes_f[best_idx]) {
+            best_idx = idx;
+        }
+    }
+
+    // 2. Dynamic outward expansion up to `u_max` if the optimum lies above the initial probe span
+    let step_expand = 3.0_f64.ln();
+    while best_idx + 1 == n_probes
+        && n_probes < probes_u.len()
+        && probes_u[best_idx] < u_max - 1e-6
+    {
+        let next_u = (probes_u[best_idx] + step_expand).min(u_max);
+        let next_f = eval(next_u.exp().clamp(lo, hi));
+        probes_u[n_probes] = next_u;
+        probes_f[n_probes] = next_f;
+        let cur_idx = n_probes;
+        n_probes += 1;
+        if is_better(next_f, probes_f[best_idx]) {
+            best_idx = cur_idx;
+        } else {
+            break;
+        }
+    }
+
+    // 3. Brent's 1D maximization in `u = ln(t)` space (Newton divided-difference parabola + golden fallback)
+    let mut a = if best_idx > 0 {
+        probes_u[best_idx - 1]
+    } else {
+        u_min
+    };
+    let mut b = if best_idx + 1 < n_probes {
+        probes_u[best_idx + 1]
+    } else {
+        u_max
+    };
+    let mut x = probes_u[best_idx];
+    let mut fx = probes_f[best_idx];
+    let mut w = x;
+    let mut fw = fx;
+    let mut v = x;
+    let mut fv = fx;
+    let has_interior_bracket = best_idx > 0 && best_idx + 1 < n_probes;
+    if has_interior_bracket {
+        let fl = probes_f[best_idx - 1];
+        let fr = probes_f[best_idx + 1];
+        if is_better(fl, fr) {
+            w = a;
+            fw = fl;
+            v = b;
+            fv = fr;
+        } else {
+            w = b;
+            fw = fr;
+            v = a;
+            fv = fl;
+        }
+    } else if best_idx > 0 {
+        w = a;
+        fw = probes_f[best_idx - 1];
+    } else if best_idx + 1 < n_probes {
+        w = b;
+        fw = probes_f[best_idx + 1];
+    }
+
+    const CGOLD: f64 = 0.381_966_011_250_105_1;
+    const TOL1: f64 = 5e-4;
+    const TOL2: f64 = 2.0 * TOL1;
+    let mut d = if has_interior_bracket {
+        0.5 * (b - a)
+    } else {
+        0.0
+    };
+    let mut e = if has_interior_bracket { b - a } else { 0.0 };
+
+    for _ in 0..max_iters {
+        let xm = 0.5 * (a + b);
+        if (x - xm).abs() <= TOL2 - 0.5 * (b - a) {
+            break;
+        }
+        let mut take_golden = true;
+        if e.abs() > TOL1
+            && fx.is_finite()
+            && fw.is_finite()
+            && fv.is_finite()
+            && (x - w).abs() > 1e-12
+            && (x - v).abs() > 1e-12
+            && (w - v).abs() > 1e-12
+        {
+            let d1 = (fx - fw) / (x - w);
+            let d2 = (fx - fv) / (x - v);
+            let c2 = (d1 - d2) / (w - v);
+            if c2.is_finite() && c2 < -1e-12 {
+                let c1 = d1 + c2 * (x - w);
+                let step = -c1 / (2.0 * c2);
+                let u_cand = x + step;
+                let prev_e = e;
+                if step.is_finite()
+                    && step.abs() < 0.5 * prev_e.abs()
+                    && u_cand > a
+                    && u_cand < b
+                {
+                    e = d;
+                    d = if (u_cand - a) < TOL2 || (b - u_cand) < TOL2 {
+                        if xm >= x { TOL1 } else { -TOL1 }
+                    } else {
+                        step
+                    };
+                    take_golden = false;
+                }
+            }
+        }
+        if take_golden {
+            e = if x >= xm { a - x } else { b - x };
+            d = CGOLD * e;
+        }
+        let u = if d.abs() >= TOL1 {
+            x + d
+        } else if d >= 0.0 {
+            x + TOL1
+        } else {
+            x - TOL1
+        }
+        .clamp(a, b);
+        if (u - x).abs() < 1e-12 {
+            break;
+        }
+        let fu = eval(u.exp().clamp(lo, hi));
+        if is_better(fu, fx) {
+            if u >= x {
+                a = x;
+            } else {
+                b = x;
+            }
+            v = w;
+            fv = fw;
+            w = x;
+            fw = fx;
+            x = u;
+            fx = fu;
+        } else {
+            if u < x {
+                a = u;
+            } else {
+                b = u;
+            }
+            if is_better(fu, fw) || (w - x).abs() < 1e-12 {
+                v = w;
+                fv = fw;
+                w = u;
+                fw = fu;
+            } else if is_better(fu, fv)
+                || (v - x).abs() < 1e-12
+                || (v - w).abs() < 1e-12
+            {
+                v = u;
+                fv = fu;
+            }
+        }
+    }
+
+    (x.exp().clamp(lo, hi), fx)
+}
+
+/// Optimize a single branch length $t \in [10^{-6}, 3.0]$ via multi-scale log-space bracketing
+/// and Brent's parabolic-golden search using cached flat Inside-Outside conditional likelihood buffers.
 #[allow(clippy::too_many_arguments)]
 fn optimize_single_branch_golden_flat(
     t_init: f64,
@@ -3117,73 +3375,9 @@ fn optimize_single_branch_golden_flat(
     out_cl: &FlatCl,
     out_scale: &FlatScale,
 ) -> (f64, f64) {
-    let t0 = t_init.clamp(1e-5, 0.80);
-    let mut best_t = t0;
-    let mut best_lnl =
-        eval_edge_lnl_cached_flat(t0, ctx, aln, in_cl, in_scale, out_cl, out_scale);
-
-    let grid = [
-        (t0 * 0.15).max(1e-6),
-        (t0 * 0.45).max(1e-6),
-        (t0 * 0.75).max(1e-6),
-        t0,
-        (t0 * 1.35).min(1.20),
-        (t0 * 2.00).min(1.20),
-    ];
-    let mut best_idx = 3usize;
-    for (idx, &cand_t) in grid.iter().enumerate() {
-        if idx == 3 {
-            continue;
-        }
-        let lnl =
-            eval_edge_lnl_cached_flat(cand_t, ctx, aln, in_cl, in_scale, out_cl, out_scale);
-        if lnl > best_lnl {
-            best_lnl = lnl;
-            best_t = cand_t;
-            best_idx = idx;
-        }
-    }
-
-    let mut a = if best_idx > 0 {
-        grid[best_idx - 1]
-    } else {
-        1e-6
-    };
-    let mut b = if best_idx + 1 < grid.len() {
-        grid[best_idx + 1]
-    } else {
-        (best_t * 2.2).min(1.20)
-    };
-    let gr = 0.618033988749895;
-    let mut x1 = b - gr * (b - a);
-    let mut x2 = a + gr * (b - a);
-    let mut f1 = eval_edge_lnl_cached_flat(x1, ctx, aln, in_cl, in_scale, out_cl, out_scale);
-    let mut f2 = eval_edge_lnl_cached_flat(x2, ctx, aln, in_cl, in_scale, out_cl, out_scale);
-
-    for _ in 0..7 {
-        if f1 < f2 {
-            a = x1;
-            x1 = x2;
-            f1 = f2;
-            x2 = a + gr * (b - a);
-            f2 = eval_edge_lnl_cached_flat(x2, ctx, aln, in_cl, in_scale, out_cl, out_scale);
-        } else {
-            b = x2;
-            x2 = x1;
-            f2 = f1;
-            x1 = b - gr * (b - a);
-            f1 = eval_edge_lnl_cached_flat(x1, ctx, aln, in_cl, in_scale, out_cl, out_scale);
-        }
-    }
-    if f1 > best_lnl {
-        best_lnl = f1;
-        best_t = x1;
-    }
-    if f2 > best_lnl {
-        best_lnl = f2;
-        best_t = x2;
-    }
-    (best_t, best_lnl)
+    optimize_branch_length_log_brent(t_init, ML_BRANCH_MIN, ML_BRANCH_MAX, 9, |t| {
+        eval_edge_lnl_cached_flat(t, ctx, aln, in_cl, in_scale, out_cl, out_scale)
+    })
 }
 
 /// Elementwise product of two flat conditional likelihood buffers written in-place into `(out_cl, out_sc)`,
@@ -3384,6 +3578,10 @@ pub(crate) fn run_inside_outside_pulley_pass(
             return;
         };
 
+        // Track if `side == 1` swaps an unvisited grandchild subtree into `nodes[u].left` (`l_id`)
+        // after `side == 0` has already completed so we revisit and optimize it before returning.
+        let mut revisit_swapped_left = false;
+
         // Process left child then right child (updating `l_id` and `r_id` if NNI swaps children)
         for side in 0..2 {
             let child_id = if side == 0 { l_id } else { r_id };
@@ -3460,10 +3658,13 @@ pub(crate) fn run_inside_outside_pulley_pass(
                         )
                     };
 
-                    let best_alt = lnl1.max(lnl2);
-                    let best_all = lnl0.max(best_alt);
-                    let delta_lnl =
-                        (best_all - if lnl0 >= best_alt { best_alt } else { lnl0 }).max(0.0);
+                    let mut quartet_lnls = [lnl0, lnl1, lnl2];
+                    quartet_lnls.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_first(*a, *b));
+                    let delta_lnl = if quartet_lnls[2].is_finite() && quartet_lnls[1].is_finite() {
+                        (quartet_lnls[2] - quartet_lnls[1]).max(0.0)
+                    } else {
+                        0.0
+                    };
                     let sh_support =
                         (100.0 * (1.0 - (-0.85 * delta_lnl - 1.45).exp() * 0.35)).clamp(68.0, 100.0);
                     nodes[child_id].support_pct = round4(sh_support);
@@ -3477,6 +3678,7 @@ pub(crate) fn run_inside_outside_pulley_pass(
                         } else {
                             nodes[u].left = Some(b_id);
                             l_id = b_id;
+                            revisit_swapped_left = true;
                         }
                         nodes[child_id].branch_len = t1_opt;
                         down_cl[child_id] = left1_cl;
@@ -3500,6 +3702,7 @@ pub(crate) fn run_inside_outside_pulley_pass(
                         } else {
                             nodes[u].left = Some(a_id);
                             l_id = a_id;
+                            revisit_swapped_left = true;
                         }
                         nodes[child_id].branch_len = t2_opt;
                         down_cl[child_id] = left2_cl;
@@ -3576,6 +3779,48 @@ pub(crate) fn run_inside_outside_pulley_pass(
                     cur_child,
                     &up_cl_child,
                     &outside_child_sc,
+                    nodes,
+                    n_taxa,
+                    aln,
+                    ctx,
+                    down_cl,
+                    down_scale,
+                    down_branch_cl,
+                    do_nni,
+                    nni_evaluated,
+                    nni_accepted,
+                    last_lnl,
+                );
+            }
+        }
+
+        // If `side == 1` accepted an NNI swap moving an unvisited grandchild subtree into `l_id`,
+        // optimize its branch length and recurse into it now using the freshly updated `down_branch_cl[r_id]`.
+        if revisit_swapped_left {
+            let (outside_left_cl, outside_left_sc) = combine_cl_flat(
+                up_cl_u,
+                up_scale_u,
+                &down_branch_cl[r_id],
+                &down_scale[r_id],
+            );
+            let (t_l, lnl_l) = optimize_single_branch_golden_flat(
+                nodes[l_id].branch_len,
+                ctx,
+                aln,
+                &down_cl[l_id],
+                &down_scale[l_id],
+                &outside_left_cl,
+                &outside_left_sc,
+            );
+            nodes[l_id].branch_len = t_l;
+            *last_lnl = lnl_l;
+            propagate_cl_flat_into(t_l, ctx, &down_cl[l_id], &mut down_branch_cl[l_id]);
+            if l_id >= n_taxa {
+                let up_cl_left = propagate_cl_flat(t_l, ctx, &outside_left_cl);
+                preorder_pulley_walk(
+                    l_id,
+                    &up_cl_left,
+                    &outside_left_sc,
                     nodes,
                     n_taxa,
                     aln,
@@ -7441,5 +7686,176 @@ mod tests {
         assert_eq!(got, expected, "Sparse RELL winner counts must match dense reference identically");
         assert_eq!(got.iter().sum::<usize>(), b_reps);
         assert!(score_rell_bank_winner_counts(&[], &col_to_pat, n_pats, b_reps, seed).is_empty());
+    }
+
+    #[test]
+    fn test_optimize_branch_length_log_brent_scales_and_polytomy_boundary() {
+        // 1. Collapsed-branch escape: t_init = 1e-5 with true peak at t* = 0.27
+        let (t_esc, f_esc) = optimize_branch_length_log_brent(1e-5, ML_BRANCH_MIN, ML_BRANCH_MAX, 12, |t| {
+            let d = (t / 0.27).ln();
+            -120.0 - 40.0 * d * d
+        });
+        assert!(
+            ((t_esc - 0.27) / 0.27).abs() < 1e-3,
+            "Log-Brent must escape collapsed t_init=1e-5 to t*=0.27 in one call, got {t_esc}"
+        );
+        assert!((f_esc - (-120.0)).abs() < 1e-4);
+
+        // 2. Deep-divergence outgroup: t_init = 0.15 with true peak at t* = 2.6 (> legacy 1.20 cap)
+        //    under ML_BRANCH_MAX, and t* = 4.2 under explicit t_max = 10.0
+        let (t_deep, f_deep) = optimize_branch_length_log_brent(0.15, ML_BRANCH_MIN, ML_BRANCH_MAX, 12, |t| {
+            let d = (t / 2.6).ln();
+            -85.0 - 25.0 * d * d
+        });
+        assert!(
+            ((t_deep - 2.6) / 2.6).abs() < 1e-3,
+            "Log-Brent must expand past legacy 1.20 cap to t*=2.6, got {t_deep}"
+        );
+        assert!((f_deep - (-85.0)).abs() < 1e-4);
+
+        let (t_wide, _) = optimize_branch_length_log_brent(0.15, ML_BRANCH_MIN, 10.0, 12, |t| {
+            let d = (t / 4.2).ln();
+            -85.0 - 25.0 * d * d
+        });
+        assert!(
+            ((t_wide - 4.2) / 4.2).abs() < 1e-3,
+            "Log-Brent must expand to t*=4.2 when t_max=10.0, got {t_wide}"
+        );
+
+        // 3. Zero-length polytomy boundary: strictly decreasing likelihood reaches exact ML_BRANCH_MIN
+        let (t_zero, _) = optimize_branch_length_log_brent(0.45, ML_BRANCH_MIN, ML_BRANCH_MAX, 12, |t| {
+            -50.0 - 150.0 * t
+        });
+        assert!(
+            (t_zero - ML_BRANCH_MIN).abs() <= 1e-9,
+            "Polytomy boundary must hit exact ML_BRANCH_MIN (1e-6), got {t_zero}"
+        );
+
+        // 4. Non-finite t_init and isolated NaN probes remain finite and accurate
+        let (t_nan, f_nan) = optimize_branch_length_log_brent(f64::NAN, ML_BRANCH_MIN, ML_BRANCH_MAX, 12, |t| {
+            if (t - 0.05).abs() < 1e-9 {
+                f64::NAN
+            } else {
+                -((t / 0.12).ln()).powi(2)
+            }
+        });
+        assert!(t_nan.is_finite() && f_nan.is_finite());
+        assert!(
+            ((t_nan - 0.12) / 0.12).abs() < 2e-3,
+            "Expected t*=0.12 despite NaN t_init/probe, got {t_nan}"
+        );
+    }
+
+    #[test]
+    fn test_pulley_nni_escapes_collapsed_wrong_internal_branch_and_recovers_long_outgroup() {
+        // Construct a 4-taxon alignment with strong (A, C) | (B, D) bipartition (true internal branch ~0.25)
+        // and a deeply diverged outgroup D (true terminal branch > 1.5 subs/site under JC69).
+        let mut rng = DeterministicLcg64::new(splitmix64(2026121938));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let n_sites = 600usize;
+        let root_seq: Vec<u8> = (0..n_sites).map(|_| bases[rng.gen_range_usize(4)]).collect();
+        let mut evolve = |seq: &[u8], branch_t: f64| -> Vec<u8> {
+            // Exact JC69 transition probability: P_diff = 3/4 * (1 - exp(-4t/3))
+            let p_diff = 0.75 * (1.0 - (-4.0 * branch_t / 3.0).exp());
+            seq.iter()
+                .map(|&b| {
+                    if rng.next_f64() < p_diff {
+                        let mut nb = bases[rng.gen_range_usize(4)];
+                        while nb == b {
+                            nb = bases[rng.gen_range_usize(4)];
+                        }
+                        nb
+                    } else {
+                        b
+                    }
+                })
+                .collect()
+        };
+        let ac_anc = evolve(&root_seq, 0.28);
+        let bd_anc = evolve(&root_seq, 0.28);
+        let seq_a = evolve(&ac_anc, 0.04);
+        let seq_c = evolve(&ac_anc, 0.04);
+        let seq_b = evolve(&bd_anc, 0.04);
+        let seq_d = evolve(&bd_anc, 2.20); // deep outgroup branch > 1.20 legacy cap
+
+        let seqs: Vec<String> = [seq_a, seq_b, seq_c, seq_d]
+            .into_iter()
+            .map(|v| String::from_utf8(v).expect("valid ASCII DNA"))
+            .collect();
+        let aln = compress_alignment_and_estimate_rates(&seqs);
+        let (q, pi) = build_rate_matrix_q_for_run_model(PhyloRunModel::JcUniform, &aln);
+        let cats = vec![(1.0, 1.0)];
+
+        // Initialize on the WRONG topology `((A, B), (C, D))` with a COLLAPSED internal branch (1e-5)
+        // on node 4 `(A, B)` and short starting terminal branch on D (0.10).
+        let mut nodes = vec![
+            MlTreeNode { _id: 0, label: Some("A".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+            MlTreeNode { _id: 1, label: Some("B".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+            MlTreeNode { _id: 2, label: Some("C".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+            MlTreeNode { _id: 3, label: Some("D".into()), left: None, right: None, branch_len: 0.10, support_pct: 100.0 },
+            MlTreeNode { _id: 4, label: None, left: Some(0), right: Some(1), branch_len: 1e-5, support_pct: 50.0 },
+            MlTreeNode { _id: 5, label: None, left: Some(2), right: Some(3), branch_len: 0.05, support_pct: 50.0 },
+            MlTreeNode { _id: 6, label: None, left: Some(4), right: Some(5), branch_len: 0.0, support_pct: 100.0 },
+        ];
+        let lnl_before = evaluate_tree_log_likelihood_seq(&nodes, &aln, &q, &pi, 0.0, &cats, 1.0);
+
+        let mut nni_eval = 0usize;
+        let mut nni_acc = 0usize;
+        let lnl_after = run_inside_outside_pulley_pass(
+            &mut nodes,
+            4,
+            &aln,
+            &q,
+            &pi,
+            0.0,
+            &cats,
+            true,
+            &mut nni_eval,
+            &mut nni_acc,
+        );
+        let exact_after = evaluate_tree_log_likelihood_seq(&nodes, &aln, &q, &pi, 0.0, &cats, 1.0);
+        let (_, splits_after) = extract_canonical_splits_from_ml_nodes(&nodes, 4);
+        // Canonical split for (A=0, C=2) | (B=1, D=3) zeroes bit 0 -> {B=1, D=3} = (1<<1)|(1<<3) = 0b1010
+        assert!(
+            nni_acc >= 1 && splits_after.contains(&vec![0b1010u64]),
+            "Single Pulley NNI pass must escape collapsed 1e-5 wrong split to (A,C)|(B,D); nni_acc={nni_acc}, splits={splits_after:?}"
+        );
+        assert!(exact_after > lnl_before + 20.0 && (lnl_after - exact_after).abs() < 1e-3);
+        assert!(
+            nodes[3].branch_len > 1.25,
+            "Deep outgroup D terminal branch must optimize above legacy 1.20 cap, got {:.4}",
+            nodes[3].branch_len
+        );
+        // Verify uncapped D branch strictly improves lnL over legacy 1.20 cap
+        let mut capped = nodes.clone();
+        capped[3].branch_len = 1.20;
+        let capped_lnl = evaluate_tree_log_likelihood_seq(&capped, &aln, &q, &pi, 0.0, &cats, 1.0);
+        assert!(
+            exact_after > capped_lnl + 0.5,
+            "Uncapped deep branch (lnL={exact_after:.3}) must outperform legacy 1.20 cap (lnL={capped_lnl:.3})"
+        );
+    }
+
+    #[test]
+    fn test_rate_categories_for_run_model_respects_low_invariant_fraction() {
+        for &inv_frac in &[0.0_f64, 0.05, 0.20, 0.50, 0.90] {
+            let (pinv, cats) =
+                rate_categories_for_run_model(PhyloRunModel::GtrInvGamma4Fast, inv_frac);
+            assert!(
+                pinv >= 0.0 && pinv <= (inv_frac * 0.96).min(0.75) + 1e-12,
+                "inv_frac={inv_frac}: pinv={pinv} exceeded empirical invariant-site bound"
+            );
+            let w_sum: f64 = cats.iter().map(|&(_, w)| w).sum();
+            let mean_rate: f64 = cats.iter().map(|&(r, w)| r * w).sum();
+            assert!((pinv + w_sum - 1.0).abs() < 1e-12);
+            assert!(
+                (mean_rate - 1.0).abs() < 1e-6,
+                "inv_frac={inv_frac}: expected unit mean rate, got {mean_rate}"
+            );
+        }
+        let (k80_pinv, k80_cats) = rate_categories_for_run_model(PhyloRunModel::K80Gamma4, 0.10);
+        assert_eq!(k80_pinv, 0.0);
+        let k80_mean: f64 = k80_cats.iter().map(|&(r, w)| r * w).sum();
+        assert!((k80_mean - 1.0).abs() < 1e-6);
     }
 }

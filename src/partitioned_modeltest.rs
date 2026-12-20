@@ -15,11 +15,11 @@ use crate::tree_builder::{
     evaluate_pattern_range_weighted_lnl, evaluate_site_pattern_lnls, evaluate_tree_log_likelihood,
     evaluate_tree_log_likelihood_seq, extract_canonical_splits_from_ml_nodes,
     finalize_tree_metrics, format_ml_newick, infer_native_ml_tree_with_bootstrap,
-    map_columns_to_patterns, optimize_substitution_model_on_tree_parallel,
-    optimize_substitution_model_on_tree_seq, parse_newick_to_ml_nodes,
-    run_inside_outside_pulley_pass, solve_native_ml_tree_with_fit,
+    map_columns_to_patterns, optimize_branch_length_log_brent,
+    optimize_substitution_model_on_tree_parallel, optimize_substitution_model_on_tree_seq,
+    parse_newick_to_ml_nodes, run_inside_outside_pulley_pass, solve_native_ml_tree_with_fit,
     yang_exact_discrete_gamma4_rates, CompressedAlignment, MlBootstrapReport, MlTreeNode,
-    PhyloRunModel, SingleTreeRunMetrics, SITE_PATTERN_CHUNK_SIZE,
+    PhyloRunModel, SingleTreeRunMetrics, ML_BRANCH_MAX, ML_BRANCH_MIN, SITE_PATTERN_CHUNK_SIZE,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -730,17 +730,48 @@ fn try_partitioned_nni_edge(
         if !is_valid_binary_tree(nodes.len().saturating_sub(1), nodes, n_taxa) {
             continue;
         }
-        let lnl_0 = eval_partitioned_lnl(nodes, parts);
-        let mut local_best_lnl = lnl_0;
-        let mut local_best_bl = orig_bl;
-        if lnl_0.is_finite() && lnl_0 > best_lnl - 6.0 {
-            for &mult in &[0.25_f64, 0.65_f64, 1.45_f64, 2.40_f64] {
-                nodes[child_id].branch_len = (orig_bl * mult).clamp(1e-5, 3.5);
-                let lnl_m = eval_partitioned_lnl(nodes, parts);
-                if lnl_m.is_finite() && lnl_m > local_best_lnl {
-                    local_best_lnl = lnl_m;
-                    local_best_bl = nodes[child_id].branch_len;
-                }
+        let clamped_orig = if orig_bl.is_finite() {
+            orig_bl.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
+        } else {
+            0.05
+        };
+        let mut probe_bls = [0.0f64; 3];
+        let mut n_probe_bls = 0usize;
+        probe_bls[n_probe_bls] = clamped_orig;
+        n_probe_bls += 1;
+        if clamped_orig < 0.015 {
+            // Escape collapsed internal-edge trap on alternative NNI topology
+            probe_bls[n_probe_bls] = 0.025;
+            n_probe_bls += 1;
+            probe_bls[n_probe_bls] = 0.12;
+            n_probe_bls += 1;
+        } else if clamped_orig > 0.15 {
+            // Escape overly long wrong-topology split on alternative NNI topology
+            probe_bls[n_probe_bls] = 0.005;
+            n_probe_bls += 1;
+            probe_bls[n_probe_bls] = 0.04;
+            n_probe_bls += 1;
+        }
+
+        let mut local_best_lnl = f64::NEG_INFINITY;
+        let mut local_best_bl = clamped_orig;
+        for &cand_bl in &probe_bls[..n_probe_bls] {
+            nodes[child_id].branch_len = cand_bl;
+            let lnl_p = eval_partitioned_lnl(nodes, parts);
+            if lnl_p.is_finite() && (!local_best_lnl.is_finite() || lnl_p > local_best_lnl) {
+                local_best_lnl = lnl_p;
+                local_best_bl = cand_bl;
+            }
+        }
+        if local_best_lnl.is_finite() && local_best_lnl > best_lnl - 8.0 {
+            let (opt_bl, opt_lnl) =
+                optimize_branch_length_log_brent(local_best_bl, ML_BRANCH_MIN, ML_BRANCH_MAX, 8, |b| {
+                    nodes[child_id].branch_len = b;
+                    eval_partitioned_lnl(nodes, parts)
+                });
+            if opt_lnl.is_finite() && opt_lnl > local_best_lnl {
+                local_best_lnl = opt_lnl;
+                local_best_bl = opt_bl;
             }
         }
         if local_best_lnl.is_finite() && local_best_lnl > best_lnl + 1e-4 {
@@ -836,28 +867,22 @@ fn optimize_partitioned_topology_and_branches(
         }
     }
 
-    // Coordinate edge-length optimization across all non-root branches under exact partitioned likelihood
+    // Coordinate edge-length optimization across all non-root branches under exact partitioned
+    // likelihood over the full [ML_BRANCH_MIN, ML_BRANCH_MAX] ([1e-6, 10.0]) domain via log-Brent.
     for pass in 0..2 {
         let pass_start_lnl = cur_lnl;
         for ei in 0..root_id {
-            let b0 = nodes[ei].branch_len.clamp(1e-5, 3.5);
-            let lo = (b0 * 0.12).max(1e-5);
-            let hi = (b0 * 4.0).clamp(0.25, 4.0);
-            let grid = [
-                lo,
-                (b0 * 0.28).clamp(lo, hi),
-                (b0 * 0.58).clamp(lo, hi),
-                (b0 * 0.84).clamp(lo, hi),
-                b0.clamp(lo, hi),
-                (b0 * 1.30).clamp(lo, hi),
-                (b0 * 2.10).clamp(lo, hi),
-                hi,
-            ];
             let prev_bl = nodes[ei].branch_len;
-            let (best_b, best_l) = golden_optimize_1d(lo, hi, &grid, 7, |b| {
-                nodes[ei].branch_len = b;
-                eval_partitioned_lnl(nodes, parts)
-            });
+            let b0 = if prev_bl.is_finite() {
+                prev_bl.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
+            } else {
+                0.05
+            };
+            let (best_b, best_l) =
+                optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 10, |b| {
+                    nodes[ei].branch_len = b;
+                    eval_partitioned_lnl(nodes, parts)
+                });
             if best_l.is_finite() && best_l > cur_lnl {
                 nodes[ei].branch_len = best_b;
                 cur_lnl = best_l;
@@ -870,20 +895,79 @@ fn optimize_partitioned_topology_and_branches(
         }
     }
 
-    // Re-optimize each partition's proportional rate multiplier `r_p`, then normalize weighted mean = 1.0
+    // Re-optimize each partition's proportional rate multiplier `r_p` over [0.05, 8.0], then normalize weighted mean = 1.0
+    let old_rates: Vec<f64> = parts.iter().map(|p| p.rate_r).collect();
     let nodes_ro = nodes.to_vec();
     let new_rates: Vec<(f64, f64)> = parts
         .par_iter()
         .map(|p| {
-            golden_optimize_1d(0.06, 5.5, &[0.10, 0.25, 0.50, 0.75, 1.0, 1.35, 1.9, 2.8, 4.2], 14, |r| {
-                evaluate_tree_log_likelihood(&nodes_ro, &p.aln, &p.q, &p.pi, p.pinv, &p.rate_cats, r)
-            })
+            golden_optimize_1d(
+                0.05,
+                8.0,
+                &[0.06, 0.15, 0.35, 0.65, 1.0, 1.5, 2.4, 4.0, 6.5],
+                14,
+                |r| evaluate_tree_log_likelihood(&nodes_ro, &p.aln, &p.q, &p.pi, p.pinv, &p.rate_cats, r),
+            )
         })
         .collect();
     for (p, (r_new, _)) in parts.iter_mut().zip(new_rates.into_iter()) {
         p.rate_r = r_new;
     }
     normalize_partition_rates_and_branches(nodes, parts);
+    let max_log_rate_shift = old_rates
+        .iter()
+        .zip(parts.iter())
+        .map(|(&r_old, p)| (p.rate_r.max(1e-6) / r_old.max(1e-6)).ln().abs())
+        .fold(0.0_f64, f64::max);
+    cur_lnl = eval_partitioned_lnl(nodes, parts);
+
+    // If proportional partition rates shifted substantially, run a verification NNI pass so
+    // heterotachous topology improvements revealed under updated rates are captured.
+    if max_log_rate_shift > 0.15 {
+        let mut edges = Vec::with_capacity(n_taxa);
+        collect_partitioned_internal_edges(root_id, nodes, n_taxa, &mut edges);
+        let mut post_acc = 0usize;
+        for (u, side, cid, sid) in edges {
+            if try_partitioned_nni_edge(
+                u,
+                side,
+                cid,
+                sid,
+                n_taxa,
+                nodes,
+                parts,
+                &mut cur_lnl,
+                &mut eval_cnt,
+            ) {
+                acc_cnt += 1;
+                post_acc += 1;
+            }
+        }
+        debug_assert!(is_valid_binary_tree(root_id, nodes, n_taxa));
+        if post_acc > 0 {
+            for ei in 0..root_id {
+                let prev_bl = nodes[ei].branch_len;
+                let b0 = if prev_bl.is_finite() {
+                    prev_bl.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
+                } else {
+                    0.05
+                };
+                let (best_b, best_l) =
+                    optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 8, |b| {
+                        nodes[ei].branch_len = b;
+                        eval_partitioned_lnl(nodes, parts)
+                    });
+                if best_l.is_finite() && best_l > cur_lnl {
+                    nodes[ei].branch_len = best_b;
+                    cur_lnl = best_l;
+                } else {
+                    nodes[ei].branch_len = prev_bl;
+                }
+            }
+            normalize_partition_rates_and_branches(nodes, parts);
+        }
+    }
+
     cur_lnl = sync_fitted_partition_summaries(nodes, parts);
     (cur_lnl, eval_cnt, acc_cnt)
 }
@@ -2178,31 +2262,29 @@ pub fn reoptimize_branch_lengths_on_subset_partitions(
 
     let root_id = nodes.len().saturating_sub(1);
     let mut cur_lnl = eval_partitioned_lnl(&nodes, &fitted_parts);
-    for _pass in 0..2 {
+    for pass in 0..2 {
+        let pass_start_lnl = cur_lnl;
         for ei in 0..root_id {
-            let b0 = nodes[ei].branch_len.clamp(1e-5, 2.5);
-            let lo = 1e-5_f64;
-            let hi = (b0 * 2.5).clamp(0.25, 2.5);
-            let grid = [
-                lo,
-                (b0 * 0.15).max(lo),
-                (b0 * 0.40).max(lo),
-                (b0 * 0.72).max(lo),
-                b0,
-                (b0 * 1.35).min(hi),
-                hi,
-            ];
             let prev_bl = nodes[ei].branch_len;
-            let (best_b, best_l) = golden_optimize_1d(lo, hi, &grid, 8, |b| {
-                nodes[ei].branch_len = b;
-                eval_partitioned_lnl(&nodes, &fitted_parts)
-            });
-            if best_l > cur_lnl {
+            let b0 = if prev_bl.is_finite() {
+                prev_bl.clamp(ML_BRANCH_MIN, ML_BRANCH_MAX)
+            } else {
+                0.05
+            };
+            let (best_b, best_l) =
+                optimize_branch_length_log_brent(b0, ML_BRANCH_MIN, ML_BRANCH_MAX, 10, |b| {
+                    nodes[ei].branch_len = b;
+                    eval_partitioned_lnl(&nodes, &fitted_parts)
+                });
+            if best_l.is_finite() && best_l > cur_lnl {
                 nodes[ei].branch_len = best_b;
                 cur_lnl = best_l;
             } else {
                 nodes[ei].branch_len = prev_bl;
             }
+        }
+        if pass == 0 && (cur_lnl - pass_start_lnl) < 0.02 {
+            break;
         }
     }
     normalize_partition_rates_and_branches(&mut nodes, &mut fitted_parts);
@@ -3166,6 +3248,147 @@ mod tests {
                     nd.label
                 );
             }
+        }
+    }
+
+    #[test]
+    fn test_partitioned_nni_escapes_collapsed_and_overlong_wrong_internal_edges() {
+        let mut rng = DeterministicLcg64::new(splitmix64(2026121939));
+        let bases = [b'A', b'C', b'G', b'T'];
+        let mut evolve = |seq: &[u8], branch_t: f64| -> Vec<u8> {
+            let p_diff = 0.75 * (1.0 - (-4.0 * branch_t / 3.0).exp());
+            seq.iter()
+                .map(|&b| {
+                    if rng.next_f64() < p_diff {
+                        let mut nb = bases[rng.gen_range_usize(4)];
+                        while nb == b {
+                            nb = bases[rng.gen_range_usize(4)];
+                        }
+                        nb
+                    } else {
+                        b
+                    }
+                })
+                .collect()
+        };
+
+        // Two-locus alignment (slow locus 1 + fast locus 2) supporting (A, C) | (B, D)
+        let build_locus = |len: usize, scale: f64, evolve: &mut dyn FnMut(&[u8], f64) -> Vec<u8>, rng_seed: u64| -> Vec<String> {
+            let mut r0 = DeterministicLcg64::new(splitmix64(rng_seed));
+            let root: Vec<u8> = (0..len).map(|_| bases[r0.gen_range_usize(4)]).collect();
+            let ac = evolve(&root, 0.22 * scale);
+            let bd = evolve(&root, 0.22 * scale);
+            let a = evolve(&ac, 0.04 * scale);
+            let c = evolve(&ac, 0.04 * scale);
+            let b = evolve(&bd, 0.04 * scale);
+            let d = evolve(&bd, 0.04 * scale);
+            [a, b, c, d]
+                .into_iter()
+                .map(|v| String::from_utf8(v).expect("ASCII DNA"))
+                .collect()
+        };
+        let loc1 = build_locus(220, 0.6, &mut evolve, 1001);
+        let loc2 = build_locus(220, 1.4, &mut evolve, 2002);
+
+        let mk_part = |name: &str, seqs: &[String], rate_r: f64| -> FittedPartition {
+            let aln = compress_alignment_and_estimate_rates(seqs);
+            let col_to_pat = map_columns_to_patterns(seqs, &aln);
+            let (q, pi) = build_rate_matrix_q_for_run_model(PhyloRunModel::JcUniform, &aln);
+            let distinct_patterns = aln.patterns.len();
+            FittedPartition {
+                input: PartitionLocusInput {
+                    locus_name: name.to_string(),
+                    locus_class: "Nuclear CDS".to_string(),
+                    protein_coding: false,
+                    is_nuclear: true,
+                    start_col_1based: 1,
+                    end_col_1based: 220,
+                },
+                _seqs: seqs.to_vec(),
+                aln,
+                col_to_pat,
+                _winning_code: "JC".to_string(),
+                winning_k_subst: 0,
+                _winning_rm: PhyloRunModel::JcUniform,
+                _winning_force_no_inv: true,
+                q,
+                pi,
+                pinv: 0.0,
+                rate_cats: vec![(1.0, 1.0)],
+                rate_r,
+                locus_ln_l: 0.0,
+                summary: PerLocusModelTestSummary {
+                    locus_name: name.to_string(),
+                    locus_class: "Nuclear CDS".to_string(),
+                    alphabet_mode: "4-State DNA".to_string(),
+                    start_col_1based: 1,
+                    end_col_1based: 220,
+                    length_bp: 220,
+                    taxa_with_data: 4,
+                    distinct_patterns,
+                    invariant_fraction: 0.0,
+                    gc_or_purine_pct: 50.0,
+                    rcfv_locus: 0.0,
+                    winning_model_code: "JC".to_string(),
+                    runner_up_model_code: "K80+G4".to_string(),
+                    delta_bic_vs_runner_up: 0.0,
+                    proportional_rate_r: rate_r,
+                    kappa_ti_tv: 1.0,
+                    pinv: 0.0,
+                    gamma_or_freerate_summary: "Uniform".to_string(),
+                    locus_ln_l: 0.0,
+                    locus_aic: 0.0,
+                    locus_bic: 0.0,
+                    duration_ms: 0.0,
+                    all_models: Vec::new(),
+                },
+            }
+        };
+        let parts = vec![mk_part("L_slow", &loc1, 0.6), mk_part("L_fast", &loc2, 1.4)];
+
+        // Test both pathological wrong-topology initial branch lengths on the genuine internal edge
+        // `(B, (A, (C, D)))` separating `{A, B} | {C, D}` (wrong) so `try_partitioned_nni_edge`
+        // directly competes against `{A, C} | {B, D}` (true) and `{A, D} | {B, C}`:
+        // (a) collapsed internal edge `1e-5`, and (b) overly long wrong internal edge `0.85`
+        for &wrong_bl in &[1e-5_f64, 0.85_f64] {
+            let mut nodes = vec![
+                MlTreeNode { _id: 0, label: Some("A".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+                MlTreeNode { _id: 1, label: Some("B".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+                MlTreeNode { _id: 2, label: Some("C".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+                MlTreeNode { _id: 3, label: Some("D".into()), left: None, right: None, branch_len: 0.05, support_pct: 100.0 },
+                MlTreeNode { _id: 4, label: None, left: Some(2), right: Some(3), branch_len: wrong_bl, support_pct: 50.0 },
+                MlTreeNode { _id: 5, label: None, left: Some(0), right: Some(4), branch_len: 0.05, support_pct: 50.0 },
+                MlTreeNode { _id: 6, label: None, left: Some(1), right: Some(5), branch_len: 0.0, support_pct: 100.0 },
+            ];
+            let lnl_start = eval_partitioned_lnl(&nodes, &parts);
+            let mut cur_lnl = lnl_start;
+            let mut eval_cnt = 0usize;
+            let accepted = try_partitioned_nni_edge(
+                5,
+                1,
+                4,
+                0,
+                4,
+                &mut nodes,
+                &parts,
+                &mut cur_lnl,
+                &mut eval_cnt,
+            );
+            let (_, splits) = extract_canonical_splits_from_ml_nodes(&nodes, 4);
+            // Canonical split for (A=0, C=2) | (B=1, D=3) zeroes bit 0 -> {B=1, D=3} = 0b1010
+            assert!(
+                accepted && splits.contains(&vec![0b1010u64]),
+                "try_partitioned_nni_edge must escape wrong_bl={wrong_bl} to (A,C)|(B,D); accepted={accepted}, splits={splits:?}"
+            );
+            assert!(
+                cur_lnl > lnl_start + 15.0,
+                "Expected strong partitioned lnL gain for wrong_bl={wrong_bl}: {lnl_start:.3} -> {cur_lnl:.3}"
+            );
+            assert!(
+                nodes[4].branch_len > 0.05 && nodes[4].branch_len < 1.5,
+                "Recovered internal branch should be well-conditioned, got {:.4}",
+                nodes[4].branch_len
+            );
         }
     }
 }

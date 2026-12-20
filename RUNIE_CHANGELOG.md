@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.39` — December 2026)
+## Summary Telemetry (`v2.0.40` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **74 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-074`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **75 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-075`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-080`, `40` Zenodo-Verified [`41` Cataloged] Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`)** | **40 Zenodo-Verified (`41` Cataloged) Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#153`, `#155`–`#156`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.40`] — 2026-12-20 — Log-Space Multi-Scale Brent Branch Optimization (`[1e-6, 3.0]`), Pulley Euler-Tour Swapped-Subtree Revisit, Collapsed/Long-Edge NNI Escape, Quartet `SH-aLRT` Δln L Fix & Valid `+I+G4` `pinv` Bounds (`RN-2026-075`)
+
+- **Entry ID**: `RN-2026-075`
+- **Affected Modules & Docs**: `src/tree_builder.rs` (`ML_BRANCH_MIN`, `ML_BRANCH_MAX`, `optimize_branch_length_log_brent`, `optimize_single_branch_golden_flat`, `preorder_pulley_walk`, `rate_categories_for_run_model`, `tree_builder::tests`), `src/partitioned_modeltest.rs` (`try_partitioned_nni_edge`, `optimize_partitioned_topology_and_branches`, `reoptimize_branch_lengths_on_subset_partitions`, `partitioned_modeltest::tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Why**: Single-edge ML branch optimization in `tree_builder::optimize_single_branch_golden_flat` clamped starting guesses to `[1e-5, 0.80]`, hard-capped branches at `1.20` subs/site (truncating deep-divergence outgroups), searched only `[0.15*t0, 2.2*best_t]` via 7 linear golden-section iterations (trapping alternative NNI quartet topologies below `4.4e-5` whenever a wrong internal branch had collapsed to `1e-5`, and stalling ~6,000× above `1e-6` on zero-length polytomies); `preorder_pulley_walk` skipped optimizing/traversing any grandchild subtree swapped into `nodes[u].left` during `side == 1` NNI acceptance and computed SH-aLRT $\Delta\ln L$ against `lnl0` rather than the second-best quartet topology when an NNI swap won; `rate_categories_for_run_model` clamped `+I+G4` `pinv` to a floor of `0.35` even when empirical `inv_frac < 0.35` and used rough hardcoded Gamma4 rates; and `partitioned_modeltest.rs` (`try_partitioned_nni_edge`, `optimize_partitioned_topology_and_branches`, `reoptimize_branch_lengths_on_subset_partitions`) suffered the same collapsed/overlong wrong-edge NNI trap, narrow `[0.12*b0, 4.0]` / `[1e-5, 2.5]` linear branch bounds, `[0.06, 5.5]` rate cap, and omitted post-rate NNI verification.
+- **Native Rust Implementation**:
+  1. **Shared Log-Space Multi-Scale Brent Maximizer (`src/tree_builder.rs`)**: Implemented `optimize_branch_length_log_brent` over `[ML_BRANCH_MIN, ML_BRANCH_MAX]` (`[1e-6, 3.0]`, 2.5× above the legacy `1.20` cap while staying below complete 4-state DNA saturation `p_JC(3.0) = 0.736`) with deduplicated multi-scale log-space probes (exact `1e-6` polytomy boundary, multiplicative neighborhood, collapsed-branch `0.025/0.15` & overlong-branch `0.01` NNI escape probes, and dynamic outward expansion up to `t_max`) followed by Brent's Newton divided-difference parabolic-interpolation / golden-section search in `u = ln(t)` space to `5e-4` relative tolerance; wired `optimize_single_branch_golden_flat` directly onto it.
+  2. **Pulley Euler-Tour Swapped-Subtree Revisit, Quartet SH-aLRT & `+I+G4` Domain Fixes (`src/tree_builder.rs`)**: Added `revisit_swapped_left` handling in `preorder_pulley_walk` so any grandchild subtree swapped into `nodes[u].left` on `side == 1` is immediately branch-optimized and traversed using the freshly updated `down_branch_cl[r_id]`; fixed `preorder_pulley_walk` to compute `delta_lnl = top1 - top2` across all three sorted quartet log-likelihoods (`[lnl0, lnl1, lnl2]`); updated `rate_categories_for_run_model` to enforce $0 \le p_{\text{inv}} \le \min(0.96\,f_{\text{inv}}, 0.75)$ and exact `yang_exact_discrete_gamma4_rates`.
+  3. **Partitioned ML NNI & Full-Domain Branch Optimization (`src/partitioned_modeltest.rs`)**: Upgraded `try_partitioned_nni_edge` with collapsed/overlong multi-scale branch probing + `optimize_branch_length_log_brent` refinement; migrated `optimize_partitioned_topology_and_branches` and `reoptimize_branch_lengths_on_subset_partitions` onto `optimize_branch_length_log_brent` over `[1e-6, 3.0]` with finite guards; widened per-partition rate optimization to `[0.05, 8.0]`; and added a post-rate NNI verification pass when `max |ln(r_new / r_old)| > 0.15`.
+- **Verification**: Added 4 targeted unit tests (`tree_builder::tests::{test_optimize_branch_length_log_brent_scales_and_polytomy_boundary, test_pulley_nni_escapes_collapsed_wrong_internal_branch_and_recovers_long_outgroup, test_rate_categories_for_run_model_respects_low_invariant_fraction}` and `partitioned_modeltest::tests::test_partitioned_nni_escapes_collapsed_and_overlong_wrong_internal_edges`); passed `cargo check --all-targets` (`0` errors, `0` warnings), targeted module unit tests, and `cargo test --test core_fidelity`.
 
 ### [`v2.0.39`] — 2026-12-20 — JSON-Escaped UNC/Extended Path & CLI Secret Redaction, UTF-8-Safe JSON Secret Scanning, Panic-Free `try_read_multi_fasta_pairs`, Last-Wins CLI Option Parsing, `--`-Aware Boolean Flags & 6-Doc Sync (`RN-2026-074`)
 

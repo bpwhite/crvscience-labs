@@ -1,0 +1,172 @@
+{
+  "benchmark_id": "shark-gpr139-preprint42-design-v1",
+  "title": "Chondrichthyes Class A GPR139/GPR142 Olfactory Paralog Expansion, Cryo-EM PDB 7VUG Aromatic-Pocket Threading, and G_i/G_q Sensory Phylogenomics: 64-species x 14-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-12-20",
+  "purpose": "Companion end-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep to PREPRINT-40 (64 Chondrichthyes and Osteichthyes outgroup species across Holocephali, Batoidea, Squalomorphii, and Galeomorphii x 14 conserved & Class A GPCR/G-protein nuclear loci + 11 full COX1-phased mitochondrial loci under Vertebrate Code 2 + PDB 7VUG Class A GPCR GPR139 7TM orthosteric pocket + 12 conspecific skylines + dense GPR139-like paralog and GPR142 ortholog haplotype networks) scored against established Chondrichthyes clades (VAL-SET-081).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-42",
+    "species": 64,
+    "loci": 25
+  },
+  "sources": [
+    {
+      "key": "Zhou2022",
+      "citation": "Zhou et al. (2022) Cell Res. 32: 210-213 (PDB 7VUG/7VUI GPR139 cryo-EM)",
+      "doi": "10.1038/s41422-021-00591-w"
+    },
+    {
+      "key": "Isberg2014",
+      "citation": "Isberg et al. (2014) J. Chem. Inf. Model. 54: 1553-1557 (GPR139 L-Trp/L-Phe)",
+      "doi": "10.1021/ci500197a"
+    },
+    {
+      "key": "Nohr2017",
+      "citation": "Nohr et al. (2017) Sci. Rep. 7: 42274 (GPR139 aromatic amino acid pharmacology)",
+      "doi": "10.1038/s41598-017-01049-z"
+    },
+    {
+      "key": "Sharma2019",
+      "citation": "Sharma et al. (2019) Genome Biol. Evol. 11(2): 398-405",
+      "doi": "10.1093/gbe/evz002"
+    },
+    {
+      "key": "Venkatesh2014",
+      "citation": "Venkatesh et al. (2014) Nature 505: 174-179 (Callorhinchus milii)",
+      "doi": "10.1038/nature12826"
+    },
+    {
+      "key": "Hara2018",
+      "citation": "Hara et al. (2018) Nat. Ecol. Evol. 2: 1761-1771",
+      "doi": "10.1038/s41559-018-0673-5"
+    },
+    {
+      "key": "Stein2018",
+      "citation": "Stein et al. (2018) Nat. Ecol. Evol. 2: 288-298",
+      "doi": "10.1038/s41559-017-0448-4"
+    },
+    {
+      "key": "White2026_P40",
+      "citation": "White (2026) CRV Science Labs PREPRINT-40 (Class C V2R/OlfC & PDB 5K5S)",
+      "doi": "10.5281/zenodo.25403711"
+    }
+  ],
+  "taxon_group": "Chondrichthyes",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "univ_rpb2",
+    "univ_ef2",
+    "univ_eif5b",
+    "univ_rad51",
+    "univ_mcm7",
+    "HSP90AB1",
+    "RAG1",
+    "RAG2",
+    "GPR139",
+    "GPR142",
+    "GNAI1",
+    "GNAO1A",
+    "PLCB1",
+    "CASR",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": ["Osteichthyes"],
+    "Sector_B": ["Chimaeriformes"],
+    "Sector_C": ["Rajiformes", "Torpediniformes"],
+    "Sector_D": ["Rhinopristiformes", "Myliobatiformes"],
+    "Sector_E": ["Hexanchiformes", "Squaliformes", "Pristiophoriformes", "Squatiniformes"],
+    "Sector_F": ["Heterodontiformes", "Orectolobiformes", "Lamniformes"],
+    "Sector_G": ["Carcharhiniformes"]
+  },
+  "species_per_family": {
+    "Osteichthyes": 8,
+    "Chimaeriformes": 7,
+    "Rajiformes": 8,
+    "Torpediniformes": 1,
+    "Rhinopristiformes": 3,
+    "Myliobatiformes": 7,
+    "Hexanchiformes": 2,
+    "Squaliformes": 5,
+    "Pristiophoriformes": 1,
+    "Squatiniformes": 2,
+    "Heterodontiformes": 2,
+    "Orectolobiformes": 5,
+    "Lamniformes": 3,
+    "Carcharhiniformes": 10
+  },
+  "scored_clades": [
+    {
+      "id": "osteichthyes",
+      "name": "Superclass Osteichthyes Outgroups ([A])",
+      "families": ["Osteichthyes"]
+    },
+    {
+      "id": "chondrichthyes",
+      "name": "Class Chondrichthyes (Holocephali + Elasmobranchii [B]-[G])",
+      "families": ["Chimaeriformes", "Rajiformes", "Torpediniformes", "Rhinopristiformes", "Myliobatiformes", "Hexanchiformes", "Squaliformes", "Pristiophoriformes", "Squatiniformes", "Heterodontiformes", "Orectolobiformes", "Lamniformes", "Carcharhiniformes"]
+    },
+    {
+      "id": "elasmobranchii",
+      "name": "Subclass Elasmobranchii (Batoidea + Selachii [C]-[G])",
+      "families": ["Rajiformes", "Torpediniformes", "Rhinopristiformes", "Myliobatiformes", "Hexanchiformes", "Squaliformes", "Pristiophoriformes", "Squatiniformes", "Heterodontiformes", "Orectolobiformes", "Lamniformes", "Carcharhiniformes"]
+    },
+    {
+      "id": "batoidea",
+      "name": "Superorder Batoidea (Skates, Torpedoes, Guitarfishes & Stingrays [C]-[D])",
+      "families": ["Rajiformes", "Torpediniformes", "Rhinopristiformes", "Myliobatiformes"]
+    },
+    {
+      "id": "selachii",
+      "name": "Superorder Selachii (Squalomorphii + Galeomorphii True Sharks [E]-[G])",
+      "families": ["Hexanchiformes", "Squaliformes", "Pristiophoriformes", "Squatiniformes", "Heterodontiformes", "Orectolobiformes", "Lamniformes", "Carcharhiniformes"]
+    },
+    {
+      "id": "squalomorphii",
+      "name": "Division Squalomorphii (Cow, Dogfish, Saw & Angel Sharks [E])",
+      "families": ["Hexanchiformes", "Squaliformes", "Pristiophoriformes", "Squatiniformes"]
+    },
+    {
+      "id": "galeomorphii",
+      "name": "Division Galeomorphii (Bullhead, Carpet, Mackerel & Ground Sharks [F]-[G])",
+      "families": ["Heterodontiformes", "Orectolobiformes", "Lamniformes", "Carcharhiniformes"]
+    },
+    {
+      "id": "carcharhiniformes",
+      "name": "Order Carcharhiniformes (Ground & Hammerhead Sharks [G])",
+      "families": ["Carcharhiniformes"]
+    }
+  ],
+  "report_only_clades": [
+    {
+      "id": "orectolobiformes",
+      "name": "Order Orectolobiformes (Carpet & Whale Sharks [F])",
+      "families": ["Orectolobiformes"]
+    },
+    {
+      "id": "lamniformes",
+      "name": "Order Lamniformes (Mackerel Sharks [F])",
+      "families": ["Lamniformes"]
+    },
+    {
+      "id": "myliobatiformes",
+      "name": "Order Myliobatiformes (Stingrays & Manta Rays [D])",
+      "families": ["Myliobatiformes"]
+    },
+    {
+      "id": "rajiformes",
+      "name": "Order Rajiformes (Skates [C])",
+      "families": ["Rajiformes"]
+    }
+  ]
+}

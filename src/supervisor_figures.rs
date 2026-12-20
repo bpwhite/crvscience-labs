@@ -7294,6 +7294,32 @@ mod tests {
             );
         }
 
+        // 2b. 7VUG (Class A GPCR GPR139 cryo-EM complex + agonist 7ZQ R 401 + Arg244 anchor)
+        let svg_7vug = render_for_pdb(
+            "7vug",
+            "7VUG Chain R (3.20 A Class A GPCR GPR139 Bound to Agonist 7ZQ R 401)",
+            vec![
+                mk_het("O1", "7ZQ", "O", 0.0, 0.0, 0.0),
+                mk_het("O2", "7ZQ", "O", 1.8, 1.1, 0.0),
+                mk_het("C10", "7ZQ", "C", 2.9, -0.3, 0.0),
+                mk_het("CL1", "7ZQ", "CL", 4.1, 0.8, 0.0),
+            ],
+            Some((-1.5, 0.4, 0.1, 244, 2.22)),
+            "Universal Eukaryota Panel",
+        );
+        for forbidden in ["GDP (28 Atoms)", "P-Loop Walker A", "Thr24", "Guanine N"] {
+            assert!(
+                !svg_7vug.contains(forbidden),
+                "7VUG must never emit GTPase label '{forbidden}'"
+            );
+        }
+        for required in ["7VUG", "Arg244", "Asn271", "Trp170", "7ZQ"] {
+            assert!(
+                svg_7vug.contains(required),
+                "7VUG must emit '{required}'"
+            );
+        }
+
         // 3. Generic non-GTPase PDB with HETATMs (even if theme.supp_s3_source mentions "Universal")
         let svg_gen = render_for_pdb(
             "9xyz",

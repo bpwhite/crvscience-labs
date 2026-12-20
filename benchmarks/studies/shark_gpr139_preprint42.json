@@ -1,0 +1,1098 @@
+{
+  "study_slug": "shark-gpr139-olfactory-expansion",
+  "fig_prefix": "shark-gpr139",
+  "run_id": "runie-native-shark-gpr139-42",
+  "preprint_slug": "shark-gpr139-olfaction-preprint",
+  "discovery_slug": "shark-gpr139-olfactory-expansion",
+  "validation_set_id": "VAL-SET-081-SHARK-GPR139-OLFACTION",
+  "preprint_label": "PREPRINT-42",
+  "preprint_version": "1.0.0",
+  "concept_doi": "",
+  "remediation_note": "",
+  "telemetry_filename": "shark-gpr139-telemetry.json",
+  "companion_label": "Lab Discovery #157",
+  "title": "Chondrichthyes Class A GPR139/GPR142 Olfactory Paralog Expansion, Cryo-EM PDB 7VUG Aromatic-Pocket Threading, and G_i/G_q Sensory Phylogenomics",
+  "subtitle_prefix": "14-Locus Conserved & Class A GPCR Nuclear Exons + COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "category": "Comparative Sensory Genomics, Marine Phylogenomics & Class A GPCR Evolution",
+  "read_time": "28 min read",
+  "complexity": "High (Graduate Marine Genomics, Phylogenomics & Class A GPCR Evolution)",
+  "taxonomic_scope": "Osteichthyes Outgroups [A] + Holocephali: Chimaeriformes [B] + Batoidea: Rajiformes & Torpediniformes [C] + Rhinopristiformes & Myliobatiformes [D] + Squalomorphii [E] + Galeomorphii: Heterodontiformes, Orectolobiformes & Lamniformes [F] + Carcharhiniformes [G]",
+  "genetic_code_table": 2,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": true,
+  "enable_genome_cds_extraction": true,
+  "reference_protein_species": "Scyliorhinus canicula",
+  "keep_raw_genomes": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/shark_gpr139_preprint42_design.json",
+  "cache_subdir": "shark_gpr139_val_081",
+  "seqnet_sqlite_name": "seqnet_shark_gpr139_081.sqlite",
+  "nexus_filename": "shark_gpr139_64taxa.nex",
+  "supermatrix_fasta_name": "shark_gpr139_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "shk42_mito_A",
+      "query": "(\"Danio rerio\"[Organism] OR \"Lepisosteus oculatus\"[Organism] OR \"Polypterus senegalus\"[Organism] OR \"Latimeria chalumnae\"[Organism] OR \"Amia calva\"[Organism] OR \"Acipenser ruthenus\"[Organism] OR \"Salmo salar\"[Organism] OR \"Protopterus annectens\"[Organism]) AND mitochondrion[Filter] AND 15000:21000[SLEN]",
+      "target_n": 24,
+      "min_bp": 15000,
+      "max_bp": 21000
+    },
+    {
+      "cache_key": "shk42_mito_B",
+      "query": "(\"Callorhinchus milii\"[Organism] OR \"Chimaera phantasma\"[Organism] OR \"Chimaera monstrosa\"[Organism] OR \"Hydrolagus colliei\"[Organism] OR \"Hydrolagus affinis\"[Organism] OR \"Harriotta raleighana\"[Organism] OR \"Rhinochimaera pacifica\"[Organism]) AND mitochondrion[Filter] AND 15000:21000[SLEN]",
+      "target_n": 20,
+      "min_bp": 15000,
+      "max_bp": 21000
+    },
+    {
+      "cache_key": "shk42_mito_C",
+      "query": "(\"Amblyraja radiata\"[Organism] OR \"Leucoraja erinacea\"[Organism] OR \"Raja brachyura\"[Organism] OR \"Rhinoraja longicauda\"[Organism] OR \"Bathyraja eatonii\"[Organism] OR \"Raja radula\"[Organism] OR \"Raja clavata\"[Organism] OR \"Okamejei kenojei\"[Organism] OR \"Narcine bancroftii\"[Organism]) AND mitochondrion[Filter] AND 15000:21000[SLEN]",
+      "target_n": 24,
+      "min_bp": 15000,
+      "max_bp": 21000
+    },
+    {
+      "cache_key": "shk42_mito_D",
+      "query": "(\"Pristis pectinata\"[Organism] OR \"Rhynchobatus australiae\"[Organism] OR \"Glaucostegus typus\"[Organism] OR \"Hypanus sabinus\"[Organism] OR \"Hemitrygon akajei\"[Organism] OR \"Mobula birostris\"[Organism] OR \"Mobula hypostoma\"[Organism] OR \"Urogymnus asperrimus\"[Organism] OR \"Aetobatus narinari\"[Organism] OR \"Dasyatis pastinaca\"[Organism]) AND mitochondrion[Filter] AND 15000:21000[SLEN]",
+      "target_n": 28,
+      "min_bp": 15000,
+      "max_bp": 21000
+    },
+    {
+      "cache_key": "shk42_mito_E",
+      "query": "(\"Heptranchias perlo\"[Organism] OR \"Hexanchus griseus\"[Organism] OR \"Somniosus microcephalus\"[Organism] OR \"Squalus acanthias\"[Organism] OR \"Squalus suckleyi\"[Organism] OR \"Centrophorus granulosus\"[Organism] OR \"Etmopterus spinax\"[Organism] OR \"Pristiophorus japonicus\"[Organism] OR \"Squatina squatina\"[Organism] OR \"Squatina japonica\"[Organism]) AND mitochondrion[Filter] AND 15000:21000[SLEN]",
+      "target_n": 28,
+      "min_bp": 15000,
+      "max_bp": 21000
+    },
+    {
+      "cache_key": "shk42_mito_F",
+      "query": "(\"Heterodontus francisci\"[Organism] OR \"Heterodontus zebra\"[Organism] OR \"Rhincodon typus\"[Organism] OR \"Stegostoma tigrinum\"[Organism] OR \"Hemiscyllium ocellatum\"[Organism] OR \"Chiloscyllium plagiosum\"[Organism] OR \"Chiloscyllium punctatum\"[Organism] OR \"Carcharodon carcharias\"[Organism] OR \"Cetorhinus maximus\"[Organism] OR \"Isurus oxyrinchus\"[Organism]) AND mitochondrion[Filter] AND 15000:21000[SLEN]",
+      "target_n": 28,
+      "min_bp": 15000,
+      "max_bp": 21000
+    },
+    {
+      "cache_key": "shk42_mito_G",
+      "query": "(\"Scyliorhinus canicula\"[Organism] OR \"Scyliorhinus torazame\"[Organism] OR \"Mustelus asterias\"[Organism] OR \"Carcharhinus amblyrhynchos\"[Organism] OR \"Galeocerdo cuvier\"[Organism] OR \"Carcharhinus albimarginatus\"[Organism] OR \"Carcharhinus leucas\"[Organism] OR \"Prionace glauca\"[Organism] OR \"Sphyrna lewini\"[Organism] OR \"Sphyrna mokarran\"[Organism]) AND mitochondrion[Filter] AND 15000:21000[SLEN]",
+      "target_n": 28,
+      "min_bp": 15000,
+      "max_bp": 21000
+    }
+  ],
+  "fallback_mito_accessions": [],
+  "s4_banner_title": "Chondrichthyes GPR139/GPR142 Class A GPCR Evolution",
+  "anchor_species": "Scyliorhinus canicula",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": false,
+  "coverage_gate_floor_ratio": 0.80,
+  "coverage_gate_min_otus_per_sector": 2,
+  "locus_defs": [
+    { "canonical": "univ_rpb2", "display_name": "RPB2/POLR2B", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 4500, "min_taxa": 16, "min_aa": 180, "min_aa_identity": 0.28, "min_dayhoff6_sim": 0.44 },
+    { "canonical": "univ_ef2", "display_name": "EF2/EEF2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 750, "max_bp": 3400, "min_taxa": 16, "min_aa": 200, "min_aa_identity": 0.30, "min_dayhoff6_sim": 0.46 },
+    { "canonical": "univ_eif5b", "display_name": "EIF5B", "is_protein_coding": true, "is_nuclear": true, "min_bp": 700, "max_bp": 4200, "min_taxa": 14, "min_aa": 180, "min_aa_identity": 0.28, "min_dayhoff6_sim": 0.44 },
+    { "canonical": "univ_rad51", "display_name": "RAD51", "is_protein_coding": true, "is_nuclear": true, "min_bp": 450, "max_bp": 2000, "min_taxa": 14, "min_aa": 130, "min_aa_identity": 0.30, "min_dayhoff6_sim": 0.46 },
+    { "canonical": "univ_mcm7", "display_name": "MCM7", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 3000, "min_taxa": 14, "min_aa": 250, "min_aa_identity": 0.28, "min_dayhoff6_sim": 0.44 },
+    { "canonical": "HSP90AB1", "display_name": "HSP90AB1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 2800, "min_taxa": 14, "min_aa": 300, "min_aa_identity": 0.30, "min_dayhoff6_sim": 0.46 },
+    { "canonical": "RAG1", "display_name": "RAG1", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 3800, "min_taxa": 16, "min_aa": 280, "min_aa_identity": 0.24, "min_dayhoff6_sim": 0.40 },
+    { "canonical": "RAG2", "display_name": "RAG2", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 2000, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.22, "min_dayhoff6_sim": 0.38 },
+    { "canonical": "GPR139", "display_name": "GPR139 (Class A 7TM)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 5500, "min_taxa": 12, "min_aa": 200, "min_aa_identity": 0.22, "min_dayhoff6_sim": 0.38 },
+    { "canonical": "GPR142", "display_name": "GPR142 (GPR139 Sister)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 3500, "min_taxa": 12, "min_aa": 180, "min_aa_identity": 0.22, "min_dayhoff6_sim": 0.38 },
+    { "canonical": "GNAI1", "display_name": "GNAI1 (G-alpha-i1)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 4200, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.32, "min_dayhoff6_sim": 0.48 },
+    { "canonical": "GNAO1A", "display_name": "GNAO1A (G-alpha-o)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 600, "max_bp": 1600, "min_taxa": 14, "min_aa": 200, "min_aa_identity": 0.32, "min_dayhoff6_sim": 0.48 },
+    { "canonical": "PLCB1", "display_name": "PLCB1 (PLC-beta1)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 900, "max_bp": 4000, "min_taxa": 14, "min_aa": 280, "min_aa_identity": 0.26, "min_dayhoff6_sim": 0.42 },
+    { "canonical": "CASR", "display_name": "CASR (Class C Ref)", "is_protein_coding": true, "is_nuclear": true, "min_bp": 1000, "max_bp": 3600, "min_taxa": 14, "min_aa": 300, "min_aa_identity": 0.22, "min_dayhoff6_sim": 0.38 },
+    { "canonical": "COI", "display_name": "COX1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1700, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "COII", "display_name": "COX2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 900, "min_taxa": 20, "min_aa": 80 },
+    { "canonical": "COIII", "display_name": "COX3", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 950, "min_taxa": 20, "min_aa": 80 },
+    { "canonical": "CYTB", "display_name": "CYTB", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1350, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "ND1", "display_name": "ND1", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1150, "min_taxa": 20, "min_aa": 90 },
+    { "canonical": "ND2", "display_name": "ND2", "is_protein_coding": true, "is_nuclear": false, "min_bp": 240, "max_bp": 1250, "min_taxa": 20, "min_aa": 90 },
+    { "canonical": "ND4", "display_name": "ND4", "is_protein_coding": true, "is_nuclear": false, "min_bp": 300, "max_bp": 1600, "min_taxa": 20, "min_aa": 100 },
+    { "canonical": "ND5", "display_name": "ND5", "is_protein_coding": true, "is_nuclear": false, "min_bp": 350, "max_bp": 2000, "min_taxa": 20, "min_aa": 110 },
+    { "canonical": "ATP6", "display_name": "ATP6", "is_protein_coding": true, "is_nuclear": false, "min_bp": 200, "max_bp": 900, "min_taxa": 18, "min_aa": 60 },
+    { "canonical": "rrnS_12S", "display_name": "12S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 180, "max_bp": 1200, "min_taxa": 18, "min_aa": 70 },
+    { "canonical": "rrnL_16S", "display_name": "16S mt-rRNA", "is_protein_coding": false, "is_nuclear": false, "min_bp": 220, "max_bp": 1800, "min_taxa": 18, "min_aa": 70 }
+  ],
+  "species_slots": [
+    { "tip_code": "A:T001", "sector_code": "[A] Osteichthyes Outgroups", "family": "Osteichthyes", "species": "Danio rerio", "synonyms": [] },
+    { "tip_code": "A:T002", "sector_code": "[A] Osteichthyes Outgroups", "family": "Osteichthyes", "species": "Lepisosteus oculatus", "synonyms": [] },
+    { "tip_code": "A:T003", "sector_code": "[A] Osteichthyes Outgroups", "family": "Osteichthyes", "species": "Polypterus senegalus", "synonyms": [] },
+    { "tip_code": "A:T004", "sector_code": "[A] Osteichthyes Outgroups", "family": "Osteichthyes", "species": "Latimeria chalumnae", "synonyms": [] },
+    { "tip_code": "A:T005", "sector_code": "[A] Osteichthyes Outgroups", "family": "Osteichthyes", "species": "Amia calva", "synonyms": [] },
+    { "tip_code": "A:T006", "sector_code": "[A] Osteichthyes Outgroups", "family": "Osteichthyes", "species": "Acipenser ruthenus", "synonyms": [] },
+    { "tip_code": "A:T007", "sector_code": "[A] Osteichthyes Outgroups", "family": "Osteichthyes", "species": "Salmo salar", "synonyms": [] },
+    { "tip_code": "A:T008", "sector_code": "[A] Osteichthyes Outgroups", "family": "Osteichthyes", "species": "Protopterus annectens", "synonyms": [] },
+
+    { "tip_code": "B:T009", "sector_code": "[B] Holocephali: Chimaeriformes", "family": "Chimaeriformes", "species": "Callorhinchus milii", "synonyms": [] },
+    { "tip_code": "B:T010", "sector_code": "[B] Holocephali: Chimaeriformes", "family": "Chimaeriformes", "species": "Chimaera phantasma", "synonyms": [] },
+    { "tip_code": "B:T011", "sector_code": "[B] Holocephali: Chimaeriformes", "family": "Chimaeriformes", "species": "Chimaera monstrosa", "synonyms": [] },
+    { "tip_code": "B:T012", "sector_code": "[B] Holocephali: Chimaeriformes", "family": "Chimaeriformes", "species": "Hydrolagus colliei", "synonyms": [] },
+    { "tip_code": "B:T013", "sector_code": "[B] Holocephali: Chimaeriformes", "family": "Chimaeriformes", "species": "Hydrolagus affinis", "synonyms": [] },
+    { "tip_code": "B:T014", "sector_code": "[B] Holocephali: Chimaeriformes", "family": "Chimaeriformes", "species": "Harriotta raleighana", "synonyms": [] },
+    { "tip_code": "B:T015", "sector_code": "[B] Holocephali: Chimaeriformes", "family": "Chimaeriformes", "species": "Rhinochimaera pacifica", "synonyms": [] },
+
+    { "tip_code": "C:T016", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Rajiformes", "species": "Amblyraja radiata", "synonyms": [] },
+    { "tip_code": "C:T017", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Rajiformes", "species": "Leucoraja erinacea", "synonyms": [] },
+    { "tip_code": "C:T018", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Rajiformes", "species": "Raja brachyura", "synonyms": [] },
+    { "tip_code": "C:T019", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Rajiformes", "species": "Rhinoraja longicauda", "synonyms": [] },
+    { "tip_code": "C:T020", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Rajiformes", "species": "Bathyraja eatonii", "synonyms": [], "genome_accession": "GCA_061597785.1" },
+    { "tip_code": "C:T021", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Rajiformes", "species": "Raja radula", "synonyms": [], "genome_accession": "GCA_987086435.1" },
+    { "tip_code": "C:T022", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Rajiformes", "species": "Raja clavata", "synonyms": [] },
+    { "tip_code": "C:T023", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Rajiformes", "species": "Okamejei kenojei", "synonyms": ["Raja kenojei"] },
+    { "tip_code": "C:T024", "sector_code": "[C] Batoidea: Rajiformes & Torpediniformes", "family": "Torpediniformes", "species": "Narcine bancroftii", "synonyms": [] },
+
+    { "tip_code": "D:T025", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Rhinopristiformes", "species": "Pristis pectinata", "synonyms": [] },
+    { "tip_code": "D:T026", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Rhinopristiformes", "species": "Rhynchobatus australiae", "synonyms": [], "genome_accession": "GCA_990208361.1" },
+    { "tip_code": "D:T027", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Rhinopristiformes", "species": "Glaucostegus typus", "synonyms": [], "genome_accession": "GCA_990208401.1" },
+    { "tip_code": "D:T028", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Myliobatiformes", "species": "Hypanus sabinus", "synonyms": ["Dasyatis sabina"] },
+    { "tip_code": "D:T029", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Myliobatiformes", "species": "Hemitrygon akajei", "synonyms": ["Dasyatis akajei"] },
+    { "tip_code": "D:T030", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Myliobatiformes", "species": "Mobula birostris", "synonyms": ["Manta birostris"] },
+    { "tip_code": "D:T031", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Myliobatiformes", "species": "Mobula hypostoma", "synonyms": [] },
+    { "tip_code": "D:T032", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Myliobatiformes", "species": "Urogymnus asperrimus", "synonyms": [], "genome_accession": "GCA_988281395.1" },
+    { "tip_code": "D:T033", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Myliobatiformes", "species": "Aetobatus narinari", "synonyms": [] },
+    { "tip_code": "D:T034", "sector_code": "[D] Batoidea: Rhinopristiformes & Myliobatiformes", "family": "Myliobatiformes", "species": "Dasyatis pastinaca", "synonyms": [] },
+
+    { "tip_code": "E:T035", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Hexanchiformes", "species": "Heptranchias perlo", "synonyms": [] },
+    { "tip_code": "E:T036", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Hexanchiformes", "species": "Hexanchus griseus", "synonyms": [] },
+    { "tip_code": "E:T037", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Squaliformes", "species": "Somniosus microcephalus", "synonyms": [] },
+    { "tip_code": "E:T038", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Squaliformes", "species": "Squalus acanthias", "synonyms": [] },
+    { "tip_code": "E:T039", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Squaliformes", "species": "Squalus suckleyi", "synonyms": [] },
+    { "tip_code": "E:T040", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Squaliformes", "species": "Centrophorus granulosus", "synonyms": [] },
+    { "tip_code": "E:T041", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Squaliformes", "species": "Etmopterus spinax", "synonyms": [] },
+    { "tip_code": "E:T042", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Pristiophoriformes", "species": "Pristiophorus japonicus", "synonyms": [] },
+    { "tip_code": "E:T043", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Squatiniformes", "species": "Squatina squatina", "synonyms": [] },
+    { "tip_code": "E:T044", "sector_code": "[E] Squalomorphii: Hexanchiformes to Squatiniformes", "family": "Squatiniformes", "species": "Squatina japonica", "synonyms": [] },
+
+    { "tip_code": "F:T045", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Heterodontiformes", "species": "Heterodontus francisci", "synonyms": [] },
+    { "tip_code": "F:T046", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Heterodontiformes", "species": "Heterodontus zebra", "synonyms": [] },
+    { "tip_code": "F:T047", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Orectolobiformes", "species": "Rhincodon typus", "synonyms": [] },
+    { "tip_code": "F:T048", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Orectolobiformes", "species": "Stegostoma tigrinum", "synonyms": ["Stegostoma fasciatum"] },
+    { "tip_code": "F:T049", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Orectolobiformes", "species": "Hemiscyllium ocellatum", "synonyms": [] },
+    { "tip_code": "F:T050", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Orectolobiformes", "species": "Chiloscyllium plagiosum", "synonyms": [] },
+    { "tip_code": "F:T051", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Orectolobiformes", "species": "Chiloscyllium punctatum", "synonyms": [] },
+    { "tip_code": "F:T052", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Lamniformes", "species": "Carcharodon carcharias", "synonyms": [] },
+    { "tip_code": "F:T053", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Lamniformes", "species": "Cetorhinus maximus", "synonyms": [] },
+    { "tip_code": "F:T054", "sector_code": "[F] Galeomorphii I: Heterodontiformes, Orectolobiformes & Lamniformes", "family": "Lamniformes", "species": "Isurus oxyrinchus", "synonyms": [] },
+
+    { "tip_code": "G:T055", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Scyliorhinus canicula", "synonyms": [] },
+    { "tip_code": "G:T056", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Scyliorhinus torazame", "synonyms": [] },
+    { "tip_code": "G:T057", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Mustelus asterias", "synonyms": [] },
+    { "tip_code": "G:T058", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Carcharhinus amblyrhynchos", "synonyms": [] },
+    { "tip_code": "G:T059", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Galeocerdo cuvier", "synonyms": [], "genome_accession": "GCA_062075035.1" },
+    { "tip_code": "G:T060", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Carcharhinus albimarginatus", "synonyms": [], "genome_accession": "GCA_062034296.1" },
+    { "tip_code": "G:T061", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Carcharhinus leucas", "synonyms": [] },
+    { "tip_code": "G:T062", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Prionace glauca", "synonyms": [] },
+    { "tip_code": "G:T063", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Sphyrna lewini", "synonyms": [] },
+    { "tip_code": "G:T064", "sector_code": "[G] Galeomorphii II: Carcharhiniformes", "family": "Carcharhiniformes", "species": "Sphyrna mokarran", "synonyms": [] }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Class A GPCR Orphan Aromatic Amino-Acid Receptor (GPR139 / PDB 7VUG)",
+      "physiological_role": "Seven-transmembrane Class A GPCR sensing L-tryptophan and L-phenylalanine with dual G_i/o and G_q coupling, hypothesized to undergo massive olfactory paralog expansion in Chondrichthyes",
+      "gene_symbol": "GPR139",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Chondrichthyes[Organism] OR Osteichthyes[Organism]) AND (gpr139[Gene] OR \"G protein-coupled receptor 139\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Gnathostomata[Organism]) AND (gpr139[Gene] OR \"G protein-coupled receptor 139\"[Title]) AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Vertebrata[Organism]) AND gpr139[Gene] AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "shk42_fam01_gpr139_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 5500,
+        "max_domain_bp": 1200,
+        "min_aa_len": 260,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Scyliorhinus canicula",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.40
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Class A GPCR Sister Receptor (GPR142 / GPR139 Paralog)",
+      "physiological_role": "Closest vertebrate Class A sister paralog to GPR139 sharing aromatic amino-acid ligand selectivity and transmembrane pocket motifs across bony and cartilaginous fishes",
+      "gene_symbol": "GPR142",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Chondrichthyes[Organism] OR Osteichthyes[Organism]) AND (gpr142[Gene] OR \"G protein-coupled receptor 142\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 800:3500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Gnathostomata[Organism]) AND (gpr142[Gene] OR \"G protein-coupled receptor 142\"[Title]) AND biomol_mrna[PROP] AND 800:3500[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Vertebrata[Organism]) AND gpr142[Gene] AND biomol_mrna[PROP] AND 800:3500[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "shk42_fam02_gpr142_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 3500,
+        "max_domain_bp": 1200,
+        "min_aa_len": 240,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.40
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "GPR139-Coupled G-Protein Alpha-i1 Subunit (GNAI1 / PDB 7VUG Chain A)",
+      "physiological_role": "Inhibitory heterotrimeric G-alpha-i1 transducer resolved in direct cryo-EM complex with active GPR139 (PDB 7VUG Chain A)",
+      "gene_symbol": "GNAI1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Chondrichthyes[Organism] OR Osteichthyes[Organism]) AND (gnai1[Gene] OR \"alpha inhibiting activity polypeptide 1\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 800:4200[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Gnathostomata[Organism]) AND (gnai1[Gene] OR \"alpha inhibiting activity polypeptide 1\"[Title]) AND biomol_mrna[PROP] AND 800:4200[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Vertebrata[Organism]) AND gnai1[Gene] AND biomol_mrna[PROP] AND 800:4200[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "shk42_fam03_gnai1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 4200,
+        "max_domain_bp": 1200,
+        "min_aa_len": 250,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.40
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "GPR139 Dual-Coupled G-Protein Alpha-q Subunit (GNAQ / PDB 7VUI Partner)",
+      "physiological_role": "Phospholipase-C-activating G-alpha-q signaling partner mediating Ca2+ mobilization downstream of agonist-activated GPR139 (PDB 7VUI mini-G_s/q complex)",
+      "gene_symbol": "GNAQ",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Chondrichthyes[Organism] OR Osteichthyes[Organism]) AND (\"G(q) subunit alpha\"[Title] OR gnaq[Gene]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 800:9500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "(Gnathostomata[Organism]) AND (\"G(q) subunit alpha\"[Title] OR gnaq[Gene]) AND biomol_mrna[PROP] AND 800:9500[SLEN] NOT pseudogene[Title]"
+      ],
+      "fallback_queries": [
+        "(Vertebrata[Organism]) AND gnaq[Gene] AND biomol_mrna[PROP] AND 800:9500[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "shk42_fam04_gnaq_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 9500,
+        "max_domain_bp": 1200,
+        "min_aa_len": 250,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.40
+      },
+      "msa_min_occ": 0.65
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "7VUG",
+    "chain_id": "R",
+    "het_resname": "7ZQ",
+    "het_resseq": 401,
+    "metal_resname": null,
+    "anchor_resname": "ARG",
+    "anchor_atom_name": "NH2",
+    "cys_site": 244,
+    "pdb_filename": "chondrichthyes_gpr139_7vug.pdb",
+    "gene_symbol": "GPR139",
+    "template_label": "7VUG Chain R (3.20 A Class A GPCR GPR139 Bound to Agonist 7ZQ R 401 + G_i Complex)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Arg{cys} / 7VUG Arg244 (Agonist 7ZQ R 401 NH2-O2 Salt Bridge = {fe_sg} A)",
+      "Asn271 ND2 Polar Carboxamide Anchor (3.02 A to 7ZQ O1)",
+      "Trp166 & Trp170 ECL2 Aromatic Lid Packing (3.38-3.44 A to 7ZQ)",
+      "Ser267 CB / Ile169 / Leu275 Hydrophobic Orthosteric Pocket (3.42-3.59 A)",
+      "TM3 DRYIAV & TM7 NTAINFFL Class A Activation Microswitches"
+    ],
+    "srs1_range": [23, 95],
+    "fg_lid_range": [96, 175],
+    "i_helix_range": [176, 225],
+    "cys_loop_range": [226, 265],
+    "l_helix_range": [266, 304]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Conspecific Pelagic & Coastal Shark COX1 Skylines (R1-R6)",
+      "region_label": "Bull Shark COX1 (Carcharhinus leucas)",
+      "clade_lineage": "Carcharhiniformes Carcharhinus leucas",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-R1",
+      "locality": "Circumtropical Coastal & Estuarine Shelf Corridors",
+      "cache_key": "shk42_pop_r1_cleucas_coi",
+      "query": "\"Carcharhinus leucas\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Conspecific Pelagic & Coastal Shark COX1 Skylines (R1-R6)",
+      "region_label": "Scalloped Hammerhead COX1 (Sphyrna lewini)",
+      "clade_lineage": "Carcharhiniformes Sphyrna lewini",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-R2",
+      "locality": "Global Tropical & Subtropical Continental Shelves",
+      "cache_key": "shk42_pop_r2_slewini_coi",
+      "query": "\"Sphyrna lewini\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Conspecific Pelagic & Coastal Shark COX1 Skylines (R1-R6)",
+      "region_label": "Whale Shark COX1 (Rhincodon typus)",
+      "clade_lineage": "Orectolobiformes Rhincodon typus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-R3",
+      "locality": "Pantropical Oceanic Upwelling & Coastal Planktivore Corridors",
+      "cache_key": "shk42_pop_r3_rtypus_coi",
+      "query": "\"Rhincodon typus\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Conspecific Pelagic & Coastal Shark COX1 Skylines (R1-R6)",
+      "region_label": "Blue Shark COX1 (Prionace glauca)",
+      "clade_lineage": "Carcharhiniformes Prionace glauca",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-R4",
+      "locality": "Pan-Oceanic Pelagic Gyres (Atlantic, Pacific & Indian)",
+      "cache_key": "shk42_pop_r4_pglauca_coi",
+      "query": "\"Prionace glauca\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Conspecific Pelagic & Coastal Shark COX1 Skylines (R1-R6)",
+      "region_label": "Shortfin Mako COX1 (Isurus oxyrinchus)",
+      "clade_lineage": "Lamniformes Isurus oxyrinchus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-R5",
+      "locality": "Temperate & Tropical Pelagic Oceans",
+      "cache_key": "shk42_pop_r5_ioxyrinchus_coi",
+      "query": "\"Isurus oxyrinchus\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Conspecific Pelagic & Coastal Shark COX1 Skylines (R1-R6)",
+      "region_label": "Tiger Shark COX1 (Galeocerdo cuvier)",
+      "clade_lineage": "Carcharhiniformes Galeocerdo cuvier",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-R6",
+      "locality": "Circumtropical Reef-Pelagic Interfaces",
+      "cache_key": "shk42_pop_r6_gcuvier_coi",
+      "query": "\"Galeocerdo cuvier\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Squalomorph, Catshark, Batoidea, Chimaera & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Spiny Dogfish COX1 (Squalus acanthias)",
+      "clade_lineage": "Squaliformes Squalus acanthias",
+      "locus_name": "Mitochondrial COX1 (1Ne Squalomorph)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-L1",
+      "locality": "Boreal & Temperate Continental Shelves",
+      "cache_key": "shk42_pop_l1_sacanthias_coi",
+      "query": "\"Squalus acanthias\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Squalomorph, Catshark, Batoidea, Chimaera & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Zebrafish Nuclear 18S rDNA Control (Danio rerio)",
+      "clade_lineage": "Osteichthyes Danio rerio 18S",
+      "locus_name": "Nuclear 18S rDNA (4Ne Slow-Clock Control)",
+      "locus_tag": "18S",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.001,
+      "source_id": "P42-L2",
+      "locality": "Gnathostome Outgroup 18S rDNA Reference Control",
+      "cache_key": "shk42_pop_l2_drerio_18s",
+      "query": "\"Danio rerio\"[Organism] AND (\"18S ribosomal RNA\"[Title] OR \"internal transcribed spacer\"[Title]) AND 1700:2100[SLEN] NOT chromosome[Title]",
+      "fallback_query": "",
+      "min_bp": 1700,
+      "max_bp": 2100
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Squalomorph, Catshark, Batoidea, Chimaera & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Small-Spotted Catshark COX1 (Scyliorhinus canicula)",
+      "clade_lineage": "Carcharhiniformes Scyliorhinus canicula",
+      "locus_name": "Mitochondrial COX1 (1Ne Demersal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-L3",
+      "locality": "Northeastern Atlantic & Mediterranean Benthic Shelves",
+      "cache_key": "shk42_pop_l3_scanicula_coi",
+      "query": "\"Scyliorhinus canicula\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Squalomorph, Catshark, Batoidea, Chimaera & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Common Stingray COX1 (Dasyatis pastinaca)",
+      "clade_lineage": "Myliobatiformes Dasyatis pastinaca",
+      "locus_name": "Mitochondrial COX1 (1Ne Batoidea)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-L4",
+      "locality": "Northeastern Atlantic, Black Sea & Mediterranean Bays",
+      "cache_key": "shk42_pop_l4_dpastinaca_coi",
+      "query": "\"Dasyatis pastinaca\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Squalomorph, Catshark, Batoidea, Chimaera & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Thornback Ray COX1 (Raja clavata)",
+      "clade_lineage": "Rajiformes Raja clavata",
+      "locus_name": "Mitochondrial COX1 (1Ne Batoidea)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-L5",
+      "locality": "European Continental Shelf & Southern African Populations",
+      "cache_key": "shk42_pop_l5_rclavata_coi",
+      "query": "\"Raja clavata\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Squalomorph, Catshark, Batoidea, Chimaera & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Rabbit Fish Chimaera COX1 (Chimaera monstrosa)",
+      "clade_lineage": "Chimaeriformes Chimaera monstrosa",
+      "locus_name": "Mitochondrial COX1 (1Ne Holocephali)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P42-L6",
+      "locality": "Northeast Atlantic & Mediterranean Bathydemersal Slopes",
+      "cache_key": "shk42_pop_l6_cmonstrosa_coi",
+      "query": "\"Chimaera monstrosa\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 580:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 580,
+      "max_bp": 720
+    }
+  ],
+  "skyline_epochs": [
+    { "label": "Epoch 1: Mid-Pleistocene Glacial Shelves", "age_max_ka": 400, "age_min_ka": 180, "period_label": "400-180 ka (MIS 11-6)", "ecological_context": "Pleistocene sea-level oscillations reshaping continental-shelf nurseries and pelagic upwelling" },
+    { "label": "Epoch 2: Eemian Interglacial Highstand", "age_max_ka": 180, "age_min_ka": 80, "period_label": "180-80 ka (MIS 6-5)", "ecological_context": "Interglacial shelf flooding and range expansion of coastal sharks and batoids" },
+    { "label": "Epoch 3: Last Glacial Shelf Exposure", "age_max_ka": 80, "age_min_ka": 22, "period_label": "80-22 ka (MIS 4-2)", "ecological_context": "120 m eustatic sea-level drop compressing estuarine nurseries and isolating basin stocks" },
+    { "label": "Epoch 4: Post-LGM Deglaciation", "age_max_ka": 22, "age_min_ka": 8, "period_label": "22-8 ka (Deglacial)", "ecological_context": "Re-inundation of shallow continental shelves and coastal-pelagic secondary contact" },
+    { "label": "Epoch 5: Mid-Holocene Thermal Optimum", "age_max_ka": 8, "age_min_ka": 2, "period_label": "8-2 ka (Holocene)", "ecological_context": "Stabilized modern oceanic gyres and tropical reef-shelf connectivity" },
+    { "label": "Epoch 6: Recent Historic Horizon", "age_max_ka": 2, "age_min_ka": 0, "period_label": "2 ka-Present", "ecological_context": "Contemporary pelagic and benthic elasmobranch effective population trajectories" }
+  ],
+  "supp_s2_cohort_code": "L2",
+  "haplotype_panels": [
+    {
+      "panel_id": "Chondrichthyes GPR139-Like Class A Paralog Expansion Network",
+      "fasta_filename": "cohort_shk42_gpr139_paralogs.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "GPR139",
+      "label_suffix": "",
+      "min_occ": 0.55,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "shk42_hap_gpr139_carch",
+          "group_label": "Carcharhiniformes (Ground Sharks)",
+          "target_n": 20,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "Carcharhiniformes[Organism] AND (\"receptor 139\"[Title] OR gpr139[Gene]) AND 600:5500[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "shk42_hap_gpr139_orecto",
+          "group_label": "Orectolobiformes (Carpet & Whale Sharks)",
+          "target_n": 20,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "Orectolobiformes[Organism] AND (\"receptor 139\"[Title] OR gpr139[Gene]) AND 600:5500[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "shk42_hap_gpr139_lamsqual",
+          "group_label": "Lamni-, Heterodonti-, Hexanchi- & Squaliformes",
+          "target_n": 20,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "(Lamniformes[Organism] OR Heterodontiformes[Organism] OR Squaliformes[Organism] OR Hexanchiformes[Organism]) AND (\"receptor 139\"[Title] OR gpr139[Gene]) AND 600:5500[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "shk42_hap_gpr139_batoidea",
+          "group_label": "Batoidea (Skates, Rays & Sawfishes)",
+          "target_n": 20,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "Batoidea[Organism] AND (\"receptor 139\"[Title] OR gpr139[Gene]) AND 600:5500[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "shk42_hap_gpr139_holoceph",
+          "group_label": "Holocephali (Chimaeras)",
+          "target_n": 10,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "Chimaeriformes[Organism] AND (\"receptor 139\"[Title] OR gpr139[Gene]) AND 600:5500[SLEN] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Gnathostomata GPR142 Sister Class A Receptor Network",
+      "fasta_filename": "cohort_shk42_gpr142_orthologs.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "GPR142",
+      "label_suffix": "",
+      "min_occ": 0.55,
+      "nucleotide_core_mode": true,
+      "max_records": 85,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "shk42_hap_gpr142_carch",
+          "group_label": "Carcharhiniformes (Ground Sharks)",
+          "target_n": 15,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "Carcharhiniformes[Organism] AND (\"receptor 142\"[Title] OR gpr142[Gene]) AND biomol_mrna[PROP] AND 600:5500[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "shk42_hap_gpr142_galeosqual",
+          "group_label": "Orecto-, Lamni- & Squaliformes",
+          "target_n": 15,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "(Orectolobiformes[Organism] OR Lamniformes[Organism] OR Squaliformes[Organism] OR Heterodontiformes[Organism]) AND (\"receptor 142\"[Title] OR gpr142[Gene]) AND biomol_mrna[PROP] AND 600:5500[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "shk42_hap_gpr142_batoidea",
+          "group_label": "Batoidea (Skates & Rays)",
+          "target_n": 20,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "Batoidea[Organism] AND (\"receptor 142\"[Title] OR gpr142[Gene]) AND biomol_mrna[PROP] AND 600:5500[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "shk42_hap_gpr142_holoceph",
+          "group_label": "Holocephali (Chimaeras)",
+          "target_n": 5,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "Chimaeriformes[Organism] AND (\"receptor 142\"[Title] OR gpr142[Gene]) AND biomol_mrna[PROP] AND 600:5500[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "shk42_hap_gpr142_ostei",
+          "group_label": "Osteichthyes Outgroups",
+          "target_n": 30,
+          "min_bp": 600,
+          "max_bp": 5500,
+          "query": "Osteichthyes[Organism] AND (\"receptor 142\"[Title] OR gpr142[Gene]) AND biomol_mrna[PROP] AND 600:5500[SLEN] NOT chromosome[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Infraphylum Gnathostomata Root (Osteichthyes [A] + Chondrichthyes [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Ordovician-Silurian Osteichthyes-Chondrichthyes divergence (~420.0-475.0 Ma; Venkatesh et al. 2014 Nature / Stein et al. 2018)",
+      "target_age_ma": 445.0,
+      "ci_min_ma": 420.0,
+      "ci_max_ma": 475.0,
+      "trophic_guild": "Bony fishes (CNS GPR139/OR/TAAR) vs. cartilaginous fishes (expanded GPR139-like + V2R/OlfC)",
+      "key_enzymes_or_loci": "25-locus nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Divergence of bony-vertebrate Class A OR/TAAR vs. cartilaginous-fish GPR139-like and V2R/OlfC chemosensory modules",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001", "A_T002", "A_T003", "A_T004", "A_T005", "A_T006", "A_T007", "A_T008",
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015",
+        "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034",
+        "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Class Chondrichthyes (Holocephali [B] + Elasmobranchii [C]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Silurian-Devonian Holocephali-Elasmobranchii split (~385.0-445.0 Ma; Maisey 2012 / Venkatesh et al. 2014 / Stein et al. 2018)",
+      "target_age_ma": 415.0,
+      "ci_min_ma": 385.0,
+      "ci_max_ma": 445.0,
+      "trophic_guild": "Bathydemersal durophagous chimaeras vs. predatory/benthic elasmobranchs",
+      "key_enzymes_or_loci": "GPR139 (7VUG) + GPR142 + GNAI1 + GNAO1A + RPB2",
+      "ecosystem_role": "Baseline Class A GPR139-like paralog copy-number asymmetry between Holocephali and Elasmobranchii",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009", "B_T010", "B_T011", "B_T012", "B_T013", "B_T014", "B_T015",
+        "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034",
+        "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Subclass Elasmobranchii (Batoidea [C]-[D] + Selachii [E]-[G])",
+      "sector_code": "[C]-[G]",
+      "fossil_or_biogeo_anchor": "Permian-Triassic crown Elasmobranchii radiation (~255.0-340.0 Ma; Heinicke et al. 2009 / Stein et al. 2018)",
+      "target_age_ma": 295.0,
+      "ci_min_ma": 255.0,
+      "ci_max_ma": 340.0,
+      "trophic_guild": "Dorsoventrally flattened rays/skates vs. fusiform true sharks",
+      "key_enzymes_or_loci": "GPR139 + GPR142 + GNAI1 + CASR + COX1 + CYTB",
+      "ecosystem_role": "Elasmobranchii expansion of annotated GPR139-like 7TM receptors alongside Class C V2R/OlfC repertoires",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034",
+        "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Superorder Batoidea (Rajiformes & Torpediniformes [C] + Rhinopristiformes & Myliobatiformes [D])",
+      "sector_code": "[C]-[D]",
+      "fossil_or_biogeo_anchor": "Early Jurassic crown Batoidea diversification (~175.0-240.0 Ma; Naylor et al. 2012 / Stein et al. 2018)",
+      "target_age_ma": 205.0,
+      "ci_min_ma": 175.0,
+      "ci_max_ma": 240.0,
+      "trophic_guild": "Benthic oviparous skates vs. live-bearing stingrays and planktivorous mantas",
+      "key_enzymes_or_loci": "GPR139 + GPR142 + GNAI1 + RAG1 + ND4",
+      "ecosystem_role": "Batoid retention of 1,600+ annotated GPR139-like protein records across skates, guitarfishes, and rays",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T016", "C_T017", "C_T018", "C_T019", "C_T020", "C_T021", "C_T022", "C_T023", "C_T024",
+        "D_T025", "D_T026", "D_T027", "D_T028", "D_T029", "D_T030", "D_T031", "D_T032", "D_T033", "D_T034"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Superorder Selachii (Squalomorphii [E] + Galeomorphii [F]-[G])",
+      "sector_code": "[E]-[G]",
+      "fossil_or_biogeo_anchor": "Triassic-Jurassic Squalomorphii-Galeomorphii split (~200.0-275.0 Ma; Heinicke et al. 2009 / Stein et al. 2018)",
+      "target_age_ma": 235.0,
+      "ci_min_ma": 200.0,
+      "ci_max_ma": 275.0,
+      "trophic_guild": "Cold-water/bathyal squalomorph sharks vs. warm/pelagic galeomorph sharks",
+      "key_enzymes_or_loci": "GPR139 (7VUG) + GPR142 + GNAI1 + GNAO1A + PLCB1",
+      "ecosystem_role": "Crown shark diversification of dual G_i/G_q-coupled Class A GPR139-like receptor clades",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044",
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Division Squalomorphii (Hexanchiformes + Squaliformes + Pristiophoriformes + Squatiniformes [E])",
+      "sector_code": "[E]",
+      "fossil_or_biogeo_anchor": "Jurassic Squalomorphii crown radiation (~150.0-225.0 Ma; Heinicke et al. 2009 / Stein et al. 2018)",
+      "target_age_ma": 185.0,
+      "ci_min_ma": 150.0,
+      "ci_max_ma": 225.0,
+      "trophic_guild": "Sixgill/dogfish/sawshark/angelshark bathydemersal ambush predators",
+      "key_enzymes_or_loci": "GPR139 + GPR142 + GNAI1 + RPB2 + COX1",
+      "ecosystem_role": "Deep-water squalomorph GPR139-like expansion (1,800+ public records) across aphotic foraging habitats",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T035", "E_T036", "E_T037", "E_T038", "E_T039", "E_T040", "E_T041", "E_T042", "E_T043", "E_T044"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Division Galeomorphii (Heterodontiformes + Orectolobiformes + Lamniformes [F] + Carcharhiniformes [G])",
+      "sector_code": "[F]-[G]",
+      "fossil_or_biogeo_anchor": "Jurassic Galeomorphii radiation (~165.0-230.0 Ma; Stein et al. 2018 / Hara et al. 2018)",
+      "target_age_ma": 195.0,
+      "ci_min_ma": 165.0,
+      "ci_max_ma": 230.0,
+      "trophic_guild": "Benthic horn/carpet sharks, giant planktivores & apex lamnid/carcharhinid predators",
+      "key_enzymes_or_loci": "GPR139 (7VUG) + GPR142 + GNAI1 + CASR + CYTB",
+      "ecosystem_role": "Peak Class A GPR139-like protein annotation density (4,000+ records) across carpet, mackerel, and ground sharks",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "F_T045", "F_T046", "F_T047", "F_T048", "F_T049", "F_T050", "F_T051", "F_T052", "F_T053", "F_T054",
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Order Carcharhiniformes (Catsharks, Houndsharks, Requiem & Hammerhead Sharks [G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Late Jurassic-Cretaceous Carcharhiniformes crown (~115.0-175.0 Ma; Stein et al. 2018 / Sharma et al. 2019)",
+      "target_age_ma": 145.0,
+      "ci_min_ma": 115.0,
+      "ci_max_ma": 175.0,
+      "trophic_guild": "Catshark olfactory model (Scyliorhinus) to wide-cephalofoil Sphyrna and pelagic Carcharhinus",
+      "key_enzymes_or_loci": "GPR139 (7VUG) + GPR142 + GNAI1 + GNAO1A + Mitogenomes",
+      "ecosystem_role": "Co-expression of expanded Class A GPR139-like paralogs and Class C V2R/OlfC lamellar receptors",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T055", "G_T056", "G_T057", "G_T058", "G_T059", "G_T060", "G_T061", "G_T062", "G_T063", "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "G_T055",
+      "p2_tip": "F_T052",
+      "p3_tip": "E_T037",
+      "outgroup_tip": "C_T016",
+      "interpretation": "Selachii deep sorting: Scyliorhinus canicula + Carcharodon carcharias vs. Somniosus microcephalus relative to Amblyraja radiata"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "G_T055",
+      "p2_tip": "G_T063",
+      "p3_tip": "F_T047",
+      "outgroup_tip": "E_T038",
+      "interpretation": "Galeomorphii allele sorting: Scyliorhinus canicula + Sphyrna lewini vs. Rhincodon typus relative to Squalus acanthias"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "C_T016",
+      "p2_tip": "D_T025",
+      "p3_tip": "E_T037",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Elasmobranchii sorting: Amblyraja radiata + Pristis pectinata vs. Somniosus microcephalus relative to Callorhinchus milii"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "F_T050",
+      "p2_tip": "F_T052",
+      "p3_tip": "D_T030",
+      "outgroup_tip": "A_T001",
+      "interpretation": "Chondrichthyes deep sorting: Chiloscyllium plagiosum + Carcharodon carcharias vs. Mobula birostris relative to Danio rerio"
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Chondrichthyes",
+    "GPR139 Expansion",
+    "GPR142 Class A GPCR",
+    "PDB 7VUG",
+    "GNAI1 GNAQ Coupling",
+    "Shark Olfaction",
+    "Elasmobranchii Phylogenomics"
+  ],
+  "genetic_loci_summary": [
+    "RPB2", "EF2", "EIF5B", "RAD51", "MCM7", "HSP90AB1",
+    "RAG1", "RAG2", "GPR139", "GPR142", "GNAI1", "GNAO1A", "PLCB1", "CASR",
+    "COX1", "COX2", "COX3", "CYTB", "ND1", "ND2", "ND4", "ND5", "ATP6", "12S mt-rRNA", "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Zhou, Y., Daver, H., Trapkov, B., Wu, L., Wu, M., Harpsoe, K., et al. (2022). Molecular insights into ligand recognition and G protein coupling of the neuromodulatory orphan receptor GPR139. Cell Research, 32, 210-213. DOI: 10.1038/s41422-021-00591-w",
+      "url": "https://doi.org/10.1038/s41422-021-00591-w"
+    },
+    {
+      "text": "Isberg, V., Andersen, K. B., Bisig, C., Dietz, G. P. H., Brauner-Osborne, H., & Gloriam, D. E. (2014). Computer-aided discovery of aromatic L-alpha-amino acids as agonists of the orphan G protein-coupled receptor GPR139. Journal of Chemical Information and Modeling, 54(6), 1553-1557. DOI: 10.1021/ci500197a",
+      "url": "https://doi.org/10.1021/ci500197a"
+    },
+    {
+      "text": "Nohr, A. C., Jespers, W., Shehata, M. A., Floryan, L., Isberg, V., Andersen, K. B., et al. (2017). The orphan receptor GPR139 is activated by the peptides: Adrenocorticotropic hormone (ACTH), alpha-, and beta-melanocyte stimulating hormone (alpha-MSH, and beta-MSH), and the conserved core motif HFRW. Scientific Reports, 7, 42274. DOI: 10.1038/s41598-017-01049-z",
+      "url": "https://doi.org/10.1038/s41598-017-01049-z"
+    },
+    {
+      "text": "Sharma, K., Syed, A. S., Ferrando, S., Mazan, S., & Korsching, S. I. (2019). The Chemosensory Receptor Repertoire of a True Shark Is Dominated by a Single Olfactory Receptor Family. Genome Biology and Evolution, 11(2), 398-405. DOI: 10.1093/gbe/evz002",
+      "url": "https://doi.org/10.1093/gbe/evz002"
+    },
+    {
+      "text": "Venkatesh, B., Lee, A. P., Ravi, V., et al. (2014). Elephant shark genome provides unique insights into gnathostome evolution. Nature, 505(7482), 174-179. DOI: 10.1038/nature12826",
+      "url": "https://doi.org/10.1038/nature12826"
+    },
+    {
+      "text": "Hara, Y., Yamaguchi, K., Onimaru, K., et al. (2018). Shark genomes provide insights into elasmobranch evolution and the origin of vertebrates. Nature Ecology & Evolution, 2(11), 1761-1771. DOI: 10.1038/s41559-018-0673-5",
+      "url": "https://doi.org/10.1038/s41559-018-0673-5"
+    },
+    {
+      "text": "Stein, R. W., Mull, C. G., Kuhn, T. S., et al. (2018). Global priorities for conserving the evolutionary history of sharks, rays and chimaeras. Nature Ecology & Evolution, 2(2), 288-298. DOI: 10.1038/s41559-017-0448-4",
+      "url": "https://doi.org/10.1038/s41559-017-0448-4"
+    },
+    {
+      "text": "Marra, N. J., Stanhope, M. J., Jue, N. K., et al. (2019). White shark genome reveals ancient elasmobranch adaptations associated with wound healing and the maintenance of genome stability. Proceedings of the National Academy of Sciences, 116(10), 4446-4455. DOI: 10.1073/pnas.1819778116",
+      "url": "https://doi.org/10.1073/pnas.1819778116"
+    },
+    {
+      "text": "White, B. P. (2026). Chondrichthyes V2R/OlfC Olfactory Receptor Expansion, Class C GPCR (PDB 5K5S) L-Amino-Acid Threading, and Elasmobranch Sensory Phylogenomics. CRV Science Labs Preprint PREPRINT-40 / Zenodo. DOI: 10.5281/zenodo.25403711",
+      "url": "https://doi.org/10.5281/zenodo.25403711"
+    },
+    {
+      "text": "Geng, Y., Mosyak, L., Kurinov, I., et al. (2016). Structural mechanism of ligand activation in human calcium-sensing receptor. eLife, 5, e13662. DOI: 10.7554/eLife.13662",
+      "url": "https://doi.org/10.7554/eLife.13662"
+    },
+    {
+      "text": "Bellono, N. W., Leitch, D. B., & Julius, D. (2017). Molecular basis of ancestral vertebrate electroreception. Nature, 543(7645), 391-396. DOI: 10.1038/nature21401",
+      "url": "https://doi.org/10.1038/nature21401"
+    },
+    {
+      "text": "Bellono, N. W., Leitch, D. B., & Julius, D. (2018). Molecular tuning of electroreception in sharks and skates. Nature, 558(7708), 122-126. DOI: 10.1038/s41586-018-0160-9",
+      "url": "https://doi.org/10.1038/s41586-018-0160-9"
+    },
+    {
+      "text": "Naylor, G. J. P., Caira, J. N., Jensen, K., Rosana, K. A. M., Straube, N., & Lakner, C. (2012). Elasmobranch Phylogeny: A Mitochondrial Estimate Based on 595 Species. Biology of Sharks and Their Relatives, CRC Press, 31-56. DOI: 10.1201/b11867-9",
+      "url": "https://doi.org/10.1201/b11867-9"
+    },
+    {
+      "text": "Maisey, J. G. (2012). What is an 'elasmobranch'? The impact of palaeontology in understanding elasmobranch phylogeny and evolution. Journal of Fish Biology, 80(5), 918-951. DOI: 10.1111/j.1095-8649.2012.03245.x",
+      "url": "https://doi.org/10.1111/j.1095-8649.2012.03245.x"
+    },
+    {
+      "text": "Mirarab, S., et al. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian Coalescent Inference of Past Population Dynamics from Molecular Sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic Analysis by Maximum Likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [360.0, 145.0, 175.0, 160.0, 185.0, 195.0, 145.0],
+    "backbone_node_ages": [145.0, 195.0, 235.0, 205.0, 295.0, 445.0],
+    "fig1_max_ma": 480,
+    "fig1_eras": [
+      ["Ordovician-Devonian", 480.0, 358.9, "#f1f5f9"],
+      ["Carb-Permian", 358.9, 251.9, "#f8fafc"],
+      ["Triassic-Jurassic", 251.9, 145.0, "#f1f5f9"],
+      ["Cretaceous", 145.0, 66.0, "#f8fafc"],
+      ["Cenozoic", 66.0, 0, "#f1f5f9"]
+    ],
+    "fig1_ticks": [480, 420, 360, 300, 252, 201, 145, 66, 0],
+    "fig1_node_y_slots": [4.5, 11.5, 19.5, 29.0, 39.0, 49.0, 58.0, 61.5],
+    "fig1_clade_cards": [
+      ["[A]", 0, 7, "Osteichthyes (n=8)", "Danio, Lepisosteus, Polypterus, Latimeria, Salmo", "Bony Fish CNS GPR139/OR Outgroups"],
+      ["[B]", 8, 14, "Holocephali (n=7)", "Callorhinchus, Chimaera, Hydrolagus, Harriotta", "Chimaeras (Baseline GPR139-Like)"],
+      ["[C]", 15, 23, "Rajiformes & Torpedo (n=9)", "Amblyraja, Leucoraja, Raja, Bathyraja, Narcine", "Skates & Electric Rays (GPR139-Like)"],
+      ["[D]", 24, 33, "Rhinopristi & Myliobati (n=10)", "Pristis, Rhynchobatus, Hypanus, Mobula, Aetobatus", "Sawfishes, Guitarfishes & Stingrays"],
+      ["[E]", 34, 43, "Squalomorphii (n=10)", "Heptranchias, Somniosus, Squalus, Pristiophorus, Squatina", "Bathyal/Boreal Sixgill, Dogfish & Angel Sharks"],
+      ["[F]", 44, 53, "Galeomorphii I (n=10)", "Heterodontus, Rhincodon, Chiloscyllium, Carcharodon, Isurus", "Horn, Carpet, Whale & Mackerel Sharks"],
+      ["[G]", 54, 63, "Carcharhiniformes (n=10)", "Scyliorhinus, Mustelus, Galeocerdo, Carcharhinus, Sphyrna", "Ground & Hammerhead GPR139-Like Expansion"]
+    ],
+    "fig1_web_svg": "shark-gpr139-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Chondrichthyes and Class A GPR139/GPR142 Lineages (Nodes I-VIII)",
+    "fig1_caption": "Strictly bifurcating relaxed-clock chronogram (TimeTreeLSD2) inferred under edge-linked partitioned RY3 phylogenomics across Osteichthyes Outgroups ([A]), Holocephali ([B]), Batoidea ([C]-[D]), Squalomorphii ([E]), and Galeomorphii ([F]-[G]), displaying two-sided 95% HPD credible intervals on all internal nodes.",
+    "fig2_sec_ranges": [
+      ["[A]", 0, 7, "Osteichthyes (n=8)", ""],
+      ["[B]", 8, 14, "Holocephali (n=7)", "6,2,2,2"],
+      ["[C]", 15, 23, "Rajiformes/Torpedo (n=9)", "8,3,2,3"],
+      ["[D]", 24, 33, "Myliobati/Sawfish (n=10)", "9,3,2,3"],
+      ["[E]", 34, 43, "Squalomorphii (n=10)", "9,3,2,3"],
+      ["[F]", 44, 53, "Galeomorphii I (n=10)", "9,3,2,3"],
+      ["[G]", 54, 63, "Carcharhiniformes (n=10)", "9,3,2,3"]
+    ],
+    "fig2_web_svg": "shark-gpr139-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Chondrichthyes Across Completeness-Gated Lineages",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Gnathostomata OTUs contrasting Osteichthyes ([A]), Holocephali ([B]), Batoidea ([C]-[D]), Squalomorphii ([E]), and Galeomorphii ([F]-[G]).",
+    "fig3_sec_tip_anchors": [
+      ["Node I", "A:T001", 0],
+      ["Node II", "B:T009", 1],
+      ["Node III", "C:T016", 2],
+      ["Node IV", "C:T016", 3],
+      ["Node V", "E:T038", 4],
+      ["Node VI", "E:T035", 5],
+      ["Node VII", "F:T045", 6],
+      ["Node VIII", "G:T055", 7]
+    ],
+    "fig3_abba_arc_tips": ["G_T055", "E_T037"],
+    "fig3_web_svg": "shark-gpr139-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Taxon Quartet Multispecies Coalescent Species Tree Uniting Holocephali, Batoidea, and Selachii",
+    "fig3_caption": "Complete 64-taxon bifurcating multi-locus ASTRAL-equivalent quartet coalescent species tree resolving Holocephali, Batoidea, Squalomorphii, and Galeomorphii alongside Osteichthyes outgroups with four-taxon Patterson's D contrasts.",
+    "fig4a_web_svg": "shark-gpr139-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Pelagic & Coastal Shark COX1 Coalescent Skylines (R1-R6)",
+    "fig4a_caption": "Six single-species shark mitochondrial COX1 coalescent skylines (25,000 MCMC generations) spanning Carcharhinus leucas (R1), Sphyrna lewini (R2), Rhincodon typus (R3), Prionace glauca (R4), Isurus oxyrinchus (R5), and Galeocerdo cuvier (R6).",
+    "fig4b_web_svg": "shark-gpr139-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Squalomorph, Catshark, Batoidea, Chimaera & Nuclear 18S rDNA Demographic Contrasts (L1-L6)",
+    "fig4b_caption": "Six single-species skylines contrasting Squalus acanthias (L1), Danio rerio diploid nuclear 18S rDNA control (L2), Scyliorhinus canicula (L3), Dasyatis pastinaca (L4), Raja clavata (L5), and Chimaera monstrosa (L6).",
+    "fig5_short_fam_titles": [
+      "Class A GPR139 (7VUG)",
+      "Sister GPCR GPR142",
+      "Transducer GNAI1",
+      "Partner GNAQ"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: GPR139 (7VUG)",
+      "FAM-02: GPR142",
+      "FAM-03: GNAI1",
+      "FAM-04: GNAQ"
+    ],
+    "fig5_panel_d_header": "Panel D | Class A GPCR GPR139 (PDB 7VUG) 7TM Pocket & Arg244 Anchor",
+    "fig5_panel_d_upper_subtitle": "Upper: Class A GPCR 7TM Orthosteric Cavity Threaded onto PDB 7VUG Chain R",
+    "fig5_web_svg": "shark-gpr139-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Chondrichthyes Class A GPCR Motif Alignments, 61-State Codon Selection & PDB 7VUG Structural Threading",
+    "fig5_caption": "Translated Vertebrate Code-1 amino-acid motif alignments across four Class A GPCR pathway families (GPR139, GPR142, GNAI1, GNAQ), Goldman-Yang dN/dS estimates, 32-chain RuNIE sweeps, and 3D Class A GPCR 7TM pocket geometry threaded onto cryo-EM PDB 7VUG Chain R bound to agonist 7ZQ R 401.",
+    "fig6_web_svg": "shark-gpr139-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B (12 conspecific shark, ray, chimaera, and outgroup skylines).",
+    "fig6_clade_label": "Chondrichthyes & Selachii",
+    "fig6_p450_label": "GPR139 (7VUG) / GPR142 / GNAI1 / GNAQ",
+    "fig6_its_label": "Danio rerio 18S rDNA",
+    "supp_s1_fasta_name": "supp_s1_gpr139_cds.fasta",
+    "supp_s1_title": "FAM-01 Class A GPCR Aromatic Amino-Acid Receptor (GPR139) Coding Alignment (Code 1)",
+    "supp_s1_source": "VAL-SET-081-SHARK-GPR139-OLFACTION (FAM-01 GPR139)",
+    "supp_s1_stem": "shark-gpr139-supp-s1-gpr139-alignview",
+    "supp_s2_title": "Cohort L2 Danio rerio Single-Subunit 18S rDNA Structural Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-081-SHARK-GPR139-OLFACTION (Cohort L2 18S rDNA)",
+    "supp_s2_stem": "shark-gpr139-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Chondrichthyes & Outgroup Mitochondrial COX1 (Vertebrate Code 2 RY3) Alignment",
+    "supp_s3_source": "VAL-SET-081-SHARK-GPR139-OLFACTION (Mitochondrial COX1 Code 2)",
+    "supp_s3_stem": "shark-gpr139-supp-s3-cox1-ry3-alignview"
+  },
+  "manuscript_prose": {
+    "section1_title": "Class A GPR139-Like Paralog Expansion Across Cartilaginous Fishes",
+    "section1_paragraphs": [
+      "Cartilaginous fishes (Chondrichthyes) achieve nanomolar sensitivity to dissolved amino acids despite retaining few canonical vertebrate odorant receptors (OR) or trace amine-associated receptors (TAAR) [8, 9, 10]. Whereas our companion study (PREPRINT-40) characterized the established Class C Venus-flytrap V2R/OlfC pathway (CaSR, GPRC6A, and GNAO1A) [13], recent public protein annotations and transcriptomic hypotheses highlight a distinct Class A rhodopsin-like GPR139-like family expanded across chimaeras, skates, rays, and sharks.",
+      "Testing how canonical GPR139, its closest vertebrate sister GPR142, and their dual G-alpha-i1 / G-alpha-q signaling partners (GNAI1 and GNAQ) evolve alongside Class C V2R/OlfC pathways across 470-million-year gnathostome divergences requires partitioned nuclear and mitochondrial phylogenomics coupled with cryo-EM structural threading [1, 2, 3, 4, 5].",
+      "Here we assemble public NCBI RefSeq, GenBank, chromosome-extracted CDS, and RCSB PDB records spanning 64 Chondrichthyes and Osteichthyes taxa into a 25-locus supermatrix (14 nuclear coding exons and 11 COX1-phased mitochondrial loci), integrating codon selection models, cryo-EM PDB 7VUG Chain R threading [5], twelve conspecific skylines, and GPR139-like versus GPR142 allelic networks [6, 7, 13]."
+    ],
+    "section1_p1": "Fourteen conserved and Class A GPCR nuclear exons paired with eleven COX1-phased mitochondrial loci evaluate Chondrichthyes phylogeny alongside GPR139, GPR142, GNAI1, and GNAQ selection.",
+    "section1_p2": "Partitioned RY3 likelihood, 64-taxon quartet coalescent inference, twelve conspecific skylines, and GPR139-like and GPR142 allelic networks evaluate Class A sensory diversification.",
+    "section2_title": "Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
+    "section2_paragraphs": [
+      "Placeholder prose synchronized immediately after empirical bio-suite-supervisor run.",
+      "Autocorrelated relaxed-clock calibration dates Nodes I through VIII with two-sided 95% HPD bounds."
+    ],
+    "section3_title": "Sixty-Four-Taxon Quartet Multispecies Coalescent and Elasmobranch Congruence",
+    "section3_paragraphs": [
+      "Placeholder quartet MSC prose synchronized after empirical run.",
+      "Placeholder ABBA-BABA prose synchronized after empirical run."
+    ],
+    "section4_title": "Goldman-Yang Codon Selection on Class A GPR139 (PDB 7VUG), GPR142, GNAI1, and GNAQ",
+    "section4_body": "Translated Vertebrate Nuclear Code-1 alignments quantify purifying constraint across Class A aromatic amino-acid receptors GPR139 and GPR142 and transducers GNAI1 and GNAQ.",
+    "section4_paragraphs": [
+      "Placeholder codon selection prose synchronized after empirical run.",
+      "Placeholder PDB 7VUG structural threading prose synchronized after empirical run."
+    ],
+    "section5_title": "Conspecific Elasmobranch Skylines and GPR139-Like and GPR142 Haplotype Networks",
+    "section5_paragraphs": [
+      "Placeholder skyline prose synchronized after empirical run.",
+      "Placeholder Figure 7A/7B network prose synchronized after empirical run."
+    ],
+    "section6_intro": "Sequence-hygiene telemetry, fossil-calibrated divergence dates, partitioned BIC model budgets, 32-chain RuNIE comparisons, Goldman-Yang codon parameters, twelve single-species coalescent skylines, and GPR139-like and GPR142 haplotype network statistics are compiled in Tables 1 through 4C.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Class A GPR139/GPR142 Pocket Evolution.** Placeholder synchronized after empirical run.",
+      "**Dual G_i/G_q Coupling vs. Class C V2R/OlfC Architecture.** Placeholder synchronized after empirical run.",
+      "**Holocephali vs. Elasmobranchii Copy-Number Ecology.** Placeholder synchronized after empirical run.",
+      "**Study Limitations.** All inferences presented here reflect statistical correlations derived in silico from curated public NCBI and RCSB PDB records rather than functional ligand-binding assays or de novo olfactory rosette transcriptomics."
+    ],
+    "abstract_context": "Evaluating Chondrichthyes Class A GPR139/GPR142 paralog expansion, cryo-EM PDB 7VUG pocket threading, and dual G_i/G_q signaling alongside PREPRINT-40.",
+    "executive_summary_lead": "analyzes public RefSeq, GenBank, and RCSB PDB 7VUG records across 25 nuclear and COX1-phased mitochondrial loci, twelve conspecific skylines, and GPR139-like and GPR142 networks evaluating Class A GPCR evolution across cartilaginous fishes",
+    "latex_intro": "Partitioned 25-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 Chondrichthyes and outgroup taxa evaluating Class A GPR139/GPR142 paralog expansion, cryo-EM PDB 7VUG threading, and GNAI1/GNAQ coupling.",
+    "seed_base": 20261242,
+    "abstract_override": "Companion phylogenomic evaluation of Class A GPR139/GPR142 receptors across 64 Chondrichthyes and Osteichthyes taxa; exact metrics synchronized upon completion of the empirical bio-suite-supervisor run."
+  }
+}

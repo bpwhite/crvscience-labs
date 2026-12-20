@@ -228,6 +228,26 @@ const PDB_PANEL_PROFILES: &[PdbPanelProfile] = &[
         het_unit: "DTP/MG",
     },
     PdbPanelProfile {
+        code_token: "7VUG",
+        upper_corners: [
+            "● TM1–TM4 Bundle & DRYIAV Switch",
+            "● ECL2 Aromatic Lid (Trp166 / Trp170)",
+            "● TM6–TM7 Pocket (Arg244 / Asn271)",
+            "● Orthosteric Agonist (7ZQ R 401)",
+        ],
+        lower_header: "Lower: Active-Site Agonist (7ZQ R 401, 22 Atoms) & Arg244–NH2 Salt Bridge (2.22 Å)",
+        pocket_banner: "GPR139 7TM Pocket: Arg244 / Asn271 / Trp170 / Ser267 & DRYIAV Switch",
+        metal_anchor_atom_lbl: "Anc",
+        non_metal_anchor_atom_lbl: "NH2",
+        non_metal_anchor_colors: ("#2563eb", "#1e3a8a"),
+        bond_prefix: "Arg244",
+        bond_suffix: "NH2–7ZQ",
+        footer_bond_prefix: "Arg244 NH2–7ZQ",
+        lower_legend: "● Agonist C/Cl (7ZQ R 401)  ● Polar O/N  ● Arg244 NH2 Anchor  ● 7TM Aromatic Pocket",
+        default_tpl_name: "7VUG Chain R",
+        het_unit: "7ZQ",
+    },
+    PdbPanelProfile {
         code_token: "1BYU",
         upper_corners: [
             "● P-Loop / Switch I (Thr24 Mg²⁺)",
@@ -1659,6 +1679,23 @@ pub(crate) fn resolve_supp_s1_profile(
                 "Conserved Asp75/Asp77/Asp148 catalytic triad & Mg2+ A 401/402 donor pocket (4IG8 2.70 A)"
                     .to_string(),
             status_window_suffix: "OAS1 Catalytic Triad Window".to_string(),
+        };
+    }
+    if has_tok("GPR139") || has_tok("7VUG") {
+        return SuppS1Profile {
+            motifs: &[
+                "DRYIAV", "WWPNIW", "TLWAPR", "NTAINFF", "ADILV", "DRYIA", "WAPRII", "AINFFL",
+            ],
+            strip_heme_motifs: true,
+            strip_gxgxxg_motifs: true,
+            strip_his_motifs: false,
+            feature_id: "GPR139-7TM-POCKET".to_string(),
+            feature_label: "Class A GPCR GPR139 7TM Orthosteric Pocket & DRYIAV Switch (PDB 7VUG)"
+                .to_string(),
+            feature_description:
+                "Conserved TM3 DRYIAV, ECL2 Trp166/Trp170 lid, TM6 Arg244 & TM7 Asn271 pocket (7VUG 3.20 A)"
+                    .to_string(),
+            status_window_suffix: "GPR139 7TM Pocket Window".to_string(),
         };
     }
     if (has_tok("RAN") && has_tok("GTPASE"))

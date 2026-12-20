@@ -39,6 +39,7 @@ pub mod kabsch_tm_calibration;
 pub mod kaiabc_allostery_calibration;
 pub mod kmer_complexity_calibration;
 pub mod mafft_native;
+pub mod manuscript_audit_util;
 pub mod mcmc_skyline;
 pub mod mito_tier_synthesis;
 pub mod mk_morpho_calibration;

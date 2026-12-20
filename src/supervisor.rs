@@ -3618,7 +3618,47 @@ OPTIONS:
     );
 }
 
-pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result<(), String> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SupervisorEarlyExit {
+    Help,
+    Version,
+}
+
+#[derive(Debug, Clone)]
+struct ParsedSupervisorCli {
+    early_exit: Option<SupervisorEarlyExit>,
+    subcmd: String,
+    spec: SupervisorRunSpec,
+    runs_root: PathBuf,
+    launch_gui: bool,
+    redate_timetree: bool,
+    rebootstrap_genesite: bool,
+    nuclear_clock_branches: bool,
+    reskyline_cohorts: bool,
+    refam_orthologs: bool,
+    strict_audit: bool,
+    json_output: bool,
+    audit_all_studies: bool,
+    audit_all_runs: bool,
+    studies_dir_override: Option<PathBuf>,
+    has_explicit_run_id: bool,
+    has_explicit_runs_dir: bool,
+    has_explicit_bootstrap: bool,
+    gui_snapshot_png: Option<PathBuf>,
+}
+
+/// Extracts a 1-based inclusive `[start_col_1based..=end_col_1based]` ASCII column slice from a raw
+/// FASTA byte vector without UTF-8 char-boundary panics, mapping any non-ASCII byte to `'-'`.
+fn slice_ascii_columns(raw_bytes: &[u8], start_col_1based: usize, end_col_1based: usize) -> String {
+    let s0 = start_col_1based.saturating_sub(1).min(raw_bytes.len());
+    let e0 = end_col_1based.min(raw_bytes.len()).max(s0);
+    raw_bytes[s0..e0]
+        .iter()
+        .map(|&b| if b.is_ascii() { b as char } else { '-' })
+        .collect()
+}
+
+fn parse_supervisor_cli_args(args: &[String]) -> Result<ParsedSupervisorCli, String> {
     let mut spec = SupervisorRunSpec::default();
     let mut runs_root = PathBuf::from("runs");
     let mut launch_gui = false;
@@ -3635,13 +3675,19 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
     let mut has_explicit_run_id = false;
     let mut has_explicit_runs_dir = false;
     let mut has_explicit_bootstrap = false;
+    let mut has_explicit_design = false;
+    let mut has_explicit_haplotype_toggle = false;
+    let mut has_explicit_generations = false;
     let mut gui_snapshot_png: Option<PathBuf> = None;
     let mut subcmd = "run".to_string();
 
     let mut i = 1;
     while i < args.len() {
         let raw_arg = args[i].as_str();
-        let (flag, inline_val) = if raw_arg.starts_with("--") {
+        let (flag, inline_val) = if raw_arg.starts_with("--")
+            || raw_arg.starts_with("-g=")
+            || raw_arg.starts_with("-b=")
+        {
             if let Some(eq) = raw_arg.find('=') {
                 (&raw_arg[..eq], Some(&raw_arg[eq + 1..]))
             } else {
@@ -3658,7 +3704,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                 return Ok(v.to_string());
             }
             if let Some(v) = args.get(*idx + 1) {
-                if v.starts_with("--") {
+                if v.starts_with("--") || matches!(v.as_str(), "-h" | "-V" | "-g" | "-b") {
                     return Err(format!("Flag '{}' requires a value (got '{}').", flag_name, v));
                 }
                 *idx += 1;
@@ -3669,12 +3715,50 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
         };
         match flag {
             "-h" | "--help" => {
-                print_supervisor_help();
-                return Ok(());
+                return Ok(ParsedSupervisorCli {
+                    early_exit: Some(SupervisorEarlyExit::Help),
+                    subcmd,
+                    spec,
+                    runs_root,
+                    launch_gui,
+                    redate_timetree,
+                    rebootstrap_genesite,
+                    nuclear_clock_branches,
+                    reskyline_cohorts,
+                    refam_orthologs,
+                    strict_audit,
+                    json_output,
+                    audit_all_studies,
+                    audit_all_runs,
+                    studies_dir_override,
+                    has_explicit_run_id,
+                    has_explicit_runs_dir,
+                    has_explicit_bootstrap,
+                    gui_snapshot_png,
+                });
             }
             "-V" | "--version" => {
-                println!("bio-suite-supervisor {}", env!("CARGO_PKG_VERSION"));
-                return Ok(());
+                return Ok(ParsedSupervisorCli {
+                    early_exit: Some(SupervisorEarlyExit::Version),
+                    subcmd,
+                    spec,
+                    runs_root,
+                    launch_gui,
+                    redate_timetree,
+                    rebootstrap_genesite,
+                    nuclear_clock_branches,
+                    reskyline_cohorts,
+                    refam_orthologs,
+                    strict_audit,
+                    json_output,
+                    audit_all_studies,
+                    audit_all_runs,
+                    studies_dir_override,
+                    has_explicit_run_id,
+                    has_explicit_runs_dir,
+                    has_explicit_bootstrap,
+                    gui_snapshot_png,
+                });
             }
             "supervisor" | "bio-suite-supervisor" => {}
             "run" | "list" | "inspect" | "figures" | "gui" | "suite-gui" | "supermatrix-viz"
@@ -3745,12 +3829,16 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                 if !has_explicit_run_id && spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
                     spec.run_id = cfg.run_id.clone();
                 }
-                spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                if !has_explicit_design {
+                    spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                }
                 if !has_explicit_bootstrap {
                     spec.bootstrap_replicates = 500;
                 }
-                spec.enable_haplotype_clusters = true;
-                if spec.mcmc_generations == 10_000 {
+                if !has_explicit_haplotype_toggle {
+                    spec.enable_haplotype_clusters = true;
+                }
+                if !has_explicit_generations && spec.mcmc_generations == 10_000 {
                     spec.mcmc_generations = 25_000;
                 }
             }
@@ -3759,98 +3847,63 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                 spec.preset_name = Some(v.clone());
                 let v_low = v.to_ascii_lowercase();
                 let mut matched_legacy = false;
-                if !has_explicit_run_id && spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
-                    if v_low.contains("coleoptera") || v_low.contains("18") {
-                        spec.run_id = "runie-3way-coleoptera-function-18".to_string();
-                        matched_legacy = true;
-                    } else if v_low.contains("rhinoloph") || v_low.contains("21") {
-                        spec.run_id = "runie-3way-rhinolophus-asia-21".to_string();
-                        matched_legacy = true;
-                    } else if is_basal_metazoa_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-3way-basal-metazoa-timetree-05".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if crate::supervisor_acanthochitonidae::is_acanthochitonidae_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-acanthochitonidae-28".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        spec.bootstrap_replicates = 500;
-                        spec.enable_haplotype_clusters = true;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if crate::supervisor_gram_positive::is_gram_positive_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-gram-positive-31".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        spec.bootstrap_replicates = 500;
-                        spec.enable_haplotype_clusters = true;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if crate::supervisor_us_ag_pests::is_us_ag_pests_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-us-ag-pests-30".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        spec.bootstrap_replicates = 500;
-                        spec.enable_haplotype_clusters = true;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if crate::supervisor_china_aus_pests::is_china_aus_pests_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-china-australia-pests-29".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        spec.bootstrap_replicates = 500;
-                        spec.enable_haplotype_clusters = true;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if is_nematoda_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-nematoda-pests-27".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        spec.bootstrap_replicates = 500;
-                        spec.enable_haplotype_clusters = true;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if is_isoptera_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-isoptera-global-26".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        spec.bootstrap_replicates = 500;
-                        spec.enable_haplotype_clusters = true;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if is_nudibranchs_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-nudibranch-global-25".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        spec.bootstrap_replicates = 500;
-                        spec.enable_haplotype_clusters = true;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if is_snails_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-invasive-snails-au-nz-24".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
-                    } else if is_bemisia_study_target(Some(v.as_str()), "") {
-                        spec.run_id = "runie-native-bemisia-whiteflies-23".to_string();
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        if spec.mcmc_generations == 10_000 {
-                            spec.mcmc_generations = 25_000;
-                        }
-                        matched_legacy = true;
+                let mut legacy_defaults = |run_id: &str, native_only: bool, hap: bool| {
+                    if !has_explicit_run_id
+                        && spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos"
+                    {
+                        spec.run_id = run_id.to_string();
                     }
+                    if native_only && !has_explicit_design {
+                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                    }
+                    if hap {
+                        if !has_explicit_bootstrap {
+                            spec.bootstrap_replicates = 500;
+                        }
+                        if !has_explicit_haplotype_toggle {
+                            spec.enable_haplotype_clusters = true;
+                        }
+                    }
+                    if native_only && !has_explicit_generations && spec.mcmc_generations == 10_000 {
+                        spec.mcmc_generations = 25_000;
+                    }
+                };
+                if v_low.contains("coleoptera") || v_low.contains("18") {
+                    legacy_defaults("runie-3way-coleoptera-function-18", false, false);
+                    matched_legacy = true;
+                } else if v_low.contains("rhinoloph") || v_low.contains("21") {
+                    legacy_defaults("runie-3way-rhinolophus-asia-21", false, false);
+                    matched_legacy = true;
+                } else if is_basal_metazoa_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-3way-basal-metazoa-timetree-05", true, false);
+                    matched_legacy = true;
+                } else if crate::supervisor_acanthochitonidae::is_acanthochitonidae_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-acanthochitonidae-28", true, true);
+                    matched_legacy = true;
+                } else if crate::supervisor_gram_positive::is_gram_positive_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-gram-positive-31", true, true);
+                    matched_legacy = true;
+                } else if crate::supervisor_us_ag_pests::is_us_ag_pests_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-us-ag-pests-30", true, true);
+                    matched_legacy = true;
+                } else if crate::supervisor_china_aus_pests::is_china_aus_pests_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-china-australia-pests-29", true, true);
+                    matched_legacy = true;
+                } else if is_nematoda_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-nematoda-pests-27", true, true);
+                    matched_legacy = true;
+                } else if is_isoptera_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-isoptera-global-26", true, true);
+                    matched_legacy = true;
+                } else if is_nudibranchs_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-nudibranch-global-25", true, true);
+                    matched_legacy = true;
+                } else if is_snails_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-invasive-snails-au-nz-24", true, false);
+                    matched_legacy = true;
+                } else if is_bemisia_study_target(Some(v.as_str()), "") {
+                    legacy_defaults("runie-native-bemisia-whiteflies-23", true, false);
+                    matched_legacy = true;
                 }
                 if !matched_legacy && spec.study_config_path.is_none() {
                     let v_us = v.replace('-', "_");
@@ -3868,10 +3921,16 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         if !has_explicit_run_id && spec.run_id == "runie-3way-multifactorial-anopheles-mosquitos" {
                             spec.run_id = cfg.run_id;
                         }
-                        spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
-                        spec.bootstrap_replicates = 500;
-                        spec.enable_haplotype_clusters = true;
-                        if spec.mcmc_generations == 10_000 {
+                        if !has_explicit_design {
+                            spec.model_design = ModelDesignMode::BioSuiteNativeOnly;
+                        }
+                        if !has_explicit_bootstrap {
+                            spec.bootstrap_replicates = 500;
+                        }
+                        if !has_explicit_haplotype_toggle {
+                            spec.enable_haplotype_clusters = true;
+                        }
+                        if !has_explicit_generations && spec.mcmc_generations == 10_000 {
                             spec.mcmc_generations = 25_000;
                         }
                     }
@@ -3880,6 +3939,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             "--design" | "--mode" | "--model-design" => {
                 let v = next_val(flag, inline_val, &mut i)?;
                 spec.model_design = ModelDesignMode::parse_cli_str(&v)?;
+                has_explicit_design = true;
             }
             "--accessions" => {
                 let v = next_val(flag, inline_val, &mut i)?;
@@ -3914,6 +3974,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                     return Err(format!("Flag '{}' requires a positive integer (> 0).", flag));
                 }
                 spec.mcmc_generations = parsed;
+                has_explicit_generations = true;
             }
             "--bootstrap" | "-b" => {
                 let v = next_val(flag, inline_val, &mut i)?;
@@ -3934,6 +3995,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
             }
             "--no-haplotype-clusters" => {
                 spec.enable_haplotype_clusters = false;
+                has_explicit_haplotype_toggle = true;
             }
             "--no-figures" => {
                 spec.generate_figures_and_preprint = false;
@@ -3947,6 +4009,64 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
         }
         i += 1;
     }
+
+    Ok(ParsedSupervisorCli {
+        early_exit: None,
+        subcmd,
+        spec,
+        runs_root,
+        launch_gui,
+        redate_timetree,
+        rebootstrap_genesite,
+        nuclear_clock_branches,
+        reskyline_cohorts,
+        refam_orthologs,
+        strict_audit,
+        json_output,
+        audit_all_studies,
+        audit_all_runs,
+        studies_dir_override,
+        has_explicit_run_id,
+        has_explicit_runs_dir,
+        has_explicit_bootstrap,
+        gui_snapshot_png,
+    })
+}
+
+pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result<(), String> {
+    let parsed = parse_supervisor_cli_args(args)?;
+    match parsed.early_exit {
+        Some(SupervisorEarlyExit::Help) => {
+            print_supervisor_help();
+            return Ok(());
+        }
+        Some(SupervisorEarlyExit::Version) => {
+            println!("bio-suite-supervisor {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        None => {}
+    }
+    let ParsedSupervisorCli {
+        early_exit: _,
+        subcmd,
+        spec,
+        runs_root,
+        launch_gui,
+        mut redate_timetree,
+        rebootstrap_genesite,
+        nuclear_clock_branches,
+        reskyline_cohorts,
+        refam_orthologs,
+        strict_audit,
+        json_output,
+        audit_all_studies,
+        audit_all_runs,
+        studies_dir_override,
+        has_explicit_run_id,
+        has_explicit_runs_dir,
+        has_explicit_bootstrap,
+        gui_snapshot_png,
+    } = parsed;
 
     if (rebootstrap_genesite || nuclear_clock_branches) && !redate_timetree {
         redate_timetree = true;
@@ -4789,48 +4909,74 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                             })
                             .map(|(_, s)| s.tip_code.replace(':', "_"))
                             .collect();
-                        let ry3_strings: Vec<String> =
-                            if (rebootstrap || nuclear_clock)
-                                && !sm_map.is_empty()
-                                && !part_res.per_locus_models.is_empty()
-                            {
-                                let part_inputs: Vec<crate::partitioned_modeltest::PartitionLocusInput> =
-                                    part_res
-                                        .per_locus_models
-                                        .iter()
-                                        .map(|lm| crate::partitioned_modeltest::PartitionLocusInput {
-                                            locus_name: lm.locus_name.clone(),
-                                            locus_class: lm.locus_class.clone(),
-                                            protein_coding: lm.alphabet_mode.contains("RY3"),
-                                            is_nuclear: crate::partitioned_modeltest::is_nuclear_partition_summary(lm),
-                                            start_col_1based: lm.start_col_1based,
-                                            end_col_1based: lm.end_col_1based,
-                                        })
-                                        .collect();
-                                let tot_cols = rep.supermatrix_aligned_cols;
-                                let mut out_ry3 = Vec::with_capacity(phy_labels.len());
-                                for lbl in &phy_labels {
-                                    let raw_s = sm_map
-                                        .get(lbl)
-                                        .map(|v| String::from_utf8_lossy(v).into_owned())
-                                        .unwrap_or_else(|| "-".repeat(tot_cols));
-                                    let mut built = String::with_capacity(tot_cols);
-                                    for pi in &part_inputs {
-                                        let s0 = pi.start_col_1based.saturating_sub(1).min(raw_s.len());
-                                        let e0 = pi.end_col_1based.min(raw_s.len()).max(s0);
-                                        let slice = &raw_s[s0..e0];
-                                        if pi.protein_coding {
-                                            built.push_str(&crate::supervisor_study::recode_ry3(slice));
-                                        } else {
-                                            built.push_str(slice);
-                                        }
-                                    }
-                                    out_ry3.push(built);
-                                }
-                                out_ry3
+                        let ry3_strings: Vec<String> = if rebootstrap || nuclear_clock {
+                            let mode_label = if rebootstrap && nuclear_clock {
+                                "--rebootstrap / --nuclear-clock"
+                            } else if rebootstrap {
+                                "--rebootstrap"
                             } else {
-                                Vec::new()
+                                "--nuclear-clock"
                             };
+                            if sm_map.is_empty() {
+                                return Err(format!(
+                                    "{} requires an aligned *supermatrix*.fasta under '{}/alignments' (none found or file was empty).",
+                                    mode_label,
+                                    run_dir.display()
+                                ));
+                            }
+                            if part_res.per_locus_models.is_empty() {
+                                return Err(format!(
+                                    "{} requires non-empty per_locus_models in '{}'.",
+                                    mode_label,
+                                    pm_path.display()
+                                ));
+                            }
+                            if phy_labels.is_empty() {
+                                return Err(format!(
+                                    "{} found 0 included_in_cleaned_cohort taxa in run-manifest.json for '{}'.",
+                                    mode_label, m.run_id
+                                ));
+                            }
+                            let part_inputs: Vec<crate::partitioned_modeltest::PartitionLocusInput> =
+                                part_res
+                                    .per_locus_models
+                                    .iter()
+                                    .map(|lm| crate::partitioned_modeltest::PartitionLocusInput {
+                                        locus_name: lm.locus_name.clone(),
+                                        locus_class: lm.locus_class.clone(),
+                                        protein_coding: lm.alphabet_mode.contains("RY3"),
+                                        is_nuclear: crate::partitioned_modeltest::is_nuclear_partition_summary(lm),
+                                        start_col_1based: lm.start_col_1based,
+                                        end_col_1based: lm.end_col_1based,
+                                    })
+                                    .collect();
+                            let tot_cols = rep.supermatrix_aligned_cols;
+                            let gap_fallback = vec![b'-'; tot_cols];
+                            let mut out_ry3 = Vec::with_capacity(phy_labels.len());
+                            for lbl in &phy_labels {
+                                let raw_bytes = sm_map
+                                    .get(lbl)
+                                    .map(|v| v.as_slice())
+                                    .unwrap_or(&gap_fallback);
+                                let mut built = String::with_capacity(tot_cols);
+                                for pi in &part_inputs {
+                                    let slice = slice_ascii_columns(
+                                        raw_bytes,
+                                        pi.start_col_1based,
+                                        pi.end_col_1based,
+                                    );
+                                    if pi.protein_coding {
+                                        built.push_str(&crate::supervisor_study::recode_ry3(&slice));
+                                    } else {
+                                        built.push_str(&slice);
+                                    }
+                                }
+                                out_ry3.push(built);
+                            }
+                            out_ry3
+                        } else {
+                            Vec::new()
+                        };
 
                         if rebootstrap && !ry3_strings.is_empty() {
                             let tot_cols = rep.supermatrix_aligned_cols;
@@ -6621,5 +6767,518 @@ mod cli_tests {
             "expected both corrupt runs audited in one batch, got: {}",
             rmsg
         );
+    }
+
+    #[test]
+    fn supervisor_cli_preserves_flag_order_handles_short_inline_and_validates_rebootstrap_inputs() {
+        let cfg_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("benchmarks/studies/eukaryotic_nucleus_preprint32.json");
+        let cfg_str = cfg_path.to_string_lossy().to_string();
+
+        // Explicit flags passed BEFORE --study-config must never be clobbered by config defaults
+        let parsed = parse_supervisor_cli_args(&mk_args(&[
+            "bio-suite-supervisor",
+            "run",
+            "-b=750",
+            "-g=42000",
+            "--no-haplotype-clusters",
+            "--design",
+            "3way-multifactorial",
+            "--run-id",
+            "custom-order-run",
+            "--study-config",
+            &cfg_str,
+        ]))
+        .expect("parse flag-ordered CLI");
+        assert_eq!(parsed.spec.bootstrap_replicates, 750);
+        assert_eq!(parsed.spec.mcmc_generations, 42_000);
+        assert!(!parsed.spec.enable_haplotype_clusters);
+        assert_eq!(parsed.spec.model_design, ModelDesignMode::ThreeWayMultifactorial);
+        assert_eq!(parsed.spec.run_id, "custom-order-run");
+
+        // Same flag-order protection before --preset
+        let parsed_preset = parse_supervisor_cli_args(&mk_args(&[
+            "bio-suite-supervisor",
+            "run",
+            "--bootstrap=1000",
+            "--generations=35000",
+            "--no-haplotype-clusters",
+            "--design",
+            "external-only",
+            "--preset",
+            "acanthochitonidae-28",
+        ]))
+        .expect("parse preset flag-ordered CLI");
+        assert_eq!(parsed_preset.spec.bootstrap_replicates, 1000);
+        assert_eq!(parsed_preset.spec.mcmc_generations, 35_000);
+        assert!(!parsed_preset.spec.enable_haplotype_clusters);
+        assert_eq!(parsed_preset.spec.model_design, ModelDesignMode::ExternalReferenceOnly);
+
+        // Short flags must not be silently consumed as values for another flag
+        let bad_short = parse_supervisor_cli_args(&mk_args(&[
+            "bio-suite-supervisor",
+            "inspect",
+            "--run-id",
+            "-h",
+        ]));
+        assert!(bad_short.is_err() && bad_short.unwrap_err().contains("requires a value"));
+
+        // slice_ascii_columns handles non-ASCII UTF-8 bytes and OOB ranges without panicking
+        let utf8_bytes = "AC\u{00E9}GT".as_bytes();
+        assert_eq!(slice_ascii_columns(utf8_bytes, 1, 6), "AC--GT");
+        assert_eq!(slice_ascii_columns(utf8_bytes, 10, 20), "");
+
+        // figures --rebootstrap / --nuclear-clock must fail explicitly (no silent no-op) if supermatrix FASTA is absent
+        let cache = PoliteCacheManager::new(std::env::temp_dir().join("crv_sup_reboot_err_cache"));
+        let tmp_runs = std::env::temp_dir().join(format!(
+            "crv_sup_reboot_missing_sm_{}",
+            std::process::id()
+        ));
+        let run_dir = tmp_runs.join("missing-sm-run");
+        fs::create_dir_all(run_dir.join("trees")).unwrap();
+        fs::copy(&cfg_path, run_dir.join("study-config.json")).unwrap();
+        let part_json = serde_json::json!({
+            "per_locus_models": [],
+            "n_taxa": 4, "n_partitions": 2, "total_sites": 2000,
+            "partitioned_free_params_k": 54, "partitioned_ln_l": -9500.0,
+            "partitioned_aic": 19108.0, "partitioned_bic": 19410.0,
+            "unpartitioned_best_model": "GTR+F+I+G4",
+            "unpartitioned_free_params_k": 40, "unpartitioned_ln_l": -10000.0,
+            "unpartitioned_aic": 20080.0, "unpartitioned_bic": 20304.0,
+            "delta_ln_l_partitioned_minus_unpartitioned": 500.0,
+            "delta_bic_partitioned_minus_unpartitioned": -894.0,
+            "partitioned_metrics": {
+                "engine_name": "Native", "run_model_code": "GTR", "duration_ms": 1.0,
+                "leaf_nodes": 4, "internal_nodes": 2, "total_nodes": 6, "nontrivial_splits": 1,
+                "ln_l": -9500.0, "neg_ln_l": 9500.0, "free_parameters_k": 54,
+                "aic": 19108.0, "bic": 19410.0, "total_tree_length": 1.0,
+                "mean_internal_branch_length": 0.2, "nni_moves_evaluated": 1, "nni_moves_accepted": 0,
+                "mean_branch_support_pct": 99.0, "newick_tree": "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);"
+            },
+            "partitioned_bootstrap": {
+                "b_replicates": 500, "estimator_model_code": "GENESITE",
+                "binary_ry_columns_detected": 1000, "four_state_columns_detected": 1000,
+                "nontrivial_reference_splits": 1, "mean_split_support_pct": 99.0,
+                "min_split_support_pct": 99.0, "max_split_support_pct": 99.0,
+                "identity_replicate_concordance_pct": 100.0, "identity_replicate_rf_distance": 0,
+                "estimator_self_consistent": true, "duration_ms": 1.0, "split_support_pct_by_mask": []
+            },
+            "unpartitioned_metrics": {
+                "engine_name": "Native", "run_model_code": "GTR", "duration_ms": 1.0,
+                "leaf_nodes": 4, "internal_nodes": 2, "total_nodes": 6, "nontrivial_splits": 1,
+                "ln_l": -10000.0, "neg_ln_l": 10000.0, "free_parameters_k": 40,
+                "aic": 20080.0, "bic": 20304.0, "total_tree_length": 1.0,
+                "mean_internal_branch_length": 0.2, "nni_moves_evaluated": 1, "nni_moves_accepted": 0,
+                "mean_branch_support_pct": 95.0, "newick_tree": "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);"
+            },
+            "unpartitioned_bootstrap": {
+                "b_replicates": 500, "estimator_model_code": "UNPART",
+                "binary_ry_columns_detected": 1000, "four_state_columns_detected": 1000,
+                "nontrivial_reference_splits": 1, "mean_split_support_pct": 95.0,
+                "min_split_support_pct": 95.0, "max_split_support_pct": 95.0,
+                "identity_replicate_concordance_pct": 100.0, "identity_replicate_rf_distance": 0,
+                "estimator_self_consistent": true, "duration_ms": 1.0, "split_support_pct_by_mask": []
+            },
+            "total_duration_ms": 5.0
+        });
+        fs::write(
+            run_dir.join("trees/partitioned_modeltest_summary.json"),
+            serde_json::to_string_pretty(&part_json).unwrap(),
+        )
+        .unwrap();
+        let msc = crate::coalescent::CoalescentEngineRunResult {
+            engine_name: "Native".to_string(),
+            engine_mode: "Exact".to_string(),
+            taxa_count: 4,
+            gene_tree_count: 2,
+            total_quartets_evaluated: 2,
+            satisfied_quartet_score: 2,
+            normalized_quartet_score: 1.0,
+            mean_local_posterior_pp1: 0.99,
+            mean_branch_length_cu: 1.0,
+            wall_clock_ms: 1.0,
+            species_tree_newick: "((A:1,B:1):1,(C:1,D:1):1);".to_string(),
+            focal_branches: Vec::new(),
+        };
+        let rep = crate::supervisor_study::MultiCompartmentStudyReport {
+            study_id: "T".to_string(),
+            validation_set_id: "V".to_string(),
+            run_id: "missing-sm-run".to_string(),
+            total_records_on_disk: 4,
+            quarantined_records_on_disk: 0,
+            total_raw_bp_on_disk: 8000,
+            mito_aligned_cols: 1000,
+            nuclear_aligned_cols: 1000,
+            supermatrix_aligned_cols: 2000,
+            distinct_patterns_ry3: 200,
+            parsimony_informative_ry3: 100,
+            rcfv_ry3: 0.015,
+            rcfv_codon12: 0.02,
+            rcfv_unrec4: 0.03,
+            rcfv_raw0: 0.05,
+            stage_fetch_audit_ms: 1,
+            stage_msa_ms: 1,
+            stage_modeltest_ms: 1,
+            stage_ml_ufboot_ms: 1,
+            stage_quartet_msc_ms: 1,
+            stage_codon_dnds_ms: 1,
+            stage_supermatrix_mcmc_ms: 1,
+            stage_popsets_mcmc_ms: 1,
+            total_wall_clock_ms: 8,
+            regime1_ry3_marginal_ln_l: -9500.0,
+            regime1_ry3_post_mean_ln_l: -9495.0,
+            regime2_codon12_marginal_ln_l: -10000.0,
+            regime3_unrec4_marginal_ln_l: -10200.0,
+            regime4_raw0_marginal_ln_l: -10500.0,
+            supermatrix_ess: 500.0,
+            supermatrix_rhat: 1.0,
+            solved_ry3_ml_newick: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            solved_timetree_newick: "((A:10,B:10):10,(C:10,D:10):10);".to_string(),
+            msc_regime1_ry3: msc.clone(),
+            msc_regime2_codon12: msc.clone(),
+            msc_regime3_unrec4: msc.clone(),
+            msc_regime4_raw0: msc,
+            abba_baba_tests: Vec::new(),
+            calibrated_nodes: Vec::new(),
+            combinatorial_sweep_32_chains: Vec::new(),
+            functional_families: Vec::new(),
+            popset_skylines: Vec::new(),
+        };
+        let man = SupervisorRunManifest {
+            run_id: "missing-sm-run".to_string(),
+            study_title: "T".to_string(),
+            study_subtitle: "S".to_string(),
+            taxonomic_scope: "M".to_string(),
+            created_timestamp_utc: crate::supervisor_manuscript::format_utc_iso8601_now(),
+            model_design: ModelDesignMode::BioSuiteNativeOnly,
+            model_design_label: "Native".to_string(),
+            input_source_summary: "Cache".to_string(),
+            rayon_worker_threads: 4,
+            escalation_status: SupervisorEscalationStatus::AutonomousResolved,
+            autonomous_resolution_rate_pct: 100.0,
+            total_wall_clock_ms: 8,
+            stage_fetch_audit_ms: 1,
+            stage_msa_ms: 1,
+            stage_runie_phylo_ms: 2,
+            stage_skyline_pdb_ms: 2,
+            stage_haplotype_clusters_ms: 1,
+            stage_figures_tex_ms: 1,
+            initial_requested_count: 4,
+            final_cleaned_cohort_count: 4,
+            zero_beaker_control_count: 0,
+            total_raw_bp_cleaned: 8000,
+            sequences: Vec::new(),
+            ncbi_flagged_anomalies: Vec::new(),
+            loop_back_iterations: Vec::new(),
+            native_mafft_aligned_cols_l: 2000,
+            native_gotoh_aligned_cols_l: 2000,
+            external_mafft_aligned_cols_l: 2000,
+            distinct_site_patterns: 200,
+            parsimony_informative_sites: 100,
+            rcfv_4state_unrecoded: 0.03,
+            rcfv_ry3_cleaned: 0.015,
+            rcfv_dayhoff6_codon12: 0.02,
+            rcfv_zero_beaker_raw: 0.05,
+            k2p_native_vs_external_r: 0.999,
+            aligned_fasta_rel_path: "a.fasta".to_string(),
+            runie_9col_comparison_table: Vec::new(),
+            combinatorial_32chain_sweep: Vec::new(),
+            solved_newick_topology: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            calibrated_nodes: Vec::new(),
+            gene_family_selection: Vec::new(),
+            skyline_cohorts: Vec::new(),
+            haplotype_cohorts: Vec::new(),
+            pdb_structures: Vec::new(),
+            abba_baba_summary: "None".to_string(),
+            figures: Vec::new(),
+            latex_main_tex_rel_path: "main.tex".to_string(),
+            html_manuscript_rel_path: "single-column-manuscript.html".to_string(),
+            pdf_preprint_rel_path: "preprint.pdf".to_string(),
+        };
+        fs::write(
+            run_dir.join("run-manifest.json"),
+            serde_json::to_string_pretty(&man).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            run_dir.join("multi-compartment-report.json"),
+            serde_json::to_string_pretty(&rep).unwrap(),
+        )
+        .unwrap();
+
+        let re_err = run_supervisor_cli(
+            &mk_args(&[
+                "bio-suite-supervisor",
+                "figures",
+                "--run-id",
+                "missing-sm-run",
+                "--runs-dir",
+                &tmp_runs.to_string_lossy(),
+                "--rebootstrap",
+            ]),
+            &cache,
+        );
+        let _ = fs::remove_dir_all(&tmp_runs);
+        assert!(re_err.is_err());
+        let msg = re_err.unwrap_err();
+        assert!(
+            msg.contains("--rebootstrap") && msg.contains("supermatrix"),
+            "expected explicit missing-supermatrix error on --rebootstrap, got: {}",
+            msg
+        );
+    }
+
+    #[test]
+    fn reconcile_sweep_32_closes_25nat_dead_zone_and_remains_idempotent() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crv_reconcile_deadzone_test_{}",
+            std::process::id()
+        ));
+        let trees_dir = tmp_dir.join("trees");
+        fs::create_dir_all(&trees_dir).unwrap();
+        // Partitioned lnL improves by only +12 nats over initial best_r0 (-10010 -> -9998),
+        // which previously fell inside the (0.5, 25.0] dead-zone when best_r0 <= best_r1 + 5.0.
+        let part_json = serde_json::json!({
+            "per_locus_models": [],
+            "n_taxa": 16, "n_partitions": 2, "total_sites": 2000,
+            "partitioned_free_params_k": 54, "partitioned_ln_l": -9998.0,
+            "partitioned_aic": 20104.0, "partitioned_bic": 20406.0,
+            "unpartitioned_best_model": "GTR+F+I+G4",
+            "unpartitioned_free_params_k": 40, "unpartitioned_ln_l": -10000.0,
+            "unpartitioned_aic": 20080.0, "unpartitioned_bic": 20304.0,
+            "delta_ln_l_partitioned_minus_unpartitioned": 2.0,
+            "delta_bic_partitioned_minus_unpartitioned": 102.0,
+            "partitioned_metrics": {
+                "engine_name": "Native", "run_model_code": "GTR", "duration_ms": 1.0,
+                "leaf_nodes": 4, "internal_nodes": 2, "total_nodes": 6, "nontrivial_splits": 1,
+                "ln_l": -9998.0, "neg_ln_l": 9998.0, "free_parameters_k": 54,
+                "aic": 20104.0, "bic": 20406.0, "total_tree_length": 1.0,
+                "mean_internal_branch_length": 0.2, "nni_moves_evaluated": 1, "nni_moves_accepted": 0,
+                "mean_branch_support_pct": 99.0, "newick_tree": "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);"
+            },
+            "partitioned_bootstrap": {
+                "b_replicates": 500, "estimator_model_code": "GENESITE",
+                "binary_ry_columns_detected": 1000, "four_state_columns_detected": 1000,
+                "nontrivial_reference_splits": 1, "mean_split_support_pct": 99.0,
+                "min_split_support_pct": 99.0, "max_split_support_pct": 99.0,
+                "identity_replicate_concordance_pct": 100.0, "identity_replicate_rf_distance": 0,
+                "estimator_self_consistent": true, "duration_ms": 1.0, "split_support_pct_by_mask": []
+            },
+            "unpartitioned_metrics": {
+                "engine_name": "Native", "run_model_code": "GTR", "duration_ms": 1.0,
+                "leaf_nodes": 4, "internal_nodes": 2, "total_nodes": 6, "nontrivial_splits": 1,
+                "ln_l": -10000.0, "neg_ln_l": 10000.0, "free_parameters_k": 40,
+                "aic": 20080.0, "bic": 20304.0, "total_tree_length": 1.0,
+                "mean_internal_branch_length": 0.2, "nni_moves_evaluated": 1, "nni_moves_accepted": 0,
+                "mean_branch_support_pct": 95.0, "newick_tree": "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);"
+            },
+            "unpartitioned_bootstrap": {
+                "b_replicates": 500, "estimator_model_code": "UNPART",
+                "binary_ry_columns_detected": 1000, "four_state_columns_detected": 1000,
+                "nontrivial_reference_splits": 1, "mean_split_support_pct": 95.0,
+                "min_split_support_pct": 95.0, "max_split_support_pct": 95.0,
+                "identity_replicate_concordance_pct": 100.0, "identity_replicate_rf_distance": 0,
+                "estimator_self_consistent": true, "duration_ms": 1.0, "split_support_pct_by_mask": []
+            },
+            "total_duration_ms": 5.0
+        });
+        fs::write(
+            trees_dir.join("partitioned_modeltest_summary.json"),
+            serde_json::to_string_pretty(&part_json).unwrap(),
+        )
+        .unwrap();
+
+        let mut chains = Vec::new();
+        for mi in 0..8usize {
+            let mname = format!("M{}", mi + 1);
+            let k = 32 + mi;
+            let lnl_u = -10_000.0 - (mi as f64) * 5.0;
+            let lnl_p = -10_010.0 - (mi as f64) * 4.0;
+            chains.push(crate::mcmc_skyline::CombinatorialSweepChain {
+                regime_id: "Unpartitioned-RY3".to_string(),
+                chain_rank_in_regime: mi + 1,
+                global_rank: mi + 1,
+                tool_chain_summary: "Unpart".to_string(),
+                model_name: mname.clone(),
+                k_free_params: k,
+                marginal_ln_l: lnl_u,
+                delta_ln_l_vs_best: -(mi as f64) * 5.0,
+                aic: -2.0 * lnl_u + 2.0 * (k as f64),
+                bic: -2.0 * lnl_u + (k as f64) * (2000.0_f64).ln(),
+                rcfv: 0.02,
+                bootstrap_support_pct: 95.0,
+                posterior_prob: 0.05,
+                msa_time_ms: 1,
+                modeltest_time_ms: 1,
+                tree_mcmc_time_ms: 1,
+                total_cpu_time_ms: 3,
+            });
+            chains.push(crate::mcmc_skyline::CombinatorialSweepChain {
+                regime_id: "Partitioned-RY3".to_string(),
+                chain_rank_in_regime: mi + 1,
+                global_rank: 9 + mi,
+                tool_chain_summary: "Part".to_string(),
+                model_name: mname,
+                k_free_params: k,
+                marginal_ln_l: lnl_p,
+                delta_ln_l_vs_best: -10.0 - (mi as f64) * 4.0,
+                aic: -2.0 * lnl_p + 2.0 * (k as f64),
+                bic: -2.0 * lnl_p + (k as f64) * (2000.0_f64).ln(),
+                rcfv: 0.015,
+                bootstrap_support_pct: 99.0,
+                posterior_prob: 0.05,
+                msa_time_ms: 1,
+                modeltest_time_ms: 1,
+                tree_mcmc_time_ms: 1,
+                total_cpu_time_ms: 3,
+            });
+        }
+        let msc = crate::coalescent::CoalescentEngineRunResult {
+            engine_name: "Native".to_string(),
+            engine_mode: "Exact".to_string(),
+            taxa_count: 4,
+            gene_tree_count: 2,
+            total_quartets_evaluated: 2,
+            satisfied_quartet_score: 2,
+            normalized_quartet_score: 1.0,
+            mean_local_posterior_pp1: 0.99,
+            mean_branch_length_cu: 1.0,
+            wall_clock_ms: 1.0,
+            species_tree_newick: "((A:1,B:1):1,(C:1,D:1):1);".to_string(),
+            focal_branches: Vec::new(),
+        };
+        let mut rep = crate::supervisor_study::MultiCompartmentStudyReport {
+            study_id: "T".to_string(),
+            validation_set_id: "V".to_string(),
+            run_id: "deadzone-test".to_string(),
+            total_records_on_disk: 16,
+            quarantined_records_on_disk: 0,
+            total_raw_bp_on_disk: 32000,
+            mito_aligned_cols: 1000,
+            nuclear_aligned_cols: 1000,
+            supermatrix_aligned_cols: 2000,
+            distinct_patterns_ry3: 400,
+            parsimony_informative_ry3: 200,
+            rcfv_ry3: 0.015,
+            rcfv_codon12: 0.02,
+            rcfv_unrec4: 0.03,
+            rcfv_raw0: 0.05,
+            stage_fetch_audit_ms: 1,
+            stage_msa_ms: 1,
+            stage_modeltest_ms: 1,
+            stage_ml_ufboot_ms: 1,
+            stage_quartet_msc_ms: 1,
+            stage_codon_dnds_ms: 1,
+            stage_supermatrix_mcmc_ms: 1,
+            stage_popsets_mcmc_ms: 1,
+            total_wall_clock_ms: 8,
+            regime1_ry3_marginal_ln_l: -9998.0,
+            regime1_ry3_post_mean_ln_l: -9995.0,
+            regime2_codon12_marginal_ln_l: -10000.0,
+            regime3_unrec4_marginal_ln_l: -10200.0,
+            regime4_raw0_marginal_ln_l: -10500.0,
+            supermatrix_ess: 500.0,
+            supermatrix_rhat: 1.0,
+            solved_ry3_ml_newick: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            solved_timetree_newick: "((A:10,B:10):10,(C:10,D:10):10);".to_string(),
+            msc_regime1_ry3: msc.clone(),
+            msc_regime2_codon12: msc.clone(),
+            msc_regime3_unrec4: msc.clone(),
+            msc_regime4_raw0: msc,
+            abba_baba_tests: Vec::new(),
+            calibrated_nodes: Vec::new(),
+            combinatorial_sweep_32_chains: chains,
+            functional_families: Vec::new(),
+            popset_skylines: Vec::new(),
+        };
+        let mut man = SupervisorRunManifest {
+            run_id: "deadzone-test".to_string(),
+            study_title: "T".to_string(),
+            study_subtitle: "S".to_string(),
+            taxonomic_scope: "M".to_string(),
+            created_timestamp_utc: crate::supervisor_manuscript::format_utc_iso8601_now(),
+            model_design: ModelDesignMode::BioSuiteNativeOnly,
+            model_design_label: "Native".to_string(),
+            input_source_summary: "Cache".to_string(),
+            rayon_worker_threads: 4,
+            escalation_status: SupervisorEscalationStatus::AutonomousResolved,
+            autonomous_resolution_rate_pct: 100.0,
+            total_wall_clock_ms: 8,
+            stage_fetch_audit_ms: 1,
+            stage_msa_ms: 1,
+            stage_runie_phylo_ms: 2,
+            stage_skyline_pdb_ms: 2,
+            stage_haplotype_clusters_ms: 1,
+            stage_figures_tex_ms: 1,
+            initial_requested_count: 16,
+            final_cleaned_cohort_count: 16,
+            zero_beaker_control_count: 1,
+            total_raw_bp_cleaned: 32000,
+            sequences: Vec::new(),
+            ncbi_flagged_anomalies: Vec::new(),
+            loop_back_iterations: Vec::new(),
+            native_mafft_aligned_cols_l: 2000,
+            native_gotoh_aligned_cols_l: 2000,
+            external_mafft_aligned_cols_l: 2000,
+            distinct_site_patterns: 400,
+            parsimony_informative_sites: 200,
+            rcfv_4state_unrecoded: 0.03,
+            rcfv_ry3_cleaned: 0.015,
+            rcfv_dayhoff6_codon12: 0.02,
+            rcfv_zero_beaker_raw: 0.05,
+            k2p_native_vs_external_r: 0.999,
+            aligned_fasta_rel_path: "a.fasta".to_string(),
+            runie_9col_comparison_table: vec![
+                RunieComparisonRow {
+                    rank_label: "1st".to_string(),
+                    tool_chain: "Part".to_string(),
+                    model_summary: "Part".to_string(),
+                    marginal_ln_l: -9998.0,
+                    delta_ln_l_vs_best: 0.0,
+                    rcfv: 0.015,
+                    runie_bootstrap: "99.0%".to_string(),
+                    posterior_z: 8.0,
+                    cpu_time_summary: "1s".to_string(),
+                },
+                RunieComparisonRow {
+                    rank_label: "2nd".to_string(),
+                    tool_chain: "Unpart".to_string(),
+                    model_summary: "Unpart".to_string(),
+                    marginal_ln_l: -10_000.0,
+                    delta_ln_l_vs_best: -2.0,
+                    rcfv: 0.02,
+                    runie_bootstrap: "95.0%".to_string(),
+                    posterior_z: 4.0,
+                    cpu_time_summary: "1s".to_string(),
+                },
+            ],
+            combinatorial_32chain_sweep: Vec::new(),
+            solved_newick_topology: "((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1);".to_string(),
+            calibrated_nodes: Vec::new(),
+            gene_family_selection: Vec::new(),
+            skyline_cohorts: Vec::new(),
+            haplotype_cohorts: Vec::new(),
+            pdb_structures: Vec::new(),
+            abba_baba_summary: "None".to_string(),
+            figures: Vec::new(),
+            latex_main_tex_rel_path: "main.tex".to_string(),
+            html_manuscript_rel_path: "single-column-manuscript.html".to_string(),
+            pdf_preprint_rel_path: "preprint.pdf".to_string(),
+        };
+
+        // Pass 1 must shift Partitioned-RY3 to -9998.0 (not revert Table 3A back to -10010.0) and add extra_k=14 once
+        crate::supermatrix_audit_util::reconcile_sweep_32_partitioned_winner(&mut rep, &mut man, &tmp_dir);
+        assert_eq!(rep.combinatorial_sweep_32_chains[0].regime_id, "Partitioned-RY3");
+        assert!((rep.combinatorial_sweep_32_chains[0].marginal_ln_l - (-9998.0)).abs() < 1e-3);
+        assert_eq!(rep.combinatorial_sweep_32_chains[0].k_free_params, 46);
+        assert!((man.runie_9col_comparison_table[0].marginal_ln_l - (-9998.0)).abs() < 1e-3);
+
+        // Pass 2 must be strictly idempotent (zero double-add of extra_k)
+        crate::supermatrix_audit_util::reconcile_sweep_32_partitioned_winner(&mut rep, &mut man, &tmp_dir);
+        let _ = fs::remove_dir_all(&tmp_dir);
+        assert_eq!(rep.combinatorial_sweep_32_chains[0].k_free_params, 46);
+        assert!((rep.combinatorial_sweep_32_chains[0].marginal_ln_l - (-9998.0)).abs() < 1e-3);
+        let audit = crate::manuscript_audit_util::audit_manuscript_tables_and_gates(&rep, &man);
+        assert!(audit.passed && audit.warning_count == 0, "unexpected issues: {:?}", audit.issues);
     }
 }

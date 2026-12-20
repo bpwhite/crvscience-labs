@@ -4,7 +4,7 @@
 
 ---
 
-`bio-suite-supervisor` (`src/supervisor.rs`, `src/figure_generator.rs`, `src/bio_suite_gui.rs`) is an autonomous, multi-threaded Rust orchestrator for **CRV Science Labs (`bio-suite` & `RuNIE`)**. It eliminates ad-hoc JavaScript/Python scripts by managing the entire bioinformatics study lifecycle inside compiled Rust:
+`bio-suite-supervisor` (`src/supervisor.rs`, `src/manuscript_audit_util.rs`, `src/figure_generator.rs`, `src/bio_suite_gui.rs`) is an autonomous, multi-threaded Rust orchestrator for **CRV Science Labs (`bio-suite` & `RuNIE`)**. It eliminates ad-hoc JavaScript/Python scripts by managing the entire bioinformatics study lifecycle inside compiled Rust:
 
 1. **Flexible Cohort Ingestion**: Accepts NCBI Entrez accession numbers (`--accessions`), local FASTA files (`--fasta`), or built-in gold-standard study presets (`--preset anopheles-3way`, `coleoptera-function-18`, `rhinolophus-asia-21`, `bemisia-global-23`, `invasive-snails-24`, `nudibranchs-global-25`, `isoptera-termites-26`, `nematoda-pests-27`, `acanthochitonidae-28`, `china-australia-pests-29`, `us-ag-pests-30`, `gram-positive-31`, `basal-metazoa-05`) combined with a factorial **Model Design** (`3way-multifactorial`, `biosuite-only`, `external-only`, `tool-calibration`).
 2. **Autonomous `Super-BLAST` Annotation Validation & Self-Healing Loop-Back Engine (95%+ Autonomous)**:
@@ -99,7 +99,7 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 | `run` / `audit` / `list` / `inspect` / `figures` / `gui` | Primary supervisor mode (`audit` validates `--study-config` JSON and/or existing run tables, coverage, monophyly, and Figure 7 gates offline; plus `supermatrix-viz` for Preprint 28–31 diagnostics) | `run` |
 | `--study-config <path>` (`--study`, `--config`) | Path to a declarative study JSON config (`benchmarks/studies/*.json`; `figures` and `audit` auto-load embedded `run_dir/study-config.json` when omitted) | `None` |
 | `--all-studies` / `--studies-dir <dir>` | Batch pre-flight audit of every `*.json` declarative study config (and its referenced `CladeBenchmark` JSON & clade-family wiring) under `benchmarks/studies/` or `<dir>`; malformed JSONs are recorded as `CFG_LOAD_ERROR` without aborting remaining studies | `false` |
-| `--all-runs` | Batch audit of every multi-compartment managed run under `--runs-dir` (tables, MCMC/skyline convergence, Newick syntax, PDB metrics, staged figure SVGs & embedded `study-config.json`); malformed run JSONs are recorded as `RUN_LOAD_ERROR` without aborting remaining runs | `false` |
+| `--all-runs` | Batch audit of every multi-compartment managed run under `--runs-dir` (tables, MCMC/skyline convergence, Newick syntax, PDB metrics, corrupt on-disk artifact JSONs, staged SVG/PNG/PDF figure parity & embedded `study-config.json`); malformed run JSONs are recorded as `RUN_LOAD_ERROR` without aborting remaining runs | `false` |
 | `--strict-audit` | Fail `run --study-config` pre-flight on config errors, fail `figures`/`run` with exit code 1 (listing failing error codes) on `manuscript_table_audit` errors, and fail `audit` on any warning or error | `false` |
 | `--json` | Emit machine-readable JSON output for `audit`, `list`, or `inspect` | `false` |
 | `-h`, `--help` / `-V`, `--version` | Print CLI usage help or version string and exit cleanly | `false` |
@@ -110,9 +110,9 @@ You can invoke the supervisor either via the dedicated binary `bio-suite-supervi
 | `--fasta <path>` (`--input`) | Path to an input FASTA sequence file | `None` |
 | `--runs-dir <dir>` (`--out-dir`) | Root directory storing managed run units | `runs` |
 | `--cache-dir <dir>` | Override local NCBI Entrez cache directory (precedence: `--cache-dir` > `BIO_SUITE_CACHE_DIR` > workspace `cache/`) | `cache` |
-| `--generations <N>` (`-g`) | MCMC generations (`-g`) for Bayesian coalescent skylines | `10000` (`25000` for `basal-metazoa-05` and Preprint 23–31 presets) |
-| `--bootstrap <B>` (`-b`) | UFBoot2 bootstrap replicates (`> 0`) for ML inference and `figures --rebootstrap` | `500` |
-| `--redate` / `--rebootstrap` / `--nuclear-clock` / `--reskyline` / `--refam` | Targeted `figures` re-execution flags to re-solve the relaxed-clock chronogram (`--redate`), partitioned GENESITE UFBoot2 support (`--rebootstrap`), nuclear-only chronogram (`--nuclear-clock`), coalescent skylines (`--reskyline`), or functional `FAM-*` alignments (`--refam`) from cached run artifacts without re-fetching NCBI records | `false` |
+| `--generations <N>` (`-g`, `-g=<N>`) | MCMC generations for Bayesian coalescent skylines (`> 0`; explicit overrides are preserved regardless of `--study-config`/`--preset` flag order) | `10000` (`25000` for `basal-metazoa-05` and Preprint 23–31 presets) |
+| `--bootstrap <B>` (`-b`, `-b=<B>`) | UFBoot2 bootstrap replicates (`> 0`) for ML inference and `figures --rebootstrap` (explicit overrides are preserved regardless of `--study-config`/`--preset` flag order) | `500` |
+| `--redate` / `--rebootstrap` / `--nuclear-clock` / `--reskyline` / `--refam` | Targeted `figures` re-execution flags to re-solve the relaxed-clock chronogram (`--redate`), partitioned GENESITE UFBoot2 support (`--rebootstrap`), nuclear-only chronogram (`--nuclear-clock`), coalescent skylines (`--reskyline`), or functional `FAM-*` alignments (`--refam`) from cached run artifacts without re-fetching NCBI records (`--rebootstrap`/`--nuclear-clock` fail fast if `alignments/*supermatrix*.fasta` or `per_locus_models` are absent) | `false` |
 | `--no-loopback` | Disable autonomous replacement pull during `Super-BLAST` hygiene | Loop-back enabled |
 | `--no-haplotype-clusters` | Disable haplotype cluster computation | Enabled where supported |
 | `--no-figures` | Skip `.svg`/`.png`/`.pdf` figure & LaTeX manuscript generation | Enabled |

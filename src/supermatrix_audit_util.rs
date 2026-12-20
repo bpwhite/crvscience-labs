@@ -7370,41 +7370,46 @@ pub fn reconcile_sweep_32_partitioned_winner(
     if report.combinatorial_sweep_32_chains.len() < 16 {
         return;
     }
-    let best_r0 = report
-        .combinatorial_sweep_32_chains
-        .iter()
-        .filter(|c| c.regime_id.contains("Partitioned") && !c.regime_id.contains("Unpartitioned"))
-        .map(|c| c.marginal_ln_l)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let best_r1 = report
-        .combinatorial_sweep_32_chains
-        .iter()
-        .filter(|c| c.regime_id.contains("Unpartitioned"))
-        .map(|c| c.marginal_ln_l)
-        .fold(f64::NEG_INFINITY, f64::max);
-    // Reconcile both:
-    // (A) initial unpartitioned -> partitioned upgrade (adds `extra_k`), and
-    // (B) post-`--rebootstrap` partitioned lnL drift (re-syncs without double-adding `extra_k`).
-    let is_initial_upgrade = best_r0.is_finite()
+    let mut best_r0 = f64::NEG_INFINITY;
+    let mut max_r0_k: Option<usize> = None;
+    let mut max_r1_k: Option<usize> = None;
+    for c in &report.combinatorial_sweep_32_chains {
+        if c.regime_id.contains("Partitioned") && !c.regime_id.contains("Unpartitioned") {
+            if c.marginal_ln_l.is_finite() && c.marginal_ln_l > best_r0 {
+                best_r0 = c.marginal_ln_l;
+            }
+            max_r0_k = Some(max_r0_k.map_or(c.k_free_params, |m| m.max(c.k_free_params)));
+        } else if c.regime_id.contains("Unpartitioned") {
+            max_r1_k = Some(max_r1_k.map_or(c.k_free_params, |m| m.max(c.k_free_params)));
+        }
+    }
+    // Reconcile any lnL drift (> 0.5 nats) — eliminating the legacy 25-nat dead-zone — while
+    // determining extra_k structurally from per-regime k_free_params so it is applied once on
+    // initial unpartitioned -> partitioned upgrade and never double-added on subsequent resyncs.
+    let delta_k = part_res
+        .partitioned_free_params_k
+        .saturating_sub(part_res.unpartitioned_free_params_k);
+    let needs_extra_k = delta_k > 0
+        && matches!(
+            (max_r0_k, max_r1_k),
+            (Some(p_max_k), Some(u_max_k))
+                if p_max_k < u_max_k.saturating_add(delta_k)
+                    && p_max_k < part_res.partitioned_free_params_k
+        );
+    let needs_lnl_shift = best_r0.is_finite()
         && part_res.partitioned_ln_l.is_finite()
-        && (best_r0 - part_res.partitioned_ln_l).abs() > 25.0
-        && best_r0 <= best_r1 + 5.0;
-    let is_post_rebootstrap_resync = best_r0.is_finite()
-        && part_res.partitioned_ln_l.is_finite()
-        && best_r0 > best_r1 + 5.0
         && (best_r0 - part_res.partitioned_ln_l).abs() > 0.5;
-    if is_initial_upgrade || is_post_rebootstrap_resync {
-        let extra_k = if is_initial_upgrade {
-            part_res
-                .partitioned_free_params_k
-                .saturating_sub(part_res.unpartitioned_free_params_k)
+    if needs_lnl_shift || needs_extra_k {
+        let extra_k = if needs_extra_k { delta_k } else { 0 };
+        let target_lnl = if needs_lnl_shift {
+            Some(part_res.partitioned_ln_l)
         } else {
-            0
+            None
         };
         apply_sweep_32_sync(
             report,
             manifest,
-            Some(part_res.partitioned_ln_l),
+            target_lnl,
             extra_k,
             Some(part_res.partitioned_free_params_k),
         );

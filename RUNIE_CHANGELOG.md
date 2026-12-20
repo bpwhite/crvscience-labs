@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.41` — December 2026)
+## Summary Telemetry (`v2.0.42` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **76 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-076`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **77 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-077`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-080`, `40` Zenodo-Verified [`41` Cataloged] Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`)** | **40 Zenodo-Verified (`41` Cataloged) Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#153`, `#155`–`#156`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.42`] — 2026-12-20 — Modular `manuscript_audit_util` Engine, Corrupt-Artifact & Extended Config Audit Gates, Structural `Table 3C` Dead-Zone Fix & Flag-Order-Safe `bio-suite-supervisor` CLI (`RN-2026-077`)
+
+- **Entry ID**: `RN-2026-077`
+- **Affected Modules & Docs**: `src/manuscript_audit_util.rs` (new, re-exported via `src/supervisor_manuscript.rs`), `src/lib.rs`, `src/supervisor_manuscript.rs`, `src/supermatrix_audit_util.rs` (`reconcile_sweep_32_partitioned_winner`), `src/supervisor.rs` (`parse_supervisor_cli_args`, `slice_ascii_columns`, `run_supervisor_cli`), `RUNIE_CHANGELOG.md`, `README.md`, `docs/SUPERVISOR_AND_GUI_GUIDE.md`
+- **Why**: `src/supervisor_manuscript.rs` had grown to `351.3 KB` (approaching the 384 KB GitHub Blackbird cap); `audit_run_dir_tables_and_gates` silently swallowed read/parse errors on existing on-disk `trees/{partitioned_modeltest_summary,supermatrix_coverage_summary,clade_recovery_summary}.json` files via `.ok().and_then(...ok())` (allowing corrupt run artifacts to falsely pass); `reconcile_sweep_32_partitioned_winner` had a `(0.5, 25.0]`-nat dead-zone when `best_r0 <= best_r1 + 5.0` that skipped Table 3C shifting and reverted `Table 3A[0]` / `regime1_ry3_marginal_ln_l` back to the stale unshifted value; and `bio-suite-supervisor` CLI parsing allowed `--study-config` / `--preset` to overwrite explicit earlier `--bootstrap`, `--generations`, `--design`, and `--no-haplotype-clusters` flags while `figures --rebootstrap` / `--nuclear-clock` silently skipped execution when `alignments/*supermatrix*.fasta` was missing.
+- **Native Rust Implementation**:
+  1. **Dedicated `src/manuscript_audit_util.rs` Module & New Run/Config Audit Gates**: Extracted the complete pre-export table, run-artifact, and declarative study-config audit engine into `src/manuscript_audit_util.rs` (re-exported by `src/supervisor_manuscript.rs`, shrinking `supervisor_manuscript.rs` from `351.3 KB` to `230.9 KB`). Added hard `Error` gates `ART_CORRUPT_ARTIFACT_JSON` (reporting redacted read/parse errors on present on-disk run JSONs instead of skipping), `ART_DUPLICATE_FIGURE_ID`, PNG/PDF parity checks in `ART_MISSING_FIGURE_FILE`, and 4 declarative study-config gates (`CFG_INVALID_SLUG_FORMAT`, `CFG_INVALID_PDB_TEMPLATE`, `CFG_INVALID_HAP_PANEL_SPEC`, `CFG_GENOME_CDS_CONFIG_INCOMPLETE`).
+  2. **Structural `Table 3C` Reconciliation (`src/supermatrix_audit_util.rs`)**: Eliminated the `25.0`-nat dead-zone in `reconcile_sweep_32_partitioned_winner` so any `|best_r0 - partitioned_ln_l| > 0.5` drift reconciles cleanly, determining `extra_k` structurally from per-regime `k_free_params` (`p_max_k < u_max_k + delta_k && p_max_k < partitioned_free_params_k`) for strict idempotency across initial upgrades and post-`--rebootstrap` resyncs.
+  3. **Flag-Order-Safe CLI & Fail-Fast `--rebootstrap`/`--nuclear-clock` (`src/supervisor.rs`)**: Extracted `parse_supervisor_cli_args` with explicit override tracking (`--bootstrap`/`-b`, `--generations`/`-g`, `--design`, `--no-haplotype-clusters`, `--run-id`), inline `-b=N`/`-g=N` support, and short-flag value rejection (`-h`/`-V`/`-g`/`-b`); replaced raw string byte slicing in RY3 supermatrix assembly with UTF-8-safe `slice_ascii_columns`; and replaced silent skips on `figures --rebootstrap`/`--nuclear-clock` with explicit actionable errors when supermatrix FASTA, `per_locus_models`, or cohort taxa are missing.
+- **Verification**: Moved 9 existing audit tests + added `audit_catches_corrupt_run_artifacts_duplicate_figures_and_extended_config_defects` in `manuscript_audit_util::tests` (10/10 passing across all 21 repo study configs) plus 2 new tests in `supervisor::cli_tests` (`supervisor_cli_preserves_flag_order_handles_short_inline_and_validates_rebootstrap_inputs`, `reconcile_sweep_32_closes_25nat_dead_zone_and_remains_idempotent`); passed `cargo check --all-targets` (`0` errors, `0` warnings) and `cargo test --test core_fidelity`.
 
 ### [`v2.0.41`] — 2026-12-20 — O(N·L) Edge-Linked Partitioned Inside-Outside Pulley Principle Engine (`Rayon` Multi-Partition + 3-Way Quartet Parallelism) & Zero-Duplicate Unpartitioned Guide Reuse (`RN-2026-076`)
 

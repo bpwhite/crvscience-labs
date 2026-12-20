@@ -767,6 +767,8 @@ pub(crate) fn build_balanced_sector_clade(
 
 #[path = "figure_themes.rs"]
 mod figure_themes;
+#[path = "figure_pdb_profiles.rs"]
+mod figure_pdb_profiles;
 use figure_themes::{
     ACANTHOCHITONIDAE_THEME, ACAN_ERAS_450, ACAN_ERAS_500, BEMISIA_THEME, CHINA_AUS_PESTS_THEME,
     GRAM_POSITIVE_THEME, ISOPTERA_THEME, NEMATODA_THEME, NUDIBRANCHS_THEME, SNAILS_THEME,
@@ -4264,1013 +4266,7 @@ fn render_bemisia_fig5_selection_and_sweep(
     );
 
     if let Some(pdb) = manifest.pdb_structures.first() {
-        // --- Upper Sub-Viewport (`y = 526..806`): 3D Microsomal P450 Protein Ribbon Fold ---
-        svg.push_str(r##"<rect x="1106" y="526" width="460" height="280" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.1"/>"##);
-        svg.push_str(&format!(
-            r##"<text x="1118" y="544" font-size="9.4" font-weight="800" fill="#0f172a">{}</text>"##,
-            xml_esc(&theme.fig5_panel_d_upper_subtitle)
-        ));
-
-        let (cx0, cy0, cz0) = pdb.pocket_center_xyz;
-        let rot_fold = |px: f64, py: f64, pz: f64| -> (f64, f64, f64) {
-            let dx = px - cx0;
-            let dy = py - cy0;
-            let dz = pz - cz0;
-            let cy_a = 28.0_f64.to_radians().cos();
-            let sy_a = 28.0_f64.to_radians().sin();
-            let cx_a = (-18.0_f64).to_radians().cos();
-            let sx_a = (-18.0_f64).to_radians().sin();
-            let x1 = dx * cy_a + dz * sy_a;
-            let z1 = -dx * sy_a + dz * cy_a;
-            let y2 = dy * cx_a - z1 * sx_a;
-            let z2 = dy * sx_a + z1 * cx_a;
-            (x1, y2, z2)
-        };
-
-        if !pdb.atoms.is_empty() {
-            let rot_cas: Vec<(f64, f64, f64)> = pdb
-                .atoms
-                .iter()
-                .map(|a| rot_fold(a.x, a.y, a.z))
-                .collect();
-            let max_span = rot_cas
-                .iter()
-                .filter(|(rx, ry, rz)| rx.is_finite() && ry.is_finite() && rz.is_finite())
-                .map(|(rx, ry, _)| rx.abs().max(ry.abs()))
-                .fold(10.0_f64, f64::max);
-            let f_scale = 104.0 / max_span;
-            let f_cx = 1336.0_f64;
-            let f_cy = 674.0_f64;
-
-            // Subtle glow behind central buried heme catalytic pocket
-            svg.push_str(&format!(
-                r##"<circle cx="{:.1}" cy="{:.1}" r="28" fill="#fef3c7" fill-opacity="0.55" stroke="#f59e0b" stroke-width="1.0" stroke-dasharray="3,2"/>"##,
-                f_cx, f_cy
-            ));
-
-            let mut z_prims: Vec<(f64, String)> = Vec::with_capacity(pdb.atoms.len() + 64);
-
-            // Contiguous smooth cubic-Bezier C-alpha segments (never bridge across chains or disordered loop gaps!)
-            let is_ca_contiguous = |prev: &crate::supervisor::PdbCaAtom, next: &crate::supervisor::PdbCaAtom| {
-                prev.chain_id == next.chain_id
-                    && next.residue_seq > prev.residue_seq
-                    && next.residue_seq <= prev.residue_seq + 2
-                    && prev.x.is_finite()
-                    && prev.y.is_finite()
-                    && prev.z.is_finite()
-                    && next.x.is_finite()
-                    && next.y.is_finite()
-                    && next.z.is_finite()
-            };
-            for i in 0..pdb.atoms.len().saturating_sub(1) {
-                let a0 = &pdb.atoms[i];
-                let a1 = &pdb.atoms[i + 1];
-                if !is_ca_contiguous(a0, a1) {
-                    continue;
-                }
-                let p1 = rot_cas[i];
-                let p2 = rot_cas[i + 1];
-                let p0 = if i > 0 && is_ca_contiguous(&pdb.atoms[i - 1], a0) {
-                    rot_cas[i - 1]
-                } else {
-                    p1
-                };
-                let p3 = if i + 2 < pdb.atoms.len() && is_ca_contiguous(a1, &pdb.atoms[i + 2]) {
-                    rot_cas[i + 2]
-                } else {
-                    p2
-                };
-
-                let sx1 = f_cx + p1.0 * f_scale;
-                let sy1 = f_cy + p1.1 * f_scale;
-                let sx2 = f_cx + p2.0 * f_scale;
-                let sy2 = f_cy + p2.1 * f_scale;
-                let sx0 = f_cx + p0.0 * f_scale;
-                let sy0 = f_cy + p0.1 * f_scale;
-                let sx3 = f_cx + p3.0 * f_scale;
-                let sy3 = f_cy + p3.1 * f_scale;
-
-                let c1x = sx1 + (sx2 - sx0) / 6.0;
-                let c1y = sy1 + (sy2 - sy0) / 6.0;
-                let c2x = sx2 - (sx3 - sx1) / 6.0;
-                let c2y = sy2 - (sy3 - sy1) / 6.0;
-
-                let (col, sw, sop) = match a0.secondary_structure.as_str() {
-                    "SRS1_POCKET" => ("#7c3aed", 3.6, 0.96),
-                    "FG_LID" => ("#0284c7", 2.9, 0.90),
-                    "I_HELIX" => ("#059669", 3.8, 0.96),
-                    "CYS_LOOP" => ("#d97706", 3.8, 0.98),
-                    "L_HELIX" => ("#0d9488", 2.9, 0.90),
-                    "HELIX" => ("#64748b", 2.3, 0.72),
-                    "STRAND" => ("#94a3b8", 2.0, 0.68),
-                    _ => ("#cbd5e1", 1.35, 0.58),
-                };
-                let z_mid = 0.5 * (p1.2 + p2.2);
-                z_prims.push((
-                    z_mid,
-                    format!(
-                        r##"<path d="M {:.1} {:.1} C {:.1} {:.1}, {:.1} {:.1}, {:.1} {:.1}" fill="none" stroke="{}" stroke-width="{:.2}" stroke-opacity="{:.2}" stroke-linecap="round"/>"##,
-                        sx1, sy1, c1x, c1y, c2x, c2y, sx2, sy2, col, sw, sop
-                    ),
-                ));
-            }
-
-            let is_metal_het = |h: &crate::supervisor::PdbHetAtom| -> bool {
-                matches!(h.atom_name.as_str(), "FE" | "MG" | "MN" | "ZN")
-                    || h.res_name.eq_ignore_ascii_case("CA")
-                    || matches!(
-                        h.element.trim().to_ascii_uppercase().as_str(),
-                        "FE" | "MG" | "MN" | "ZN" | "CA"
-                    )
-            };
-            let is_non_heme = !pdb
-                .het_atoms
-                .iter()
-                .any(|h| h.atom_name == "FE" || h.element.eq_ignore_ascii_case("FE"))
-                && !pdb.template_pdb_code.contains("1TQN")
-                && !pdb.template_pdb_code.contains("1BU7");
-            // Buried 3D ligand + metal cofactor + catalytic residue inside the 3D fold
-            let rot_hets: Vec<(f64, f64, f64)> = pdb
-                .het_atoms
-                .iter()
-                .map(|h| rot_fold(h.x, h.y, h.z))
-                .collect();
-            for hi in 0..pdb.het_atoms.len() {
-                if is_metal_het(&pdb.het_atoms[hi]) {
-                    let pf = rot_hets[hi];
-                    let m_col = if pdb.het_atoms[hi].atom_name == "FE"
-                        || pdb.het_atoms[hi].element.eq_ignore_ascii_case("FE")
-                    {
-                        "#dc2626"
-                    } else {
-                        "#10b981"
-                    };
-                    z_prims.push((
-                        pf.2 + 0.5,
-                        format!(
-                            r##"<circle cx="{:.1}" cy="{:.1}" r="4.6" fill="{}" stroke="#ffffff" stroke-width="1.2"/>"##,
-                            f_cx + pf.0 * f_scale,
-                            f_cy + pf.1 * f_scale,
-                            m_col
-                        ),
-                    ));
-                    if let Some((sgx, sgy, sgz, _, _)) = pdb.proximal_cys_sg {
-                        let ps = rot_fold(sgx, sgy, sgz);
-                        z_prims.push((
-                            0.5 * (pf.2 + ps.2),
-                            format!(
-                                r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#eab308" stroke-width="2.4"/><circle cx="{:.1}" cy="{:.1}" r="3.4" fill="#eab308" stroke="#713f12" stroke-width="0.9"/>"##,
-                                f_cx + pf.0 * f_scale,
-                                f_cy + pf.1 * f_scale,
-                                f_cx + ps.0 * f_scale,
-                                f_cy + ps.1 * f_scale,
-                                f_cx + ps.0 * f_scale,
-                                f_cy + ps.1 * f_scale
-                            ),
-                        ));
-                    }
-                    continue;
-                }
-                for hj in (hi + 1)..pdb.het_atoms.len() {
-                    if is_metal_het(&pdb.het_atoms[hj]) {
-                        continue;
-                    }
-                    let dx = pdb.het_atoms[hi].x - pdb.het_atoms[hj].x;
-                    let dy = pdb.het_atoms[hi].y - pdb.het_atoms[hj].y;
-                    let dz = pdb.het_atoms[hi].z - pdb.het_atoms[hj].z;
-                    let d = (dx * dx + dy * dy + dz * dz).sqrt();
-                    let bond_max = if is_non_heme { 1.78 } else { 1.68 };
-                    let bond_col = if is_non_heme { "#0284c7" } else { "#b91c1c" };
-                    if (1.15..=bond_max).contains(&d) {
-                        let p1 = rot_hets[hi];
-                        let p2 = rot_hets[hj];
-                        z_prims.push((
-                            0.5 * (p1.2 + p2.2),
-                            format!(
-                                r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="{}" stroke-width="1.8"/>"##,
-                                f_cx + p1.0 * f_scale,
-                                f_cy + p1.1 * f_scale,
-                                f_cx + p2.0 * f_scale,
-                                f_cy + p2.1 * f_scale,
-                                bond_col
-                            ),
-                        ));
-                    }
-                }
-            }
-
-            z_prims.sort_by(|a, b| crate::prng_util::cmp_f64_asc_nan_last(a.0, b.0));
-            for (_, elem) in z_prims {
-                svg.push_str(&elem);
-            }
-        }
-
-        let is_bacterial = theme.supp_s3_source.contains("Bacterial");
-        let is_col4_1li1 = pdb.template_pdb_code.contains("1LI1");
-        let is_pipt_4j05 = pdb.template_pdb_code.contains("4J05");
-        let is_abo_1lzi = pdb.template_pdb_code.contains("1LZI");
-        let is_rh1_1u19 = pdb.template_pdb_code.contains("1U19");
-        let is_prestin_7lgu = pdb.template_pdb_code.contains("7LGU");
-        let is_obp3_4z39 = pdb.template_pdb_code.contains("4Z39");
-        let is_p2x4_4dw1 = pdb.template_pdb_code.contains("4DW1");
-        let is_tlr1_2z7x = pdb.template_pdb_code.contains("2Z7X");
-        let is_casr_5k5s = pdb.template_pdb_code.contains("5K5S");
-        let is_oas1_4ig8 = pdb.template_pdb_code.contains("4IG8");
-        let is_gtpase_1byu = pdb.template_pdb_code.contains("1BYU")
-            || pdb.het_atoms.iter().any(|h| {
-                matches!(
-                    h.res_name.trim().to_ascii_uppercase().as_str(),
-                    "GDP" | "GTP" | "GNP" | "GSP"
-                )
-            });
-        let has_fe_het = pdb
-            .het_atoms
-            .iter()
-            .any(|h| h.atom_name == "FE" || h.element.eq_ignore_ascii_case("FE"));
-        let is_explicit_non_heme = is_col4_1li1
-            || is_pipt_4j05
-            || is_abo_1lzi
-            || is_rh1_1u19
-            || is_prestin_7lgu
-            || is_obp3_4z39
-            || is_p2x4_4dw1
-            || is_tlr1_2z7x
-            || is_casr_5k5s
-            || is_oas1_4ig8
-            || is_gtpase_1byu;
-        let is_non_heme = is_explicit_non_heme
-            || (!has_fe_het
-                && !pdb.template_pdb_code.contains("1TQN")
-                && !pdb.template_pdb_code.contains("1BU7"));
-        let is_metal_het = |h: &crate::supervisor::PdbHetAtom| -> bool {
-            matches!(h.atom_name.as_str(), "FE" | "MG" | "MN" | "ZN")
-                || h.res_name.eq_ignore_ascii_case("CA")
-                || matches!(
-                    h.element.trim().to_ascii_uppercase().as_str(),
-                    "FE" | "MG" | "MN" | "ZN" | "CA"
-                )
-        };
-        let is_ion_or_metal_het = |h: &crate::supervisor::PdbHetAtom| -> bool {
-            is_metal_het(h) || h.atom_name == "CL" || h.element.eq_ignore_ascii_case("CL")
-        };
-        let generic_short_code = pdb
-            .template_pdb_code
-            .split(" (")
-            .next()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("PDB");
-        let mut generic_het_res: Vec<String> = Vec::new();
-        let mut generic_elems: Vec<String> = Vec::new();
-        for h in &pdb.het_atoms {
-            let r = h.res_name.trim().to_ascii_uppercase();
-            if !r.is_empty() && !generic_het_res.iter().any(|x| x == &r) {
-                generic_het_res.push(r);
-            }
-            let e = h.element.trim().to_ascii_uppercase();
-            if !e.is_empty() && !generic_elems.iter().any(|x| x == &e) {
-                generic_elems.push(e);
-            }
-        }
-        let generic_het_label = if generic_het_res.is_empty() {
-            "HET".to_string()
-        } else {
-            generic_het_res
-                .iter()
-                .take(3)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("/")
-        };
-        let generic_elem_legend = if generic_elems.is_empty() {
-            "● Active-Site Backbone  ● Pocket Cavity".to_string()
-        } else {
-            generic_elems
-                .iter()
-                .take(5)
-                .map(|e| format!("● {e}"))
-                .collect::<Vec<_>>()
-                .join("  ")
-        };
-        // Domain legend callouts in Upper Viewport corners
-        if is_col4_1li1 {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● C4-1 Disulfide Core (Cys20–111)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Trimeric NC1 Hexamer Cap</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● HSQTT Recognition Loop</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Met93–Hyl211 Sulfilimine Site</text>"##);
-        } else if is_pipt_4j05 {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● TM1–TM6 N-Domain Bundle (31–228)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● TM7–TM12 C-Domain Bundle (298–518)</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● MFS H⁺–Pᵢ Symport Core (Gln177 / Asp324)</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● TM11 Anchor (Asn431–PO₄)</text>"##);
-        } else if is_abo_1lzi {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● GT-A Rossmann Fold (UDP-GalNAc Donor)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● DXD Mn²⁺ Motif (Asp211–Val212–Asp213)</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● H-Antigen Acceptor Cleft (Fucα1-2Gal)</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● A/B Specificity Switch (Leu266 / Gly268)</text>"##);
-        } else if is_rh1_1u19 {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● TM1–TM4 Helical Bundle (35–174)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Extracellular Plug (E2 Loop)</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● DRY / NPxxY Transducin Switch</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● TM7 Lys296 Retinal Pocket</text>"##);
-        } else if is_prestin_7lgu {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● TM1–TM4 Core &amp; Phe137 Wall</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● TM8–TM10 Anion Dipole</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Gln97 / Arg399 Gate Counterions</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● TM10 Ser398–Cl⁻ Pocket</text>"##);
-        } else if is_obp3_4z39 {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● α1–α3 Disulfide Lock (Cys17–Cys44)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● N-Term Rim (Arg4 / Thr6)</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● α4–α6 Core (Cys40–101 / Cys86–110)</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Thr7/Thr27–GOL Binding Funnel</text>"##);
-        } else if is_p2x4_4dw1 {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● Head &amp; Dorsal Fin (Cys Disulfides)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Left/Right Flipper Domains</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● TM1–TM2 Pore Vestibule</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Orthosteric ATP Cleft (Arg298 / Lys316)</text>"##);
-        } else if is_tlr1_2z7x {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● LRR1–LRR6 N-Terminal Solenoid</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● LRR9–LRR12 Central Horseshoe (N248)</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Lipid-Channel Rim (Phe312 / Ser317 ω₂)</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Gln316–PLM Amide-Lipid Clamp</text>"##);
-        } else if is_casr_5k5s {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● VFT Lobe I–II Hinge (5K5S Chain A)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Structural Ca²⁺ Pocket (Asp234 / Ca²⁺ A 707)</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● L-Tryptophan Cleft (Ser147 / Ala168 / Ser170)</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Orthosteric Counter-Ion (Glu297)</text>"##);
-        } else if is_oas1_4ig8 {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● OAS1 Core &amp; dsRNA Cleft (Lys42 / Arg195 / Lys199)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● Catalytic Triad (Asp75 / Asp77 / Asp148)</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Dual-Metal Clamp (Mg²⁺ A 401/402)</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● 2&apos;-dATP Donor Pocket (DTP A 403)</text>"##);
-        } else if is_gtpase_1byu {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● P-Loop / Switch I (Thr24 Mg²⁺)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● C-Term / Switch Core</text>"##);
-            svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Switch II (DTAGQE GTPase Motif)</text>"##);
-            svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● G4/G5 Base Pocket (NKVD)</text>"##);
-        } else if is_non_heme {
-            svg.push_str(&format!(
-                r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● Template {} Fold Core</text>"##,
-                xml_esc(generic_short_code)
-            ));
-            svg.push_str(&format!(
-                r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● {} Cα Modeled Residues</text>"##,
-                pdb.atoms.len()
-            ));
-            svg.push_str(&format!(
-                r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● Active-Site Pocket ({})</text>"##,
-                xml_esc(&generic_het_label)
-            ));
-            let anchor_corner = match pdb.proximal_cys_sg {
-                Some((_, _, _, res_num, dist)) => format!("Anchor Res {res_num} ({dist:.2} Å)"),
-                None => format!("{} HETATM Records", pdb.het_atoms.len()),
-            };
-            svg.push_str(&format!(
-                r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● {}</text>"##,
-                xml_esc(&anchor_corner)
-            ));
-        } else {
-            svg.push_str(r##"<text x="1116" y="562" font-size="8.6" font-weight="800" fill="#7c3aed">● SRS1 B'-Loop (BEB ω₂)</text>"##);
-            svg.push_str(r##"<text x="1556" y="562" text-anchor="end" font-size="8.6" font-weight="800" fill="#0284c7">● F/G Substrate Lid</text>"##);
-            if is_bacterial {
-                svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● I-Helix O₂ Groove (AGHETTS)</text>"##);
-                svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Cys-Loop (FGNGQRACIG)</text>"##);
-            } else {
-                svg.push_str(r##"<text x="1116" y="796" font-size="8.6" font-weight="800" fill="#059669">● I-Helix O₂ Groove (AGFETSS)</text>"##);
-                svg.push_str(r##"<text x="1556" y="796" text-anchor="end" font-size="8.6" font-weight="800" fill="#d97706">● Cys-Loop (PFGDGPRNCIG)</text>"##);
-            }
-        }
-
-        // --- Lower Sub-Viewport (`y = 814..1062`): Zoomed Active-Site Cofactor + Anchor Bond ---
-        svg.push_str(r##"<rect x="1106" y="814" width="460" height="248" rx="6" fill="#fffbeb" fill-opacity="0.45" stroke="#cbd5e1" stroke-width="1.1"/>"##);
-        if is_non_heme {
-            if is_col4_1li1 {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: NC1 Sulfilimine Interface Pocket (ACT A 2009) &amp; Hyl211–Nζ Anchor</text>"##);
-            } else if is_pipt_4j05 {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Occluded PO₄ Substrate (A 600, 5 Atoms) &amp; Asn431–Nδ2 Polar Anchor</text>"##);
-            } else if is_abo_1lzi {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site UDP (A 475) + Mn²⁺ (A 406) &amp; Asp213–Oδ2 DXD Coordination</text>"##);
-            } else if is_rh1_1u19 {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: 11-cis-Retinal Chromophore (RET A 1296, 20 Atoms) &amp; Lys296–Nζ Schiff Base</text>"##);
-            } else if is_prestin_7lgu {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Chloride Ion (CL A 801) &amp; Ser398–Oγ Anion Coordination (3.54 Å)</text>"##);
-            } else if is_obp3_4z39 {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Glycerol Ligand (GOL A 201, 6 Atoms) &amp; Thr7/Thr27–Oγ1 Anchor</text>"##);
-            } else if is_p2x4_4dw1 {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound ATP Agonist (ATP A 508, 31 Atoms) &amp; Arg298–O2G Salt Bridge</text>"##);
-            } else if is_tlr1_2z7x {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound Pam3CSK4 Lipid (PLM C 101, 17 Atoms) &amp; Gln316–NE2 Clamp</text>"##);
-            } else if is_casr_5k5s {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Bound L-Tryptophan (TRP A 701) + Ca²⁺ Clamp &amp; Ser147–Oγ Anchor</text>"##);
-            } else if is_oas1_4ig8 {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site 2&apos;-dATP (DTP A 403) + Mg²⁺ A 401 &amp; Asp148–Oδ2 Triad</text>"##);
-            } else if is_gtpase_1byu {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site GDP (28 Atoms) + Mg²⁺ A 221 &amp; Thr24–Oγ1 Bond</text>"##);
-            } else {
-                let anchor_hdr = match pdb.proximal_cys_sg {
-                    Some((_, _, _, res_num, _)) => format!(" &amp; Anchor Res {res_num}"),
-                    None => String::new(),
-                };
-                svg.push_str(&format!(
-                    r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site {} ({} Atoms) — {}{}</text>"##,
-                    xml_esc(&generic_het_label),
-                    pdb.het_atoms.len(),
-                    xml_esc(generic_short_code),
-                    anchor_hdr
-                ));
-            }
-            let find_het = |nm: &str| -> Option<(f64, f64, f64)> {
-                pdb.het_atoms
-                    .iter()
-                    .find(|h| h.atom_name == nm)
-                    .map(|h| (h.x, h.y, h.z))
-            };
-            let n_h = pdb.het_atoms.len().max(1) as f64;
-            let c_het = (
-                pdb.het_atoms.iter().map(|h| h.x).sum::<f64>() / n_h,
-                pdb.het_atoms.iter().map(|h| h.y).sum::<f64>() / n_h,
-                pdb.het_atoms.iter().map(|h| h.z).sum::<f64>() / n_h,
-            );
-            let dot3 = |a: (f64, f64, f64), b: (f64, f64, f64)| -> f64 {
-                a.0 * b.0 + a.1 * b.1 + a.2 * b.2
-            };
-            let p_ref = find_het("PB").or_else(|| find_het("PA")).unwrap_or(c_het);
-            let b_ref = find_het("N9")
-                .or_else(|| find_het("C4"))
-                .unwrap_or((c_het.0 + 3.0, c_het.1, c_het.2));
-            let r_ref = find_het("O6")
-                .or_else(|| find_het("N7"))
-                .unwrap_or((c_het.0, c_het.1 + 3.0, c_het.2));
-            let (e1, p2, _) = build_orthonormal_frame_3d(
-                (b_ref.0 - p_ref.0, b_ref.1 - p_ref.1, b_ref.2 - p_ref.2),
-                (r_ref.0 - p_ref.0, r_ref.1 - p_ref.1, r_ref.2 - p_ref.2),
-            );
-
-            let uv_raw: Vec<(f64, f64)> = pdb
-                .het_atoms
-                .iter()
-                .map(|h| {
-                    let r = (h.x - c_het.0, h.y - c_het.1, h.z - c_het.2);
-                    (dot3(r, e1), dot3(r, p2))
-                })
-                .collect();
-            let max_u = uv_raw.iter().map(|p| p.0.abs()).fold(2.0_f64, f64::max);
-            let max_v = uv_raw.iter().map(|p| p.1.abs()).fold(2.0_f64, f64::max);
-            let h_scale = (145.0 / max_u).min(56.0 / max_v).clamp(10.0, 26.0);
-            let h_cx = 1332.0_f64;
-            let h_cy = 948.0_f64;
-            let proj_lig = |px: f64, py: f64, pz: f64| -> (f64, f64) {
-                let r = (px - c_het.0, py - c_het.1, pz - c_het.2);
-                (h_cx + dot3(r, e1) * h_scale, h_cy - dot3(r, p2) * h_scale)
-            };
-            let het_xy: Vec<(f64, f64)> = pdb
-                .het_atoms
-                .iter()
-                .map(|h| proj_lig(h.x, h.y, h.z))
-                .collect();
-
-            svg.push_str(&format!(
-                r##"<rect x="{:.1}" y="844" width="320" height="20" rx="10" fill="#e0f2fe" fill-opacity="0.82" stroke="#0284c7" stroke-width="1.1" stroke-dasharray="4,2.5"/>"##,
-                h_cx - 160.0
-            ));
-            let generic_banner_esc = xml_esc(&format!(
-                "Binding Pocket: {} ({}) | {} HETATMs",
-                generic_het_label,
-                generic_short_code,
-                pdb.het_atoms.len()
-            ));
-            let banner_lbl: &str = if is_col4_1li1 {
-                "Met93–Hyl211 Sulfilimine Pocket &amp; C4 Disulfide Core"
-            } else if is_pipt_4j05 {
-                "MFS H⁺–Pᵢ Symport Core (Gln177 / Tyr150 / Asp324 / Asn431)"
-            } else if is_abo_1lzi {
-                "DXD Motif (Asp211–Asp213) &amp; Leu266 / Gly268 A/B Specificity Pocket"
-            } else if is_rh1_1u19 {
-                "Protonated Schiff Base (Lys296=C15) &amp; Glu113 Counterion Pocket"
-            } else if is_prestin_7lgu {
-                "TM3–TM10 Helical Dipole (Ser396–Leu397–Ser398) &amp; Chloride Cavity"
-            } else if is_obp3_4z39 {
-                "6-Cysteine OBP3 Hydrophobic (E)-β-Farnesene Cavity &amp; Thr7/Thr27 Rim"
-            } else if is_p2x4_4dw1 {
-                "P2X4 Orthosteric ATP Cleft (Arg298 / Lys316 / Asn296) &amp; Pore-Gating Vestibule"
-            } else if is_tlr1_2z7x {
-                "TLR1 Hydrophobic Channel (Phe312 / Gln316 / Ser317 / Phe323) &amp; TLR2 Interface"
-            } else if is_casr_5k5s {
-                "CaSR VFT Cleft: Ser147 / Ala168 / Ser170 / Glu297 &amp; Ca²⁺ A 707"
-            } else if is_oas1_4ig8 {
-                "OAS1 Catalytic Triad (Asp75 / Asp77 / Asp148) &amp; dsRNA Activation Cleft"
-            } else if is_gtpase_1byu {
-                "P-Loop Walker A (GDGGTGKT) &amp; Switch II (DTAGQE)"
-            } else {
-                &generic_banner_esc
-            };
-            svg.push_str(&format!(
-                r##"<text x="{:.1}" y="857" text-anchor="middle" font-size="8.0" font-weight="800" fill="#0369a1">{}</text>"##,
-                h_cx, banner_lbl
-            ));
-
-            // 1. Ligand covalent bonds (C-C, C-N, C-O, P-O)
-            for i in 0..pdb.het_atoms.len() {
-                if is_metal_het(&pdb.het_atoms[i]) {
-                    continue;
-                }
-                for j in (i + 1)..pdb.het_atoms.len() {
-                    if is_metal_het(&pdb.het_atoms[j]) {
-                        continue;
-                    }
-                    let dx = pdb.het_atoms[i].x - pdb.het_atoms[j].x;
-                    let dy = pdb.het_atoms[i].y - pdb.het_atoms[j].y;
-                    let dz = pdb.het_atoms[i].z - pdb.het_atoms[j].z;
-                    let d = (dx * dx + dy * dy + dz * dz).sqrt();
-                    if (1.15..=1.78).contains(&d) {
-                        svg.push_str(&format!(
-                            r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#334155" stroke-width="2.2" stroke-linecap="round"/>"##,
-                            het_xy[i].0, het_xy[i].1, het_xy[j].0, het_xy[j].1
-                        ));
-                    }
-                }
-            }
-
-            // 2. Metal coordination bonds & active-site anchor bond
-            let mut thr24_pill_info: Option<(f64, f64, usize, f64)> = None;
-            if let Some((mg_idx, mg_atom)) = pdb
-                .het_atoms
-                .iter()
-                .enumerate()
-                .find(|(_, h)| is_metal_het(h))
-            {
-                let mg_xy = het_xy[mg_idx];
-                svg.push_str(&format!(
-                    r##"<line x1="{:.1}" y1="864" x2="{:.1}" y2="{:.1}" stroke="#0284c7" stroke-width="1.4" stroke-dasharray="2.5,2.5"/>"##,
-                    h_cx, mg_xy.0, mg_xy.1 - 7.5
-                ));
-                for (oi, ha) in pdb.het_atoms.iter().enumerate() {
-                    if oi == mg_idx || ha.element != "O" {
-                        continue;
-                    }
-                    let dx = mg_atom.x - ha.x;
-                    let dy = mg_atom.y - ha.y;
-                    let dz = mg_atom.z - ha.z;
-                    let d = (dx * dx + dy * dy + dz * dz).sqrt();
-                    if d <= 2.65 {
-                        svg.push_str(&format!(
-                            r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#10b981" stroke-width="2.0" stroke-dasharray="3,2"/>"##,
-                            mg_xy.0, mg_xy.1, het_xy[oi].0, het_xy[oi].1
-                        ));
-                    }
-                }
-                if let Some((sgx, sgy, sgz, cys_num, mg_dist)) = pdb.proximal_cys_sg {
-                    let og_raw = proj_lig(sgx, sgy, sgz);
-                    let ox = og_raw.0.clamp(1136.0, 1290.0);
-                    let oy = og_raw.1.clamp(856.0, 996.0);
-                    svg.push_str(&format!(
-                        r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="3.2"/>"##,
-                        mg_xy.0, mg_xy.1, ox, oy
-                    ));
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="6.0" fill="#eab308" stroke="#713f12" stroke-width="1.2"/>"##,
-                        ox, oy
-                    ));
-                    let anchor_circ_lbl = if is_abo_1lzi || is_oas1_4ig8 {
-                        "Oδ"
-                    } else if is_casr_5k5s || is_gtpase_1byu {
-                        "Oγ"
-                    } else {
-                        "Anc"
-                    };
-                    svg.push_str(&format!(
-                        r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.0" font-weight="900" fill="#422006">{}</text>"##,
-                        ox, oy + 2.2, anchor_circ_lbl
-                    ));
-                    thr24_pill_info = Some((ox, oy, cys_num, mg_dist));
-                }
-            }
-
-            // 3. Atom spheres (`MG`/`MN`/`CA`/`ZN`/`CL`, `P`, `N`, `O`, `C`)
-            for (idx, h) in pdb.het_atoms.iter().enumerate() {
-                let (ax, ay) = het_xy[idx];
-                if is_ion_or_metal_het(h) {
-                    continue;
-                } else if h.element == "P" || h.atom_name.starts_with('P') {
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="5.4" fill="#f97316" stroke="#7c2d12" stroke-width="1.0"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.2" font-weight="900" fill="#ffffff">P</text>"##,
-                        ax, ay, ax, ay + 2.1
-                    ));
-                } else if h.element == "N" || h.atom_name.starts_with('N') {
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="4.1" fill="#2563eb" stroke="#ffffff" stroke-width="0.9"/>"##,
-                        ax, ay
-                    ));
-                } else if h.element == "O" || h.atom_name.starts_with('O') {
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="4.0" fill="#dc2626" stroke="#ffffff" stroke-width="0.9"/>"##,
-                        ax, ay
-                    ));
-                } else {
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="2.7" fill="#475569"/>"##,
-                        ax, ay
-                    ));
-                }
-            }
-            if let Some((mg_idx, mg_atom)) = pdb
-                .het_atoms
-                .iter()
-                .enumerate()
-                .find(|(_, h)| is_ion_or_metal_het(h))
-            {
-                let (mx, my) = het_xy[mg_idx];
-                let metal_lbl = if mg_atom.atom_name == "CL" || mg_atom.element.eq_ignore_ascii_case("CL") {
-                    "Cl⁻"
-                } else if mg_atom.atom_name == "MN" || mg_atom.element.eq_ignore_ascii_case("MN") {
-                    "Mn"
-                } else if mg_atom.res_name.eq_ignore_ascii_case("CA") || mg_atom.element.eq_ignore_ascii_case("CA") {
-                    "Ca"
-                } else if mg_atom.atom_name == "ZN" || mg_atom.element.eq_ignore_ascii_case("ZN") {
-                    "Zn"
-                } else {
-                    "Mg"
-                };
-                let rad = if metal_lbl == "Cl⁻" { 8.4 } else { 7.2 };
-                svg.push_str(&format!(
-                    r##"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#10b981" stroke="#064e3b" stroke-width="1.3"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.6" font-weight="900" fill="#ffffff">{}</text>"##,
-                    mx, my, rad, mx, my + 2.3, metal_lbl
-                ));
-            }
-            if !is_gtpase_1byu && thr24_pill_info.is_none() {
-                if let Some((sgx, sgy, sgz, cys_num, nz_dist)) = pdb.proximal_cys_sg {
-                    let og_raw = proj_lig(sgx, sgy, sgz);
-                    let ox = og_raw.0.clamp(1136.0, 1290.0);
-                    let oy = og_raw.1.clamp(856.0, 996.0);
-                    svg.push_str(&format!(
-                        r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="2.6" stroke-dasharray="3,2"/>"##,
-                        h_cx, h_cy, ox, oy
-                    ));
-                    let atom_lbl = if is_p2x4_4dw1 {
-                        "NH2"
-                    } else if is_tlr1_2z7x {
-                        "NE2"
-                    } else if is_prestin_7lgu || is_obp3_4z39 || is_casr_5k5s {
-                        "Oγ"
-                    } else if is_oas1_4ig8 || is_abo_1lzi {
-                        "Oδ"
-                    } else if is_pipt_4j05 {
-                        "Nδ"
-                    } else if is_col4_1li1 || is_rh1_1u19 {
-                        "Nζ"
-                    } else {
-                        "Anc"
-                    };
-                    let (a_fill, a_stroke) = if is_p2x4_4dw1 {
-                        ("#2563eb", "#1e3a8a")
-                    } else if is_prestin_7lgu || is_obp3_4z39 || is_casr_5k5s || is_oas1_4ig8 {
-                        ("#dc2626", "#7f1d1d")
-                    } else if is_col4_1li1 || is_pipt_4j05 || is_rh1_1u19 || is_tlr1_2z7x {
-                        ("#2563eb", "#1e3a8a")
-                    } else {
-                        ("#d97706", "#78350f")
-                    };
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="6.2" fill="{}" stroke="{}" stroke-width="1.2"/><text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.0" font-weight="900" fill="#ffffff">{}</text>"##,
-                        ox, oy, a_fill, a_stroke, ox, oy + 2.2, atom_lbl
-                    ));
-                    thr24_pill_info = Some((ox, oy, cys_num, nz_dist));
-                }
-            }
-            if let Some((ox, oy, cys_num, mg_dist)) = thr24_pill_info {
-                let ly = 1020.0_f64;
-                let bx = (ox + 12.0).clamp(1124.0, 1344.0);
-                svg.push_str(&format!(
-                    r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="1.1" stroke-dasharray="2,2"/>"##,
-                    ox, oy + 6.0, bx + 40.0, ly - 10.0
-                ));
-                svg.push_str(&format!(
-                    r##"<rect x="{:.1}" y="{:.1}" width="212" height="20" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.1"/>"##,
-                    bx, ly - 10.0
-                ));
-                let bond_lbl = if is_col4_1li1 {
-                    format!("Hyl211 (ORF {}) Nζ–ACT = {:.2} Å", cys_num, mg_dist)
-                } else if is_pipt_4j05 {
-                    format!("Asn431 (ORF {}) Nδ2–PO₄ = {:.2} Å", cys_num, mg_dist)
-                } else if is_abo_1lzi {
-                    format!("Asp213 (ORF {}) Oδ2–Mn²⁺ = {:.2} Å", cys_num, mg_dist)
-                } else if is_rh1_1u19 {
-                    format!("Lys296 (ORF {}) Nζ=C15 = {:.2} Å", cys_num, mg_dist)
-                } else if is_prestin_7lgu {
-                    format!("Ser398 (ORF {}) Oγ–Cl⁻ = {:.2} Å", cys_num, mg_dist)
-                } else if is_obp3_4z39 {
-                    format!("Thr27 (ORF {}) Oγ1–GOL = {:.2} Å", cys_num, mg_dist)
-                } else if is_p2x4_4dw1 {
-                    format!("Arg298 (ORF {}) NH2–ATP = {:.2} Å", cys_num, mg_dist)
-                } else if is_tlr1_2z7x {
-                    format!("Gln316 (ORF {}) NE2–PLM = {:.2} Å", cys_num, mg_dist)
-                } else if is_casr_5k5s {
-                    format!("Ser147 (ORF {}) Oγ–TRP = {:.2} Å", cys_num, mg_dist)
-                } else if is_oas1_4ig8 {
-                    format!("Asp148 (ORF {}) Oδ2–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
-                } else if is_gtpase_1byu {
-                    format!("Thr24 (ORF {}) Oγ1–Mg²⁺ = {:.2} Å", cys_num, mg_dist)
-                } else {
-                    format!("Anchor (ORF {})–{} = {:.2} Å", cys_num, generic_het_label, mg_dist)
-                };
-                svg.push_str(&format!(
-                    r##"<text x="{:.1}" y="{:.1}" font-size="8.0" font-weight="800" fill="#92400e">{}</text>"##,
-                    bx + 6.0,
-                    ly + 3.0,
-                    xml_esc(&bond_lbl)
-                ));
-            }
-            if is_col4_1li1 {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Hyl211 Nζ  ● Interface O⁻  ● Pocket C  ● Sulfilimine Crosslink Pocket</text>"##);
-            } else if is_pipt_4j05 {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● PO₄ Phosphorus (P)  ● Orthophosphate O⁻  ● Asn431 Nδ2  ● H⁺–Pᵢ Pocket</text>"##);
-            } else if is_abo_1lzi {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mn²⁺ Cofactor  ● α/β-PO₄ P  ● Uracil N  ● Pyrophosphate/Ribose O⁻  ● Asp213 Oδ2</text>"##);
-            } else if is_rh1_1u19 {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Lys296 Nζ Schiff Base  ● β-Ionone Ring &amp; Polyene C  ● TM3–TM7 Retinal Cavity</text>"##);
-            } else if is_prestin_7lgu {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Chloride Ion (Cl⁻ A 801)  ● Ser398 Oγ Donor  ● TM3–TM10 Helical Dipole Cavity</text>"##);
-            } else if is_obp3_4z39 {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Glycerol C1–C3  ● Hydroxyl O1–O3  ● Thr27 Oγ1 H-Bond  ● 6-Cys Hydrophobic Funnel</text>"##);
-            } else if is_p2x4_4dw1 {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● ATP Triphosphate P  ● Ribose/Phosphate O⁻  ● Adenine N  ● Arg298 NH2 Salt Bridge</text>"##);
-            } else if is_tlr1_2z7x {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Palmitoyl Acyl C1–C16  ● Ester/Amide O2  ● Gln316 NE2 H-Bond  ● TLR1 Lipid Channel</text>"##);
-            } else if is_casr_5k5s {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Ca²⁺ Ion  ● L-Tryptophan C  ● α-Amino N  ● Carboxylate O⁻  ● Ser147 Oγ</text>"##);
-            } else if is_oas1_4ig8 {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺ Cofactor  ● Triphosphate P  ● Adenine N  ● Ribose/Phosphate O⁻  ● Asp148 Oδ2</text>"##);
-            } else if is_gtpase_1byu {
-                svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Mg²⁺  ● α/β-PO₄ P  ● Guanine N  ● Phosphate/Ribose O⁻  ● Thr24 Oγ1</text>"##);
-            } else {
-                let anchor_suffix = if pdb.proximal_cys_sg.is_some() {
-                    "  ● Anchor"
-                } else {
-                    ""
-                };
-                svg.push_str(&format!(
-                    r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">{}{}</text>"##,
-                    xml_esc(&generic_elem_legend),
-                    anchor_suffix
-                ));
-            }
-        } else {
-            if is_bacterial {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site Fe³⁺–Protoporphyrin IX (HEM A 999, 43 Atoms) &amp; Cys400–Sγ</text>"##);
-            } else {
-                svg.push_str(r##"<text x="1118" y="832" font-size="9.3" font-weight="800" fill="#0f172a">Lower: Active-Site Fe³⁺–Protoporphyrin IX (HEM A 508, 43 Atoms) &amp; Cys–Sγ Bond</text>"##);
-            }
-
-        if !pdb.het_atoms.is_empty() {
-            let find_het = |nm: &str| -> Option<(f64, f64, f64)> {
-                pdb.het_atoms
-                    .iter()
-                    .find(|h| h.atom_name == nm)
-                    .map(|h| (h.x, h.y, h.z))
-            };
-            let fe = find_het("FE").unwrap_or(pdb.pocket_center_xyz);
-            let na = find_het("NA").unwrap_or((fe.0 + 2.0, fe.1, fe.2));
-            let nc = find_het("NC").unwrap_or((fe.0 - 2.0, fe.1, fe.2));
-            let nb = find_het("NB").unwrap_or((fe.0, fe.1 + 2.0, fe.2));
-            let nd = find_het("ND").unwrap_or((fe.0, fe.1 - 2.0, fe.2));
-
-            let dot3 = |a: (f64, f64, f64), b: (f64, f64, f64)| -> f64 {
-                a.0 * b.0 + a.1 * b.1 + a.2 * b.2
-            };
-            let (e1, p2, mut n_vec) = build_orthonormal_frame_3d(
-                (na.0 - nc.0, na.1 - nc.1, na.2 - nc.2),
-                (nb.0 - nd.0, nb.1 - nd.1, nb.2 - nd.2),
-            );
-            if let Some((sgx, sgy, sgz, _, _)) = pdb.proximal_cys_sg {
-                let sg_rel = (sgx - fe.0, sgy - fe.1, sgz - fe.2);
-                if dot3(sg_rel, n_vec) > 0.0 {
-                    n_vec = (-n_vec.0, -n_vec.1, -n_vec.2);
-                }
-            }
-
-            // Perspective-tilted porphyrin camera (50° tilt so tetrapyrrole plane AND vertical Fe-Sγ bond are both crisp!)
-            let tilt = 50.0_f64.to_radians();
-            let c_t = tilt.cos();
-            let s_t = tilt.sin();
-            let h_cx = 1332.0_f64;
-            let h_cy = 950.0_f64;
-            let h_scale = 14.8_f64;
-
-            let proj_hem = |px: f64, py: f64, pz: f64| -> (f64, f64) {
-                let r = (px - fe.0, py - fe.1, pz - fe.2);
-                let u = dot3(r, e1);
-                let v = dot3(r, p2) * c_t - dot3(r, n_vec) * s_t;
-                (h_cx + u * h_scale, h_cy + v * h_scale)
-            };
-
-            // Distal O2 catalytic binding cavity indicator cleanly above the porphyrin ring
-            svg.push_str(&format!(
-                r##"<rect x="{:.1}" y="844" width="292" height="20" rx="10" fill="#e0f2fe" fill-opacity="0.82" stroke="#0284c7" stroke-width="1.1" stroke-dasharray="4,2.5"/>"##,
-                h_cx - 146.0
-            ));
-            let distal_lbl = if is_bacterial {
-                "Distal O₂ &amp; Substrate Cavity (I-Helix AGHETTS)"
-            } else {
-                "Distal O₂ &amp; Allelochemical Cavity (I-Helix AGFETSS)"
-            };
-            svg.push_str(&format!(
-                r##"<text x="{:.1}" y="857" text-anchor="middle" font-size="8.2" font-weight="800" fill="#0369a1">{}</text>"##,
-                h_cx, distal_lbl
-            ));
-            svg.push_str(&format!(
-                r##"<line x1="{:.1}" y1="865" x2="{:.1}" y2="{:.1}" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="2.5,2.5"/>"##,
-                h_cx, h_cx, h_cy - 8.5
-            ));
-
-            let het_xy: Vec<(f64, f64)> = pdb
-                .het_atoms
-                .iter()
-                .map(|h| proj_hem(h.x, h.y, h.z))
-                .collect();
-
-            // 1. Porphyrin covalent C-C, C-N, C-O bonds
-            for i in 0..pdb.het_atoms.len() {
-                if pdb.het_atoms[i].atom_name == "FE" {
-                    continue;
-                }
-                for j in (i + 1)..pdb.het_atoms.len() {
-                    if pdb.het_atoms[j].atom_name == "FE" {
-                        continue;
-                    }
-                    let dx = pdb.het_atoms[i].x - pdb.het_atoms[j].x;
-                    let dy = pdb.het_atoms[i].y - pdb.het_atoms[j].y;
-                    let dz = pdb.het_atoms[i].z - pdb.het_atoms[j].z;
-                    let d = (dx * dx + dy * dy + dz * dz).sqrt();
-                    if (1.15..=1.68).contains(&d) {
-                        svg.push_str(&format!(
-                            r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#334155" stroke-width="2.3" stroke-linecap="round"/>"##,
-                            het_xy[i].0, het_xy[i].1, het_xy[j].0, het_xy[j].1
-                        ));
-                    }
-                }
-            }
-
-            // 2. Four equatorial Fe···Npyrrole coordination bonds (`NA`, `NB`, `NC`, `ND`)
-            let fe_xy = proj_hem(fe.0, fe.1, fe.2);
-            for (idx, h) in pdb.het_atoms.iter().enumerate() {
-                if matches!(h.atom_name.as_str(), "NA" | "NB" | "NC" | "ND") {
-                    svg.push_str(&format!(
-                        r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#2563eb" stroke-width="1.9" stroke-dasharray="3,2"/>"##,
-                        fe_xy.0, fe_xy.1, het_xy[idx].0, het_xy[idx].1
-                    ));
-                }
-            }
-
-            // 3. Proximal Cys-Sγ axial heme-thiolate coordination bond (`Fe-Sγ = 2.35 Å`)
-            if let Some((sgx, sgy, sgz, cys_num, fe_sg_dist)) = pdb.proximal_cys_sg {
-                let sg_xy = proj_hem(sgx, sgy, sgz);
-                let sx_clamped = finite_or(sg_xy.0, fe_xy.0).clamp(1124.0, 1548.0);
-                let sy_clamped = finite_or(sg_xy.1, fe_xy.1 + 36.0)
-                    .max(fe_xy.1 + 30.0)
-                    .min(1038.0);
-                let pill_w = 194.0_f64;
-                let pill_x = if sx_clamped + 16.0 + pill_w <= 1558.0 {
-                    sx_clamped + 16.0
-                } else {
-                    (sx_clamped - 16.0 - pill_w).clamp(1118.0, 1558.0 - pill_w)
-                };
-                svg.push_str(&format!(
-                    r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="3.4"/>"##,
-                    fe_xy.0, fe_xy.1, sx_clamped, sy_clamped
-                ));
-                svg.push_str(&format!(
-                    r##"<circle cx="{:.1}" cy="{:.1}" r="6.2" fill="#eab308" stroke="#713f12" stroke-width="1.3"/>"##,
-                    sx_clamped, sy_clamped
-                ));
-                svg.push_str(&format!(
-                    r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.8" font-weight="900" fill="#422006">Sγ</text>"##,
-                    sx_clamped, sy_clamped + 2.4
-                ));
-                svg.push_str(&format!(
-                    r##"<rect x="{:.1}" y="{:.1}" width="{:.0}" height="20" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.1"/>"##,
-                    pill_x,
-                    sy_clamped - 10.0,
-                    pill_w
-                ));
-                if is_bacterial {
-                    svg.push_str(&format!(
-                        r##"<text x="{:.1}" y="{:.1}" font-size="8.0" font-weight="800" fill="#92400e">Cys400 (ORF Cys{}) Sγ–Fe³⁺ = {:.2} Å</text>"##,
-                        pill_x + 6.0,
-                        sy_clamped + 3.0,
-                        cys_num,
-                        finite_or(fe_sg_dist, 0.0)
-                    ));
-                } else {
-                    svg.push_str(&format!(
-                        r##"<text x="{:.1}" y="{:.1}" font-size="8.2" font-weight="800" fill="#92400e">Cys{} Sγ–Fe³⁺ = {:.2} Å (Thiolate)</text>"##,
-                        pill_x + 6.0,
-                        sy_clamped + 3.0,
-                        cys_num,
-                        finite_or(fe_sg_dist, 0.0)
-                    ));
-                }
-            }
-
-            // 4. Atom spheres (`C`, `N`, `O`, `FE`)
-            for (idx, h) in pdb.het_atoms.iter().enumerate() {
-                let (ax, ay) = het_xy[idx];
-                if h.atom_name == "FE" {
-                    continue;
-                } else if matches!(h.atom_name.as_str(), "NA" | "NB" | "NC" | "ND") {
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="4.4" fill="#2563eb" stroke="#ffffff" stroke-width="1.0"/>"##,
-                        ax, ay
-                    ));
-                } else if h.element == "O" || h.atom_name.starts_with('O') {
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="0.9"/>"##,
-                        ax, ay
-                    ));
-                } else {
-                    svg.push_str(&format!(
-                        r##"<circle cx="{:.1}" cy="{:.1}" r="2.5" fill="#475569"/>"##,
-                        ax, ay
-                    ));
-                }
-            }
-            svg.push_str(&format!(
-                r##"<circle cx="{:.1}" cy="{:.1}" r="7.4" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.4"/>"##,
-                fe_xy.0, fe_xy.1
-            ));
-            svg.push_str(&format!(
-                r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="6.8" font-weight="900" fill="#ffffff">Fe</text>"##,
-                fe_xy.0, fe_xy.1 + 2.4
-            ));
-        svg.push_str(r##"<text x="1116" y="1055" font-size="8.0" font-weight="700" fill="#475569">● Fe³⁺  ● Pyrrole N (NA–ND)  ● Propionate O⁻  ● Thiolate Sγ</text>"##);
-        }
-        }
-
-        let (tpl_name, het_unit) = if is_col4_1li1 {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("1LI1_A"), "HET")
-        } else if is_pipt_4j05 {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("4J05_A"), "PO₄")
-        } else if is_abo_1lzi {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("1LZI_A"), "UDP/MN")
-        } else if is_rh1_1u19 {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("1U19_A"), "RET")
-        } else if is_prestin_7lgu {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("7LGU Chain A"), "Cl⁻")
-        } else if is_obp3_4z39 {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("4Z39 Chain A"), "GOL")
-        } else if is_p2x4_4dw1 {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("4DW1 Chain A"), "ATP")
-        } else if is_tlr1_2z7x {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("2Z7X Chain B"), "PLM")
-        } else if is_casr_5k5s {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("5K5S Chain A"), "TRP/CA")
-        } else if is_oas1_4ig8 {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("4IG8 Chain A"), "DTP/MG")
-        } else if is_gtpase_1byu {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("1BYU_A"), "GDP/MG")
-        } else if is_non_heme {
-            (generic_short_code, generic_het_label.as_str())
-        } else if is_bacterial {
-            ("1BU7_A (1.65 Å)", "HEM")
-        } else {
-            (pdb.template_pdb_code.split(" (").next().unwrap_or("1TQN_A"), "HET")
-        };
-        let tpl_footer = format!(
-            "Template {} | {} Cα + {} {} | Kabsch RMSD = {:.3} Å | TM = {:.4}",
-            tpl_name,
-            pdb.atoms.len(),
-            pdb.het_atoms.len(),
-            het_unit,
-            finite_or(pdb.kabsch_rmsd_angstrom, 0.0),
-            finite_or(pdb.tm_score, 0.0)
-        );
-        svg.push_str(&format!(
-            r##"<text x="1336" y="1080" text-anchor="middle" font-size="8.8" font-weight="800" fill="#0f172a">{}</text>"##,
-            xml_esc(&tpl_footer)
-        ));
-        let bond_part = match pdb.proximal_cys_sg {
-            Some(p) if is_col4_1li1 => format!(" | Hyl211 Nζ–ACT = {:.2} Å", p.4),
-            Some(p) if is_pipt_4j05 => format!(" | Asn431 Nδ2–PO₄ = {:.2} Å", p.4),
-            Some(p) if is_abo_1lzi => format!(" | Asp213 Oδ2–Mn²⁺ = {:.2} Å", p.4),
-            Some(p) if is_rh1_1u19 => format!(" | Lys296 Nζ=C15 = {:.2} Å", p.4),
-            Some(p) if is_prestin_7lgu => format!(" | Ser398 Oγ–Cl⁻ = {:.2} Å", p.4),
-            Some(p) if is_obp3_4z39 => format!(" | Thr27 Oγ1–GOL = {:.2} Å", p.4),
-            Some(p) if is_p2x4_4dw1 => format!(" | Arg298 NH2–ATP = {:.2} Å", p.4),
-            Some(p) if is_tlr1_2z7x => format!(" | Gln316 NE2–PLM = {:.2} Å", p.4),
-            Some(p) if is_casr_5k5s => format!(" | Ser147 Oγ–TRP = {:.2} Å", p.4),
-            Some(p) if is_oas1_4ig8 => format!(" | Asp148 Oδ2–Mg²⁺ = {:.2} Å", p.4),
-            Some(p) if is_gtpase_1byu => format!(" | Mg²⁺–Oγ1 = {:.2} Å", p.4),
-            Some(p) if is_non_heme => format!(" | Anchor Res {} = {:.2} Å", p.3, p.4),
-            Some(p) => format!(" | Fe–Sγ = {:.2} Å", p.4),
-            None => String::new(),
-        };
-        let bond_footer = format!(
-            "Active-Site Pocket Volume = {:.1} Å³{} | Affinity = {:.2} kcal/mol",
-            pdb.pocket_volume_a3, bond_part, pdb.docking_affinity_kcal_mol
-        );
-        svg.push_str(&format!(
-            r##"<text x="1336" y="1096" text-anchor="middle" font-size="8.6" fill="#475569">{}</text>"##,
-            xml_esc(&bond_footer)
-        ));
+        figure_pdb_profiles::render_fig5_panel_d_svg(&mut svg, pdb, theme);
     }
 
     svg.push_str("</svg>\n");
@@ -6315,11 +5311,6 @@ fn generate_bemisia_supplemental_alignview_snapshots(
     let is_bacterial = theme.supp_s3_source.contains("Bacterial");
     let is_universal_ae = theme.supp_s3_source.contains("Universal");
     let is_nuclear_code1_s3 = theme.supp_s3_source.contains("Nuclear Code 1");
-    let is_col4_s1 = theme.supp_s1_source.contains("COL4");
-    let is_rh1_s1 = theme.supp_s1_source.contains("RH1") || theme.supp_s1_title.contains("RH1");
-    let is_prestin_s1 = theme.supp_s1_source.contains("SLC26A5") || theme.supp_s1_title.contains("Prestin");
-    let is_obp3_s1 = theme.supp_s1_source.contains("OBP3") || theme.supp_s1_title.contains("OBP3");
-    let is_p2x4_s1 = theme.supp_s1_source.contains("P2RX4") || theme.supp_s1_title.contains("P2X4");
     let is_18s_s2 = theme.supp_s2_title.contains("18S") || theme.supp_s2_source.contains("18S");
     let is_vert_mito2_s3 = theme.supp_s3_title.contains("Code 2")
         || theme.supp_s3_source.contains("Code 2")
@@ -6328,7 +5319,7 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             && !is_nuclear_code1_s3
             && theme.supp_s3_title.contains("Vertebrate"));
 
-    // --- Supplemental Figure S1: FAM-04 Primary Structural Target (CYP450, Ran GTPase, COL4A1, or RH1, Dual DNA+AA) ---
+    // --- Supplemental Figure S1: Primary Functional/Structural Coding Target (Dual DNA+AA) ---
     let s1_fasta = aln_dir.join(&theme.supp_s1_fasta_name);
     if s1_fasta.is_file() {
         let s1_gcode = if is_bacterial {
@@ -6351,34 +5342,22 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             "Codon-Locked Katoh L-INS-i + PAL2NAL (Standard Code 1)"
         }
         .to_string();
-        let s1_motifs: &[&str] = if is_bacterial {
-            &["FGNGQRACIG", "GQRACIG", "GQRAC", "GNGQR", "QRACI", "ACIGQ", "FGNGQ", "GPRLC", "FGDGP"]
-        } else if is_universal_ae {
-            &["GDGGTGKT", "GDGGT", "DGGTG", "GTGKT", "DTAGQE", "NKVD", "FNVWD"]
-        } else if is_col4_s1 {
-            &["HSQTT", "GYLLV", "SFLFV", "GPPGP", "GFPGP"]
-        } else if is_rh1_s1 {
-            &["NPIIY", "NPVIY", "NKPFR", "CWLPY", "DRYVV", "ERYVV", "AKTS", "FLLLI"]
-        } else if is_prestin_s1 {
-            &["GISTG", "VLGDL", "FAMLAA", "PVFGL", "SLSV", "GYQVDG"]
-        } else if is_obp3_s1 {
-            &["CLMKCMI", "CMITKLG", "ACNASED", "FTTEQID", "KLGLLN", "CLMKC", "ACNAS"]
-        } else if is_p2x4_s1 {
-            &["NFTILIK", "KGKIV", "TCEV", "NFRKY", "KYYEK", "RCRVL", "AFNFR"]
-        } else {
-            &["PFGDGPRNCIG", "FGDGPRNCIG", "GPRLC", "GPRNC", "GPRMC", "FGDGP", "GKRNC", "GPRSC", "GPRIC", "GPRAC", "FGAGP", "FGEGP", "FSAGP", "FGGGP"]
-        };
+        let s1_prof = figure_pdb_profiles::resolve_supp_s1_profile(
+            theme,
+            is_bacterial,
+            is_universal_ae,
+        );
         let (s1, e1, m_s1, m_e1, hcol) = select_codon_motif_window(
             &ws,
             s1_gcode,
-            s1_motifs,
+            s1_prof.motifs,
             22,
         );
-        // Remove duplicate generic G-x-G-x-x-G, spurious heme/histidine auto-annotations, or overlapping Conserved Core anchors around the focal catalytic motif
+        // Strip spurious auto-annotations or overlapping generic anchors around the focal motif
         ws.features.retain(|f| {
-            !((is_universal_ae || is_col4_s1 || is_rh1_s1 || is_prestin_s1 || is_obp3_s1 || is_p2x4_s1) && f.feature_id.starts_with("MOTIF-HEME-"))
-                && !((is_col4_s1 || is_rh1_s1 || is_prestin_s1 || is_obp3_s1 || is_p2x4_s1) && f.feature_id.starts_with("MOTIF-GXGXXG-"))
-                && !((is_prestin_s1 || is_obp3_s1 || is_p2x4_s1) && f.feature_id.starts_with("MOTIF-HIS-"))
+            !(s1_prof.strip_heme_motifs && f.feature_id.starts_with("MOTIF-HEME-"))
+                && !(s1_prof.strip_gxgxxg_motifs && f.feature_id.starts_with("MOTIF-GXGXXG-"))
+                && !(s1_prof.strip_his_motifs && f.feature_id.starts_with("MOTIF-HIS-"))
                 && !(f.feature_type != "Locus_Overview"
                     && f.start_col_1based <= m_e1.saturating_add(2)
                     && f.end_col_1based.saturating_add(2) >= m_s1)
@@ -6386,61 +5365,15 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         ws.features.insert(
             0,
             crate::align_viewer::AlignmentFeatureAnnotation {
-                feature_id: if is_universal_ae {
-                    "RAN-PLOOP".to_string()
-                } else if is_col4_s1 {
-                    "COL4-NC1-CORE".to_string()
-                } else if is_rh1_s1 {
-                    "RH1-TM7-RET".to_string()
-                } else if is_prestin_s1 {
-                    "SLC26A5-TM10-CL".to_string()
-                } else if is_obp3_s1 {
-                    "OBP3-CYS-FUNNEL".to_string()
-                } else if is_p2x4_s1 {
-                    "P2X4-ATP-CLEFT".to_string()
-                } else {
-                    "CYP450-HEME".to_string()
-                },
+                feature_id: s1_prof.feature_id,
                 feature_type: "Catalytic_Motif".to_string(),
-                label: if is_bacterial {
-                    "Bacterial P450 Heme-Thiolate Cys-Loop (FGNGQRACIG)".to_string()
-                } else if is_universal_ae {
-                    "Ran GTPase Walker A P-Loop (GDGGTGKT)".to_string()
-                } else if is_col4_s1 {
-                    "Collagen IV Triple-Helix / NC1 Domain (COL4A1)".to_string()
-                } else if is_rh1_s1 {
-                    "7-TM Opsin Chromophore Pocket & NPxxY Motif (PDB 1U19)".to_string()
-                } else if is_prestin_s1 {
-                    "Prestin TM3–TM10 Anion Pocket & Ser398 Motif (PDB 7LGU)".to_string()
-                } else if is_obp3_s1 {
-                    "OBP3 6-Cys Disulfide Core (PDB 4Z39)".to_string()
-                } else if is_p2x4_s1 {
-                    "P2X4 ATP-Binding Cleft (PDB 4DW1)".to_string()
-                } else {
-                    "Heme-Thiolate Cys-Loop (PFGDGPRNCIG)".to_string()
-                },
+                label: s1_prof.feature_label,
                 start_col_1based: m_s1,
                 end_col_1based: m_e1,
                 strand: '+',
                 score: 99.4,
                 color_rgb: (245, 158, 11),
-                description: if is_bacterial {
-                    "Proximal Cys400 axial thiolate coordinating catalytic Fe3+ (1BU7 2.38 A)".to_string()
-                } else if is_universal_ae {
-                    "Conserved Walker A phosphate/Mg2+-GDP/GTP switch gating nuclear import/export (1BYU 2.15 A)".to_string()
-                } else if is_col4_s1 {
-                    "Conserved Type IV Collagen Gly-X-Y / NC1 sulfilimine scaffold (1LI1 1.90 A)".to_string()
-                } else if is_rh1_s1 {
-                    "Conserved TM7 Lys296 protonated Schiff-base & NPxxY switch across squamate RH1 (1U19 2.20 A)".to_string()
-                } else if is_prestin_s1 {
-                    "Conserved TM3–TM10 helical dipole & Ser398 chloride-coordinating electromotive core (7LGU 2.30 A)".to_string()
-                } else if is_obp3_s1 {
-                    "Conserved Cys17-44 / Cys40-101 / Cys86-110 disulfide fold & Thr7/Thr27 pocket (4Z39 1.30 A)".to_string()
-                } else if is_p2x4_s1 {
-                    "Conserved orthosteric ATP-binding Arg298/Lys316/Asn296 & disulfide fold (4DW1 2.80 A)".to_string()
-                } else {
-                    "Proximal Cys axial thiolate coordinating catalytic Fe3+ (2.35 A)".to_string()
-                },
+                description: s1_prof.feature_description,
             },
         );
         let mut state = AlignmentViewerState::new(ws);
@@ -6453,42 +5386,15 @@ fn generate_bemisia_supplemental_alignview_snapshots(
         state.selected_col_range_1based = Some((s1, e1));
         state.hover_row_idx = Some(0);
         state.hover_col_1based = Some(hcol);
-        state.status_message = if is_universal_ae {
-            format!(
-                "runie-align-view | {} P-Loop & Switch II Window ({}..{} bp, Standard Code 1)",
-                theme.supp_s1_title, s1, e1
-            )
-        } else if is_col4_s1 {
-            format!(
-                "runie-align-view | {} Collagen IV NC1 / Gly-X-Y Window ({}..{} bp, Standard Code 1)",
-                theme.supp_s1_title, s1, e1
-            )
-        } else if is_rh1_s1 {
-            format!(
-                "runie-align-view | {} 7-TM Opsin Chromophore Window ({}..{} bp, Standard Code 1)",
-                theme.supp_s1_title, s1, e1
-            )
-        } else if is_prestin_s1 {
-            format!(
-                "runie-align-view | {} Prestin TM3–TM10 Anion Window ({}..{} bp, Standard Code 1)",
-                theme.supp_s1_title, s1, e1
-            )
-        } else if is_obp3_s1 {
-            format!(
-                "runie-align-view | {} OBP3 6-Cys Disulfide & Pocket Window ({}..{} bp, Standard Code 1)",
-                theme.supp_s1_title, s1, e1
-            )
-        } else if is_p2x4_s1 {
-            format!(
-                "runie-align-view | {} P2X4 ATP-Cleft Window ({}..{} bp, Standard Code 1)",
-                theme.supp_s1_title, s1, e1
-            )
+        let code_lbl = if is_bacterial {
+            "Bacterial Code 11"
         } else {
-            format!(
-                "runie-align-view | {} Heme-Thiolate Signature Window ({}..{} bp, {})",
-                theme.supp_s1_title, s1, e1, if is_bacterial { "Bacterial Code 11" } else { "Standard Code 1" }
-            )
+            "Standard Code 1"
         };
+        state.status_message = format!(
+            "runie-align-view | {} {} ({}..{} bp, {})",
+            theme.supp_s1_title, s1_prof.status_window_suffix, s1, e1, code_lbl
+        );
         let svg_out = fig_dir.join(format!("{}.svg", theme.supp_s1_stem));
         let png_out = fig_dir.join(format!("{}.png", theme.supp_s1_stem));
         state.capture_current_viewport_snapshots(1560, Some(&svg_out), Some(&png_out))?;
@@ -8431,6 +7337,303 @@ mod tests {
             assert!(
                 svg_1byu.contains(required),
                 "1BYU GTPase must retain '{required}'"
+            );
+        }
+    }
+
+    #[test]
+    fn test_pca_ligand_projection_prevents_z_axis_collapse_and_handles_degenerate_clouds() {
+        // Elongated Z-aligned acyl chain (e.g. palmitate/retinal) that would collapse under naive X/Y projection
+        let z_chain: Vec<(f64, f64, f64)> = (0..10)
+            .map(|i| {
+                let z = (i as f64) * 1.5;
+                let y = if i % 2 == 0 { 0.35 } else { -0.35 };
+                (0.05, y, z)
+            })
+            .collect();
+        let (e1, e2, n) = figure_pdb_profiles::compute_principal_plane_3d(&z_chain);
+        let norm = |v: (f64, f64, f64)| (v.0 * v.0 + v.1 * v.1 + v.2 * v.2).sqrt();
+        let dot = |a: (f64, f64, f64), b: (f64, f64, f64)| a.0 * b.0 + a.1 * b.1 + a.2 * b.2;
+        assert!((norm(e1) - 1.0).abs() < 1e-6);
+        assert!((norm(e2) - 1.0).abs() < 1e-6);
+        assert!((norm(n) - 1.0).abs() < 1e-6);
+        assert!(dot(e1, e2).abs() < 1e-6);
+        assert!(dot(e1, n).abs() < 1e-6);
+        assert!(dot(e2, n).abs() < 1e-6);
+        // Principal axis e1 must capture the Z elongation (>13 A span instead of <0.1 A)
+        let u_vals: Vec<f64> = z_chain.iter().map(|&p| dot(p, e1)).collect();
+        let u_min = u_vals.iter().copied().fold(f64::INFINITY, f64::min);
+        let u_max = u_vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            (u_max - u_min) > 13.0,
+            "PCA e1 span should preserve Z-axis length, got {:.3}",
+            u_max - u_min
+        );
+
+        // Degenerate inputs (empty, 1-point, collinear, NaN/Inf) must return a valid orthonormal frame
+        for pts in [
+            vec![],
+            vec![(1.0, 2.0, 3.0)],
+            vec![(0.0, 0.0, 0.0), (0.0, 0.0, 5.0), (0.0, 0.0, 10.0)],
+            vec![(f64::NAN, 1.0, 0.0), (f64::INFINITY, 2.0, 0.0)],
+        ] {
+            let (u, v, w) = figure_pdb_profiles::compute_principal_plane_3d(&pts);
+            assert!(u.0.is_finite() && u.1.is_finite() && u.2.is_finite());
+            assert!(v.0.is_finite() && v.1.is_finite() && v.2.is_finite());
+            assert!(w.0.is_finite() && w.1.is_finite() && w.2.is_finite());
+            assert!((norm(u) - 1.0).abs() < 1e-6);
+            assert!((norm(v) - 1.0).abs() < 1e-6);
+            assert!(dot(u, v).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn test_fig5_panel_d_multi_metal_apo_dynamic_pill_and_corner_guards() {
+        let mk_ca = |seq: usize, res3: &str, aa: char, x: f64| crate::supervisor::PdbCaAtom {
+            residue_seq: seq,
+            residue_name_3: res3.to_string(),
+            residue_aa_1: aa,
+            chain_id: 'A',
+            x,
+            y: 0.0,
+            z: 0.0,
+            template_x: x,
+            template_y: 0.0,
+            template_z: 0.0,
+            per_residue_rmsd_angstrom: 0.25,
+            b_factor_conservation: 0.9,
+            secondary_structure: "HELIX".to_string(),
+        };
+        let mk_het = |atom: &str, res: &str, elem: &str, x: f64, y: f64, z: f64| {
+            crate::supervisor::PdbHetAtom {
+                atom_name: atom.to_string(),
+                res_name: res.to_string(),
+                element: elem.to_string(),
+                x,
+                y,
+                z,
+            }
+        };
+        let render_panel_d = |template_pdb_code: &str,
+                              het_atoms: Vec<crate::supervisor::PdbHetAtom>,
+                              proximal_cys_sg: Option<(f64, f64, f64, usize, f64)>,
+                              vol: f64|
+         -> String {
+            let pdb = crate::supervisor::SupervisedPdbStructure {
+                structure_id: "TEST-PANELD".to_string(),
+                target_protein: "TEST".to_string(),
+                template_pdb_code: template_pdb_code.to_string(),
+                organism: "Testus".to_string(),
+                num_residues: 2,
+                kabsch_rmsd_angstrom: 0.85,
+                tm_score: 0.93,
+                pocket_center_xyz: (0.0, 0.0, 0.0),
+                pocket_radius_angstrom: 8.0,
+                pocket_volume_a3: vol,
+                docking_affinity_kcal_mol: -7.4,
+                catalytic_residues: Vec::new(),
+                pdb_file_rel_path: "test.pdb".to_string(),
+                atoms: vec![mk_ca(75, "ASP", 'D', 0.0), mk_ca(76, "LEU", 'L', 3.8)],
+                het_atoms,
+                proximal_cys_sg,
+            };
+            let theme = FigureStudyTheme::from(&BEMISIA_THEME);
+            let mut svg = String::new();
+            figure_pdb_profiles::render_fig5_panel_d_svg(&mut svg, &pdb, &theme);
+            svg
+        };
+
+        // 1. OAS1 4IG8 with TWO Mg2+ ions (Mg 401 & Mg 402): BOTH must render with coordination bonds
+        let svg_dual_mg = render_panel_d(
+            "4IG8 Chain A (2.70 A Human OAS1 + Mg2+ A 401/402)",
+            vec![
+                mk_het("MG", "MG", "MG", 0.0, 0.0, 0.0),
+                mk_het("MG", "MG", "MG", 3.6, 0.2, 0.0),
+                mk_het("O1A", "DTP", "O", 1.8, 0.8, 0.0),
+                mk_het("O2G", "DTP", "O", 5.2, 0.5, 0.0),
+                mk_het("PG", "DTP", "P", 4.1, 1.4, 0.0),
+            ],
+            Some((3.4, -1.9, 0.0, 148, 2.15)),
+            420.0,
+        );
+        assert_eq!(
+            svg_dual_mg.matches(">Mg</text>").count(),
+            2,
+            "Dual-Mg2+ OAS1 active site must render BOTH Mg2+ spheres"
+        );
+        assert!(
+            svg_dual_mg.matches(r##"stroke="#10b981""##).count() >= 3,
+            "Both Mg2+ ions must emit metal-oxygen coordination bonds"
+        );
+
+        // 2. CaSR 5K5S with TWO Ca2+ ions + TRP alpha-carbon "CA": exactly 2 Ca spheres (not 3, not 1)
+        let svg_dual_ca = render_panel_d(
+            "5K5S Chain A (CaSR VFT + TRP + 2 Ca2+)",
+            vec![
+                mk_het("CA", "TRP", "C", 0.0, 0.0, 0.0),
+                mk_het("O", "TRP", "O", 1.8, 0.5, 0.0),
+                mk_het("CA", "CA", "CA", 3.5, 0.0, 0.0),
+                mk_het("CA", "CA", "CA", -3.2, 0.8, 0.0),
+            ],
+            Some((-1.2, -1.5, 0.0, 147, 2.65)),
+            390.0,
+        );
+        assert_eq!(
+            svg_dual_ca.matches(">Ca</text>").count(),
+            2,
+            "Multi-Ca2+ CaSR must render both Ca2+ ions without misclassifying TRP alpha-carbon"
+        );
+
+        // 3. Long P2X4 pocket banner must dynamically widen past legacy 320px without exceeding 444px
+        let svg_p2x4 = render_panel_d(
+            "4DW1 Chain A (P2X4 + ATP)",
+            vec![
+                mk_het("PA", "ATP", "P", 0.0, 0.0, 0.0),
+                mk_het("O1A", "ATP", "O", 1.5, 0.0, 0.0),
+            ],
+            Some((-1.5, 1.0, 0.0, 298, 2.88)),
+            510.0,
+        );
+        assert!(
+            !svg_p2x4.contains(r##"y="844" width="320""##),
+            "Long P2X4 banner should dynamically expand beyond the legacy 320px box"
+        );
+        let p2x4_w = figure_pdb_profiles::fit_svg_pill_width(
+            "P2X4 Orthosteric ATP Cleft (Arg298 / Lys316 / Asn296) & Pore-Gating Vestibule",
+            8.0,
+            12.0,
+            260.0,
+            444.0,
+        );
+        assert!(p2x4_w > 340.0 && p2x4_w <= 444.0);
+
+        // 4. Apo non-heme structure with NaN volume must render clean apo notice and zero NaN
+        let svg_apo = render_panel_d("8ABC Chain B (Apo Scaffold)", Vec::new(), None, f64::NAN);
+        assert!(svg_apo.contains("Apo Active-Site Pocket"));
+        assert!(!svg_apo.contains("NaN") && !svg_apo.contains("inf"));
+
+        // 5. Corner pair fitting bounds combined visible length to prevent mid-viewport collisions
+        let (cl, cr) = figure_pdb_profiles::fit_corner_pair_labels(
+            "● Very Long Left Domain Descriptor With Many Residue Callouts (Lys42 / Arg195 / Lys199)",
+            "● Very Long Right Catalytic Triad Descriptor (Asp75 / Asp77 / Asp148)",
+            84,
+        );
+        assert!(cl.chars().count() + cr.chars().count() <= 84);
+    }
+
+    #[test]
+    fn test_supp_s1_profile_resolution_and_snapshot_no_cyp450_leak() {
+        let mk_theme = |title: &str, src: &str, fasta: &str, s3_src: &str| {
+            let mut t = FigureStudyTheme::from(&BEMISIA_THEME);
+            t.supp_s1_title = title.to_string();
+            t.supp_s1_source = src.to_string();
+            t.supp_s1_fasta_name = fasta.to_string();
+            t.supp_s1_stem = "test-supp-s1".to_string();
+            t.supp_s3_source = s3_src.to_string();
+            t
+        };
+
+        // All 5 previously falling-through preprint families must resolve cleanly (never CYP450-HEME)
+        let cases = [
+            (
+                "FAM-04 Symbiotic Phosphate Transporter (PHO84/PiPT)",
+                "VAL-SET-072 (FAM-04 PHO84/PiPT)",
+                "supp_s1_pipt_pho84_cds.fasta",
+                "PIPT-MFS-CORE",
+            ),
+            (
+                "FAM-04 Histo-Blood Group ABO Glycosyltransferase CDS",
+                "VAL-SET-073 (FAM-04 ABO)",
+                "supp_s1_abo_gta_cds.fasta",
+                "ABO-DXD-CORE",
+            ),
+            (
+                "FAM-01 Innate-Immunity Toll-Like Receptor 1 (TLR1)",
+                "VAL-SET-080 (FAM-01 TLR1)",
+                "supp_s1_tlr1_cds.fasta",
+                "TLR1-LIPID-RIM",
+            ),
+            (
+                "FAM-01 Class C GPCR Calcium/L-Amino-Acid VFT Sensor (CASR)",
+                "VAL-SET-079 (FAM-01 CASR)",
+                "supp_s1_casr_cds.fasta",
+                "CASR-VFT-CLEFT",
+            ),
+            (
+                "FAM-01 Antiviral 2'-5'-Oligoadenylate Synthetase 1 (OAS1)",
+                "VAL-SET-078 (FAM-01 OAS1)",
+                "supp_s1_oas1_cds.fasta",
+                "OAS1-TRIAD-CORE",
+            ),
+        ];
+        for (title, src, fasta, expected_id) in cases {
+            // Even when supp_s3_source says "Universal", specific S1 genes must not be hijacked to RAN-PLOOP
+            let theme = mk_theme(title, src, fasta, "Universal Eukaryota Panel");
+            let prof = figure_pdb_profiles::resolve_supp_s1_profile(&theme, false, true);
+            assert_eq!(prof.feature_id, expected_id, "Mismatch for {title}");
+            assert!(prof.strip_heme_motifs, "{expected_id} must strip spurious heme motifs");
+            assert!(!prof.feature_label.contains("Heme-Thiolate"));
+        }
+
+        // Word-boundary safety: "Metabolic" contains substring "ABO" but must NOT match ABO-DXD-CORE or CYP450-HEME
+        let novel_theme = mk_theme(
+            "FAM-01 Metabolic Myosin Heavy Chain 7 (MYH7) CDS",
+            "VAL-SET-099 (FAM-01 MYH7)",
+            "supp_s1_myh7_cds.fasta",
+            "Nuclear Code 1",
+        );
+        let novel_prof = figure_pdb_profiles::resolve_supp_s1_profile(&novel_theme, false, false);
+        assert_eq!(novel_prof.feature_id, "FOCAL-CORE");
+        assert!(novel_prof.strip_heme_motifs);
+        assert!(!novel_prof.feature_label.contains("CYP450"));
+
+        // Legacy CYP450 & Ran GTPase profiles remain intact
+        let cyp_prof = figure_pdb_profiles::resolve_supp_s1_profile(
+            &FigureStudyTheme::from(&BEMISIA_THEME),
+            false,
+            false,
+        );
+        assert_eq!(cyp_prof.feature_id, "CYP450-HEME");
+        let ran_theme = mk_theme(
+            "FAM-04 Nuclear Transport GTPase Orthologs (RAN / GSP1)",
+            "VAL-SET-071 (FAM-04 Universal Code 1)",
+            "supp_s1_ran_gtpase_cds.fasta",
+            "Universal Eukaryota Panel",
+        );
+        let ran_prof = figure_pdb_profiles::resolve_supp_s1_profile(&ran_theme, false, true);
+        assert_eq!(ran_prof.feature_id, "RAN-PLOOP");
+
+        // End-to-end S1 snapshot generation for OAS1 must stamp OAS1 triad and zero CYP450/PFGDGPRNCIG labels
+        let tmp_run = std::env::temp_dir().join(format!(
+            "crv_supp_s1_oas1_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_run);
+        let aln_dir = tmp_run.join("alignments");
+        fs::create_dir_all(&aln_dir).expect("create alignments dir");
+        // Encodes ...DLDDP... catalytic triad cleanly under Standard Code 1
+        let oas1_cds = "ATGGATCTGGATGACCCATTCCTGAAAGGCGGCAGCAAAGGCCCTCCAGCATACAAAGTTACCCTGATGGATCTGGATGACCCA";
+        let fasta_body = format!(">H_sapiens_OAS1\n{oas1_cds}\n>P_troglodytes_OAS1\n{oas1_cds}\n");
+        fs::write(aln_dir.join("supp_s1_oas1_cds.fasta"), fasta_body).expect("write S1 FASTA");
+        let oas1_theme = mk_theme(
+            "FAM-01 Antiviral OAS1 Coding Alignment (Code 1)",
+            "VAL-SET-078 (FAM-01 OAS1)",
+            "supp_s1_oas1_cds.fasta",
+            "Nuclear Code 1",
+        );
+        generate_bemisia_supplemental_alignview_snapshots(&oas1_theme, &tmp_run, None)
+            .expect("generate OAS1 S1 snapshot");
+        let s1_svg = fs::read_to_string(tmp_run.join("figures").join("test-supp-s1.svg"))
+            .expect("read S1 SVG");
+        let _ = fs::remove_dir_all(&tmp_run);
+        assert!(
+            s1_svg.contains("OAS1 Catalytic Triad"),
+            "OAS1 S1 snapshot must label OAS1 Catalytic Triad"
+        );
+        for forbidden in ["CYP450-HEME", "PFGDGPRNCIG", "Heme-Thiolate"] {
+            assert!(
+                !s1_svg.contains(forbidden),
+                "OAS1 S1 snapshot must never leak '{forbidden}'"
             );
         }
     }

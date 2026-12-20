@@ -10,12 +10,12 @@ Because we are building a self-contained Rust toolkit from the ground up, this l
 
 ---
 
-## Summary Telemetry (`v2.0.42` — December 2026)
+## Summary Telemetry (`v2.0.43` — December 2026)
 
 | Metric | Count / Value |
 | :--- | :--- |
 | **Total Tool Vocabulary in `RuNIE` Markov State Space** | **39 Native Rust Operators** (`38` Live External Reserve-Validated & Multi-Stage Chained Operators + `bio-suite-supervisor`) |
-| **Tools Synthesized or Modified Due to `RuNIE`** | **77 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-077`) |
+| **Tools Synthesized or Modified Due to `RuNIE`** | **78 Major Tool & Pipeline Interventions** (`RN-2026-001` through `RN-2026-078`) |
 | **Multi-Stage Pipelines (`DAGs`) Integrated & Validated** | **39 End-to-End 4–9 Stage Pipelines** across **Tiers 1, 2 & 3** (`VAL-SET-001` through `VAL-SET-080`, `40` Zenodo-Verified [`41` Cataloged] Preprints & `18` Canonical Studies) |
 | **Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`)** | **40 Zenodo-Verified (`41` Cataloged) Monographs** (`#108`–`#110`, `#113`–`#114`, `#117`–`#134`, `#136`–`#138`, `#140`, `#142`, `#144`–`#153`, `#155`–`#156`) with single-column arXiv PDFs, LaTeX/BibTeX bundles, and Master Concept Zenodo DOIs + Figshare mirrors |
 | **Negative Control / Uncalibrated Trajectories Rejected (`0🧪`)** | **55 Logged `0🧪` Rejects** in `runs/zero-star-calibration-dump.json` (`SWEEP-01` through `SWEEP-35`, plus `MSA-CAL-04-ZERO-STAR`) |
@@ -38,6 +38,17 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 ---
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
+
+### [`v2.0.43`] — 2026-12-20 — Modular `figure_pdb_profiles`, 3×3 Jacobi PCA Ligand Projection, Multi-Metal Figure 5 Panel D Rendering, Dynamic SVG Pill/Corner Bounds & Unified Supplemental S1 Gene Resolution (`RN-2026-078`)
+
+- **Entry ID**: `RN-2026-078`
+- **Affected Modules & Docs**: `src/figure_pdb_profiles.rs` (new private sibling submodule of `src/supervisor_figures.rs`), `src/supervisor_figures.rs` (`render_bemisia_fig5_selection_and_sweep`, `generate_bemisia_supplemental_alignview_snapshots`, `supervisor_figures::tests`), `RUNIE_CHANGELOG.md`, `README.md`
+- **Why**: `src/supervisor_figures.rs` had grown to `363.6 KB` (`94.7%` of the 384 KB GitHub Blackbird Code Search ceiling) due to 8 duplicated 11-template PDB `if/else if` ladders across Figure 5 Panel D and Supplemental Figure S1. In Figure 5 Panel D, `.find(...)` in the lower active-site viewport silently dropped every metal/ion cofactor after the first (e.g., erasing `Mg²⁺ A 402` in dual-metal OAS1 `4IG8` and secondary `Ca²⁺` ions in CaSR `5K5S`), non-nucleotide ligands (`GOL`, `PLM`, `RET`, `TRP`, `PO4`, `ACT`) fell back to raw world X/Y axes (foreshortening Z-aligned chains/rings), apo structures with empty `het_atoms` bypassed empty-ligand guards, and hardcoded `width="320"`/`212` pills and unconstrained corner pairs overflowed on long `P2X4`/`OAS1`/`TLR1` labels. In Supplemental Figure S1, 5 active declarative study targets (`PHO84/PiPT 4J05`, `ABO 1LZI`, `TLR1 2Z7X`, `CASR 5K5S`, `OAS1 4IG8`) and any novel non-CYP450 gene fell through to the `CYP450-HEME` (`PFGDGPRNCIG`) fallback.
+- **Native Rust Implementation**:
+  1. **Declarative `src/figure_pdb_profiles.rs` Submodule & Blackbird Headroom**: Extracted Figure 5 Panel D 3D fold/pocket rendering and Supplemental S1 profile resolution into private sibling submodule `src/figure_pdb_profiles.rs` (`PdbPanelProfile`, `PDB_PANEL_PROFILES`, `resolve_pdb_panel_profile`, `render_fig5_panel_d_svg`, `resolve_supp_s1_profile`), reducing `src/supervisor_figures.rs` from `363.6 KB` to `313.6 KB` while preserving the frozen 17-file `supervisor_*.rs` guardrail.
+  2. **3×3 Jacobi PCA Ligand Plane, Multi-Metal Active Sites & Bounded SVG Pills/Corners**: Added `compute_principal_plane_3d` (deterministic 3×3 symmetric cyclic Jacobi covariance eigensolver) for non-nucleotide ligands so Z-aligned chains/rings project onto their two widest principal axes without foreshortening; rendered **all** metal/halide ions (`FE`, `MG`, `MN`, `ZN`, `CA`, `CU`, `NI`, `CO`, `CL`) and their oxygen coordination bonds across both upper and lower Panel D viewports with nearest-metal anchor routing, clean apo/non-finite guards, dynamic `fit_svg_pill_width` pill sizing, and `fit_corner_pair_labels` non-overlap truncation.
+  3. **Unified Token-Bounded Supplemental S1 Resolution**: Wired curated S1 motif/feature profiles for all 11+ non-heme gene families (including `PHO84/PiPT`, `ABO`, `TLR1`, `CASR`, `OAS1`) with word-boundary token matching (preventing `"METABOLIC"` from false-matching `"ABO"`) and a clean `FOCAL-CORE` fallback for novel declarative studies so non-CYP450 genes never leak `CYP450-HEME` / `PFGDGPRNCIG`.
+- **Verification**: Added 3 targeted unit tests in `supervisor_figures::tests` (`test_pca_ligand_projection_prevents_z_axis_collapse_and_handles_degenerate_clouds`, `test_fig5_panel_d_multi_metal_apo_dynamic_pill_and_corner_guards`, `test_supp_s1_profile_resolution_and_snapshot_no_cyp450_leak`); passed `cargo check --all-targets` (`0` errors, `0` warnings), `cargo test --lib supervisor_figures` (`16 passed; 0 failed`), and `cargo test --test core_fidelity`.
 
 ### [`v2.0.42`] — 2026-12-20 — Modular `manuscript_audit_util` Engine, Corrupt-Artifact & Extended Config Audit Gates, Structural `Table 3C` Dead-Zone Fix & Flag-Order-Safe `bio-suite-supervisor` CLI (`RN-2026-077`)
 

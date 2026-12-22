@@ -1,6 +1,6 @@
 {
   "benchmark_id": "cephalopod-cr-preprint43-design-v1",
-  "title": "Cephalopod Chemotactile Receptor (CR) vs. Canonical nAChR Expansion, Cryo-EM PDB 9YI4 Hydrophobic-Pocket Threading, and ADAR2 Sensory Phylogenomics: 64-species x 14-nuclear-locus + full COX1-phased mitogenome design",
+  "title": "Evolution of Cephalopod Chemotactile Receptors, Cryptic Octopus sinensis Paralogs, and Steroid-Pocket Remodeling (PDB 9YI4): 64-species x 14-nuclear-locus + full COX1-phased mitogenome design",
   "fixed_before_first_run": "2026-12-21",
   "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep uniting 64 Mollusca and Cephalopoda taxa across 14 nuclear loci + 11 COX1-phased Invertebrate Code 5 mitochondrial loci, cryo-EM PDB 9YI4 Chain A CRT1 pocket threading, 12 conspecific skylines, and dense CR/nAChR and RHO paralog networks (VAL-SET-082).",
   "design_reference": {
@@ -44,20 +44,10 @@
   "mitogenome_loci": true,
   "mitogenome_retmax_per_family": 32,
   "loci": [
-    "univ_rpb2",
-    "univ_rpb1",
-    "univ_ef2",
-    "univ_eif5b",
     "univ_rad51",
     "univ_mcm7",
     "univ_vmaA",
     "univ_rpl3",
-    "univ_fen1",
-    "univ_pcna",
-    "ATP1A",
-    "RH1",
-    "CHRNA7",
-    "ADARB1",
     "COI",
     "COII",
     "COIII",

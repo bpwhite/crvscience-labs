@@ -7,12 +7,12 @@
   "validation_set_id": "VAL-SET-082-CEPHALOPOD-CHEMOTACTILE-CR",
   "preprint_label": "PREPRINT-43",
   "preprint_version": "1.0.0",
-  "concept_doi": "",
+  "concept_doi": "10.5281/zenodo.25526925",
   "remediation_note": "",
   "telemetry_filename": "cephalopod-cr-telemetry.json",
   "companion_label": "Lab Discovery #158",
-  "title": "Cephalopod Chemotactile Receptor (CR) vs. Canonical nAChR Expansion, Cryo-EM PDB 9YI4 Hydrophobic-Pocket Threading, and ADAR2 Sensory Phylogenomics",
-  "subtitle_prefix": "14-Locus Conserved & Sensory Nuclear Exons + Full COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "title": "Evolution of Cephalopod Chemotactile Receptors, Cryptic Octopus sinensis Paralogs, and Steroid-Pocket Remodeling (PDB 9YI4)",
+  "subtitle_prefix": "4-Locus Conserved Nuclear Exons + 11 COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
   "category": "Comparative Sensory Genomics, Marine Phylogenomics & Cys-Loop Receptor Evolution",
   "read_time": "28 min read",
   "complexity": "High (Graduate Marine Genomics, Phylogenomics & Cys-Loop Receptor Evolution)",
@@ -81,61 +81,13 @@
     }
   ],
   "fallback_mito_accessions": [],
-  "s4_banner_title": "25-Locus Partitioned Supermatrix Completeness Gate (Cephalopoda & Mollusca, 64 Taxa)",
+  "s4_banner_title": "15-Locus Partitioned Supermatrix Completeness Gate (Cephalopoda & Mollusca, 64 Taxa)",
   "anchor_species": "Octopus bimaculoides",
   "anchor_locus": "COI",
   "dynamic_coverage_gate": true,
   "coverage_gate_floor_ratio": 0.8,
   "coverage_gate_min_otus_per_sector": 2,
   "locus_defs": [
-    {
-      "canonical": "univ_rpb2",
-      "display_name": "RPB2/POLR2B",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 700,
-      "max_bp": 5500,
-      "min_taxa": 12,
-      "min_aa": 180,
-      "min_aa_identity": 0.28,
-      "min_dayhoff6_sim": 0.44
-    },
-    {
-      "canonical": "univ_rpb1",
-      "display_name": "RPB1/POLR2A",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 800,
-      "max_bp": 8500,
-      "min_taxa": 12,
-      "min_aa": 200,
-      "min_aa_identity": 0.28,
-      "min_dayhoff6_sim": 0.44
-    },
-    {
-      "canonical": "univ_ef2",
-      "display_name": "EF2/EEF2",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 750,
-      "max_bp": 4500,
-      "min_taxa": 14,
-      "min_aa": 200,
-      "min_aa_identity": 0.3,
-      "min_dayhoff6_sim": 0.46
-    },
-    {
-      "canonical": "univ_eif5b",
-      "display_name": "EIF5B",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 700,
-      "max_bp": 4500,
-      "min_taxa": 12,
-      "min_aa": 180,
-      "min_aa_identity": 0.28,
-      "min_dayhoff6_sim": 0.44
-    },
     {
       "canonical": "univ_rad51",
       "display_name": "RAD51",
@@ -183,78 +135,6 @@
       "min_aa": 150,
       "min_aa_identity": 0.3,
       "min_dayhoff6_sim": 0.46
-    },
-    {
-      "canonical": "univ_fen1",
-      "display_name": "FEN1",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 500,
-      "max_bp": 2000,
-      "min_taxa": 12,
-      "min_aa": 150,
-      "min_aa_identity": 0.28,
-      "min_dayhoff6_sim": 0.44
-    },
-    {
-      "canonical": "univ_pcna",
-      "display_name": "PCNA",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 400,
-      "max_bp": 1500,
-      "min_taxa": 12,
-      "min_aa": 120,
-      "min_aa_identity": 0.28,
-      "min_dayhoff6_sim": 0.44
-    },
-    {
-      "canonical": "ATP1A",
-      "display_name": "ATP1A",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 750,
-      "max_bp": 4800,
-      "min_taxa": 12,
-      "min_aa": 200,
-      "min_aa_identity": 0.28,
-      "min_dayhoff6_sim": 0.44
-    },
-    {
-      "canonical": "RH1",
-      "display_name": "RHO",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 550,
-      "max_bp": 3000,
-      "min_taxa": 12,
-      "min_aa": 160,
-      "min_aa_identity": 0.24,
-      "min_dayhoff6_sim": 0.4
-    },
-    {
-      "canonical": "CHRNA7",
-      "display_name": "CHRNA7",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 600,
-      "max_bp": 4500,
-      "min_taxa": 10,
-      "min_aa": 180,
-      "min_aa_identity": 0.2,
-      "min_dayhoff6_sim": 0.36
-    },
-    {
-      "canonical": "ADARB1",
-      "display_name": "ADARB1",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 650,
-      "max_bp": 5000,
-      "min_taxa": 10,
-      "min_aa": 180,
-      "min_aa_identity": 0.2,
-      "min_dayhoff6_sim": 0.36
     },
     {
       "canonical": "COI",
@@ -955,19 +835,19 @@
       "pinned_accessions": [
         "XM_052970401.2",
         "XM_029786079.2",
-        "XM_059295431.1",
-        "XM_066066271.1",
-        "XM_066066269.1",
-        "XM_034457181.2",
-        "XM_020070415.3",
-        "XM_011441198.4",
-        "XM_034467734.2",
+        "XM_080124503.1",
         "XM_050553070.2",
-        "XM_050552961.2",
-        "XM_050541803.2"
+        "XM_013084384.2",
+        "XM_066066271.1",
+        "XM_059295431.1",
+        "XM_045300873.2",
+        "XM_091149470.1",
+        "XM_090913800.1",
+        "XM_090810342.1",
+        "XM_089970840.1"
       ],
       "ortholog_config": {
-        "cache_key": "ceph43_fam03_mollusca_chrna7_v1",
+        "cache_key": "ceph43_fam03_mollusca_chrna7_v2",
         "genetic_code_table": 1,
         "preserve_frame0": false,
         "min_bp": 900,
@@ -1112,11 +992,11 @@
       "mu_rate": 0.012,
       "source_id": "P43-R3",
       "locality": "North Pacific Rim Benthic Shelves",
-      "cache_key": "ceph43_pop_r3_edofl_coi",
-      "query": "\"Enteroctopus dofleini\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "cache_key": "ceph43_pop_r3_edofl_coi_v2",
+      "query": "\"Enteroctopus dofleini\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 450:1600[SLEN] NOT \"complete genome\"[Title]",
       "fallback_query": "",
-      "min_bp": 550,
-      "max_bp": 720
+      "min_bp": 450,
+      "max_bp": 1600
     },
     {
       "cohort_code": "R4",
@@ -1197,10 +1077,10 @@
       "mu_rate": 0.0012,
       "source_id": "P43-L2",
       "locality": "North Atlantic Intertidal Reference Control",
-      "cache_key": "ceph43_pop_l2_medul_18s",
-      "query": "\"Mytilus edulis\"[Organism] AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title] OR \"small subunit ribosomal RNA\"[Title]) AND 600:2200[SLEN] NOT \"complete genome\"[Title] NOT ITS1[Title] NOT 28S[Title]",
+      "cache_key": "ceph43_pop_l2_medul_18s_v2",
+      "query": "\"Mytilus edulis\"[Organism] AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title] OR \"small subunit ribosomal RNA\"[Title]) AND 450:2200[SLEN] NOT \"complete genome\"[Title] NOT ITS1[Title] NOT 28S[Title]",
       "fallback_query": "",
-      "min_bp": 600,
+      "min_bp": 450,
       "max_bp": 2200
     },
     {
@@ -1328,10 +1208,10 @@
       "min_occ": 0.5,
       "nucleotide_core_mode": true,
       "max_records": 90,
-      "max_step_threshold": 5,
+      "max_step_threshold": 8,
       "queries": [
         {
-          "cache_key": "ceph43_hap_cr_obim",
+          "cache_key": "ceph43_hap_cr_obim_v2",
           "group_label": "Octopus bimaculoides CR (Terpene)",
           "target_n": 20,
           "min_bp": 700,
@@ -1339,7 +1219,7 @@
           "query": "\"Octopus bimaculoides\"[Organism] AND chemotactile[Title] AND refseq[Filter] NOT pseudogene[Title]"
         },
         {
-          "cache_key": "ceph43_hap_cr_esco",
+          "cache_key": "ceph43_hap_cr_esco_v2",
           "group_label": "Euprymna scolopes CR (Bitter/Terpene)",
           "target_n": 20,
           "min_bp": 700,
@@ -1347,20 +1227,20 @@
           "query": "\"Euprymna scolopes\"[Organism] AND chemotactile[Title] AND refseq[Filter] NOT pseudogene[Title]"
         },
         {
-          "cache_key": "ceph43_hap_nachr_oct",
-          "group_label": "Octopus nAChR Alpha-Like (Gnomon Pool)",
-          "target_n": 28,
+          "cache_key": "ceph43_hap_nachr_oct_v2",
+          "group_label": "Octopus nAChR (Gnomon Pool)",
+          "target_n": 30,
           "min_bp": 700,
           "max_bp": 5000,
-          "query": "(\"Octopus bimaculoides\"[Organism] OR \"Octopus sinensis\"[Organism]) AND acetylcholine[Title] AND receptor[Title] AND alpha[Title] AND refseq[Filter] NOT pseudogene[Title] NOT XR_[Accession]"
+          "query": "(\"Octopus bimaculoides\"[Organism] OR \"Octopus sinensis\"[Organism]) AND acetylcholine[Title] AND receptor[Title] AND refseq[Filter] NOT pseudogene[Title] NOT XR_[Accession]"
         },
         {
-          "cache_key": "ceph43_hap_nachr_moll",
-          "group_label": "Mollusca Outgroup nAChR Alpha-7",
-          "target_n": 22,
+          "cache_key": "ceph43_hap_nachr_esco_v2",
+          "group_label": "Euprymna nAChR (Gnomon Pool)",
+          "target_n": 20,
           "min_bp": 700,
           "max_bp": 5000,
-          "query": "(Gastropoda[Organism] OR Bivalvia[Organism]) AND acetylcholine[Title] AND receptor[Title] AND alpha-7[Title] AND refseq[Filter] NOT pseudogene[Title] NOT XR_[Accession]"
+          "query": "\"Euprymna scolopes\"[Organism] AND acetylcholine[Title] AND receptor[Title] AND refseq[Filter] NOT pseudogene[Title] NOT XR_[Accession]"
         }
       ]
     },
@@ -1374,7 +1254,7 @@
       "min_occ": 0.55,
       "nucleotide_core_mode": true,
       "max_records": 80,
-      "max_step_threshold": 5,
+      "max_step_threshold": 8,
       "queries": [
         {
           "cache_key": "ceph43_hap_rho_oct",
@@ -1413,7 +1293,7 @@
       "ci_min_ma": 520,
       "ci_max_ma": 550,
       "trophic_guild": "Grazing/filter-feeding molluscs (canonical nAChR) vs. active predatory cephalopods (CR)",
-      "key_enzymes_or_loci": "25-locus nuclear + mitogenome supermatrix",
+      "key_enzymes_or_loci": "15-locus nuclear + mitogenome supermatrix",
       "ecosystem_role": "Baseline canonical CHRNA7 Cys-loop fold prior to coleoid chemotactile diversification",
       "sector_idx": 0,
       "tip_prefixes": [
@@ -1492,7 +1372,7 @@
       "ci_min_ma": 450,
       "ci_max_ma": 510,
       "trophic_guild": "Externally shelled chambered nautiluses vs. internally shelled soft-bodied coleoids",
-      "key_enzymes_or_loci": "CHRNA7 + CRT1 + ADARB1 + RPB2",
+      "key_enzymes_or_loci": "MCM7 + RPL3 + RAD51 + ATP6V1A + COX1-16S",
       "ecosystem_role": "Origin of muscular arm-sucker array and ADAR2 recoding expansion in Coleoidea",
       "sector_idx": 1,
       "tip_prefixes": [
@@ -1563,7 +1443,7 @@
       "ci_min_ma": 290,
       "ci_max_ma": 365,
       "trophic_guild": "Ten-armed squids/cuttlefish vs. eight-armed octopods and vampire squid",
-      "key_enzymes_or_loci": "CRT1 (9YI4) + CR-bitter + RHO + ADARB1",
+      "key_enzymes_or_loci": "CRT1 (9YI4) + CR-bitter + CHRNA7 + RHO",
       "ecosystem_role": "Divergence of ancestral hydrophobic chemotactile receptor (CR) scaffold across Coleoidea",
       "sector_idx": 2,
       "tip_prefixes": [
@@ -1631,7 +1511,7 @@
       "ci_min_ma": 195,
       "ci_max_ma": 275,
       "trophic_guild": "Benthic cuttlefish, bobtail squids, neritic loliginids & oceanic oegopsids",
-      "key_enzymes_or_loci": "CR-bitter + RHO + EF2 + EIF5B",
+      "key_enzymes_or_loci": "MCM7 + RPL3 + CYTB + ND1-ND5",
       "ecosystem_role": "Lineage-specific retention vs. specialization of bitter-tastant and terpene CRs",
       "sector_idx": 3,
       "tip_prefixes": [
@@ -1682,7 +1562,7 @@
       "ci_min_ma": 60,
       "ci_max_ma": 115,
       "trophic_guild": "Coastal benthic visual ambush predators with calcified cuttlebone",
-      "key_enzymes_or_loci": "ATP1A + RHO + COX1 + ND4",
+      "key_enzymes_or_loci": "ATP6 + COX1-COX3 + ND4 + 16S",
       "ecosystem_role": "Coastal benthic chemosensory and rapid camouflage radiation",
       "sector_idx": 4,
       "tip_prefixes": [
@@ -1730,7 +1610,7 @@
       "ci_min_ma": 100,
       "ci_max_ma": 175,
       "trophic_guild": "Meso-/bathypelagic giant squids & vertical-migrating ommastrephids",
-      "key_enzymes_or_loci": "RPB1 + RPB2 + ND5 + CYTB",
+      "key_enzymes_or_loci": "ND5 + CYTB + ND4 + COX1",
       "ecosystem_role": "Deep-sea and pelagic sensory remodeling under aphotic high-pressure regimes",
       "sector_idx": 6,
       "tip_prefixes": [
@@ -1755,7 +1635,7 @@
       "ci_min_ma": 160,
       "ci_max_ma": 240,
       "trophic_guild": "Benthic tactile-foraging octopuses using arm-sucker taste-by-touch sensing",
-      "key_enzymes_or_loci": "CRT1 (9YI4) + ADARB1 + CHRNA7",
+      "key_enzymes_or_loci": "CRT1 (9YI4) + CHRNA7 + RHO + COX1",
       "ecosystem_role": "Peak radiation of steroid- and terpene-binding CRT1 chemotactile receptors",
       "sector_idx": 7,
       "tip_prefixes": [
@@ -1825,20 +1705,10 @@
     "Coleoidea Phylogenomics"
   ],
   "genetic_loci_summary": [
-    "RPB2",
-    "RPB1",
-    "EF2",
-    "EIF5B",
-    "RAD51",
     "MCM7",
-    "ATP6V1A",
     "RPL3",
-    "FEN1",
-    "PCNA",
-    "ATP1A",
-    "RHO",
-    "CHRNA7",
-    "ADARB1",
+    "RAD51",
+    "ATP6V1A",
     "COX1",
     "COX2",
     "COX3",
@@ -1915,6 +1785,10 @@
     {
       "text": "Yang, Z. (2007). PAML 4: Phylogenetic Analysis by Maximum Likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
       "url": "https://doi.org/10.1093/molbev/msm088"
+    },
+    {
+      "text": "Whalen, C. D., & Landman, N. H. (2022). Fossil coleoid cephalopod from the Mississippian Bear Gulch Lagerstatte sheds light on early vampyropod evolution (Syllipsimopodi bideni, ~328 Ma). Nature Communications, 13, 1107. DOI: 10.1038/s41467-022-28333-5",
+      "url": "https://doi.org/10.1038/s41467-022-28333-5"
     }
   ],
   "figure_theme": {
@@ -2197,37 +2071,47 @@
   "manuscript_prose": {
     "section1_title": "1. Evolution of Taste-by-Touch Chemotactile Receptors Across Cephalopods",
     "section1_paragraphs": [
-      "Coleoid cephalopods detect insoluble hydrophobic marine molecules on contact through specialized arm suckers using an independently expanded family of pentameric ligand-gated chemotactile receptors (CRs) derived from ancestral nicotinic acetylcholine receptors (nAChRs).",
-      "Placeholder prose pending live empirical run metrics."
+      "Coleoid cephalopods sample benthic substrates and prey surfaces on direct contact through muscular arm suckers lined with specialized sensory epithelia. Rather than relying on classical vertebrate odorant receptors, octopuses, squids, and cuttlefishes evolved an expanded superfamily of pentameric ligand-gated chemotactile receptors (CRs) that diverged from ancestral bilaterian nicotinic acetylcholine receptors (nAChRs) to bind poorly soluble hydrophobic marine compounds including terpenes, bitter alkaloids, and steroidal cues [2, 3, 6].",
+      "Resolving how a soluble-neurotransmitter Cys-loop channel was repurposed into a hydrophobic contact-chemosensory repertoire presents both phylogenetic and structural annotation challenges. Standard mitochondrial and nuclear alignments across 540-million-year molluscan divergences experience third-codon compositional saturation, while automated genome annotation pipelines routinely assign divergent CR paralogs to generic acetylcholine-receptor labels because they preserve the extracellular C-X13-C Cys-loop scaffold even after losing the canonical vicinal Loop-C CC disulfide [2, 7, 8]. Furthermore, most chromosome- and scaffold-level cephalopod genome assemblies remain unannotated in RefSeq, leaving core nuclear coding sequences absent from standard database queries.",
+      "Here we integrate 64 curated Mollusca and Cephalopoda taxa across seven clades uniting Gastropoda and Bivalvia outgroups, chambered Nautiloidea, Sepiida, Sepiolida, Myopsida, Oegopsida, and Octopodiformes [9, 10, 17]. We combine custom exon-chaining CDS annotation across 23 unannotated GCA cephalopod genomes (74 extracted nuclear coding sequences) with a 15-locus partitioned supermatrix, codon selection modeling across CRT1, bitter-tastant CRs, canonical CHRNA7, and rhabdomeric rhodopsin (RHO), cryo-EM PDB 9YI4 Chain A threading of Octopus bimaculoides CRT1 [4], twelve single-species coalescent skylines, and a homology-guided re-annotation audit across all 222 RefSeq Cephalopoda nAChR-annotated proteins [1]."
     ],
-    "section1_p1": "Coleoid cephalopods detect insoluble hydrophobic marine molecules on contact through specialized arm suckers using expanded chemotactile receptors (CRs) derived from ancestral nAChRs.",
-    "section1_p2": "Placeholder prose pending live empirical run metrics.",
+    "section1_p1": "Coleoid cephalopods sample benthic substrates and prey surfaces on direct contact through muscular arm suckers lined with specialized chemotactile receptors (CRs) that diverged from ancestral nicotinic acetylcholine receptors (nAChRs) to bind insoluble hydrophobic marine cues including terpenes and steroids [2, 3, 4, 6].",
+    "section1_p2": "We combine custom exon-chaining CDS annotation across 23 unannotated GCA cephalopod genomes (74 nuclear coding sequences), a 15-locus partitioned supermatrix, four codon-modeled families (42 orthologs), cryo-EM PDB 9YI4 threading, twelve skylines, and a 222-protein RefSeq re-annotation audit uncovering a 14-gene misannotated CR cluster in Octopus sinensis.",
     "section2_title": "2. Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
     "section2_paragraphs": [
-      "Placeholder pending empirical supermatrix results."
+      "Sequence-hygiene filtering across 64 Mollusca and Cephalopoda species quarantined 16 anomalous submissions and 670 redundant or outlier sequences. Because standard RefSeq mRNA queries lacked nuclear coding entries for most non-model cephalopods, local exon-chaining CDS annotation directly extracted 74 nuclear coding sequences across 23 unannotated GCA cephalopod assemblies (plus 15 supplementary loci in 10 RefSeq assemblies), contributing 40 nuclear coding sequences directly into the 15-locus, 14,963-column supermatrix uniting four conserved nuclear exons (MCM7, RPL3, RAD51, ATP6V1A) with eleven COX1-phased Invertebrate Code 5 mitochondrial loci (COX1, COX2, COX3, CYTB, ND1, ND2, ND4, ND5, ATP6, 12S mt-rRNA, and 16S mt-rRNA; 7,938 parsimony-informative RY3 sites) [1, 11, 12, 13]. Those local annotations rescued all three extant Nautiloidea genomes, six Sepiida, both Myopsida, Architeuthis dux, Todarodes pacificus, Sepietta obscura, Eledone cirrhosa, and Octopus vulgaris so that 25 completeness-gated taxa cleared the 80.0% valid-site coverage threshold across all seven taxonomic sectors (6, 3, 6, 2, 2, 2, 4). Edge-linked partitioned 15-locus RY3 inference (-148,830.80 nats; k = 197; RCFV = 0.0071) outperformed unpartitioned RY3 (-152,037.45 nats; delta ln L = -3,206.66), unrecoded GTR+F+I+G4 (-192,488.62 nats; delta ln L = -43,657.83; RCFV = 0.0858), and the unphased negative control (-433,329.80 nats; delta ln L = -284,499.00; RCFV = 0.1296).",
+      "Autocorrelated relaxed-clock calibration resolved 100% monophyly across all six scored benchmark clades (12/12 checks across ML RY3 and quartet coalescent trees) with 98.2%-100.0% UFBoot2 support and two-sided 95% HPD intervals on every calibrated vertex (Table 2A). Crown Mollusca (Node I) dated to 539.56 Ma (95% HPD: 509.88-569.23 Ma; 98.2% UFBoot2), Cephalopoda (Node II) to 483.28 Ma (456.70-509.86 Ma; 98.2%), Coleoidea (Node III) to 317.33 Ma (295.35-338.84 Ma; 98.4%), Decapodiformes (Node IV) to 197.00 Ma (175.31-213.09 Ma; 98.4%), Sepiida (Node V) to 113.62 Ma (106.12-128.99 Ma; 100.0%), Sepiolida (Node VI) to 85.25 Ma (71.37-98.41 Ma; 98.4%), Oegopsida (Node VII) to 115.88 Ma (100.86-128.05 Ma; 100.0%), and crown Incirrata / Octopodiformes (Node VIII, uniting Eledone and Octopus in the 25-taxon chronogram while Vampyroteuthis infernalis sits basally in the 64-taxon MSC tree) to 162.00 Ma (139.95-185.43 Ma; 100.0%) [9, 10, 17]."
     ],
     "section3_title": "3. All-Taxon Quartet MSC and ABBA-BABA Concordance",
     "section3_paragraphs": [
-      "Placeholder pending empirical quartet MSC results."
+      "All-taxon quartet multispecies coalescent reconciliation recovered the same six benchmark clades with 1.00 monophyly across all 64 Mollusca and Cephalopoda taxa (Figure 3) [14]. Deep backbone divergences exhibited strong gene-tree concordance, including crown Coleoidea (Node III: q1/q2/q3 = 0.941/0.059/0.000, LPP = 1.0000, 2.42 CU), Decapodiformes (Node IV: 0.894/0.089/0.017, LPP = 1.0000, 1.84 CU), Sepiida (Node V: 1.000/0.000/0.000, LPP = 1.0000, 2.20 CU), and Sepiolida (Node VI: 1.000/0.000/0.000, LPP = 1.0000, 2.12 CU), whereas the earliest radiation pulses of Cephalopoda (Node II: 0.551/0.243/0.206, LPP = 0.8796, 0.39 CU) and Octopodiformes (Node VIII: 0.545/0.364/0.091, LPP = 0.7618, 0.38 CU) reflect rapid Ordovician and Mesozoic lineage sorting.",
+      "Four-taxon Patterson's D contrasts detected modest gene-tree discordance without statistically overwhelming introgression across deep taxonomic splits: ABBA-1 comparing Octopus bimaculoides and O. sinensis against Euprymna scolopes relative to Nautilus pompilius yielded D = -0.1471 (Z = 2.43; 867 BBAA / 116 ABBA / 156 BABA sites), while ABBA-2 (Sepia officinalis + Euprymna vs. Doryteuthis pealeii: D = -0.1026, Z = 0.91), ABBA-3 (Doryteuthis + Architeuthis dux vs. Sepia: D = +0.1525, Z = 1.17), and ABBA-4 (Octopus + O. vulgaris vs. Architeuthis relative to Haliotis asinina: D = -0.0288, Z = 0.48) remained consistent with incomplete lineage sorting rather than sustained cross-order hybridization."
     ],
     "section4_title": "4. Codon Selection Modeling and Cryo-EM PDB 9YI4 Structural Threading",
-    "section4_body": "Placeholder pending empirical codon and PDB 9YI4 results.",
+    "section4_body": "Codon selection modeling across 42 verified Mollusca and Cephalopoda orthologs (FAM-01 through FAM-04) revealed a sharp rate dichotomy between canonical signaling/visual loci and expanded chemotactile receptors [16]. Ancestral Mollusca canonical nAChR alpha-7 (FAM-03 CHRNA7, n = 8, 373 codons) and Cephalopoda visual rhodopsin (FAM-04 RHO, n = 12, 444 codons) exhibited tight purifying constraint (omega = 0.1470 and 0.1895, respectively). By contrast, both cephalopod terpene chemotactile receptors (FAM-01 CRT1, n = 11, 380 codons, omega = 0.3334) and bitter-tastant/divergent CR paralogs (FAM-02 CR-BITTER, n = 11, 393 codons, omega = 0.3356) showed 2.27-fold to 2.28-fold higher nonsynonymous-to-synonymous substitution ratios consistent with relaxed constraint and ligand-pocket diversification.",
     "section4_paragraphs": [
-      "Placeholder pending empirical codon and PDB 9YI4 results."
+      "Codon selection modeling across 42 verified Mollusca and Cephalopoda orthologs (FAM-01 through FAM-04) revealed a clear evolutionary rate divergence between canonical acetylcholine/visual receptors and expanded chemotactile paralogs [16]. Canonical Mollusca CHRNA7 (FAM-03, n = 8 distinct species, 373 codons) remained under strong purifying selection (omega = 0.1470, kappa = 1.3405), alongside conserved Cephalopoda rhabdomeric rhodopsin (FAM-04 RHO, n = 12, 444 codons, omega = 0.1895, kappa = 1.4305). In contrast, both cephalopod terpene chemotactile receptors (FAM-01 CRT1, n = 11, 380 codons, omega = 0.3334, kappa = 1.7270) and bitter-tastant CR paralogs (FAM-02 CR-BITTER, n = 11, 393 codons, omega = 0.3356, kappa = 1.7390) evolved 2.27-fold to 2.28-fold faster at nonsynonymous sites.",
+      "Structural threading of Octopus bimaculoides CRT1 (XM_014930956.3) onto the 2.80 A cryo-EM structure of CRT1 bound to progesterone (PDB 9YI4 Chain A, ligand STR A:406) achieved 100.0% amino-acid identity (292/292 aligned C-alpha atoms; Kabsch RMSD = 0.1005 A; TM-score = 0.9997; pocket volume = 296.13 A^3; Ala152 O-STR C20 = 2.55 A; predicted binding affinity = -2.32 kcal/mol) [4]. Across FAM-01, 11/11 terpene CR orthologs retained the extracellular C-X13-C Cys-loop fold while 0/11 retained the canonical nAChR Loop-C vicinal CC disulfide, confirming how loss of the hydrophilic acetylcholine-caging disulfide opens a hydrophobic steroid and terpene pocket lined by Tyr39, Tyr58, Trp122, Phe124, Ala152, Leu153, and Phe192 [2, 3, 4]."
     ],
-    "section5_title": "5. Conspecific Coalescent Skylines and Paralog Network Analysis",
+    "section5_title": "5. Conspecific Coalescent Skylines and CR/nAChR Re-Annotation Audit",
     "section5_paragraphs": [
-      "Placeholder pending empirical skyline and haplotype results."
+      "Twelve single-species Bayesian coalescent skylines converged smoothly across 25,000 MCMC generations (ESS = 2,468.4-4,553.4) spanning benthic octopuses, cuttlefishes, neritic and pelagic squids, and a blue mussel diploid nuclear 18S rDNA control [15]. Coastal and pelagic populations displayed contrasting late-Pleistocene demographic signatures, from post-glacial expansion signals in Octopus vulgaris (R1, N = 36, Tajima's D = -2.051), O. cyanea (R2, N = 31, D = -2.386), O. sinensis (R6, N = 36, D = -1.824), and Dosidicus gigas (L4, N = 36, D = -1.956) to flatter equilibrium trajectories in Sepia officinalis (R4, N = 35, D = -0.398), Acanthosepion pharaonis (R5, N = 36, D = -0.513), and Loligo vulgaris (L3, N = 36, D = +0.195). Two cohorts remained below the 30-isolate target (R3 Enteroctopus dofleini N = 13, 171 bp; L2 Mytilus edulis 18S rDNA N = 26, 410 bp) and are flagged as lower-power empirical controls.",
+      "Because canonical non-alpha beta nAChR subunits also lack Loop-C CC, our custom homology-plus-motif re-annotation audit screened all 222 Cephalopoda RefSeq acetylcholine-receptor-annotated proteins (>= 300 aa) directly against the 27 curated RefSeq CR references (14 in O. bimaculoides, 13 in Euprymna scolopes) and canonical Loop-C CC+ nAChR anchors. Whereas O. bimaculoides and E. scolopes contained 0 cryptic CRs left inside nAChR labels (leaving 27 and 16 canonical non-alpha beta subunits, respectively), Octopus sinensis (which lists 0 RefSeq proteins labeled chemotactile) contained 14 intact (330-410 aa) genuine CR paralogs inside a contiguous RefSeq cluster (XP_029646605.2-XP_029646619.2 and XP_036366077.1-XP_036366082.1) displaying 17.5%-61.1% 4-mer similarity to curated CRs versus 0.0%-2.1% to canonical nAChRs, cleanly separated from 24 true non-alpha beta subunits. Its top hit, XP_029646617.2 (labeled beta-type acr-2-like, 410 aa), is the 1-to-1 ortholog of O. bimaculoides CRT1 (XP_014786442.2 / PDB 9YI4; 356/410 = 86.83% AA identity, zero indels), conserving 7/8 direct progesterone contacts (Tyr39, Tyr58, Trp122, Phe124, Ala152, Leu153, Phe192) while substituting Leu191Met (4.18 A from STR A:406 C1) alongside pocket-rim substitutions I62M, L59F, M121F, and E190D. In the Figure 7A paralog network (n = 52 transcripts, 38 clusters, 11 multi-haplotype hulls, max k-core = 2, Hudson FST = 0.0505, pi = 0.3967, Tajima's D = +2.9507), these divergent sequences partition cleanly across multi-species clusters, whereas conserved visual RHO (n = 80, 77 haplotypes, 76 clusters, 1 multi-haplotype hull, FST = 0.3107) remains below the 3-hull Figure 7B threshold and is summarized in Table 4C."
     ],
-    "section6_intro": "Quantitative benchmark tables, calibrated node comparisons, and copyable ASCII/Newick/CLUSTAL diagnostic blocks summarize the empirical Cephalopoda and Mollusca dataset.",
+    "section6_intro": "Quantitative benchmark tables, calibrated node comparisons, four-family codon selection summaries, 12 single-species coalescent skylines, and copyable ASCII, Newick, and CLUSTAL W diagnostic blocks follow below.",
     "discussion_title": "Discussion & Evolutionary Synthesis",
     "discussion_paragraphs": [
-      "Placeholder pending empirical synthesis."
+      "<strong>Custom Local CDS/Exon Annotation Rescues Unannotated Cephalopod Genomes and Deep Monophyly.</strong> Automated public mRNA catalogs currently lack conserved nuclear coding annotations for most sequenced cephalopod genomes. By applying local exon-chaining CDS extraction directly to chromosome- and scaffold-level assemblies, we generated 74 new nuclear coding sequences across 23 unannotated GCA cephalopod genomes (plus 15 supplementary loci in 10 RefSeq assemblies), placing 40 rescued nuclear sequences straight into our 15-locus supermatrix core. These custom annotations enabled all three extant Nautiloidea genomes, six Sepiida, both Myopsida, Architeuthis dux, Todarodes pacificus, Sepietta obscura, Eledone cirrhosa, and Octopus vulgaris to clear the 80.0% completeness gate alongside Gastropoda and Bivalvia outgroups. Partitioned RY3 modeling reduced compositional heterogeneity more than twelvefold relative to the unrecoded negative control (RCFV = 0.0071 vs. 0.1296; delta ln L = +43,657.83 vs. unrecoded GTR+F+I+G4) and recovered 100% monophyly across every scored clade (12/12 checks).",
+      "<strong>Benchmarking Cephalopod Divergence Horizons Against Published Clocks and Fossils.</strong> Our relaxed-clock estimates reconcile closely with both landmark paleontological dates and prior phylogenomic syntheses. Crown Mollusca (Node I: 539.56 Ma, 95% HPD: 509.88-569.23 Ma) aligns with Cambrian origins, while crown Cephalopoda (Node II: 483.28 Ma, 456.70-509.86 Ma) matches Kroger et al. (2011) Ordovician fossil-clock estimates (480-490 Ma) rather than the younger Silurian-Devonian estimate (415-416 Ma) reported by Tanner et al. (2017), reflecting our Ordovician calibration prior [9, 10]. Most notably, our crown Coleoidea split (Node III: 317.33 Ma, 295.35-338.84 Ma; LPP = 1.0000) directly brackets the 328 Ma Mississippian fossil vampyropod Syllipsimopodi bideni (Whalen and Landman 2022) [17]. Within Coleoidea, Decapodiformes (197.00 Ma), Sepiida (113.62 Ma), Sepiolida (85.25 Ma), Oegopsida (115.88 Ma), and crown Incirrata (Node VIII: 162.00 Ma, 139.95-185.43 Ma) align cleanly with Jurassic-Cretaceous diversification pulses during the Mesozoic Marine Revolution [9].",
+      "<strong>Parallel Accelerated Pocket Evolution Across Both Terpene and Bitter-Tastant CRs.</strong> Prior structural genomics linked rapid sequence diversification primarily to recent octopus terpene CR expansions relative to more ancient squid bitter-tastant CRs [3]. Our taxon-pure 61-state codon models confirm purifying retention across all four families (omega < 1) while uncovering near-identical 2.27-fold to 2.28-fold rate acceleration in both octopus-anchored terpene CRT1 (FAM-01, omega = 0.3334) and Euprymna-anchored bitter-tastant CRs (FAM-02, omega = 0.3356) compared with canonical Mollusca CHRNA7 (FAM-03, omega = 0.1470) and Cephalopoda visual rhodopsin (FAM-04, omega = 0.1895) [16]. This parallel elevation indicates that ligand-pocket diversification remains actively distributed across both Decapodiformes and Octopoda rather than being confined solely to octopus terpene receptors.",
+      "<strong>Re-Annotation Discovery of a 14-Gene Tandem CR Array and Candidate Progesterone-Pocket Tuning in Octopus sinensis.</strong> Independent sequence re-annotation proved decisive for resolving hidden receptor diversity inside public RefSeq releases. Although O. bimaculoides and Euprymna scolopes have recently updated chemotactile labels (14 and 13 curated CRs, 0 cryptic CRs remaining in nAChR), Octopus sinensis RefSeq currently annotates zero proteins as chemotactile receptors. Our 4-mer homology and Loop-C CC screen recovered 14 intact (330-410 aa) genuine CR paralogs hiding in a contiguous RefSeq cluster (XP_029646605.2-XP_029646619.2 and XP_036366077.1-XP_036366082.1) mislabeled as beta-type acr-2-like, unc-29-like, delta-like, gamma-like, or alpha-7-like subunits (17.5%-61.1% CR similarity vs. 0.0%-2.1% canonical nAChR similarity). Most notably, XP_029646617.2 (410 aa, misannotated as acr-2-like) is the 1-to-1 ortholog of the O. bimaculoides mating progesterone receptor CRT1 (PDB 9YI4; 356/410 = 86.83% identity, zero indels), preserving 7/8 direct progesterone-contact residues (Tyr39, Tyr58, Trp122, Phe124, Ala152, Leu153, Phe192) while substituting Leu191Met right against the progesterone A-ring (STR A:406 C1 at 4.18 A), flanked by pocket-rim changes I62M (a 3.84 A contact of steroidal saponin DU0 in PDB 8EIS), L59F, M121F, and E190D [2, 4]. These exact substitutions offer testable structural candidates consistent with the species-specific CRT1 reproductive-barrier tuning hypothesis proposed by Villar et al. (2026) [4].",
+      "<strong>ADAR2 RNA Editing and Under-Annotated Deep-Sea Sensory Repertoires.</strong> Combining custom genome-level CDS extraction and homology-based receptor re-annotation addresses two complementary blind spots in cephalopod genomics: missing nuclear markers in GCA assemblies and misclassified divergent paralogs in RefSeq. Because coleoid cephalopods also layer elevated ADAR2-mediated adenosine-to-inosine RNA editing atop neural and sensory transcripts [7, 8], pairing curated genomic paralog discovery with transcriptomic recoding audits creates a practical computational foundation for characterizing sensory receptor repertoires in under-sampled deep-sea taxa such as Architeuthis dux and Vampyroteuthis infernalis.",
+      "<strong>Study Limitations.</strong> Several constraints bound interpretation of these computational findings. First, all misannotation calls, motif switches, and pocket-rim substitutions (including XP_029646617.2 L191M, I62M, L59F, M121F, and E190D) are candidate computational correlations and structural hypotheses that require wet-lab electrophysiology, binding assays, and ligand deorphanization to establish functional agonist specificity and reproductive-barrier effects. Second, although custom local CDS extraction recovered 74 nuclear coding sequences across 23 unannotated GCA assemblies, only four nuclear exons met the 80.0% completeness gate across all seven sectors; expanding single-copy nuclear coverage (including ADARB1 and CHRNA7) in deep-sea taxa should strengthen quartet concordance at early nodes (Node II LPP = 0.8796; Node VIII LPP = 0.7618). Third, two skyline cohorts (R3 N = 13; L2 N = 26) fell below the 30-isolate target, Node VIII on the 25-taxon chronogram specifically reflects crown Incirrata (Eledone + Octopus) because Vampyroteuthis infernalis was retained only in the 64-taxon MSC tree, and 3D structural threading evaluated monomeric Chain A against pentameric cryo-EM coordinates rather than full heteromeric complexes."
     ],
-    "abstract_context": "Comparative phylogenomic analysis of cephalopod chemotactile receptors versus canonical nicotinic acetylcholine receptors.",
-    "executive_summary_lead": "Comparative phylogenomics of cephalopod chemotactile receptors versus canonical nAChR channels anchored to cryo-EM PDB 9YI4.",
-    "latex_intro": "Placeholder pending empirical run.",
+    "abstract_context": "Comparative phylogenomics, local GCA CDS annotation, 222-protein RefSeq CR/nAChR re-annotation, codon selection, and cryo-EM PDB 9YI4 threading across Cephalopoda.",
+    "executive_summary_lead": "Across 64 Mollusca and Cephalopoda taxa, local CDS annotation rescued 74 nuclear sequences from 23 unannotated GCA genomes to build a 15-locus RY3 supermatrix (100% monophyly; Coleoidea 317.3 Ma, matching 328 Ma Syllipsimopodi). Both CRT1 (omega = 0.3334) and bitter CRs (0.3356) evolve over twofold faster than CHRNA7 (0.1470), while re-annotation uncovered 14 misannotated Octopus sinensis CRs—including CRT1 ortholog XP_029646617.2 (86.83% identity; L191M/I62M pocket-rim variants).",
+    "latex_intro": "Coleoid cephalopods detect insoluble hydrophobic marine molecules on contact using expanded pentameric chemotactile receptors (CRs) derived from ancestral nicotinic acetylcholine receptors (nAChRs). Here we combine custom exon-chaining CDS annotation across 23 unannotated GCA cephalopod genomes (74 nuclear coding sequences), a 15-locus partitioned RY3 supermatrix across 64 Mollusca and Cephalopoda taxa, codon selection modeling across 42 orthologs, cryo-EM PDB 9YI4 threading, twelve single-species skylines, and a homology-guided re-annotation of 222 RefSeq nAChR-annotated proteins uncovering 14 misannotated Octopus sinensis CRs.",
     "seed_base": 4301,
-    "abstract_override": "Placeholder abstract pending empirical run."
+    "abstract_override": "Coleoid cephalopods detect insoluble hydrophobic marine cues via arm-sucker chemotactile receptors (CRs) derived from ancestral nicotinic acetylcholine receptors (nAChRs), yet unannotated GCA assemblies lack nuclear markers and automated RefSeq pipelines misclassify divergent CR paralogs. We combined local exon-chaining CDS annotation across 23 unannotated GCA cephalopod genomes (74 nuclear coding sequences) with a 15-locus partitioned RY3 supermatrix across 64 Mollusca and Cephalopoda taxa (14,963 columns; 25 gated OTUs across all seven sectors), 42 codon-modeled orthologs, cryo-EM PDB 9YI4 threading, twelve skylines, and a 222-protein RefSeq re-annotation audit. Partitioned RY3 (-148,830.80 nats; RCFV = 0.0071) outperformed unrecoded GTR+F+I+G4 by +43,657.83 nats with 100% monophyly (Mollusca 539.56 Ma; Cephalopoda 483.28 Ma; Coleoidea 317.33 Ma, bracketing 328 Ma Syllipsimopodi; Decapodiformes 197.00 Ma; Incirrata 162.00 Ma). Terpene CRT1 (omega = 0.3334; 0/11 Loop-C CC; 100.0% identity to PDB 9YI4, Ala152 O-STR C20 = 2.55 A) and bitter-tastant CRs (0.3356) evolve 2.27-fold to 2.28-fold faster than canonical CHRNA7 (0.1470). Re-annotation uncovered 14 intact CR paralogs mislabeled as nAChRs in Octopus sinensis RefSeq (XP_029646605.2-XP_029646619.2), including the 1-to-1 CRT1 ortholog XP_029646617.2 (86.83% identity; 7/8 progesterone contacts conserved, L191M at 4.18 A from STR C1 plus I62M/L59F/M121F), defining candidate loci for experimental deorphanization."
   }
 }

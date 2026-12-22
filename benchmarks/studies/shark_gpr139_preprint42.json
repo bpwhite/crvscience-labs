@@ -7,7 +7,7 @@
   "validation_set_id": "VAL-SET-081-SHARK-GPR139-OLFACTION",
   "preprint_label": "PREPRINT-42",
   "preprint_version": "1.0.0",
-  "concept_doi": "",
+  "concept_doi": "10.5281/zenodo.25509942",
   "remediation_note": "",
   "telemetry_filename": "shark-gpr139-telemetry.json",
   "companion_label": "Lab Discovery #157",
@@ -837,20 +837,22 @@
   "functional_families": [
     {
       "family_code": "FAM-01",
-      "family_title": "Class A GPCR Orphan Aromatic Amino-Acid Receptor (GPR139 / PDB 7VUG)",
-      "physiological_role": "Seven-transmembrane Class A GPCR sensing L-tryptophan and L-phenylalanine with dual Gi/o and Gq coupling, hypothesized to undergo massive olfactory paralog expansion in Chondrichthyes",
+      "family_title": "Chondrichthyes Canonical GPR139 (DRYIAV / PDB 7VUG)",
+      "physiological_role": "Single-copy canonical Class A GPR139 retaining the ancestral vertebrate TM3 DRYIAV motif and orthosteric aromatic amino-acid pocket (PDB 7VUG Chain R)",
       "gene_symbol": "GPR139",
       "source": "entrez_nuccore",
       "queries": [
-        "(Chondrichthyes[Organism] OR Osteichthyes[Organism]) AND (gpr139[Gene] OR \"G protein-coupled receptor 139\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
-        "(Gnathostomata[Organism]) AND (gpr139[Gene] OR \"G protein-coupled receptor 139\"[Title]) AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title]"
+        "Chondrichthyes[Organism] AND gpr139[Gene] AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "Chondrichthyes[Organism] AND \"G protein-coupled receptor 139\"[Title] AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title]"
       ],
       "fallback_queries": [
-        "(Vertebrata[Organism]) AND gpr139[Gene] AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title]"
+        "Chondrichthyes[Organism] AND gpr139[Gene] AND 800:5500[SLEN] NOT pseudogene[Title]"
       ],
-      "pinned_accessions": [],
+      "pinned_accessions": [
+        "XM_038821051.1"
+      ],
       "ortholog_config": {
-        "cache_key": "shk42_fam01_gpr139_v1",
+        "cache_key": "shk42_fam01_shark_gpr139_v2",
         "genetic_code_table": 1,
         "preserve_frame0": false,
         "min_bp": 800,
@@ -871,20 +873,66 @@
     },
     {
       "family_code": "FAM-02",
-      "family_title": "Class A GPCR Sister Receptor (GPR142 / GPR139 Paralog)",
-      "physiological_role": "Closest vertebrate Class A sister paralog to GPR139 sharing aromatic amino-acid ligand selectivity and transmembrane pocket motifs across bony and cartilaginous fishes",
+      "family_title": "Chondrichthyes Expanded GPR139-Like DRF/NTxIY Paralogs",
+      "physiological_role": "Expanded shark, ray, and chimaera Class A GPR139-like paralogs carrying the shark-specific TM3 DRFVAIC switch, remodeled orthosteric pocket, and hypervariable TM7 NTxIY motif",
+      "gene_symbol": "GPR139-LIKE",
+      "source": "pinned_accessions",
+      "queries": [
+        "(\"Carcharodon carcharias\"[Organism] OR \"Stegostoma tigrinum\"[Organism] OR \"Hemiscyllium ocellatum\"[Organism] OR \"Pristis pectinata\"[Organism] OR \"Mobula birostris\"[Organism] OR \"Leucoraja erinacea\"[Organism] OR \"Heterodontus francisci\"[Organism] OR \"Scyliorhinus torazame\"[Organism]) AND \"receptor 139\"[Title] NOT gpr139[Gene] AND 900:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
+        "Chondrichthyes[Organism] AND \"receptor 139\"[Title] NOT gpr139[Gene] AND biomol_mrna[PROP] AND 900:4500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
+      ],
+      "fallback_queries": [
+        "Chondrichthyes[Organism] AND \"receptor 139\"[Title] NOT gpr139[Gene] AND 900:5000[SLEN] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [
+        "XM_038807215.1",
+        "XR_005461038.1",
+        "XM_080196439.1",
+        "XM_087983232.1",
+        "XM_085980419.1",
+        "XM_033014836.1",
+        "XM_080244007.1",
+        "XM_042338135.1",
+        "XM_080196440.1",
+        "XM_087983275.1",
+        "XM_085980473.1",
+        "XM_033015961.1"
+      ],
+      "ortholog_config": {
+        "cache_key": "shk42_fam02_shark_drf_paralogs_v3",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 900,
+        "max_bp": 5000,
+        "max_domain_bp": 1200,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Scyliorhinus canicula",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.12,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.2,
+        "min_consensus_dayhoff6_sim": 0.35
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Chondrichthyes Class A Sister Receptor (GPR142)",
+      "physiological_role": "Single-copy Chondrichthyes Class A sister ortholog to GPR139 sharing ancestral aromatic amino-acid GPCR architecture without shark-specific paralog expansion",
       "gene_symbol": "GPR142",
       "source": "entrez_nuccore",
       "queries": [
-        "(Chondrichthyes[Organism] OR Osteichthyes[Organism]) AND (gpr142[Gene] OR \"G protein-coupled receptor 142\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 800:3500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
-        "(Gnathostomata[Organism]) AND (gpr142[Gene] OR \"G protein-coupled receptor 142\"[Title]) AND biomol_mrna[PROP] AND 800:3500[SLEN] NOT pseudogene[Title]"
+        "Chondrichthyes[Organism] AND gpr142[Gene] AND biomol_mrna[PROP] AND 800:3500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
       ],
       "fallback_queries": [
-        "(Vertebrata[Organism]) AND gpr142[Gene] AND biomol_mrna[PROP] AND 800:3500[SLEN] NOT pseudogene[Title]"
+        "Chondrichthyes[Organism] AND \"receptor 142\"[Title] AND biomol_mrna[PROP] AND 800:3500[SLEN] NOT pseudogene[Title]"
       ],
       "pinned_accessions": [],
       "ortholog_config": {
-        "cache_key": "shk42_fam02_gpr142_v1",
+        "cache_key": "shk42_fam03_shark_gpr142_v2",
         "genetic_code_table": 1,
         "preserve_frame0": false,
         "min_bp": 800,
@@ -893,41 +941,7 @@
         "min_aa_len": 240,
         "max_internal_stops": 0,
         "target_n": 12,
-        "pin_species_substr": null,
-        "blocked_organisms": [],
-        "required_motifs": [],
-        "min_anchor_aa_kmer_sim": 0.14,
-        "min_row_coverage": 0.45,
-        "min_consensus_aa_identity": 0.25,
-        "min_consensus_dayhoff6_sim": 0.4
-      },
-      "msa_min_occ": 0.65
-    },
-    {
-      "family_code": "FAM-03",
-      "family_title": "GPR139-Coupled G-Protein Alpha-i1 Subunit (GNAI1 / PDB 7VUG Chain A)",
-      "physiological_role": "Inhibitory heterotrimeric G-alpha-i1 transducer resolved in direct cryo-EM complex with active GPR139 (PDB 7VUG Chain A)",
-      "gene_symbol": "GNAI1",
-      "source": "entrez_nuccore",
-      "queries": [
-        "(Chondrichthyes[Organism] OR Osteichthyes[Organism]) AND (gnai1[Gene] OR \"alpha inhibiting activity polypeptide 1\"[Title]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 800:4200[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
-        "(Gnathostomata[Organism]) AND (gnai1[Gene] OR \"alpha inhibiting activity polypeptide 1\"[Title]) AND biomol_mrna[PROP] AND 800:4200[SLEN] NOT pseudogene[Title]"
-      ],
-      "fallback_queries": [
-        "(Vertebrata[Organism]) AND gnai1[Gene] AND biomol_mrna[PROP] AND 800:4200[SLEN] NOT pseudogene[Title]"
-      ],
-      "pinned_accessions": [],
-      "ortholog_config": {
-        "cache_key": "shk42_fam03_gnai1_v1",
-        "genetic_code_table": 1,
-        "preserve_frame0": false,
-        "min_bp": 800,
-        "max_bp": 4200,
-        "max_domain_bp": 1200,
-        "min_aa_len": 250,
-        "max_internal_stops": 0,
-        "target_n": 12,
-        "pin_species_substr": null,
+        "pin_species_substr": "Scyliorhinus canicula",
         "blocked_organisms": [],
         "required_motifs": [],
         "min_anchor_aa_kmer_sim": 0.14,
@@ -939,20 +953,19 @@
     },
     {
       "family_code": "FAM-04",
-      "family_title": "GPR139 Dual-Coupled G-Protein Alpha-q Subunit (GNAQ / PDB 7VUI Partner)",
-      "physiological_role": "Phospholipase-C-activating G-alpha-q signaling partner mediating Ca2+ mobilization downstream of agonist-activated GPR139 (PDB 7VUI mini-Gs/q complex)",
+      "family_title": "Chondrichthyes Dual-Coupled G-Protein Alpha-q Subunit (GNAQ)",
+      "physiological_role": "Phospholipase-C-activating G-alpha-q signaling partner mediating Ca2+ mobilization downstream of agonist-activated GPR139 across Chondrichthyes",
       "gene_symbol": "GNAQ",
       "source": "entrez_nuccore",
       "queries": [
-        "(Chondrichthyes[Organism] OR Osteichthyes[Organism]) AND (\"G(q) subunit alpha\"[Title] OR gnaq[Gene]) AND (mRNA[Filter] OR RefSeq[Filter]) AND biomol_mrna[PROP] AND 800:9500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]",
-        "(Gnathostomata[Organism]) AND (\"G(q) subunit alpha\"[Title] OR gnaq[Gene]) AND biomol_mrna[PROP] AND 800:9500[SLEN] NOT pseudogene[Title]"
+        "Chondrichthyes[Organism] AND \"subunit alpha\"[Title] AND (\"G(q)\"[Title] OR \"alpha q\"[Title]) AND biomol_mrna[PROP] AND 800:9500[SLEN] NOT pseudogene[Title] NOT chromosome[Title]"
       ],
       "fallback_queries": [
-        "(Vertebrata[Organism]) AND gnaq[Gene] AND biomol_mrna[PROP] AND 800:9500[SLEN] NOT pseudogene[Title]"
+        "Chondrichthyes[Organism] AND (gnai1[Gene] OR gnai2a[Gene]) AND biomol_mrna[PROP] AND 800:5500[SLEN] NOT pseudogene[Title]"
       ],
       "pinned_accessions": [],
       "ortholog_config": {
-        "cache_key": "shk42_fam04_gnaq_v1",
+        "cache_key": "shk42_fam04_shark_gnaq_v2",
         "genetic_code_table": 1,
         "preserve_frame0": false,
         "min_bp": 800,
@@ -961,7 +974,7 @@
         "min_aa_len": 250,
         "max_internal_stops": 0,
         "target_n": 12,
-        "pin_species_substr": null,
+        "pin_species_substr": "Scyliorhinus canicula",
         "blocked_organisms": [],
         "required_motifs": [],
         "min_anchor_aa_kmer_sim": 0.14,
@@ -2155,16 +2168,16 @@
     "fig4b_title": "Squalomorph, Catshark, Batoidea, Chimaera & Nuclear 18S rDNA Demographic Contrasts (L1-L6)",
     "fig4b_caption": "Six single-species skylines contrasting Squalus acanthias (L1), Danio rerio diploid nuclear 18S rDNA control (L2), Scyliorhinus canicula (L3), Dasyatis pastinaca (L4), Raja clavata (L5), and Chimaera monstrosa (L6).",
     "fig5_short_fam_titles": [
-      "Class A GPR139 (7VUG)",
-      "Sister GPCR GPR142",
-      "Transducer GNAI1",
-      "Partner GNAQ"
+      "Shark GPR139 (7VUG)",
+      "DRF/NTxIY Paralogs",
+      "Shark GPR142",
+      "Shark GNAQ"
     ],
     "fig5_panel_b_fam_names": [
-      "FAM-01: GPR139 (7VUG)",
-      "FAM-02: GPR142",
-      "FAM-03: GNAI1",
-      "FAM-04: GNAQ"
+      "FAM-01: Shark GPR139",
+      "FAM-02: DRF/NTxIY",
+      "FAM-03: Shark GPR142",
+      "FAM-04: Shark GNAQ"
     ],
     "fig5_panel_d_header": "Panel D | Class A GPCR GPR139 (PDB 7VUG) 7TM Pocket & Arg244 Anchor",
     "fig5_panel_d_upper_subtitle": "Upper: Class A GPCR 7TM Orthosteric Cavity Threaded onto PDB 7VUG Chain R",
@@ -2175,10 +2188,10 @@
     "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
     "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B (12 conspecific shark, ray, chimaera, and outgroup skylines).",
     "fig6_clade_label": "Chondrichthyes & Selachii",
-    "fig6_p450_label": "GPR139 (7VUG) / GPR142 / GNAI1 / GNAQ",
+    "fig6_p450_label": "Shark GPR139 (7VUG) / DRF Paralogs / GPR142 / GNAQ",
     "fig6_its_label": "Danio rerio 18S rDNA",
     "supp_s1_fasta_name": "supp_s1_gpr139_cds.fasta",
-    "supp_s1_title": "FAM-01 Class A GPCR Aromatic Amino-Acid Receptor (GPR139) Coding Alignment (Code 1)",
+    "supp_s1_title": "FAM-01 Chondrichthyes Canonical GPR139 (DRYIAV) Coding Alignment (Code 1)",
     "supp_s1_source": "VAL-SET-081-SHARK-GPR139-OLFACTION (FAM-01 GPR139)",
     "supp_s1_stem": "shark-gpr139-supp-s1-gpr139-alignview",
     "supp_s2_title": "Cohort L2 Danio rerio Single-Subunit 18S rDNA Structural Control (Katoh E-INS-i Core)",
@@ -2191,15 +2204,15 @@
   "manuscript_prose": {
     "section1_title": "Class A GPR139-Like Paralog Expansion Across Cartilaginous Fishes",
     "section1_paragraphs": [
-      "Cartilaginous fishes (Chondrichthyes) detect dissolved amino-acid plumes at nanomolar concentrations despite retaining few canonical vertebrate odorant receptor (OR) or trace amine-associated receptor (TAAR) genes [8, 9, 10]. Our companion study (PREPRINT-40) quantified selection and structural conservation across the established microvillous Class C Venus-flytrap V2R/OlfC pathway, including CaSR (PDB 5K5S), GPRC6A, and G-alpha-o (GNAO1A) [13, 14]. However, public NCBI protein catalogs also contain 7,639 Chondrichthyes records annotated as probable or putative receptor 139, prompting the hypothesis that an expanded Class A rhodopsin-like GPR139-like family represents an additional major chemosensory module in sharks, rays, and chimaeras.",
-      "In bony vertebrates, canonical GPR139 and its closest sister paralog GPR142 are Class A seven-transmembrane GPCRs expressed predominantly in the central nervous system, where they respond to aromatic amino acids (L-tryptophan and L-phenylalanine) and dual-couple to G-alpha-i/o and G-alpha-q transducers [5, 6, 7]. Resolving whether canonical GPR139, GPR142, GNAI1, and GNAQ experience distinct evolutionary constraint compared with Class C V2R/OlfC loci across 473-million-year gnathostome timescales requires partitioned nuclear and mitochondrial phylogenomics coupled with cryo-EM structural threading [1, 2, 3, 4, 5].",
-      "Here we assemble 544 curated public NCBI RefSeq, GenBank, chromosome-extracted CDS, and RCSB PDB records spanning 64 Chondrichthyes and Osteichthyes taxa uniting chimaeras, skates, rays, sawfishes, squalomorph sharks, carpet and mackerel sharks, and carcharhiniform sharks [9, 10, 11, 17]. Across 25 aligned loci uniting 14 nuclear coding exons (including GPR139, GPR142, GNAI1, GNAO1A, PLCB1, and CASR) and 11 COX1-phased mitochondrial loci, we evaluate partitioned divergence dates, four functional pathway families threaded onto cryo-EM PDB 7VUG Chain R [5], twelve conspecific skylines, and species-delimited GPR139-like versus GPR142 networks [13, 19, 20, 21]."
+      "Cartilaginous fishes (Chondrichthyes) detect dissolved amino acids at nanomolar concentrations despite retaining few canonical vertebrate odorant receptor (OR) or trace amine-associated receptor (TAAR) genes [8, 9, 10]. Our companion study (PREPRINT-40) characterized purifying constraint and structural conservation across the established microvillous Class C Venus-flytrap V2R/OlfC pathway, including CaSR (PDB 5K5S, omega = 0.0610), GPRC6A (omega = 0.2879), and G-alpha-o (GNAO1A, omega = 0.0354) [13, 14]. However, public NCBI protein catalogs also contain 7,639 Chondrichthyes entries annotated as probable or putative receptor 139, motivating a direct computational test of whether sharks, rays, and chimaeras harbor a structurally distinct expanded Class A GPR139-like repertoire.",
+      "In bony vertebrates, single-copy canonical GPR139 and its closest sister paralog GPR142 are central nervous system Class A seven-transmembrane GPCRs that respond to aromatic amino acids (L-tryptophan and L-phenylalanine) at micromolar EC50 (30-300 uM) and dual-couple to Gi/o and Gq transducers, whereas synthetic agonists (JNJ-63533054 / 7ZQ in cryo-EM PDB 7VUG) achieve nanomolar potency inside the same orthosteric pocket [5, 6, 7]. Distinguishing conserved canonical GPR139 from expanded GPR139-like paralogs therefore requires taxon-pure Chondrichthyes codon selection modeling, full-ORF pocket-motif comparison, and partitioned phylogenomics across 473-million-year gnathostome timescales [1, 2, 3, 4, 5].",
+      "Here we assemble 544 curated public NCBI RefSeq, GenBank, chromosome-extracted CDS, and RCSB PDB records spanning 64 Chondrichthyes and Osteichthyes taxa uniting chimaeras, skates, rays, sawfishes, squalomorph sharks, carpet and mackerel sharks, and carcharhiniform sharks [9, 10, 11, 17]. Across 25 aligned loci uniting 14 nuclear coding exons (including GPR139, GPR142, GNAI1, GNAO1A, PLCB1, and CASR) and 11 COX1-phased mitochondrial loci, we integrate relaxed-clock dating, 100% Chondrichthyes codon selection across canonical GPR139, expanded DRF/NTxIY paralogs, sister GPR142, and GNAQ, cryo-EM PDB 7VUG Chain R threading of Scyliorhinus canicula GPR139 [5], twelve conspecific skylines, and an 88-sequence Chondrichthyes GPR139-like network."
     ],
-    "section1_p1": "Fourteen conserved and Class A GPCR nuclear exons paired with eleven COX1-phased mitochondrial loci evaluate Chondrichthyes phylogeny alongside GPR139, GPR142, GNAI1, and GNAQ selection.",
-    "section1_p2": "Partitioned RY3 likelihood, 64-taxon quartet coalescent inference, twelve conspecific skylines, and GPR139-like versus GPR142 allelic networks evaluate Class A sensory diversification.",
+    "section1_p1": "Fourteen conserved and Class A GPCR nuclear exons paired with eleven COX1-phased mitochondrial loci evaluate Chondrichthyes phylogeny alongside canonical shark GPR139, expanded DRF/NTxIY paralogs, GPR142, and GNAQ.",
+    "section1_p2": "Partitioned RY3 likelihood, 64-taxon quartet coalescent inference, twelve conspecific skylines, and an 88-sequence Chondrichthyes GPR139-like paralog network test Class A receptor remodeling.",
     "section2_title": "Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
     "section2_paragraphs": [
-      "Sequence-hygiene screening across 64 Osteichthyes, Holocephali, Batoidea, and Selachii species retained 544 active records (quarantining 544 anomalous or redundant sequences and 16 flagged Stage 1 records) to construct a 25-locus, 40,939-column supermatrix (33,951 bp across 14 nuclear exons; 11,347 bp across 11 COX1-phased mitochondrial loci; 13,645 parsimony-informative RY3 sites) across 31 completeness-gated taxa clearing the >= 80.0% coverage threshold across all seven taxonomic sectors ([5, 2, 4, 6, 3, 7, 4]) [1, 2]. Edge-linked partitioned RY3 inference (-292,401.78 nats; RCFV = 0.0041; MCMC ESS = 3,837.9, R-hat = 1.0004) outperformed unpartitioned RY3 (-300,425.81 nats; delta ln L = -8,024.03), unrecoded GTR+F+I+G4 (-440,099.54 nats; RCFV = 0.0359), and the unphased negative control (-1,561,319.92 nats; RCFV = 0.0708).",
+      "Sequence-hygiene screening across 64 Osteichthyes, Holocephali, Batoidea, and Selachii species retained 544 active records (quarantining 544 anomalous or redundant sequences and 16 flagged Stage 1 records) to construct a 25-locus, 40,939-column supermatrix (33,951 bp across 14 nuclear exons; 11,347 bp across 11 COX1-phased mitochondrial loci; 13,645 parsimony-informative RY3 sites) across 31 completeness-gated taxa clearing the >= 80.0% coverage threshold across all seven taxonomic sectors (5, 2, 4, 6, 3, 7, 4) [1, 2]. Edge-linked partitioned RY3 inference (-292,401.78 nats; RCFV = 0.0041; MCMC ESS = 3,837.9, R-hat = 1.0004) outperformed unpartitioned RY3 (-300,425.81 nats; delta ln L = -8,024.03), unrecoded GTR+F+I+G4 (-440,099.54 nats; RCFV = 0.0359), and the unphased negative control (-1,561,319.92 nats; RCFV = 0.0708).",
       "Autocorrelated relaxed-clock calibration reproduced PREPRINT-40 divergence horizons within 0.0-3.9 Myr across all eight focal nodes, placing Gnathostomata (Node I) at 473.63 Ma (95% HPD: 447.58-499.67 Ma), Chondrichthyes (Node II) at 389.37 Ma (367.96-410.79 Ma), Elasmobranchii (Node III) at 261.00 Ma (239.89-276.18 Ma), Batoidea (Node IV) at 181.72 Ma (159.53-197.98 Ma), Selachii (Node V) at 221.40 Ma (202.09-233.58 Ma), Squalomorphii (Node VI) at 206.66 Ma (189.00-218.79 Ma), Galeomorphii (Node VII) at 187.75 Ma (168.02-198.08 Ma), and Carcharhiniformes (Node VIII) at 116.50 Ma (95.67-122.91 Ma), with strictly two-sided 95% HPD intervals across all 30/30 internal nodes [9, 10, 11, 13, 17]."
     ],
     "section3_title": "Sixty-Four-Taxon Quartet Multispecies Coalescent and Elasmobranch Congruence",
@@ -2207,29 +2220,29 @@
       "Projected across all 25 gene trees over the 64-taxon panel (7,853,762 total quartets; 6,988,785 satisfied; normalized Q = 0.8899; mean LPP = 0.9336), quartet multispecies coalescent synthesis recovered 16/16 monophyly checks across all eight scored clades and four report-only orders alongside 100.0% ML RY3 clade recovery [17, 18, 19]. Nodal congruence remained high across Gnathostomata (q1 = 0.810, LPP = 1.0000, UFBoot = 100.0%), Elasmobranchii (q1 = 0.892, LPP = 1.0000, UFBoot = 100.0%), Batoidea (q1 = 0.835, LPP = 1.0000, UFBoot = 100.0%), Selachii (q1 = 0.688, LPP = 0.9994, UFBoot = 99.8%), Galeomorphii (q1 = 0.676, LPP = 0.9988, UFBoot = 100.0%), and Carcharhiniformes (q1 = 0.861, LPP = 1.0000, UFBoot = 100.0%), while deep Squalomorphii showed rapid-radiation discordance (Node VI: q1 = 0.479, LPP = 0.7546, UFBoot = 30.4%).",
       "Four-taxon Patterson's D contrasts detected near-symmetric sorting across Selachii relative to Amblyraja radiata (ABBA-1: D = +0.0185, Z = 0.54) and modest Galeomorphii sorting relative to Squalus acanthias (ABBA-2: D = +0.0751, Z = 1.82), contrasted with pronounced deep asymmetric site-pattern sharing along the Elasmobranchii stem relative to Callorhinchus milii (ABBA-3: D = +0.2605, Z = 8.99) and across Chondrichthyes relative to Danio rerio (ABBA-4: D = +0.1757, Z = 6.22) [10, 11, 17]."
     ],
-    "section4_title": "Goldman-Yang Codon Selection on Class A GPR139 (PDB 7VUG), GPR142, GNAI1, and GNAQ",
-    "section4_body": "Translated Vertebrate Nuclear Code-1 alignments quantify purifying constraint across Class A aromatic amino-acid receptors GPR139 and GPR142 and their dual-coupled transducers GNAI1 and GNAQ.",
+    "section4_title": "Chondrichthyes Codon Selection: Canonical DRYIAV GPR139 vs. Expanded DRF/NTxIY Paralogs",
+    "section4_body": "Taxon-pure Chondrichthyes Vertebrate Nuclear Code-1 alignments contrast strongly purified canonical GPR139 (PDB 7VUG), GPR142, and GNAQ against rapidly diverging expanded DRF/NTxIY GPR139-like paralogs.",
     "section4_paragraphs": [
-      "Frame-locked Vertebrate Nuclear Code-1 alignments across 12 verified orthologs per family (zero internal stop codons) revealed strong purifying selection across the canonical Class A GPR139 signaling module under Goldman-Yang 61-state codon models: GNAI1 (the cryo-EM PDB 7VUG Chain A partner) exhibited extreme constraint (354 codons, M0 omega = 0.0069, kappa = 2.02; M1a p0 = 0.9855, omega0 = 0.0039), followed by GNAQ (359 codons, M0 omega = 0.0304, kappa = 1.32; M1a p0 = 0.9825, omega0 = 0.0224) and canonical GPR139 (375 codons, M0 omega = 0.0518, kappa = 2.65; M1a p0 = 0.9200, omega0 = 0.0334), whereas sister receptor GPR142 evolved 1.79-fold faster (365 codons, M0 omega = 0.0926, kappa = 2.06; M1a p0 = 0.8705, omega0 = 0.0674; 0 BEB sites >= 0.95 across all four families) [5, 6, 7, 21].",
-      "Rigid-template superposition of Danio rerio GPR139 (NM_001365153.2) onto the 3.20 A cryo-EM active GPR139-Gi complex (PDB 7VUG Chain R bound to agonist 7ZQ R 401 [5]) aligned 282 C-alpha positions at 73.8% amino-acid sequence identity (208/282 identical residues; orthosteric pocket volume = 491.375 A^3; pocket radius = 8.57 A; estimated docking affinity = -6.67 kcal/mol). The agonist salt bridge anchors Arg251 / 7VUG Arg244 NH2 to 7ZQ O2 (2.22 A), supported by Asn271 ND2 (3.02 A), the ECL2 aromatic lid (Trp166 and Trp170 at 3.38-3.44 A), and conserved TM3 DRYIAV and TM7 NTAINFFL microswitches."
+      "Frame-locked Vertebrate Nuclear Code-1 alignments containing 100% Chondrichthyes sequences (47/47 verified orthologs and paralogs across chimaeras, skates, rays, and sharks; zero internal stop codons) separated conserved single-copy genes from rapidly diverging GPR139-like paralogs under Goldman-Yang 61-state codon models [21]. Dual-coupled GNAQ (FAM-04: n = 12, 359 codons) exhibited strong purifying selection (M0 omega = 0.0348, NG86 omega = 0.0294, kappa = 1.98; M1a p0 = 0.9600, omega0 = 0.0160, p1 = 0.0400), closely matching microvillous GNAO1A (omega = 0.0354) in PREPRINT-40 [13]. Canonical single-copy shark GPR139 (FAM-01: n = 12, 353 codons; M0 omega = 0.0844, NG86 dN = 0.0529, dS = 1.0293, omega = 0.0514, kappa = 2.16; M1a p0 = 0.8980, omega0 = 0.0368, p1 = 0.1020) and single-copy sister GPR142 (FAM-03: n = 12, 306 codons; M0 omega = 0.1300, NG86 omega = 0.1025, kappa = 2.56; M1a p0 = 0.8765, omega0 = 0.0697, p1 = 0.1235) remained heavily constrained. By contrast, expanded Chondrichthyes GPR139-like DRF/NTxIY paralogs (FAM-02: n = 11, 340 codons spanning Holocephali, Batoidea, Squalomorphii, and Galeomorphii, including XR-annotated Scyliorhinus canicula) showed a 3.75-fold elevation in M0 omega (0.3169 vs. 0.0844; NG86 dN = 0.4625, an 8.7-fold increase; tree length = 9.76 vs. 3.33 codons) and a 4.55-fold expansion in nearly neutral sites (M1a p1 = 0.4645 vs. 0.1020; conserved fraction omega0 = 0.1554, 4.2-fold looser than canonical shark GPR139; 0 BEB sites >= 0.95).",
+      "Rigid-template superposition of canonical Scyliorhinus canicula GPR139 (XM_038821051.1) onto the 3.20 A cryo-EM human active GPR139-Gi complex (PDB 7VUG Chain R bound to agonist 7ZQ R 401 [5]) aligned 282 C-alpha positions at 85.8% amino-acid sequence identity (242/282 identical residues; orthosteric pocket volume = 491.375 A^3; pocket radius = 8.57 A; docking affinity = -6.67 kcal/mol). Canonical shark GPR139 retains the exact human agonist salt bridge (Arg244 NH2 to 7ZQ O2 atom = 2.22 A), Asn271 ND2 anchor (3.02 A), ECL2 Trp166 and Trp170 aromatic lid (3.38-3.44 A), and TM3 DRYIAV and TM7 NTAINFFL activation switches."
     ],
-    "section5_title": "Conspecific Elasmobranch Skylines and GPR139-Like vs. GPR142 Haplotype Networks",
+    "section5_title": "Conspecific Skylines, Pocket Remodeling & XR Misannotation in Expanded Shark GPR139-Like Paralogs",
     "section5_paragraphs": [
       "Twelve single-species coalescent skylines (N = 36 sequences each; ESS = 2,991-4,569; R-hat = 1.000-1.002) recovered negative Tajima's D across all eleven chondrichthyan mitochondrial COX1 cohorts (D = -0.920 in Scyliorhinus canicula to -2.696 in Dasyatis pastinaca), including Late Pleistocene expansion signatures in Rhincodon typus (D = -2.477, pi = 0.0012), Galeocerdo cuvier (D = -2.419, pi = 0.0032), Raja clavata (D = -2.191, pi = 0.0030), Prionace glauca (D = -2.084, pi = 0.0013), and Squalus acanthias (D = -2.073, pi = 0.0097), juxtaposed against near-neutral equilibrium in the diploid nuclear 18S rDNA control (Danio rerio L2: 1,869 bp, D = +0.070) [17, 20].",
-      "Minimum-spanning haplotype cluster analysis (B = 200 bootstrap support) revealed a sharp topological contrast between GPR139-like paralogs and sister GPR142 orthologs. The Chondrichthyes GPR139-like paralog network (Figure 7A: N = 88, H = 80 haplotypes across 1,278 bp, 70 clusters across 6 convex hulls, 85 MSN edges, 8 species-boundary edges, 65/80 nodes at 100% bootstrap and minimum 58%, Hd = 0.9969, pi = 0.3567, Watterson theta = 0.1917, Tajima's D = +2.968, kmax = 4) exhibited low between-group subdivision (Hudson FST = 0.1043) anchored by multi-paralog Somniosus microcephalus hubs (H58, H56, H57), consistent with repeated within-clade duplications. By contrast, Gnathostomata GPR142 (Table 4C: N = 53, H = 53 across 1,118 bp, 52 clusters, 1 hull, 52 edges, Hd = 1.0000, pi = 0.2699, Tajima's D = +2.323, kmax = 1) yielded 4.5-fold higher between-clade differentiation (FST = 0.4715) and was summarized in Table 4C without Figure 7B under the >= 3 multi-sequence cluster-hull gate."
+      "Full-ORF translation across all 88 Chondrichthyes sequences in Figure 7A (70 clusters, 6 convex hulls, 85 MSN edges, 65/80 nodes at 100% B = 200 bootstrap, Hd = 0.9969, pi = 0.3567, Watterson theta = 0.1917, Tajima's D = +2.968, Hudson FST = 0.1043, kmax = 4; contrasted against single-hull GPR142 in Table 4C: N = 53, FST = 0.4715, kmax = 1) resolved 5 canonical DRYIAV GPR139 transcripts alongside 83 expanded GPR139-like paralogs (all 88/88 encoding intact ORFs >= 250 aa) spanning Holocephali (Callorhinchus milii: 9 copies), Batoidea (19), Squalomorphii (18), and Galeomorphii (37). Four structural features distinguish the expanded paralog clade from canonical CNS GPR139: (1) a TM3 DRF switch (67/79 DRF, 7 ERY, 4 DRC vs. 1/79 DRY); (2) remodeling of every canonical PDB 7VUG orthosteric pocket residue (Phe109 to Pro in 52/79, 0 Phe; Trp166 to Ser in 41/79, 0 Trp; Trp170 to Asn in 52/79, 0 Trp; His187 to Pro in 65/79, 0 His; and 79/79 loss of canonical TM6 WxP/Arg244); (3) a hypervariable ligand-facing TM7 NTxIY motif (68/83 N[T/A/P]x[I/V/L]Y, including 57/83 NT[C/F/A/G/I]IY: NTCIY = 26, NTFIY = 15, NTAIY = 11, NTGIY = 4, NTIIY = 1) varying among paralogs within single shark species; and (4) automated annotation misclassification, with 4/4 XR miscRNA records in Scyliorhinus canicula (including XR_005461038.1, XR_005461039.1, and XR_005457518.1) encoding intact 319-367 aa 7TM DRF/NTxIY ORFs."
     ],
-    "section6_intro": "Sequence-hygiene telemetry, fossil-calibrated divergence dates, partitioned BIC model budgets, 32-chain RuNIE comparisons, Goldman-Yang codon parameters, twelve single-species coalescent skylines, and GPR139-like versus GPR142 haplotype network statistics are compiled in Tables 1 through 4C.",
+    "section6_intro": "Sequence-hygiene telemetry, fossil-calibrated divergence dates, partitioned BIC model budgets, 32-chain RuNIE comparisons, 100% Chondrichthyes Goldman-Yang codon parameters, twelve single-species coalescent skylines, and GPR139-like versus GPR142 haplotype network statistics are compiled in Tables 1 through 4C.",
     "discussion_title": "Discussion & Evolutionary Synthesis",
     "discussion_paragraphs": [
-      "**Class A GPR139/GPR142 Pocket Evolution and Paralog Diversification.** Our comparative results support a bipartite evolutionary pattern within the vertebrate Class A GPR139/GPR142 subfamily. Single-copy canonical GPR139 orthologs remain tightly conserved (M0 omega = 0.0518 across 375 codons, 92.0% of sites at omega0 = 0.0334) relative to sister GPR142 (omega = 0.0926), preserving the 7VUG orthosteric architecture (Arg244, Asn271, Trp166, Trp170, and Ser267) and DRYIAV/NTAINFFL activation switches that mediate aromatic L-amino-acid binding in bony vertebrates [5, 6, 7]. Meanwhile, our network analysis of 88 public Chondrichthyes GPR139-like sequences (Figure 7A) captures a reticulated, 6-hull, kmax = 4 paralog cluster (FST = 0.1043, Tajima's D = +2.968) contrasting sharply with the tree-like, single-hull GPR142 ortholog network (FST = 0.4715, kmax = 1; Table 4C). This quantitative contrast is consistent with an annotation-level signature of extensive lineage-specific Class A GPR139-like gene duplication inside cartilaginous fishes.",
-      "**Dual G-alpha-i / G-alpha-q Coupling vs. Class C V2R/OlfC Architecture.** Placing these Class A findings directly beside our companion Class C study (PREPRINT-40) highlights two structurally distinct amino-acid sensing modules operating on identical Devonian-to-Cenozoic timescales (Node I: 473.63 vs. 473.25 Ma; Node VIII: 116.50 vs. 116.50 Ma) [13]. Class C V2R/OlfC receptors and their sister CaSR (PDB 5K5S, omega = 0.0610) bind L-amino acids inside an extracellular Venus-flytrap cleft and signal through microvillous GNAO1A (omega = 0.0354) alongside faster-evolving V2R-sister GPRC6A (omega = 0.2879) [8, 13, 14]. Conversely, Class A GPR139 binds aromatic ligands inside a compact 491.4 A^3 7TM transmembrane cavity coupled to hyper-conserved GNAI1 (omega = 0.0069; 5.1-fold tighter than GNAO1A) and dual-coupled GNAQ (omega = 0.0304) [5]. If experimental assays confirm functional odorant tuning in expanded GPR139-like copies, cartilaginous fishes would partition amino-acid chemoreception across both Class C VFT and Class A 7TM receptor scaffolds.",
-      "**Holocephali vs. Elasmobranchii Copy-Number Ecology.** Public NCBI protein records annotated as receptor 139 show a pronounced 22.5-fold expansion in Elasmobranchii over Holocephali (4,010 Galeomorphii, 1,808 Squalomorphii, and 1,601 Batoidea vs. 178 Holocephali and 30 Osteichthyes records), tracking ecological diversification from bathydemersal chimaeras (Node II: 389.37 Ma) to deep-water squalomorphs (Node VI: 206.66 Ma) and wide-ranging galeomorph predators (Node VII: 187.75 Ma; Node VIII: 116.50 Ma) [9, 10, 11]. Notably, the highest-degree hubs in Figure 7A derive from the bathyal sleeper shark Somniosus microcephalus (H58, H56, H57), mirroring the elevated deep-water annotation count in Squalomorphii alongside negative mitochondrial Tajima's D across all eleven elasmobranch and chimaera populations.",
-      "**Study Limitations.** All analyses here are strictly computational correlations inferred in silico from public NCBI RefSeq, GenBank, chromosome-extracted CDS, and RCSB PDB records rather than de novo olfactory rosette RNA-seq, single-cell expression profiling, or electrophysiological ligand-affinity measurements. Public protein annotation counts for receptor 139 reflect unequal genome assembly completeness and automated Gnomon gene-prediction depth across clades, so the observed copy-number asymmetry between Elasmobranchii and Holocephali should be treated as a candidate genomic trend rather than a complete repertoire census. Rigid-template threading onto PDB 7VUG Chain R measures sequence conservation (73.8% identity across 282 aligned positions) and pocket geometry on an experimental human agonist-bound cryo-EM scaffold rather than de novo predicted mutant coordinates. Direct heterologous ligand-response assays spanning nanomolar-to-millimolar amino acids and olfactory-epithelium transcriptomics across chimaeras, skates, and sharks remain necessary to test whether expanded GPR139-like paralogs act as primary peripheral odorant receptors."
+      "**Bipartite Class A GPR139 Architecture Resolves the Micromolar Pharmacology Gap.** Published pharmacological studies demonstrate that canonical single-copy vertebrate GPR139 responds to L-tryptophan and L-phenylalanine at 30-300 uM, whereas sharks detect amino acids at nanomolar thresholds [6, 7]. Our taxon-pure Chondrichthyes comparison indicates that canonical shark GPR139 (XM_038821051.1) behaves as a typical conserved CNS ortholog (M0 omega = 0.0844, 89.8% purified sites, 85.8% identical to human PDB 7VUG with intact DRYIAV, Arg244, Asn271, Trp166, and Trp170). By contrast, the expanded GPR139-like clade (83/88 Figure 7A sequences, 7,639 Chondrichthyes protein annotations) undergoes wholesale substitution across every canonical 7VUG ligand-pocket contact (Phe109, Trp166, Trp170, His187, and TM6 WxP/Arg244), adopts a shark-specific TM3 DRF switch and hypervariable TM7 NTxIY register, and shows a 3.75-fold jump in M0 omega (0.3169 vs. 0.0844) with 46.5% nearly neutral sites. Because the GPR139 7TM scaffold already accommodates nanomolar synthetic agonists (JNJ-63533054 / 7ZQ in PDB 7VUG), this remodeled paralog radiation provides a structurally plausible candidate for altered ligand potency that canonical CNS GPR139 alone cannot supply [5].",
+      "**Dual G-alpha-q Coupling vs. Class C V2R/OlfC Diversification.** Placing these Chondrichthyes-only codon estimates alongside PREPRINT-40 highlights striking evolutionary symmetry across two unrelated GPCR superfamilies spanning identical Devonian-to-Cenozoic timescales (Node I: 473.63 vs. 473.25 Ma; Node VIII: 116.50 vs. 116.50 Ma) [13]. In both systems, intracellular heterotrimeric G-alpha transducers remain tightly constrained (Class A-coupled GNAQ omega = 0.0348 vs. Class C microvillous GNAO1A omega = 0.0354), single-copy reference receptors stay purified (canonical GPR139 omega = 0.0844; CaSR PDB 5K5S omega = 0.0610), and expanded or paralogous chemosensory lineages accelerate sharply (GPR139-like DRF/NTxIY paralogs omega = 0.3169; V2R-sister GPRC6A omega = 0.2879) [8, 13, 14]. If functional assays confirm olfactory ligand binding in DRF/NTxIY paralogs, cartilaginous fishes would operate parallel diversifying Class C VFT and Class A 7TM chemosensory modules.",
+      "**Holocephali Origin, Copy-Number Asymmetry, and Automated Misannotation.** Recovering nine intact DRF/NTxIY-clade paralogs in the elephant shark Callorhinchus milii (Holocephali; Node II: 389.37 Ma) alongside 19 in Batoidea, 18 in Squalomorphii, and 37 in Galeomorphii indicates that the expanded GPR139-like lineage predates the crown Chondrichthyes split rather than originating solely in true sharks [9, 10, 11]. Public NCBI protein annotations show a 22.5-fold excess in Elasmobranchii over Holocephali (4,010 Galeomorphii, 1,808 Squalomorphii, and 1,601 Batoidea vs. 178 Holocephali and 30 Osteichthyes), while dense kmax = 4 clustering (FST = 0.1043) led by Somniosus microcephalus hubs (H56-H60) reflects ongoing lineage-specific duplication. Moreover, intact 319-367 aa DRF/NTxIY ORFs residing inside NCBI Gnomon XR non-coding miscRNA predictions (such as XR_005461038.1 and XR_005461039.1 in Scyliorhinus canicula) independently corroborate how automated pipelines overlook this receptor family in canonical olfactory censuses [8].",
+      "**Study Limitations.** All inferences reported here represent computational correlations derived in silico from public NCBI RefSeq, GenBank, chromosome-extracted CDS, and RCSB PDB records rather than de novo olfactory rosette RNA-seq, single-cell spatial expression, or electrophysiological ligand-affinity assays. Although FAM-02 demonstrates elevated M0 omega (0.3169) and 46.5% nearly neutral sites (p1 = 0.4645) relative to canonical shark GPR139 (0.0844, p1 = 0.1020), the absence of BEB sites above Pr >= 0.95 under the 11-taxon M2a test reflects deep saturation across paralogs (dS = 1.85, tree length = 9.76 codons) rather than absence of episodic positive selection on individual ligand-pocket codons; denser taxon-within-clade branch-site analyses are warranted. Rigid-template threading onto PDB 7VUG Chain R characterizes Scyliorhinus canicula canonical GPR139 conservation (85.8% identity across 282 residues) on the experimental human scaffold rather than de novo predicted mutant DRF/NTxIY coordinates. Direct heterologous ligand-response testing spanning nanomolar-to-millimolar amino acids and nasal-epithelium transcriptomics across chimaeras, skates, and sharks remain essential to test whether expanded DRF/NTxIY GPR139-like paralogs serve as primary peripheral odorant receptors."
     ],
-    "abstract_context": "Evaluating Chondrichthyes Class A GPR139/GPR142 paralog expansion, cryo-EM PDB 7VUG pocket threading, and dual Gi/Gq signaling alongside PREPRINT-40.",
-    "executive_summary_lead": "analyzes 544 public RefSeq, GenBank, and RCSB PDB 7VUG records across 25 nuclear and COX1-phased mitochondrial loci, twelve conspecific skylines, and GPR139-like versus GPR142 networks evaluating Class A GPCR evolution across cartilaginous fishes",
-    "latex_intro": "Partitioned 25-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 Chondrichthyes and outgroup taxa evaluating Class A GPR139/GPR142 paralog expansion, cryo-EM PDB 7VUG threading, and GNAI1/GNAQ coupling.",
+    "abstract_context": "Separating canonical Chondrichthyes DRYIAV GPR139 (PDB 7VUG) from expanded DRF/NTxIY GPR139-like paralogs, GPR142, and GNAQ across 64 gnathostome taxa.",
+    "executive_summary_lead": "analyzes 544 public RefSeq, GenBank, and RCSB PDB 7VUG records across 25 nuclear and COX1-phased mitochondrial loci, 100% Chondrichthyes codon selection, and 88 GPR139-like sequences uncovering pocket-remodeled DRF/NTxIY paralogs alongside canonical shark GPR139",
+    "latex_intro": "Partitioned 25-locus nuclear and COX1-phased mitochondrial phylogenomic synthesis across 64 Chondrichthyes and outgroup taxa separating canonical DRYIAV GPR139 (PDB 7VUG) from expanded DRF/NTxIY GPR139-like paralogs, sister GPR142, and dual-coupled GNAQ.",
     "seed_base": 20261242,
-    "abstract_override": "Cartilaginous fishes detect dissolved amino acids at nanomolar thresholds despite retaining few canonical OR or TAAR receptors. Alongside the established Class C V2R/OlfC pathway (PREPRINT-40), public catalogs contain 7,639 Chondrichthyes receptor 139 protein annotations, raising the hypothesis of an expanded Class A GPR139-like olfactory module. We assemble 544 NCBI and PDB records across 64 Chondrichthyes and Osteichthyes taxa into a 25-locus, 40,939-column supermatrix (14 nuclear exons including GPR139, GPR142, GNAI1, GNAO1A, PLCB1, and CASR; 11 COX1-phased mitochondrial loci). Partitioned RY3 likelihood (-292,401.78 nats; RCFV = 0.0041 vs. 0.0708 control) recovers 16/16 monophyly across 31 gated taxa and reproduces PREPRINT-40 divergence horizons (Gnathostomata 473.63 Ma, Chondrichthyes 389.37 Ma, Elasmobranchii 261.00 Ma, Batoidea 181.72 Ma, Selachii 221.40 Ma, Carcharhiniformes 116.50 Ma; 30/30 two-sided HPDs; Q = 0.8899). Under 61-state codon models, canonical GPR139 (omega = 0.0518), GNAI1 (omega = 0.0069; PDB 7VUG Chain R partner, 73.8% identity, 491.4 A^3 pocket), and GNAQ (omega = 0.0304) remain strongly constrained relative to GPR142 (omega = 0.0926). Haplotype networks separate a reticulated 6-hull GPR139-like paralog radiation (kmax = 4, FST = 0.1043) from single-hull GPR142 orthologs (kmax = 1, FST = 0.4715), framing a testable hypothesis for experimental olfaction assays."
+    "abstract_override": "Cartilaginous fishes detect amino acids at nanomolar thresholds despite sparse OR and TAAR repertoires, whereas canonical vertebrate GPR139 responds to L-tryptophan only at 30-300 uM. Across 64 Chondrichthyes and Osteichthyes taxa, we analyze 544 NCBI and PDB records in a 25-locus, 40,939-column supermatrix (14 nuclear; 11 COX1-phased mitochondrial loci) paired with 100% Chondrichthyes codon models and 88 GPR139-like paralogs. Partitioned RY3 likelihood (-292,401.78 nats; RCFV = 0.0041) recovers 16/16 monophyly across 31 gated taxa (Gnathostomata 473.63 Ma, Chondrichthyes 389.37 Ma, Elasmobranchii 261.00 Ma, Batoidea 181.72 Ma, Selachii 221.40 Ma, Carcharhiniformes 116.50 Ma; 30/30 two-sided HPDs; Q = 0.8899). Canonical shark GPR139 (XM_038821051.1; 85.8% identical to human PDB 7VUG, intact DRYIAV and Arg244) and GNAQ remain purified (M0 omega = 0.0844 and 0.0348; GPR142 = 0.1300). By contrast, expanded GPR139-like paralogs (83/88 intact ORFs across Holocephali, Batoidea, and Selachii, including XR miscRNA predictions) replace TM3 DRY with DRF (67/79), remodel every canonical 7VUG pocket contact (Phe109, Trp166, Trp170, His187, WxP/Arg244), carry hypervariable TM7 NTxIY motifs (57/83), cluster into 6 reticulated hulls (kmax = 4, FST = 0.1043), and show 3.75-fold elevated omega (0.3169; p1 = 0.4645 vs. 0.1020), delineating a testable candidate chemosensory GPCR radiation."
   }
 }

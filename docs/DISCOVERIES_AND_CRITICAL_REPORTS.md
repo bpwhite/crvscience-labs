@@ -5,18 +5,19 @@
 ---
 
 <!-- AUTO-LABS-SUMMARY:START -->
-## Validated Preprints (`40`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`102` Total Reports)
+## Validated Preprints (`41`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`103` Total Reports)
 
-- **Total Lab Discovery Entries**: **102** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
-  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-40`, `v2.0.12`)**: **40** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
+- **Total Lab Discovery Entries**: **103** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
+  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`, `v2.0.12`)**: **41** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
   - **✅ Validated Head-to-Head Tool Calibrations**: **38** native-vs-external tool calibration benchmarks (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`)
   - **🔬 Pipeline & Model-Calibration Benchmarks**: **1** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
-  - **Curated Validation Dataset Registry**: **80** datasets (`VAL-SET-001` through `VAL-SET-080`)
+  - **Curated Validation Dataset Registry**: **81** datasets (`VAL-SET-001` through `VAL-SET-081`)
 
-#### ✅ 40 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-40`, `v2.0.12`)
+#### ✅ 41 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-41`, `v2.0.12`)
 
 | ID & Status | Preprint Monograph Title & Live Link | Master Concept Zenodo DOI | Signal Rating | Validation Set Provenance |
 | :--- | :--- | :--- | :--- | :--- |
+| **#157** `✅ Verified Preprint` | **[Chondrichthyes Class A GPR139/GPR142 Olfactory Paralog Expansion, Cryo-EM PDB 7VUG Aromatic-Pocket Threading, and Gi/Gq Sensory Phylogenomics](https://crvscience.com/labs/discoveries/shark-gpr139-olfactory-expansion)** | [`10.5281/zenodo.25509942`](https://doi.org/10.5281/zenodo.25509942) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-081-SHARK-GPR139-OLFACTION` |
 | **#156** `✅ Verified Preprint` | **[Chondrichthyes V2R/OlfC Olfactory Receptor Expansion, Class C GPCR (PDB 5K5S) L-Amino-Acid Threading, and Elasmobranch Sensory Phylogenomics](https://crvscience.com/labs/discoveries/shark-olfactory-receptor-expansion)** | [`10.5281/zenodo.25403711`](https://doi.org/10.5281/zenodo.25403711) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-079-SHARK-OLFACTORY-EXPANSION` |
 | **#155** `✅ Verified Preprint` | **[Intraspecies Hominini Diversity Across 64 Unique OTUs via Partitioned Mitogenomics, TLR1 (PDB 2Z7X) Lipopeptide Threading, and Multi-Locus Human Polymorphism Networks](https://crvscience.com/labs/discoveries/hominini-intraspecies-diversity)** | [`10.5281/zenodo.25403954`](https://doi.org/10.5281/zenodo.25403954) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-080-HOMININI-INTRASPECIES-DIVERSITY` |
 | **#153** `✅ Verified Preprint` | **[Mesozoic Radiation of Ostariophysi via 31-Locus Partitioned Phylogenomics, P2X4 (PDB 4DW1) ATP-Cleft Modeling, and Weberian-Electrogenic Adaptation](https://crvscience.com/labs/discoveries/ostariophysi-radiation-phylogenomics)** | [`10.5281/zenodo.25301487`](https://doi.org/10.5281/zenodo.25301487) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-077-OSTARIOPHYSI-RADIATION` |
@@ -58,10 +59,11 @@
 | **#109** `✅ Verified Preprint` | **[Archosauria-to-Crown-Aves Divergence, K–Pg Neoaves Radiation, and Convergent Ratite Flight Loss Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/theropoda-crown-aves-timetree-kpg)** | [`10.5281/zenodo.23971260`](https://doi.org/10.5281/zenodo.23971260) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-042-THEROPODA-CROWN-AVES-TIMETREE-114RECORDS` |
 | **#108** `✅ Verified Preprint` | **[Phylogenomic Divergence, Hominoid Rate Slowdown, and Pleistocene Tip-Dating Across Primates Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/primate-evolution-timetree-chronogram)** | [`10.5281/zenodo.23971921`](https://doi.org/10.5281/zenodo.23971921) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-041-PRIMATE-EUARCHONTOGLIRES-TIMETREE-116RECORDS` |
 
-#### Latest 12 Lab Discovery Entries (`#145`–`#156`)
+#### Latest 12 Lab Discovery Entries (`#146`–`#157`)
 
 | # & Validation Status | Entry Title | Scope Tier | Beaker Signal | Date |
 | :--- | :--- | :--- | :--- | :--- |
+| **#157** `✅ Verified Preprint` | [Chondrichthyes Class A GPR139/GPR142 Olfactory Paralog Expansion, Cryo-EM PDB 7VUG Aromatic-Pocket Threading, and Gi/Gq Sensory Phylogenomics](https://crvscience.com/labs/discoveries/shark-gpr139-olfactory-expansion) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 21, 2026 |
 | **#156** `✅ Verified Preprint` | [Chondrichthyes V2R/OlfC Olfactory Receptor Expansion, Class C GPCR (PDB 5K5S) L-Amino-Acid Threading, and Elasmobranch Sensory Phylogenomics](https://crvscience.com/labs/discoveries/shark-olfactory-receptor-expansion) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 18, 2026 |
 | **#155** `✅ Verified Preprint` | [Intraspecies Hominini Diversity Across 64 Unique OTUs via Partitioned Mitogenomics, TLR1 (PDB 2Z7X) Lipopeptide Threading, and Multi-Locus Human Polymorphism Networks](https://crvscience.com/labs/discoveries/hominini-intraspecies-diversity) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 18, 2026 |
 | **#154** `🔬 Pipeline Benchmark` | [Pleistocene Hominin Admixture Networks Across Catarrhini via 27-Locus Phylogenomics, OAS1 (PDB 4IG8) Antiviral Threading, and Enamel-Neurodevelopmental Selection](https://crvscience.com/labs/discoveries/hominin-admixture-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 17, 2026 |
@@ -73,9 +75,8 @@
 | **#148** `✅ Verified Preprint` | [Origins of Mycorrhizal Symbiosis Across the Fungal Kingdom via Partitioned Phylogenomics and Phosphate-Transporter Remodeling](https://crvscience.com/labs/discoveries/mycorrhizal-fungi-evolution-timetree) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 27, 2026 |
 | **#147** `✅ Verified Preprint` | [Asgardarchaeota-to-LECA Phylogenomics, Nuclear Pore Ran-GTPase Switching (1BYU), and Transcriptional Compartmentalization in the Origin of the Eukaryotic Nucleus](https://crvscience.com/labs/discoveries/eukaryotic-nucleus-asgard-origin) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 23, 2026 |
 | **#146** `✅ Verified Preprint` | [Partitioned ModelTest Phylogenomics, Cell-Wall Evolution, and Coalescent Dynamics Across Gram-Positive Bacteria (Bacillota and Actinomycetota)](https://crvscience.com/labs/discoveries/gram-positive-bacteria-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 21, 2026 |
-| **#145** `✅ Verified Preprint` | [Partitioned ModelTest Phylogenomics, Insecticide-Target Selection, and Bayesian Coalescent Dynamics Across 64 U.S. Agricultural Arthropod Pests](https://crvscience.com/labs/discoveries/us-agricultural-arthropod-pests) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 16, 2026 |
 
-#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-080`)
+#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-081`)
 
 | Validation Set ID | Biological & Mathematical Domain | Benchmark Command | Dev / Reserve Split | Published Discovery Reports |
 | :--- | :--- | :--- | :--- | :--- |
@@ -159,4 +160,5 @@
 | `VAL-SET-078-HOMININ-ADMIXTURE-NETWORK` | Pleistocene Hominin Network & Catarrhini Evolution, Antiviral Oligoadenylate Synthetase 1 (OAS1 / PDB 4IG8), Enamel Matrix Proteins (AMBN / AMELX), Hypoxia-Inducible Factor (EPAS1), Neuro-Metabolic Factors (TKTL1 / FOXP2 / NOVA1), Partitioned BIC ModelTest + RY3 Compositional Recoding, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA Introgression, & Conspecific Coalescent Skylines | `hominin-admixture-phylogenomics` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 27 partitioned loci (RCFV = 0.0026 RY3 vs. 0.0075 Codon12, 0.0150 unrecoded, and 0.0952 0-Beaker control) | [`hominin-admixture-phylogenomics`](https://crvscience.com/labs/discoveries/hominin-admixture-phylogenomics) |
 | `VAL-SET-079-SHARK-OLFACTORY-EXPANSION` | Comparative Sensory Genomics, Marine Phylogenomics & Chondrichthyes Olfaction Evolution, Class C GPCR Venus-Flytrap (PDB 5K5S), Microvillous G-alpha-o (GNAO1A), Ampullary Electroreception (KCNMA1A), Visual Rhodopsin (RHO), Partitioned BIC ModelTest + RY3 Compositional Recoding, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA, & Conspecific Coalescent Skylines | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 25 partitioned nuclear + mitochondrial loci (RCFV = 0.0029 RY3 vs. 0.0238 unrecoded and 0.0663 0-Beaker control) | [`shark-olfactory-receptor-expansion`](https://crvscience.com/labs/discoveries/shark-olfactory-receptor-expansion) |
 | `VAL-SET-080-HOMININI-INTRASPECIES-DIVERSITY` | Intraspecies Phylogenomics & Human Diversity, Super-BLAST Unique-OTU Isolation, Archaic Hominins (Sima de los Huesos, Denisovans & Neanderthals), Pan Sister-Subspecies Benchmarking, Innate Immunity TLR1 (PDB 2Z7X) & STAT2, ECM HYAL2, Enamel MMP20, & Multi-Locus Human Polymorphism Networks (FUT2, CCR5) | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 14 partitioned mitochondrial loci (RCFV = 0.0004 RY3 vs. 0.0056 unrecoded and 0.2023 0-Beaker control) | [`hominini-intraspecies-diversity`](https://crvscience.com/labs/discoveries/hominini-intraspecies-diversity) |
+| `VAL-SET-081-SHARK-GPR139-OLFACTION` | Comparative Sensory Genomics, Marine Phylogenomics & Class A GPCR Evolution, Cryo-EM GPR139 (PDB 7VUG Chain R), DRF/NTxIY Paralog Remodeling, GPR142 Sister Ortholog, Gi/Gq Transducers (GNAI1, GNAO1A, GNAQ, PLCB1), Partitioned BIC ModelTest + RY3 Compositional Recoding, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA, & Conspecific Coalescent Skylines | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 25 partitioned nuclear + mitochondrial loci (RCFV = 0.0041 RY3 vs. 0.0359 unrecoded and 0.0708 0-Beaker control) | [`shark-gpr139-olfactory-expansion`](https://crvscience.com/labs/discoveries/shark-gpr139-olfactory-expansion) |
 <!-- AUTO-LABS-SUMMARY:END -->

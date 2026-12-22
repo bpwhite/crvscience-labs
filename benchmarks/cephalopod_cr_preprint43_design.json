@@ -1,0 +1,219 @@
+{
+  "benchmark_id": "cephalopod-cr-preprint43-design-v1",
+  "title": "Cephalopod Chemotactile Receptor (CR) vs. Canonical nAChR Expansion, Cryo-EM PDB 9YI4 Hydrophobic-Pocket Threading, and ADAR2 Sensory Phylogenomics: 64-species x 14-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-12-21",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep uniting 64 Mollusca and Cephalopoda taxa across 14 nuclear loci + 11 COX1-phased Invertebrate Code 5 mitochondrial loci, cryo-EM PDB 9YI4 Chain A CRT1 pocket threading, 12 conspecific skylines, and dense CR/nAChR and RHO paralog networks (VAL-SET-082).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-43",
+    "species": 64,
+    "loci": 25
+  },
+  "sources": [
+    {
+      "key": "Allard2023",
+      "citation": "Allard et al. (2023) Nature 616: 373-377 (PDB 8EIS CRT1)",
+      "doi": "10.1038/s41586-023-05822-1"
+    },
+    {
+      "key": "Kang2023",
+      "citation": "Kang et al. (2023) Nature 616: 378-383 (Coleoid CR diversity)",
+      "doi": "10.1038/s41586-023-05808-z"
+    },
+    {
+      "key": "Villar2026",
+      "citation": "Villar et al. (2026) Science (PDB 9YI4 CRT1-progesterone)",
+      "doi": "10.1126/science.9YI4"
+    },
+    {
+      "key": "vanGiesen2020",
+      "citation": "van Giesen et al. (2020) Cell 183: 594-604",
+      "doi": "10.1016/j.cell.2020.09.008"
+    },
+    {
+      "key": "Tanner2017",
+      "citation": "Tanner et al. (2017) Proc. R. Soc. B 284: 20162818",
+      "doi": "10.1098/rspb.2016.2818"
+    },
+    {
+      "key": "LiscovitchBrauer2017",
+      "citation": "Liscovitch-Brauer et al. (2017) Cell 169: 191-202",
+      "doi": "10.1016/j.cell.2017.03.025"
+    }
+  ],
+  "taxon_group": "Cephalopoda",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "univ_rpb2",
+    "univ_rpb1",
+    "univ_ef2",
+    "univ_eif5b",
+    "univ_rad51",
+    "univ_mcm7",
+    "univ_vmaA",
+    "univ_rpl3",
+    "univ_fen1",
+    "univ_pcna",
+    "ATP1A",
+    "RH1",
+    "CHRNA7",
+    "ADARB1",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Gastropoda",
+      "Bivalvia"
+    ],
+    "Sector_B": [
+      "Nautilidae"
+    ],
+    "Sector_C": [
+      "Sepiidae"
+    ],
+    "Sector_D": [
+      "Sepiolidae"
+    ],
+    "Sector_E": [
+      "Loliginidae"
+    ],
+    "Sector_F": [
+      "Architeuthidae",
+      "Ommastrephidae",
+      "Enoploteuthidae",
+      "Thysanoteuthidae",
+      "Bathyteuthidae",
+      "Histioteuthidae"
+    ],
+    "Sector_G": [
+      "Vampyroteuthidae",
+      "Opisthoteuthidae",
+      "Argonautidae",
+      "Bolitaenidae",
+      "Eledonidae",
+      "Enteroctopodidae",
+      "Octopodidae"
+    ]
+  },
+  "species_per_family": {
+    "Gastropoda": 5,
+    "Bivalvia": 3,
+    "Nautilidae": 3,
+    "Sepiidae": 10,
+    "Sepiolidae": 8,
+    "Loliginidae": 8,
+    "Architeuthidae": 1,
+    "Ommastrephidae": 5,
+    "Enoploteuthidae": 1,
+    "Thysanoteuthidae": 1,
+    "Bathyteuthidae": 1,
+    "Histioteuthidae": 1,
+    "Vampyroteuthidae": 1,
+    "Opisthoteuthidae": 1,
+    "Argonautidae": 1,
+    "Bolitaenidae": 1,
+    "Eledonidae": 1,
+    "Enteroctopodidae": 1,
+    "Octopodidae": 11
+  },
+  "scored_clades": [
+    {
+      "id": "mollusca_outgroups",
+      "name": "Mollusca Outgroups ([A])",
+      "families": [
+        "Gastropoda",
+        "Bivalvia"
+      ]
+    },
+    {
+      "id": "cephalopoda",
+      "name": "Class Cephalopoda ([B]-[G])",
+      "families": [
+        "Nautilidae",
+        "Sepiidae",
+        "Sepiolidae",
+        "Loliginidae",
+        "Architeuthidae",
+        "Ommastrephidae",
+        "Enoploteuthidae",
+        "Thysanoteuthidae",
+        "Bathyteuthidae",
+        "Histioteuthidae",
+        "Vampyroteuthidae",
+        "Opisthoteuthidae",
+        "Argonautidae",
+        "Bolitaenidae",
+        "Eledonidae",
+        "Enteroctopodidae",
+        "Octopodidae"
+      ]
+    },
+    {
+      "id": "nautiloidea",
+      "name": "Subclass Nautiloidea ([B])",
+      "families": [
+        "Nautilidae"
+      ]
+    },
+    {
+      "id": "coleoidea",
+      "name": "Subclass Coleoidea ([C]-[G])",
+      "families": [
+        "Sepiidae",
+        "Sepiolidae",
+        "Loliginidae",
+        "Architeuthidae",
+        "Ommastrephidae",
+        "Enoploteuthidae",
+        "Thysanoteuthidae",
+        "Bathyteuthidae",
+        "Histioteuthidae",
+        "Vampyroteuthidae",
+        "Opisthoteuthidae",
+        "Argonautidae",
+        "Bolitaenidae",
+        "Eledonidae",
+        "Enteroctopodidae",
+        "Octopodidae"
+      ]
+    },
+    {
+      "id": "decapodiformes",
+      "name": "Superorder Decapodiformes ([C]-[F])",
+      "families": [
+        "Sepiidae",
+        "Sepiolidae",
+        "Loliginidae",
+        "Architeuthidae",
+        "Ommastrephidae",
+        "Enoploteuthidae",
+        "Thysanoteuthidae",
+        "Bathyteuthidae",
+        "Histioteuthidae"
+      ]
+    },
+    {
+      "id": "octopodiformes",
+      "name": "Superorder Octopodiformes ([G])",
+      "families": [
+        "Vampyroteuthidae",
+        "Opisthoteuthidae",
+        "Argonautidae",
+        "Bolitaenidae",
+        "Eledonidae",
+        "Enteroctopodidae",
+        "Octopodidae"
+      ]
+    }
+  ]
+}

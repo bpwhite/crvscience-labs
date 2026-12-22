@@ -1,0 +1,2233 @@
+{
+  "study_slug": "cephalopod-chemotactile-receptor-evolution",
+  "fig_prefix": "cephalopod-cr",
+  "run_id": "runie-native-cephalopod-cr-43",
+  "preprint_slug": "cephalopod-chemotactile-cr-preprint",
+  "discovery_slug": "cephalopod-chemotactile-receptor-evolution",
+  "validation_set_id": "VAL-SET-082-CEPHALOPOD-CHEMOTACTILE-CR",
+  "preprint_label": "PREPRINT-43",
+  "preprint_version": "1.0.0",
+  "concept_doi": "",
+  "remediation_note": "",
+  "telemetry_filename": "cephalopod-cr-telemetry.json",
+  "companion_label": "Lab Discovery #158",
+  "title": "Cephalopod Chemotactile Receptor (CR) vs. Canonical nAChR Expansion, Cryo-EM PDB 9YI4 Hydrophobic-Pocket Threading, and ADAR2 Sensory Phylogenomics",
+  "subtitle_prefix": "14-Locus Conserved & Sensory Nuclear Exons + Full COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "category": "Comparative Sensory Genomics, Marine Phylogenomics & Cys-Loop Receptor Evolution",
+  "read_time": "28 min read",
+  "complexity": "High (Graduate Marine Genomics, Phylogenomics & Cys-Loop Receptor Evolution)",
+  "taxonomic_scope": "Mollusca Outgroups [A] + Nautiloidea [B] + Sepiida [C] + Sepiolida [D] + Myopsida [E] + Oegopsida [F] + Octopodiformes [G]",
+  "genetic_code_table": 5,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": true,
+  "enable_genome_cds_extraction": true,
+  "reference_protein_species": "Octopus bimaculoides",
+  "keep_raw_genomes": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/cephalopod_cr_preprint43_design.json",
+  "cache_subdir": "cephalopod_cr_val_082",
+  "seqnet_sqlite_name": "seqnet_cephalopod_cr_082.sqlite",
+  "nexus_filename": "cephalopod_cr_64taxa.nex",
+  "supermatrix_fasta_name": "cephalopod_cr_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "ceph43_mito_A",
+      "query": "(\"Haliotis asinina\"[Organism] OR \"Patella vulgata\"[Organism] OR \"Littorina saxatilis\"[Organism] OR \"Biomphalaria glabrata\"[Organism] OR \"Pomacea canaliculata\"[Organism] OR \"Crassostrea virginica\"[Organism] OR \"Mytilus galloprovincialis\"[Organism] OR \"Mizuhopecten yessoensis\"[Organism]) AND mitochondrion[Filter] AND 13000:22000[SLEN]",
+      "target_n": 24,
+      "min_bp": 13000,
+      "max_bp": 22000
+    },
+    {
+      "cache_key": "ceph43_mito_B",
+      "query": "(\"Nautilus pompilius\"[Organism] OR \"Nautilus macromphalus\"[Organism] OR \"Allonautilus scrobiculatus\"[Organism]) AND mitochondrion[Filter] AND 13000:22000[SLEN]",
+      "target_n": 12,
+      "min_bp": 13000,
+      "max_bp": 22000
+    },
+    {
+      "cache_key": "ceph43_mito_C",
+      "query": "(\"Sepia officinalis\"[Organism] OR \"Acanthosepion esculentum\"[Organism] OR \"Sepia esculenta\"[Organism] OR \"Acanthosepion lycidas\"[Organism] OR \"Sepia lycidas\"[Organism] OR \"Acanthosepion pharaonis\"[Organism] OR \"Sepia pharaonis\"[Organism] OR \"Acanthosepion aculeatum\"[Organism] OR \"Sepia aculeata\"[Organism] OR \"Rhombosepion elegans\"[Organism] OR \"Sepia elegans\"[Organism] OR \"Rhombosepion orbignyanum\"[Organism] OR \"Sepia orbignyana\"[Organism] OR \"Sepiella japonica\"[Organism] OR \"Sepiella maindroni\"[Organism] OR \"Ascarosepion apama\"[Organism] OR \"Sepia apama\"[Organism]) AND mitochondrion[Filter] AND 13000:22000[SLEN]",
+      "target_n": 30,
+      "min_bp": 13000,
+      "max_bp": 22000
+    },
+    {
+      "cache_key": "ceph43_mito_D",
+      "query": "(\"Euprymna scolopes\"[Organism] OR \"Euprymna berryi\"[Organism] OR \"Euprymna morsei\"[Organism] OR \"Sepiola affinis\"[Organism] OR \"Sepiola intermedia\"[Organism] OR \"Sepietta obscura\"[Organism] OR \"Sepietta oweniana\"[Organism] OR \"Rossia macrosoma\"[Organism]) AND mitochondrion[Filter] AND 13000:22000[SLEN]",
+      "target_n": 24,
+      "min_bp": 13000,
+      "max_bp": 22000
+    },
+    {
+      "cache_key": "ceph43_mito_E",
+      "query": "(\"Doryteuthis pealeii\"[Organism] OR \"Doryteuthis opalescens\"[Organism] OR \"Sepioteuthis lessoniana\"[Organism] OR \"Uroteuthis edulis\"[Organism] OR \"Uroteuthis duvaucelii\"[Organism] OR \"Uroteuthis chinensis\"[Organism] OR \"Heterololigo bleekeri\"[Organism] OR \"Loliolus japonica\"[Organism]) AND mitochondrion[Filter] AND 13000:22000[SLEN]",
+      "target_n": 24,
+      "min_bp": 13000,
+      "max_bp": 22000
+    },
+    {
+      "cache_key": "ceph43_mito_F",
+      "query": "(\"Architeuthis dux\"[Organism] OR \"Todarodes pacificus\"[Organism] OR \"Illex argentinus\"[Organism] OR \"Dosidicus gigas\"[Organism] OR \"Sthenoteuthis oualaniensis\"[Organism] OR \"Ommastrephes bartramii\"[Organism] OR \"Watasenia scintillans\"[Organism] OR \"Thysanoteuthis rhombus\"[Organism] OR \"Bathyteuthis abyssicola\"[Organism] OR \"Histioteuthis bonnellii\"[Organism]) AND mitochondrion[Filter] AND 13000:22000[SLEN]",
+      "target_n": 30,
+      "min_bp": 13000,
+      "max_bp": 22000
+    },
+    {
+      "cache_key": "ceph43_mito_G",
+      "query": "(\"Vampyroteuthis infernalis\"[Organism] OR \"Opisthoteuthis californiana\"[Organism] OR \"Argonauta argo\"[Organism] OR \"Japetella diaphana\"[Organism] OR \"Eledone cirrhosa\"[Organism] OR \"Enteroctopus dofleini\"[Organism] OR \"Octopus bimaculoides\"[Organism] OR \"Octopus sinensis\"[Organism] OR \"Octopus vulgaris\"[Organism] OR \"Octopus cyanea\"[Organism] OR \"Octopus mimus\"[Organism] OR \"Octopus bimaculatus\"[Organism] OR \"Amphioctopus fangsiao\"[Organism] OR \"Amphioctopus marginatus\"[Organism] OR \"Hapalochlaena fasciata\"[Organism] OR \"Callistoctopus minor\"[Organism] OR \"Cistopus taiwanicus\"[Organism]) AND mitochondrion[Filter] AND 13000:22000[SLEN]",
+      "target_n": 51,
+      "min_bp": 13000,
+      "max_bp": 22000
+    }
+  ],
+  "fallback_mito_accessions": [],
+  "s4_banner_title": "25-Locus Partitioned Supermatrix Completeness Gate (Cephalopoda & Mollusca, 64 Taxa)",
+  "anchor_species": "Octopus bimaculoides",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": true,
+  "coverage_gate_floor_ratio": 0.8,
+  "coverage_gate_min_otus_per_sector": 2,
+  "locus_defs": [
+    {
+      "canonical": "univ_rpb2",
+      "display_name": "RPB2/POLR2B",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 700,
+      "max_bp": 5500,
+      "min_taxa": 12,
+      "min_aa": 180,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "univ_rpb1",
+      "display_name": "RPB1/POLR2A",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 800,
+      "max_bp": 8500,
+      "min_taxa": 12,
+      "min_aa": 200,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "univ_ef2",
+      "display_name": "EF2/EEF2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 750,
+      "max_bp": 4500,
+      "min_taxa": 14,
+      "min_aa": 200,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.46
+    },
+    {
+      "canonical": "univ_eif5b",
+      "display_name": "EIF5B",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 700,
+      "max_bp": 4500,
+      "min_taxa": 12,
+      "min_aa": 180,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "univ_rad51",
+      "display_name": "RAD51",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 450,
+      "max_bp": 3800,
+      "min_taxa": 12,
+      "min_aa": 130,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.46
+    },
+    {
+      "canonical": "univ_mcm7",
+      "display_name": "MCM7",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 700,
+      "max_bp": 3400,
+      "min_taxa": 12,
+      "min_aa": 200,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "univ_vmaA",
+      "display_name": "ATP6V1A",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 4500,
+      "min_taxa": 12,
+      "min_aa": 180,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "univ_rpl3",
+      "display_name": "RPL3",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 500,
+      "max_bp": 1800,
+      "min_taxa": 12,
+      "min_aa": 150,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.46
+    },
+    {
+      "canonical": "univ_fen1",
+      "display_name": "FEN1",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 500,
+      "max_bp": 2000,
+      "min_taxa": 12,
+      "min_aa": 150,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "univ_pcna",
+      "display_name": "PCNA",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 400,
+      "max_bp": 1500,
+      "min_taxa": 12,
+      "min_aa": 120,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "ATP1A",
+      "display_name": "ATP1A",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 750,
+      "max_bp": 4800,
+      "min_taxa": 12,
+      "min_aa": 200,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "RH1",
+      "display_name": "RHO",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 550,
+      "max_bp": 3000,
+      "min_taxa": 12,
+      "min_aa": 160,
+      "min_aa_identity": 0.24,
+      "min_dayhoff6_sim": 0.4
+    },
+    {
+      "canonical": "CHRNA7",
+      "display_name": "CHRNA7",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 4500,
+      "min_taxa": 10,
+      "min_aa": 180,
+      "min_aa_identity": 0.2,
+      "min_dayhoff6_sim": 0.36
+    },
+    {
+      "canonical": "ADARB1",
+      "display_name": "ADARB1",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 650,
+      "max_bp": 5000,
+      "min_taxa": 10,
+      "min_aa": 180,
+      "min_aa_identity": 0.2,
+      "min_dayhoff6_sim": 0.36
+    },
+    {
+      "canonical": "COI",
+      "display_name": "COX1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 500,
+      "max_bp": 2000,
+      "min_taxa": 28,
+      "min_aa": 150,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.46
+    },
+    {
+      "canonical": "COII",
+      "display_name": "COX2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 400,
+      "max_bp": 1200,
+      "min_taxa": 24,
+      "min_aa": 120,
+      "min_aa_identity": 0.24,
+      "min_dayhoff6_sim": 0.4
+    },
+    {
+      "canonical": "COIII",
+      "display_name": "COX3",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1200,
+      "min_taxa": 24,
+      "min_aa": 130,
+      "min_aa_identity": 0.24,
+      "min_dayhoff6_sim": 0.4
+    },
+    {
+      "canonical": "CYTB",
+      "display_name": "CYTB",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 600,
+      "max_bp": 1600,
+      "min_taxa": 24,
+      "min_aa": 180,
+      "min_aa_identity": 0.24,
+      "min_dayhoff6_sim": 0.4
+    },
+    {
+      "canonical": "ND1",
+      "display_name": "ND1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 550,
+      "max_bp": 1400,
+      "min_taxa": 22,
+      "min_aa": 160,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.38
+    },
+    {
+      "canonical": "ND2",
+      "display_name": "ND2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 550,
+      "max_bp": 1600,
+      "min_taxa": 22,
+      "min_aa": 160,
+      "min_aa_identity": 0.2,
+      "min_dayhoff6_sim": 0.36
+    },
+    {
+      "canonical": "ND4",
+      "display_name": "ND4",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 700,
+      "max_bp": 1900,
+      "min_taxa": 22,
+      "min_aa": 200,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.38
+    },
+    {
+      "canonical": "ND5",
+      "display_name": "ND5",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 800,
+      "max_bp": 2300,
+      "min_taxa": 20,
+      "min_aa": 220,
+      "min_aa_identity": 0.2,
+      "min_dayhoff6_sim": 0.36
+    },
+    {
+      "canonical": "ATP6",
+      "display_name": "ATP6",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 400,
+      "max_bp": 1000,
+      "min_taxa": 22,
+      "min_aa": 120,
+      "min_aa_identity": 0.2,
+      "min_dayhoff6_sim": 0.36
+    },
+    {
+      "canonical": "rrnS_12S",
+      "display_name": "12S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1600,
+      "min_taxa": 24,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0
+    },
+    {
+      "canonical": "rrnL_16S",
+      "display_name": "16S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 700,
+      "max_bp": 2200,
+      "min_taxa": 24,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0
+    }
+  ],
+  "species_slots": [
+    {
+      "tip_code": "A:T001",
+      "sector_code": "[A] Mollusca Outgroups",
+      "family": "Gastropoda",
+      "species": "Haliotis asinina",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T002",
+      "sector_code": "[A] Mollusca Outgroups",
+      "family": "Gastropoda",
+      "species": "Patella vulgata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T003",
+      "sector_code": "[A] Mollusca Outgroups",
+      "family": "Gastropoda",
+      "species": "Littorina saxatilis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T004",
+      "sector_code": "[A] Mollusca Outgroups",
+      "family": "Gastropoda",
+      "species": "Biomphalaria glabrata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T005",
+      "sector_code": "[A] Mollusca Outgroups",
+      "family": "Gastropoda",
+      "species": "Pomacea canaliculata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T006",
+      "sector_code": "[A] Mollusca Outgroups",
+      "family": "Bivalvia",
+      "species": "Crassostrea virginica",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T007",
+      "sector_code": "[A] Mollusca Outgroups",
+      "family": "Bivalvia",
+      "species": "Mytilus galloprovincialis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T008",
+      "sector_code": "[A] Mollusca Outgroups",
+      "family": "Bivalvia",
+      "species": "Mizuhopecten yessoensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T009",
+      "sector_code": "[B] Nautiloidea",
+      "family": "Nautilidae",
+      "species": "Nautilus pompilius",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T010",
+      "sector_code": "[B] Nautiloidea",
+      "family": "Nautilidae",
+      "species": "Nautilus macromphalus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T011",
+      "sector_code": "[B] Nautiloidea",
+      "family": "Nautilidae",
+      "species": "Allonautilus scrobiculatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T012",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Sepia officinalis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T013",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Acanthosepion esculentum",
+      "synonyms": [
+        "Sepia esculenta"
+      ]
+    },
+    {
+      "tip_code": "C:T014",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Acanthosepion lycidas",
+      "synonyms": [
+        "Sepia lycidas"
+      ]
+    },
+    {
+      "tip_code": "C:T015",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Acanthosepion pharaonis",
+      "synonyms": [
+        "Sepia pharaonis"
+      ]
+    },
+    {
+      "tip_code": "C:T016",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Acanthosepion aculeatum",
+      "synonyms": [
+        "Sepia aculeata"
+      ]
+    },
+    {
+      "tip_code": "C:T017",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Rhombosepion elegans",
+      "synonyms": [
+        "Sepia elegans"
+      ]
+    },
+    {
+      "tip_code": "C:T018",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Rhombosepion orbignyanum",
+      "synonyms": [
+        "Sepia orbignyana"
+      ]
+    },
+    {
+      "tip_code": "C:T019",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Sepiella japonica",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T020",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Sepiella maindroni",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T021",
+      "sector_code": "[C] Sepiida",
+      "family": "Sepiidae",
+      "species": "Ascarosepion apama",
+      "synonyms": [
+        "Sepia apama"
+      ]
+    },
+    {
+      "tip_code": "D:T022",
+      "sector_code": "[D] Sepiolida",
+      "family": "Sepiolidae",
+      "species": "Euprymna scolopes",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T023",
+      "sector_code": "[D] Sepiolida",
+      "family": "Sepiolidae",
+      "species": "Euprymna berryi",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T024",
+      "sector_code": "[D] Sepiolida",
+      "family": "Sepiolidae",
+      "species": "Euprymna morsei",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T025",
+      "sector_code": "[D] Sepiolida",
+      "family": "Sepiolidae",
+      "species": "Sepiola affinis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T026",
+      "sector_code": "[D] Sepiolida",
+      "family": "Sepiolidae",
+      "species": "Sepiola intermedia",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T027",
+      "sector_code": "[D] Sepiolida",
+      "family": "Sepiolidae",
+      "species": "Sepietta obscura",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T028",
+      "sector_code": "[D] Sepiolida",
+      "family": "Sepiolidae",
+      "species": "Sepietta oweniana",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T029",
+      "sector_code": "[D] Sepiolida",
+      "family": "Sepiolidae",
+      "species": "Rossia macrosoma",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T030",
+      "sector_code": "[E] Myopsida",
+      "family": "Loliginidae",
+      "species": "Doryteuthis pealeii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T031",
+      "sector_code": "[E] Myopsida",
+      "family": "Loliginidae",
+      "species": "Doryteuthis opalescens",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T032",
+      "sector_code": "[E] Myopsida",
+      "family": "Loliginidae",
+      "species": "Sepioteuthis lessoniana",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T033",
+      "sector_code": "[E] Myopsida",
+      "family": "Loliginidae",
+      "species": "Uroteuthis edulis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T034",
+      "sector_code": "[E] Myopsida",
+      "family": "Loliginidae",
+      "species": "Uroteuthis duvaucelii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T035",
+      "sector_code": "[E] Myopsida",
+      "family": "Loliginidae",
+      "species": "Uroteuthis chinensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T036",
+      "sector_code": "[E] Myopsida",
+      "family": "Loliginidae",
+      "species": "Heterololigo bleekeri",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T037",
+      "sector_code": "[E] Myopsida",
+      "family": "Loliginidae",
+      "species": "Loliolus japonica",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T038",
+      "sector_code": "[F] Oegopsida",
+      "family": "Architeuthidae",
+      "species": "Architeuthis dux",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T039",
+      "sector_code": "[F] Oegopsida",
+      "family": "Ommastrephidae",
+      "species": "Todarodes pacificus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T040",
+      "sector_code": "[F] Oegopsida",
+      "family": "Ommastrephidae",
+      "species": "Illex argentinus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T041",
+      "sector_code": "[F] Oegopsida",
+      "family": "Ommastrephidae",
+      "species": "Dosidicus gigas",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T042",
+      "sector_code": "[F] Oegopsida",
+      "family": "Ommastrephidae",
+      "species": "Sthenoteuthis oualaniensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T043",
+      "sector_code": "[F] Oegopsida",
+      "family": "Ommastrephidae",
+      "species": "Ommastrephes bartramii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T044",
+      "sector_code": "[F] Oegopsida",
+      "family": "Enoploteuthidae",
+      "species": "Watasenia scintillans",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T045",
+      "sector_code": "[F] Oegopsida",
+      "family": "Thysanoteuthidae",
+      "species": "Thysanoteuthis rhombus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T046",
+      "sector_code": "[F] Oegopsida",
+      "family": "Bathyteuthidae",
+      "species": "Bathyteuthis abyssicola",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T047",
+      "sector_code": "[F] Oegopsida",
+      "family": "Histioteuthidae",
+      "species": "Histioteuthis bonnellii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T048",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Vampyroteuthidae",
+      "species": "Vampyroteuthis infernalis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T049",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Opisthoteuthidae",
+      "species": "Opisthoteuthis californiana",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T050",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Argonautidae",
+      "species": "Argonauta argo",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T051",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Bolitaenidae",
+      "species": "Japetella diaphana",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T052",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Eledonidae",
+      "species": "Eledone cirrhosa",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T053",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Enteroctopodidae",
+      "species": "Enteroctopus dofleini",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T054",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Octopus bimaculoides",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T055",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Octopus sinensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T056",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Octopus vulgaris",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T057",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Octopus cyanea",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T058",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Octopus mimus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T059",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Octopus bimaculatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T060",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Amphioctopus fangsiao",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T061",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Amphioctopus marginatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T062",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Hapalochlaena fasciata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T063",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Callistoctopus minor",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T064",
+      "sector_code": "[G] Octopodiformes",
+      "family": "Octopodidae",
+      "species": "Cistopus taiwanicus",
+      "synonyms": []
+    }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Cephalopod Terpene Chemotactile Receptors (CRT1 / PDB 9YI4)",
+      "physiological_role": "Expanded arm-sucker pentameric ligand-gated chemotactile receptors tuned to insoluble hydrophobic terpenes and steroid cues (PDB 9YI4 Chain A)",
+      "gene_symbol": "CRT1",
+      "source": "pinned_accessions",
+      "queries": [
+        "Cephalopoda[Organism] AND chemotactile[Title] AND refseq[Filter] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [
+        "XM_014930956.3",
+        "XM_014930957.2",
+        "XM_014915937.3",
+        "XM_014923094.3",
+        "XM_014917154.3",
+        "XM_014924038.3",
+        "XM_089363754.1",
+        "XM_052973406.2",
+        "XM_080127833.1",
+        "XM_080127789.1",
+        "XM_080127788.1",
+        "XM_080127787.1"
+      ],
+      "ortholog_config": {
+        "cache_key": "ceph43_fam01_crt1_terpene_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 5000,
+        "max_domain_bp": 1400,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Octopus bimaculoides",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.12,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.2,
+        "min_consensus_dayhoff6_sim": 0.35
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Cephalopod Bitter-Tastant & Divergent CR Paralogs",
+      "physiological_role": "Decapodiform and octopus bitter-tastant/divergent chemotactile receptor paralogs lacking the canonical nAChR Loop-C vicinal CC disulfide",
+      "gene_symbol": "CR-BITTER",
+      "source": "pinned_accessions",
+      "queries": [
+        "Cephalopoda[Organism] AND chemotactile[Title] AND bitter[Title] AND refseq[Filter] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [
+        "XM_080128583.1",
+        "XM_080128582.1",
+        "XM_080128581.1",
+        "XM_080127839.1",
+        "XM_080127838.1",
+        "XM_080127837.1",
+        "XM_080127836.1",
+        "XM_080127835.1",
+        "XM_080127834.1",
+        "XM_052973405.2",
+        "XM_089363986.1",
+        "XM_014915941.3"
+      ],
+      "ortholog_config": {
+        "cache_key": "ceph43_fam02_cr_bitter_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 800,
+        "max_bp": 4500,
+        "max_domain_bp": 1400,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Euprymna scolopes",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.12,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.2,
+        "min_consensus_dayhoff6_sim": 0.35
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Mollusca Canonical nAChR Alpha-7 (Loop-C CC+ Control)",
+      "physiological_role": "Ancestral soluble acetylcholine-gated pentameric Cys-loop receptor retaining the canonical vicinal Loop-C CC disulfide motif across Mollusca",
+      "gene_symbol": "CHRNA7",
+      "source": "pinned_accessions",
+      "queries": [
+        "Mollusca[Organism] AND acetylcholine[Title] AND receptor[Title] AND alpha-7[Title] AND refseq[Filter] AND 1000:5000[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [
+        "XM_052970401.2",
+        "XM_029786079.2",
+        "XM_059295431.1",
+        "XM_066066271.1",
+        "XM_066066269.1",
+        "XM_034457181.2",
+        "XM_020070415.3",
+        "XM_011441198.4",
+        "XM_034467734.2",
+        "XM_050553070.2",
+        "XM_050552961.2",
+        "XM_050541803.2"
+      ],
+      "ortholog_config": {
+        "cache_key": "ceph43_fam03_mollusca_chrna7_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 900,
+        "max_bp": 5000,
+        "max_domain_bp": 1600,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Octopus bimaculoides",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.12,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.22,
+        "min_consensus_dayhoff6_sim": 0.38
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Cephalopoda Rhabdomeric Rhodopsin (RHO Control)",
+      "physiological_role": "Highly conserved Gq-coupled visual opsin mediating polarization-sensitive cephalopod camera-eye vision across Coleoidea",
+      "gene_symbol": "RHO",
+      "source": "entrez_nuccore",
+      "queries": [
+        "Cephalopoda[Organism] AND rhodopsin[Title] AND 900:3500[SLEN] NOT like[Title] NOT kinase[Title] NOT pseudogene[Title] NOT chromosome[Title]"
+      ],
+      "fallback_queries": [
+        "Cephalopoda[Organism] AND rhodopsin[Title] AND 900:4000[SLEN] NOT kinase[Title] NOT pseudogene[Title]"
+      ],
+      "pinned_accessions": [
+        "XM_052969782.2",
+        "OM481474.1",
+        "XM_036512669.1",
+        "LC878348.1"
+      ],
+      "ortholog_config": {
+        "cache_key": "ceph43_fam04_cephalopod_rho_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 900,
+        "max_bp": 3500,
+        "max_domain_bp": 1400,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Octopus bimaculoides",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.5,
+        "min_consensus_aa_identity": 0.3,
+        "min_consensus_dayhoff6_sim": 0.45
+      },
+      "msa_min_occ": 0.65
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "9YI4",
+    "chain_id": "A",
+    "het_resname": "STR",
+    "het_resseq": 406,
+    "metal_resname": null,
+    "anchor_resname": "ALA",
+    "anchor_atom_name": "O",
+    "cys_site": 152,
+    "pdb_filename": "cephalopod_crt1_9yi4.pdb",
+    "gene_symbol": "CRT1",
+    "template_label": "9YI4 Chain A (2.80 A Octopus CRT1 Bound to Progesterone STR A:406)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Ala{cys} / 9YI4 Ala152 (Backbone O to Progesterone STR A:406 C20 = {fe_sg} A)",
+      "Tyr39 & Tyr58 Complementary-Face Hydrophobic Pocket (3.56-3.72 A to STR C18/C19)",
+      "Trp122 & Phe124 Aromatic Wall Packing (3.63-3.92 A to STR C18/C21)",
+      "Leu153 & Phe192 Ligand Clamp (3.77-3.92 A to STR O20/C15)",
+      "Loop-C Vicinal CC Loss vs. Canonical nAChR CHRNA7 Soluble Acetylcholine Cage"
+    ],
+    "srs1_range": [
+      20,
+      75
+    ],
+    "fg_lid_range": [
+      110,
+      145
+    ],
+    "i_helix_range": [
+      146,
+      175
+    ],
+    "cys_loop_range": [
+      176,
+      210
+    ],
+    "l_helix_range": [
+      211,
+      292
+    ]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Conspecific Octopus & Cuttlefish COX1 Skylines (R1-R6)",
+      "region_label": "Common Octopus COX1 (Octopus vulgaris)",
+      "clade_lineage": "Octopoda Octopus vulgaris",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-R1",
+      "locality": "Eastern Atlantic & Mediterranean Continental Shelves",
+      "cache_key": "ceph43_pop_r1_ovulg_coi",
+      "query": "\"Octopus vulgaris\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Conspecific Octopus & Cuttlefish COX1 Skylines (R1-R6)",
+      "region_label": "Day Octopus COX1 (Octopus cyanea)",
+      "clade_lineage": "Octopoda Octopus cyanea",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-R2",
+      "locality": "Indo-West Pacific Coral Reef Shelves",
+      "cache_key": "ceph43_pop_r2_ocyan_coi",
+      "query": "\"Octopus cyanea\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Conspecific Octopus & Cuttlefish COX1 Skylines (R1-R6)",
+      "region_label": "Giant Pacific Octopus COX1 (Enteroctopus dofleini)",
+      "clade_lineage": "Octopoda Enteroctopus dofleini",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-R3",
+      "locality": "North Pacific Rim Benthic Shelves",
+      "cache_key": "ceph43_pop_r3_edofl_coi",
+      "query": "\"Enteroctopus dofleini\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Conspecific Octopus & Cuttlefish COX1 Skylines (R1-R6)",
+      "region_label": "Common Cuttlefish COX1 (Sepia officinalis)",
+      "clade_lineage": "Sepiida Sepia officinalis",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-R4",
+      "locality": "Northeast Atlantic & Mediterranean Shelves",
+      "cache_key": "ceph43_pop_r4_soffi_coi",
+      "query": "\"Sepia officinalis\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Conspecific Octopus & Cuttlefish COX1 Skylines (R1-R6)",
+      "region_label": "Pharaoh Cuttlefish COX1 (Acanthosepion pharaonis)",
+      "clade_lineage": "Sepiida Acanthosepion pharaonis",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-R5",
+      "locality": "Indo-West Pacific & Red Sea Shelves",
+      "cache_key": "ceph43_pop_r5_aphar_coi",
+      "query": "(\"Acanthosepion pharaonis\"[Organism] OR \"Sepia pharaonis\"[Organism]) AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Conspecific Octopus & Cuttlefish COX1 Skylines (R1-R6)",
+      "region_label": "East Asian Octopus COX1 (Octopus sinensis)",
+      "clade_lineage": "Octopoda Octopus sinensis",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-R6",
+      "locality": "Northwest Pacific & East China Sea",
+      "cache_key": "ceph43_pop_r6_osine_coi",
+      "query": "\"Octopus sinensis\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Squid, Outgroup Bivalve & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Bigfin Reef Squid COX1 (Sepioteuthis lessoniana)",
+      "clade_lineage": "Myopsida Sepioteuthis lessoniana",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-L1",
+      "locality": "Indo-West Pacific Reefs & Bays",
+      "cache_key": "ceph43_pop_l1_sless_coi",
+      "query": "\"Sepioteuthis lessoniana\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Squid, Outgroup Bivalve & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Blue Mussel Nuclear 18S rDNA (Mytilus edulis)",
+      "clade_lineage": "Bivalvia Mytilus edulis",
+      "locus_name": "Nuclear 18S rRNA (Diploid Control)",
+      "locus_tag": "18S",
+      "ploidy_scalar": 2,
+      "mu_rate": 0.0012,
+      "source_id": "P43-L2",
+      "locality": "North Atlantic Intertidal Reference Control",
+      "cache_key": "ceph43_pop_l2_medul_18s",
+      "query": "\"Mytilus edulis\"[Organism] AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title] OR \"small subunit ribosomal RNA\"[Title]) AND 600:2200[SLEN] NOT \"complete genome\"[Title] NOT ITS1[Title] NOT 28S[Title]",
+      "fallback_query": "",
+      "min_bp": 600,
+      "max_bp": 2200
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Squid, Outgroup Bivalve & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "European Squid COX1 (Loligo vulgaris)",
+      "clade_lineage": "Myopsida Loligo vulgaris",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-L3",
+      "locality": "Northeast Atlantic & Mediterranean",
+      "cache_key": "ceph43_pop_l3_lvulg_coi",
+      "query": "\"Loligo vulgaris\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Squid, Outgroup Bivalve & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Humboldt Squid COX1 (Dosidicus gigas)",
+      "clade_lineage": "Oegopsida Dosidicus gigas",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-L4",
+      "locality": "Eastern Pacific Upwelling System",
+      "cache_key": "ceph43_pop_l4_dgiga_coi",
+      "query": "\"Dosidicus gigas\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Squid, Outgroup Bivalve & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Purpleback Flying Squid COX1 (Sthenoteuthis oualaniensis)",
+      "clade_lineage": "Oegopsida Sthenoteuthis oualaniensis",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-L5",
+      "locality": "Indo-Pacific Pelagic Oxygen Minimum Zones",
+      "cache_key": "ceph43_pop_l5_soual_coi",
+      "query": "\"Sthenoteuthis oualaniensis\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Squid, Outgroup Bivalve & Nuclear 18S rDNA Contrasts (L1-L6)",
+      "region_label": "Swordtip Squid COX1 (Uroteuthis edulis)",
+      "clade_lineage": "Myopsida Uroteuthis edulis",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P43-L6",
+      "locality": "Northwest Pacific & East China Sea",
+      "cache_key": "ceph43_pop_l6_uedul_coi",
+      "query": "\"Uroteuthis edulis\"[Organism] AND (COX1[Gene] OR COI[Gene]) AND 550:720[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 550,
+      "max_bp": 720
+    }
+  ],
+  "skyline_epochs": [
+    {
+      "label": "Epoch 1: Mid-Pleistocene Glacial Shelves",
+      "age_max_ka": 400,
+      "age_min_ka": 180,
+      "period_label": "400-180 ka (MIS 11-6)",
+      "ecological_context": "Pleistocene sea-level oscillations reshaping benthic octopod and pelagic squid corridors"
+    },
+    {
+      "label": "Epoch 2: Eemian Interglacial Highstand",
+      "age_max_ka": 180,
+      "age_min_ka": 80,
+      "period_label": "180-80 ka (MIS 6-5)",
+      "ecological_context": "Warm interglacial shelf flooding expanding coastal cuttlefish and octopus habitats"
+    },
+    {
+      "label": "Epoch 3: Last Glacial Shelf Exposure",
+      "age_max_ka": 80,
+      "age_min_ka": 22,
+      "period_label": "80-22 ka (MIS 4-2)",
+      "ecological_context": "120 m sea-level drawdown isolating Mediterranean, Red Sea, and Indo-Pacific basins"
+    },
+    {
+      "label": "Epoch 4: Post-LGM Deglaciation",
+      "age_max_ka": 22,
+      "age_min_ka": 8,
+      "period_label": "22-8 ka (Deglacial)",
+      "ecological_context": "Shelf re-inundation and poleward expansion of pelagic ommastrephid squids"
+    },
+    {
+      "label": "Epoch 5: Mid-Holocene Thermal Optimum",
+      "age_max_ka": 8,
+      "age_min_ka": 2,
+      "period_label": "8-2 ka (Holocene)",
+      "ecological_context": "Modern upwelling zones and coastal coral-reef cephalopod populations stabilize"
+    },
+    {
+      "label": "Epoch 6: Recent Historic Horizon",
+      "age_max_ka": 2,
+      "age_min_ka": 0,
+      "period_label": "2 ka-Present",
+      "ecological_context": "Contemporary cephalopod effective population trajectories"
+    }
+  ],
+  "supp_s2_cohort_code": "L2",
+  "haplotype_panels": [
+    {
+      "panel_id": "Cephalopod Chemotactile Receptor (CR) & nAChR Paralog Network",
+      "fasta_filename": "cohort_ceph43_cr_nachr_paralogs.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "CR/nAChR",
+      "label_suffix": "",
+      "min_occ": 0.5,
+      "nucleotide_core_mode": true,
+      "max_records": 90,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "ceph43_hap_cr_obim",
+          "group_label": "Octopus bimaculoides CR (Terpene)",
+          "target_n": 20,
+          "min_bp": 700,
+          "max_bp": 5000,
+          "query": "\"Octopus bimaculoides\"[Organism] AND chemotactile[Title] AND refseq[Filter] NOT pseudogene[Title]"
+        },
+        {
+          "cache_key": "ceph43_hap_cr_esco",
+          "group_label": "Euprymna scolopes CR (Bitter/Terpene)",
+          "target_n": 20,
+          "min_bp": 700,
+          "max_bp": 4500,
+          "query": "\"Euprymna scolopes\"[Organism] AND chemotactile[Title] AND refseq[Filter] NOT pseudogene[Title]"
+        },
+        {
+          "cache_key": "ceph43_hap_nachr_oct",
+          "group_label": "Octopus nAChR Alpha-Like (Gnomon Pool)",
+          "target_n": 28,
+          "min_bp": 700,
+          "max_bp": 5000,
+          "query": "(\"Octopus bimaculoides\"[Organism] OR \"Octopus sinensis\"[Organism]) AND acetylcholine[Title] AND receptor[Title] AND alpha[Title] AND refseq[Filter] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ceph43_hap_nachr_moll",
+          "group_label": "Mollusca Outgroup nAChR Alpha-7",
+          "target_n": 22,
+          "min_bp": 700,
+          "max_bp": 5000,
+          "query": "(Gastropoda[Organism] OR Bivalvia[Organism]) AND acetylcholine[Title] AND receptor[Title] AND alpha-7[Title] AND refseq[Filter] NOT pseudogene[Title] NOT XR_[Accession]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Cephalopoda Rhabdomeric Rhodopsin (RHO) Ortholog Network",
+      "fasta_filename": "cohort_ceph43_rho_orthologs.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "RHO",
+      "label_suffix": "",
+      "min_occ": 0.55,
+      "nucleotide_core_mode": true,
+      "max_records": 80,
+      "max_step_threshold": 5,
+      "queries": [
+        {
+          "cache_key": "ceph43_hap_rho_oct",
+          "group_label": "Octopodiformes (Octopus/Eledone)",
+          "target_n": 25,
+          "min_bp": 700,
+          "max_bp": 3500,
+          "query": "Octopodiformes[Organism] AND rhodopsin[Title] AND 700:3500[SLEN] NOT like[Title] NOT kinase[Title] NOT pseudogene[Title]"
+        },
+        {
+          "cache_key": "ceph43_hap_rho_dec",
+          "group_label": "Decapodiformes (Squid & Cuttlefish)",
+          "target_n": 35,
+          "min_bp": 700,
+          "max_bp": 3500,
+          "query": "Decapodiformes[Organism] AND rhodopsin[Title] AND 700:3500[SLEN] NOT like[Title] NOT kinase[Title] NOT pseudogene[Title]"
+        },
+        {
+          "cache_key": "ceph43_hap_rho_naut",
+          "group_label": "Nautiloidea & Outgroup Mollusca",
+          "target_n": 20,
+          "min_bp": 700,
+          "max_bp": 3500,
+          "query": "(Nautiloidea[Organism] OR Gastropoda[Organism] OR Bivalvia[Organism]) AND rhodopsin[Title] AND 700:3500[SLEN] NOT like[Title] NOT kinase[Title] NOT pseudogene[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Phylum Mollusca Root (Gastropoda/Bivalvia [A] + Cephalopoda [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Early Cambrian crown Mollusca divergence (~520.0-550.0 Ma; Tanner et al. 2017 Proc. R. Soc. B)",
+      "target_age_ma": 535,
+      "ci_min_ma": 520,
+      "ci_max_ma": 550,
+      "trophic_guild": "Grazing/filter-feeding molluscs (canonical nAChR) vs. active predatory cephalopods (CR)",
+      "key_enzymes_or_loci": "25-locus nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Baseline canonical CHRNA7 Cys-loop fold prior to coleoid chemotactile diversification",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001",
+        "A_T002",
+        "A_T003",
+        "A_T004",
+        "A_T005",
+        "A_T006",
+        "A_T007",
+        "A_T008",
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "C_T012",
+        "C_T013",
+        "C_T014",
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "D_T022",
+        "D_T023",
+        "D_T024",
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "E_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Class Cephalopoda (Nautiloidea [B] + Coleoidea [C]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Late Cambrian-Ordovician Nautiloidea-Coleoidea split (~450.0-510.0 Ma; Kroger et al. 2011; Tanner et al. 2017)",
+      "target_age_ma": 480,
+      "ci_min_ma": 450,
+      "ci_max_ma": 510,
+      "trophic_guild": "Externally shelled chambered nautiluses vs. internally shelled soft-bodied coleoids",
+      "key_enzymes_or_loci": "CHRNA7 + CRT1 + ADARB1 + RPB2",
+      "ecosystem_role": "Origin of muscular arm-sucker array and ADAR2 recoding expansion in Coleoidea",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "C_T012",
+        "C_T013",
+        "C_T014",
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "D_T022",
+        "D_T023",
+        "D_T024",
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "E_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Subclass Coleoidea (Decapodiformes [C]-[F] + Octopodiformes [G])",
+      "sector_code": "[C]-[G]",
+      "fossil_or_biogeo_anchor": "Carboniferous-Permian crown Coleoidea split (~290.0-365.0 Ma; Kroger et al. 2011; Tanner et al. 2017)",
+      "target_age_ma": 325,
+      "ci_min_ma": 290,
+      "ci_max_ma": 365,
+      "trophic_guild": "Ten-armed squids/cuttlefish vs. eight-armed octopods and vampire squid",
+      "key_enzymes_or_loci": "CRT1 (9YI4) + CR-bitter + RHO + ADARB1",
+      "ecosystem_role": "Divergence of ancestral hydrophobic chemotactile receptor (CR) scaffold across Coleoidea",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T012",
+        "C_T013",
+        "C_T014",
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "D_T022",
+        "D_T023",
+        "D_T024",
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "E_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Superorder Decapodiformes (Sepiida [C] + Sepiolida [D] + Myopsida [E] + Oegopsida [F])",
+      "sector_code": "[C]-[F]",
+      "fossil_or_biogeo_anchor": "Permian-Jurassic Decapodiformes radiation (~195.0-275.0 Ma; Tanner et al. 2017)",
+      "target_age_ma": 235,
+      "ci_min_ma": 195,
+      "ci_max_ma": 275,
+      "trophic_guild": "Benthic cuttlefish, bobtail squids, neritic loliginids & oceanic oegopsids",
+      "key_enzymes_or_loci": "CR-bitter + RHO + EF2 + EIF5B",
+      "ecosystem_role": "Lineage-specific retention vs. specialization of bitter-tastant and terpene CRs",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "C_T012",
+        "C_T013",
+        "C_T014",
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "D_T022",
+        "D_T023",
+        "D_T024",
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "E_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Order Sepiida (Crown Cuttlefishes [C])",
+      "sector_code": "[C]",
+      "fossil_or_biogeo_anchor": "Cretaceous-Paleogene Sepiidae radiation (~60.0-115.0 Ma; Tanner et al. 2017)",
+      "target_age_ma": 85,
+      "ci_min_ma": 60,
+      "ci_max_ma": 115,
+      "trophic_guild": "Coastal benthic visual ambush predators with calcified cuttlebone",
+      "key_enzymes_or_loci": "ATP1A + RHO + COX1 + ND4",
+      "ecosystem_role": "Coastal benthic chemosensory and rapid camouflage radiation",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "C_T012",
+        "C_T013",
+        "C_T014",
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Order Sepiolida (Crown Bobtail Squids [D])",
+      "sector_code": "[D]",
+      "fossil_or_biogeo_anchor": "Jurassic-Cretaceous Sepiolidae divergence (~75.0-145.0 Ma; Tanner et al. 2017)",
+      "target_age_ma": 110,
+      "ci_min_ma": 75,
+      "ci_max_ma": 145,
+      "trophic_guild": "Nocturnal benthic symbiotic bobtail squids (Euprymna-Vibrio)",
+      "key_enzymes_or_loci": "CR-bitter + RHO + MCM7 + RAD51",
+      "ecosystem_role": "Independent expansion of bitter-tastant CR paralogs in Euprymna",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "D_T022",
+        "D_T023",
+        "D_T024",
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Order Oegopsida (Oceanic & Deep-Sea Squids [F])",
+      "sector_code": "[F]",
+      "fossil_or_biogeo_anchor": "Jurassic-Cretaceous pelagic Oegopsida radiation (~100.0-175.0 Ma; Tanner et al. 2017)",
+      "target_age_ma": 135,
+      "ci_min_ma": 100,
+      "ci_max_ma": 175,
+      "trophic_guild": "Meso-/bathypelagic giant squids & vertical-migrating ommastrephids",
+      "key_enzymes_or_loci": "RPB1 + RPB2 + ND5 + CYTB",
+      "ecosystem_role": "Deep-sea and pelagic sensory remodeling under aphotic high-pressure regimes",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Superorder Octopodiformes (Vampyroteuthis + Crown Octopoda [G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Jurassic-Cretaceous Octopodiformes crown (~160.0-240.0 Ma; Tanner et al. 2017; Kroger et al. 2011)",
+      "target_age_ma": 195,
+      "ci_min_ma": 160,
+      "ci_max_ma": 240,
+      "trophic_guild": "Benthic tactile-foraging octopuses using arm-sucker taste-by-touch sensing",
+      "key_enzymes_or_loci": "CRT1 (9YI4) + ADARB1 + CHRNA7",
+      "ecosystem_role": "Peak radiation of steroid- and terpene-binding CRT1 chemotactile receptors",
+      "sector_idx": 7,
+      "tip_prefixes": [
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "G_T054",
+      "p2_tip": "G_T055",
+      "p3_tip": "D_T022",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Coleoidea CR sorting: Octopus bimaculoides + Octopus sinensis vs. Euprymna scolopes relative to Nautilus pompilius"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "C_T012",
+      "p2_tip": "D_T022",
+      "p3_tip": "E_T030",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Decapodiformes deep sorting: Sepia officinalis + Euprymna scolopes vs. Doryteuthis pealeii relative to Nautilus pompilius"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "E_T030",
+      "p2_tip": "F_T038",
+      "p3_tip": "C_T012",
+      "outgroup_tip": "G_T054",
+      "interpretation": "Teuthida/Sepiida sorting: Doryteuthis pealeii + Architeuthis dux vs. Sepia officinalis relative to Octopus bimaculoides"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "G_T054",
+      "p2_tip": "G_T056",
+      "p3_tip": "F_T038",
+      "outgroup_tip": "A_T001",
+      "interpretation": "Cephalopoda basal sorting: Octopus bimaculoides + Octopus vulgaris vs. Architeuthis dux relative to Haliotis asinina"
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Cephalopoda",
+    "Chemotactile Receptors",
+    "CRT1 PDB 9YI4",
+    "nAChR CHRNA7",
+    "ADAR2 RNA Editing",
+    "Octopus Sense-by-Touch",
+    "Coleoidea Phylogenomics"
+  ],
+  "genetic_loci_summary": [
+    "RPB2",
+    "RPB1",
+    "EF2",
+    "EIF5B",
+    "RAD51",
+    "MCM7",
+    "ATP6V1A",
+    "RPL3",
+    "FEN1",
+    "PCNA",
+    "ATP1A",
+    "RHO",
+    "CHRNA7",
+    "ADARB1",
+    "COX1",
+    "COX2",
+    "COX3",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "12S mt-rRNA",
+    "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Allard, C. A. H., Kang, G., Kim, J. J., Valencia-Montoya, W. A., Hibbs, R. E., & Bellono, N. W. (2023). Structural basis of sensory receptor evolution in octopus. Nature, 616, 373-377. DOI: 10.1038/s41586-023-05822-1",
+      "url": "https://doi.org/10.1038/s41586-023-05822-1"
+    },
+    {
+      "text": "Kang, G., Allard, C. A. H., Valencia-Montoya, W. A., van Giesen, L., Kim, J. J., Kilian, P. B., Bai, X., Bellono, N. W., & Hibbs, R. E. (2023). Sensory receptor diversity in coleoid cephalopods. Nature, 616, 378-383. DOI: 10.1038/s41586-023-05808-z",
+      "url": "https://doi.org/10.1038/s41586-023-05808-z"
+    },
+    {
+      "text": "Villar, P. S., Kang, G., et al. (2026). A sensory system for mating in octopus (Cryo-EM CRT1 bound to progesterone, PDB 9YI4). Science (RCSB PDB 9YI4).",
+      "url": "https://www.rcsb.org/structure/9YI4"
+    },
+    {
+      "text": "Sepela, R. J., et al. (2025). Octopus sensory receptor CRT1 complexes with marine alkaloid and terpene ligands (PDB 9E6B/9E6C/9E6D). Cell (RCSB PDB 9E6C).",
+      "url": "https://www.rcsb.org/structure/9E6C"
+    },
+    {
+      "text": "van Giesen, L., Kilian, P. B., Allard, C. A. H., & Bellono, N. W. (2020). Molecular basis of chemotactile sensation in octopus. Cell, 183(3), 594-604. DOI: 10.1016/j.cell.2020.09.008",
+      "url": "https://doi.org/10.1016/j.cell.2020.09.008"
+    },
+    {
+      "text": "Albertin, C. B., Simakov, O., Mitros, T., et al. (2015). The octopus genome and the evolution of cephalopod neural and morphological novelties. Nature, 524(7564), 220-224. DOI: 10.1038/nature14668",
+      "url": "https://doi.org/10.1038/nature14668"
+    },
+    {
+      "text": "Liscovitch-Brauer, N., Alon, S., Porath, H. T., et al. (2017). Trade-off between transcriptome plasticity and genome evolution in cephalopods. Cell, 169(2), 191-202. DOI: 10.1016/j.cell.2017.03.025",
+      "url": "https://doi.org/10.1016/j.cell.2017.03.025"
+    },
+    {
+      "text": "Tanner, A. R., Fuchs, D., Winkelmann, I. E., et al. (2017). Molecular clocks indicate turnover and diversification of modern coleoid cephalopods during the Mesozoic Marine Revolution. Proceedings of the Royal Society B, 284, 20162818. DOI: 10.1098/rspb.2016.2818",
+      "url": "https://doi.org/10.1098/rspb.2016.2818"
+    },
+    {
+      "text": "Kroger, B., Vinther, J., & Fuchs, D. (2011). Cephalopod origin and evolution: A congruent picture emerging from fossils, development and molecules. BioEssays, 33(8), 602-613. DOI: 10.1002/bies.201100001",
+      "url": "https://doi.org/10.1002/bies.201100001"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Mirarab, S., et al. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian Coalescent Inference of Past Population Dynamics from Molecular Sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic Analysis by Maximum Likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [
+      180,
+      35,
+      65,
+      55,
+      45,
+      70,
+      120
+    ],
+    "backbone_node_ages": [
+      535,
+      480,
+      325,
+      235,
+      195,
+      135
+    ],
+    "fig1_max_ma": 560,
+    "fig1_eras": [
+      [
+        "Cambrian-Ordovician",
+        560,
+        444,
+        "#f1f5f9"
+      ],
+      [
+        "Silurian-Permian",
+        444,
+        251.9,
+        "#f8fafc"
+      ],
+      [
+        "Triassic-Jurassic",
+        251.9,
+        145,
+        "#f1f5f9"
+      ],
+      [
+        "Cretaceous",
+        145,
+        66,
+        "#f8fafc"
+      ],
+      [
+        "Cenozoic",
+        66,
+        0,
+        "#f1f5f9"
+      ]
+    ],
+    "fig1_ticks": [
+      540,
+      480,
+      420,
+      360,
+      300,
+      252,
+      201,
+      145,
+      66,
+      0
+    ],
+    "fig1_node_y_slots": [
+      4.5,
+      9.5,
+      16.5,
+      25,
+      33,
+      42,
+      50,
+      59
+    ],
+    "fig1_clade_cards": [
+      [
+        "[A]",
+        0,
+        7,
+        "Mollusca Outgroups (n=8)",
+        "Haliotis, Patella, Biomphalaria, Crassostrea, Mytilus",
+        "Canonical nAChR CHRNA7 Control"
+      ],
+      [
+        "[B]",
+        8,
+        10,
+        "Nautiloidea (n=3)",
+        "Nautilus pompilius, N. macromphalus, Allonautilus",
+        "Chambered Nautiluses (Basal Cephalopoda)"
+      ],
+      [
+        "[C]",
+        11,
+        20,
+        "Sepiida (n=10)",
+        "Sepia officinalis, Acanthosepion, Rhombosepion, Sepiella",
+        "Cuttlefishes (Benthic Ambush Predators)"
+      ],
+      [
+        "[D]",
+        21,
+        28,
+        "Sepiolida (n=8)",
+        "Euprymna scolopes, Sepiola, Sepietta, Rossia",
+        "Bobtail Squids (Bitter-Tastant CRs)"
+      ],
+      [
+        "[E]",
+        29,
+        36,
+        "Myopsida (n=8)",
+        "Doryteuthis pealeii, Sepioteuthis, Uroteuthis, Loligo",
+        "Neritic Squids (Loliginidae)"
+      ],
+      [
+        "[F]",
+        37,
+        46,
+        "Oegopsida (n=10)",
+        "Architeuthis dux, Dosidicus, Todarodes, Watasenia",
+        "Oceanic & Deep-Sea Squids"
+      ],
+      [
+        "[G]",
+        47,
+        63,
+        "Octopodiformes (n=17)",
+        "Vampyroteuthis, Octopus bimaculoides, O. sinensis, Hapalochlaena",
+        "Arm-Sucker CRT1 (PDB 9YI4) Expansion"
+      ]
+    ],
+    "fig1_web_svg": "cephalopod-cr-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Cephalopoda and Chemotactile Receptor Lineages (Nodes I-VIII)",
+    "fig1_caption": "Vertical autocorrelated relaxed-clock chronogram uniting Mollusca outgroups, Nautiloidea, Sepiida, Sepiolida, Myopsida, Oegopsida, and Octopodiformes under two-sided 95% HPD intervals.",
+    "fig2_sec_ranges": [
+      [
+        "[A]",
+        0,
+        7,
+        "Mollusca Outgroups (n=8)",
+        ""
+      ],
+      [
+        "[B]",
+        8,
+        10,
+        "Nautiloidea (n=3)",
+        "9,3,2,3"
+      ],
+      [
+        "[C]",
+        11,
+        20,
+        "Sepiida (n=10)",
+        "9,3,2,3"
+      ],
+      [
+        "[D]",
+        21,
+        28,
+        "Sepiolida (n=8)",
+        "9,3,2,3"
+      ],
+      [
+        "[E]",
+        29,
+        36,
+        "Myopsida (n=8)",
+        "9,3,2,3"
+      ],
+      [
+        "[F]",
+        37,
+        46,
+        "Oegopsida (n=10)",
+        "9,3,2,3"
+      ],
+      [
+        "[G]",
+        47,
+        63,
+        "Octopodiformes (n=17)",
+        "9,3,2,3"
+      ]
+    ],
+    "fig2_web_svg": "cephalopod-cr-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Cephalopoda Across Completeness-Gated Lineages",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Mollusca and Cephalopoda OTUs.",
+    "fig3_sec_tip_anchors": [
+      [
+        "Node I",
+        "A:T001",
+        0
+      ],
+      [
+        "Node II",
+        "B:T009",
+        1
+      ],
+      [
+        "Node III",
+        "C:T012",
+        2
+      ],
+      [
+        "Node IV",
+        "C:T012",
+        3
+      ],
+      [
+        "Node V",
+        "C:T012",
+        4
+      ],
+      [
+        "Node VI",
+        "D:T022",
+        5
+      ],
+      [
+        "Node VII",
+        "F:T038",
+        6
+      ],
+      [
+        "Node VIII",
+        "G:T054",
+        7
+      ]
+    ],
+    "fig3_abba_arc_tips": [
+      "G_T054",
+      "D_T022"
+    ],
+    "fig3_web_svg": "cephalopod-cr-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Taxon Quartet Multispecies Coalescent Species Tree Uniting Nautiloidea, Decapodiformes, and Octopodiformes",
+    "fig3_caption": "Complete 64-taxon bifurcating quartet coalescent species tree resolving Mollusca outgroups, Nautiloidea, Sepiida, Sepiolida, Myopsida, Oegopsida, and Octopodiformes with ABBA-BABA contrasts.",
+    "fig4a_web_svg": "cephalopod-cr-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Octopus & Cuttlefish COX1 Coalescent Skylines (R1-R6)",
+    "fig4a_caption": "Six single-species mitochondrial COX1 coalescent skylines across Octopus vulgaris (R1), O. cyanea (R2), Enteroctopus dofleini (R3), Sepia officinalis (R4), Acanthosepion pharaonis (R5), and Octopus sinensis (R6).",
+    "fig4b_web_svg": "cephalopod-cr-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Squid COX1 & Blue Mussel Nuclear 18S rDNA Demographic Contrasts (L1-L6)",
+    "fig4b_caption": "Six single-species skylines contrasting Sepioteuthis lessoniana (L1), Mytilus edulis nuclear 18S rDNA control (L2), Loligo vulgaris (L3), Dosidicus gigas (L4), Sthenoteuthis oualaniensis (L5), and Uroteuthis edulis (L6).",
+    "fig5_short_fam_titles": [
+      "Octopus CRT1 (9YI4)",
+      "CR Bitter Paralogs",
+      "Mollusca CHRNA7",
+      "Cephalopod RHO"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: CRT1 (9YI4)",
+      "FAM-02: CR-Bitter",
+      "FAM-03: CHRNA7",
+      "FAM-04: Cephalopod RHO"
+    ],
+    "fig5_panel_d_header": "Panel D | Octopus CRT1 (PDB 9YI4) Hydrophobic Pocket & Ala152 Anchor",
+    "fig5_panel_d_upper_subtitle": "Upper: Pentameric Cys-Loop CRT1 Extracellular Pocket Threaded onto PDB 9YI4 Chain A",
+    "fig5_web_svg": "cephalopod-cr-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Cephalopod CRT1/nAChR Motif Alignments, 61-State Codon Selection & PDB 9YI4 Structural Threading",
+    "fig5_caption": "Translated Nuclear Code-1 amino-acid motif alignments across CRT1, bitter-tastant CRs, canonical CHRNA7, and RHO paired with Goldman-Yang dN/dS estimates and 3D threading onto cryo-EM PDB 9YI4 Chain A bound to progesterone STR A:406.",
+    "fig6_web_svg": "cephalopod-cr-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B.",
+    "fig6_clade_label": "Cephalopoda & Mollusca",
+    "fig6_p450_label": "CRT1 (9YI4) / CR-Bitter / CHRNA7 / RHO",
+    "fig6_its_label": "Mytilus edulis 18S rDNA",
+    "supp_s1_fasta_name": "supp_s1_crt1_cds.fasta",
+    "supp_s1_title": "FAM-01 Cephalopod Terpene Chemotactile Receptor (CRT1 / PDB 9YI4) Coding Alignment",
+    "supp_s1_source": "VAL-SET-082-CEPHALOPOD-CHEMOTACTILE-CR (FAM-01 CRT1)",
+    "supp_s1_stem": "cephalopod-cr-supp-s1-crt1-alignview",
+    "supp_s2_title": "Cohort L2 Mytilus edulis Single-Subunit 18S rDNA Structural Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-082-CEPHALOPOD-CHEMOTACTILE-CR (Cohort L2 18S rDNA)",
+    "supp_s2_stem": "cephalopod-cr-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Cephalopoda & Mollusca Mitochondrial COX1 (Invertebrate Code 5 RY3) Alignment",
+    "supp_s3_source": "VAL-SET-082-CEPHALOPOD-CHEMOTACTILE-CR (Mitochondrial COX1 Code 5)",
+    "supp_s3_stem": "cephalopod-cr-supp-s3-cox1-ry3-alignview"
+  },
+  "manuscript_prose": {
+    "section1_title": "1. Evolution of Taste-by-Touch Chemotactile Receptors Across Cephalopods",
+    "section1_paragraphs": [
+      "Coleoid cephalopods detect insoluble hydrophobic marine molecules on contact through specialized arm suckers using an independently expanded family of pentameric ligand-gated chemotactile receptors (CRs) derived from ancestral nicotinic acetylcholine receptors (nAChRs).",
+      "Placeholder prose pending live empirical run metrics."
+    ],
+    "section1_p1": "Coleoid cephalopods detect insoluble hydrophobic marine molecules on contact through specialized arm suckers using expanded chemotactile receptors (CRs) derived from ancestral nAChRs.",
+    "section1_p2": "Placeholder prose pending live empirical run metrics.",
+    "section2_title": "2. Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
+    "section2_paragraphs": [
+      "Placeholder pending empirical supermatrix results."
+    ],
+    "section3_title": "3. All-Taxon Quartet MSC and ABBA-BABA Concordance",
+    "section3_paragraphs": [
+      "Placeholder pending empirical quartet MSC results."
+    ],
+    "section4_title": "4. Codon Selection Modeling and Cryo-EM PDB 9YI4 Structural Threading",
+    "section4_body": "Placeholder pending empirical codon and PDB 9YI4 results.",
+    "section4_paragraphs": [
+      "Placeholder pending empirical codon and PDB 9YI4 results."
+    ],
+    "section5_title": "5. Conspecific Coalescent Skylines and Paralog Network Analysis",
+    "section5_paragraphs": [
+      "Placeholder pending empirical skyline and haplotype results."
+    ],
+    "section6_intro": "Quantitative benchmark tables, calibrated node comparisons, and copyable ASCII/Newick/CLUSTAL diagnostic blocks summarize the empirical Cephalopoda and Mollusca dataset.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "Placeholder pending empirical synthesis."
+    ],
+    "abstract_context": "Comparative phylogenomic analysis of cephalopod chemotactile receptors versus canonical nicotinic acetylcholine receptors.",
+    "executive_summary_lead": "Comparative phylogenomics of cephalopod chemotactile receptors versus canonical nAChR channels anchored to cryo-EM PDB 9YI4.",
+    "latex_intro": "Placeholder pending empirical run.",
+    "seed_base": 4301,
+    "abstract_override": "Placeholder abstract pending empirical run."
+  }
+}

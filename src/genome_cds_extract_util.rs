@@ -2441,6 +2441,8 @@ pub(crate) fn fetch_entrez_ref_proteins_for_loci(
             "GHR" => "(ghr[Gene] OR ghra[Gene] OR ghrb[Gene] OR \"growth hormone receptor\"[Title]) AND 520:720[SLEN]".into(),
             "IGF1R" => "(igf1r[Gene] OR igf1ra[Gene] OR igf1rb[Gene] OR \"insulin-like growth factor 1 receptor\"[Title]) AND 1250:1550[SLEN]".into(),
             "TP53" => "(tp53[Gene] OR \"cellular tumor antigen p53\"[Title]) AND 340:450[SLEN]".into(),
+            "CHRNA7" => "(chrna7[Gene] OR \"neuronal acetylcholine receptor subunit alpha-7\"[Title] OR \"acetylcholine receptor subunit alpha\"[Title]) AND 350:650[SLEN] NOT pseudogene[Title]".into(),
+            "ADARB1" => "(adarb1[Gene] OR adar2[Gene] OR \"double-stranded RNA-specific editase\"[Title] OR \"adenosine deaminase acting on RNA\"[Title] OR \"adenosine deaminase 2\"[Title]) AND 450:950[SLEN]".into(),
             _ => format!("({}[Gene] OR \"{}\"[Title])", ld.canonical, ld.display_name),
         };
 

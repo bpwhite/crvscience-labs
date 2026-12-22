@@ -7320,6 +7320,31 @@ mod tests {
             );
         }
 
+        // 2c. 9YI4 (Cephalopod CRT1 cryo-EM complex + Progesterone STR A:406 + Ala152 O clamp)
+        let svg_9yi4 = render_for_pdb(
+            "9yi4",
+            "9YI4 Chain A (2.80 A Octopus CRT1 Bound to Progesterone STR A:406)",
+            vec![
+                mk_het("C20", "STR", "C", 0.0, 0.0, 0.0),
+                mk_het("O20", "STR", "O", 1.2, 0.6, 0.0),
+                mk_het("C19", "STR", "C", -1.4, 0.8, 0.2),
+            ],
+            Some((0.0, -2.93, 0.0, 152, 2.93)),
+            "VAL-SET-082-CEPHALOPOD-CHEMOTACTILE-CR (FAM-01 CRT1)",
+        );
+        for forbidden in ["GDP (28 Atoms)", "P-Loop Walker A", "Thr24", "Guanine N"] {
+            assert!(
+                !svg_9yi4.contains(forbidden),
+                "9YI4 must never emit GTPase label '{forbidden}'"
+            );
+        }
+        for required in ["9YI4", "Ala152", "Trp122", "Phe124", "STR"] {
+            assert!(
+                svg_9yi4.contains(required),
+                "9YI4 must emit '{required}'"
+            );
+        }
+
         // 3. Generic non-GTPase PDB with HETATMs (even if theme.supp_s3_source mentions "Universal")
         let svg_gen = render_for_pdb(
             "9xyz",

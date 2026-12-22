@@ -248,6 +248,26 @@ const PDB_PANEL_PROFILES: &[PdbPanelProfile] = &[
         het_unit: "7ZQ",
     },
     PdbPanelProfile {
+        code_token: "9YI4",
+        upper_corners: [
+            "● Cys-Loop Fold (C-X13-C, Loop C CC-)",
+            "● Hydrophobic Pocket (Tyr39 / Tyr58)",
+            "● Aromatic Wall (Trp122 / Phe124)",
+            "● Ligand Clamp (Ala152 / Leu153 / Phe192)",
+        ],
+        lower_header: "Lower: CRT1 Subunit Interface & Progesterone (STR A:406) Hydrophobic Pocket",
+        pocket_banner: "CRT1 ECD Pocket: Tyr39 / Tyr58 / Trp122 / Phe124 / Ala152 / Leu153 / Phe192",
+        metal_anchor_atom_lbl: "Anc",
+        non_metal_anchor_atom_lbl: "O",
+        non_metal_anchor_colors: ("#0d9488", "#115e59"),
+        bond_prefix: "Ala152",
+        bond_suffix: "O–STR",
+        footer_bond_prefix: "Ala152 O–STR C20",
+        lower_legend: "● Progesterone C (STR A:406)  ● Polar O  ● Ala152 O Clamp  ● Hydrophobic Wall",
+        default_tpl_name: "9YI4 Chain A",
+        het_unit: "STR",
+    },
+    PdbPanelProfile {
         code_token: "1BYU",
         upper_corners: [
             "● P-Loop / Switch I (Thr24 Mg²⁺)",
@@ -1696,6 +1716,23 @@ pub(crate) fn resolve_supp_s1_profile(
                 "Conserved TM3 DRYIAV, ECL2 Trp166/Trp170 lid, TM6 Arg244 & TM7 Asn271 pocket (7VUG 3.20 A)"
                     .to_string(),
             status_window_suffix: "GPR139 7TM Pocket Window".to_string(),
+        };
+    }
+    if has_tok("CRT1") || has_tok("9YI4") || has_tok("8EIS") {
+        return SuppS1Profile {
+            motifs: &[
+                "YTGWINM", "WINMWSF", "TYPFDEH", "CEIYLC", "CVALHTI", "IWTPPIK", "MCNSMD",
+                "YAFAPMY",
+            ],
+            strip_heme_motifs: true,
+            strip_gxgxxg_motifs: true,
+            strip_his_motifs: false,
+            feature_id: "CRT1-HYDROPHOBIC-POCKET".to_string(),
+            feature_label: "Cephalopod CRT1 Cys-Loop & Hydrophobic Pocket (PDB 9YI4)".to_string(),
+            feature_description:
+                "Conserved C-X13-C Cys-loop, Loop-C vicinal CC loss & Trp122/Phe124/Ala152 steroid pocket (9YI4 2.80 A)"
+                    .to_string(),
+            status_window_suffix: "CRT1 Hydrophobic Pocket Window".to_string(),
         };
     }
     if (has_tok("RAN") && has_tok("GTPASE"))

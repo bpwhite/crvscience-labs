@@ -2443,6 +2443,8 @@ pub(crate) fn fetch_entrez_ref_proteins_for_loci(
             "TP53" => "(tp53[Gene] OR \"cellular tumor antigen p53\"[Title]) AND 340:450[SLEN]".into(),
             "CHRNA7" => "(chrna7[Gene] OR \"neuronal acetylcholine receptor subunit alpha-7\"[Title] OR \"acetylcholine receptor subunit alpha\"[Title]) AND 350:650[SLEN] NOT pseudogene[Title]".into(),
             "ADARB1" => "(adarb1[Gene] OR adar2[Gene] OR \"double-stranded RNA-specific editase\"[Title] OR \"adenosine deaminase acting on RNA\"[Title] OR \"adenosine deaminase 2\"[Title]) AND 450:950[SLEN]".into(),
+            "MB" => "(mb[Gene] OR \"myoglobin\"[Title]) AND 120:220[SLEN] NOT pseudogene[Title] NOT \"like\"[Title]".into(),
+            "EPAS1" => "(epas1[Gene] OR \"endothelial PAS domain-containing protein 1\"[Title]) AND 700:1050[SLEN] NOT pseudogene[Title]".into(),
             _ => format!("({}[Gene] OR \"{}\"[Title])", ld.canonical, ld.display_name),
         };
 

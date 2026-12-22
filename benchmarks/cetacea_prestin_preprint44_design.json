@@ -1,0 +1,193 @@
+{
+  "benchmark_id": "cetacea-prestin-preprint44-design-v1",
+  "title": "Evolution of Cetacean Prestin (SLC26A5) Echolocation Remodeling (PDB 7S9A), Deep-Diving Myoglobin Charge Convergence, and Unannotated Beaked-Whale Genomics: 64-species x 12-nuclear-locus + full COX1-phased mitogenome design",
+  "fixed_before_first_run": "2026-12-22",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep uniting 64 Laurasiatheria taxa across 12 nuclear loci + 11 COX1-phased Vertebrate Code 2 mitochondrial loci, cryo-EM dolphin Prestin PDB 7S9A Chain A salicylate-pocket threading, 12 conspecific skylines, and dual SLC26A5/MB allele networks (VAL-SET-083).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-44",
+    "species": 64,
+    "loci": 23
+  },
+  "sources": [
+    {
+      "key": "Bavi2021",
+      "citation": "Bavi et al. (2021) Nature 600: 553-558 (PDB 7S9A Prestin)",
+      "doi": "10.1038/s41586-021-04152-4"
+    },
+    {
+      "key": "Mirceta2013",
+      "citation": "Mirceta et al. (2013) Science 340: 1234192 (Myoglobin net charge)",
+      "doi": "10.1126/science.1234192"
+    },
+    {
+      "key": "McGowen2020",
+      "citation": "McGowen et al. (2020) Syst. Biol. 69: 479-501 (Cetacea phylogenomics)",
+      "doi": "10.1093/sysbio/syz068"
+    },
+    {
+      "key": "Parker2013",
+      "citation": "Parker et al. (2013) Nature 502: 228-231 (Echolocation convergence)",
+      "doi": "10.1038/nature12511"
+    },
+    {
+      "key": "Lambert2017",
+      "citation": "Lambert et al. (2017) Curr. Biol. 27: 1535-1541 (Mystacodon)",
+      "doi": "10.1016/j.cub.2017.04.026"
+    }
+  ],
+  "taxon_group": "Cetacea",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 32,
+  "loci": [
+    "SLC26A5",
+    "MB",
+    "EPAS1",
+    "TMC1",
+    "RAG2",
+    "FOXP2",
+    "TP53",
+    "P2RX4",
+    "BMP2",
+    "univ_mcm7",
+    "univ_rpl3",
+    "univ_rad51",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Hippopotamidae",
+      "Bovidae",
+      "Suidae",
+      "Camelidae",
+      "Cervidae",
+      "Giraffidae",
+      "Otariidae",
+      "Phocidae"
+    ],
+    "Sector_B": [
+      "Balaenidae"
+    ],
+    "Sector_C": [
+      "Balaenopteridae",
+      "Eschrichtiidae"
+    ],
+    "Sector_D": [
+      "Physeteridae",
+      "Kogiidae"
+    ],
+    "Sector_E": [
+      "Ziphiidae"
+    ],
+    "Sector_F": [
+      "Monodontidae",
+      "Phocoenidae"
+    ],
+    "Sector_G": [
+      "Delphinidae"
+    ]
+  },
+  "species_per_family": {
+    "Hippopotamidae": 1,
+    "Bovidae": 1,
+    "Suidae": 1,
+    "Camelidae": 1,
+    "Cervidae": 1,
+    "Giraffidae": 1,
+    "Otariidae": 1,
+    "Phocidae": 3,
+    "Balaenidae": 4,
+    "Balaenopteridae": 8,
+    "Eschrichtiidae": 1,
+    "Physeteridae": 1,
+    "Kogiidae": 2,
+    "Ziphiidae": 11,
+    "Monodontidae": 2,
+    "Phocoenidae": 7,
+    "Delphinidae": 18
+  },
+  "scored_clades": [
+    {
+      "id": "outgroups",
+      "name": "Artiodactyla & Pinnipedia Outgroups ([A])",
+      "families": [
+        "Hippopotamidae",
+        "Bovidae",
+        "Suidae",
+        "Camelidae",
+        "Cervidae",
+        "Giraffidae",
+        "Otariidae",
+        "Phocidae"
+      ]
+    },
+    {
+      "id": "cetacea",
+      "name": "Infraorder Cetacea ([B]-[G])",
+      "families": [
+        "Balaenidae",
+        "Balaenopteridae",
+        "Eschrichtiidae",
+        "Physeteridae",
+        "Kogiidae",
+        "Ziphiidae",
+        "Monodontidae",
+        "Phocoenidae",
+        "Delphinidae"
+      ]
+    },
+    {
+      "id": "mysticeti",
+      "name": "Parvorder Mysticeti ([B]-[C])",
+      "families": [
+        "Balaenidae",
+        "Balaenopteridae",
+        "Eschrichtiidae"
+      ]
+    },
+    {
+      "id": "odontoceti",
+      "name": "Parvorder Odontoceti ([D]-[G])",
+      "families": [
+        "Physeteridae",
+        "Kogiidae",
+        "Ziphiidae",
+        "Monodontidae",
+        "Phocoenidae",
+        "Delphinidae"
+      ]
+    },
+    {
+      "id": "ziphiidae",
+      "name": "Family Ziphiidae ([E])",
+      "families": [
+        "Ziphiidae"
+      ]
+    },
+    {
+      "id": "delphinoidea",
+      "name": "Superfamily Delphinoidea ([F]-[G])",
+      "families": [
+        "Monodontidae",
+        "Phocoenidae",
+        "Delphinidae"
+      ]
+    },
+    {
+      "id": "delphinidae",
+      "name": "Family Delphinidae ([G])",
+      "families": [
+        "Delphinidae"
+      ]
+    }
+  ]
+}

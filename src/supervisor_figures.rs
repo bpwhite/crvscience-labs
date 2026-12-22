@@ -7345,6 +7345,31 @@ mod tests {
             );
         }
 
+        // 2d. 7S9A (Dolphin Prestin cryo-EM complex + Salicylate SAL A:801 + Ser398 Oγ clamp)
+        let svg_7s9a = render_for_pdb(
+            "7s9a",
+            "7S9A Chain A (3.80 A Dolphin Prestin Bound to Salicylate SAL A:801)",
+            vec![
+                mk_het("C1", "SAL", "C", 0.0, 0.0, 0.0),
+                mk_het("C3", "SAL", "C", 1.4, 0.0, 0.0),
+                mk_het("O2'", "SAL", "O", -0.8, 1.1, 0.0),
+            ],
+            Some((0.0, -3.65, 0.0, 398, 3.65)),
+            "VAL-SET-083-CETACEA-PRESTIN-HYPOXIA (FAM-01 SLC26A5)",
+        );
+        for forbidden in ["GDP (28 Atoms)", "P-Loop Walker A", "Thr24", "Guanine N"] {
+            assert!(
+                !svg_7s9a.contains(forbidden),
+                "7S9A must never emit GTPase label '{forbidden}'"
+            );
+        }
+        for required in ["7S9A", "Ser398", "Met451", "Phe101", "SAL"] {
+            assert!(
+                svg_7s9a.contains(required),
+                "7S9A must emit '{required}'"
+            );
+        }
+
         // 3. Generic non-GTPase PDB with HETATMs (even if theme.supp_s3_source mentions "Universal")
         let svg_gen = render_for_pdb(
             "9xyz",

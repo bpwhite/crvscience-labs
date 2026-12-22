@@ -2430,6 +2430,43 @@ pub fn export_declarative_manuscript_and_staged_bundle(
         }
     }
 
+    let gc_svg_name = format!("{}-fig8-per-gene-clocks.svg", cfg.fig_prefix);
+    let gc_pdf_name = format!("{}-fig8-per-gene-clocks.pdf", cfg.fig_prefix);
+    let gc_png_name = format!("{}-fig8-per-gene-clocks.png", cfg.fig_prefix);
+    let gene_clock_rep = crate::gene_clock_incongruence::load_per_gene_clock_report(run_dir);
+    let (fig8_html, table3e_html, fig8_tex, table3e_tex) = if let Some(ref gc) = gene_clock_rep {
+        let svg_text = fs::read_to_string(run_fig_dir.join(&gc_svg_name))
+            .or_else(|_| fs::read_to_string(labs_figures_dir.join(&gc_svg_name)))
+            .unwrap_or_else(|_| crate::gene_clock_incongruence::render_per_gene_clocks_svg(gc, 95.0));
+        for d in [&run_fig_dir, &labs_figures_dir, &arxiv_fig_dir] {
+            let _ = fs::write(d.join(&gc_svg_name), &svg_text);
+        }
+        manifest.figures.retain(|f| f.figure_id != "fig-8");
+        manifest.figures.push(GeneratedFigureArtifact {
+            figure_number: 11,
+            figure_id: "fig-8".to_string(),
+            data_mapping_kind: "PerGeneRelaxedClockIncongruence".to_string(),
+            title: "Figure 8. Individual Gene Relaxed-Clock Chronograms & Incongruence Dashboard"
+                .to_string(),
+            caption_summary: format!(
+                "{} genes >= 1,000 bp; {:.1}x clock-rate spread; mean nRF={:.3} vs. species tree",
+                gc.genes.len(),
+                gc.max_rate_fold_spread,
+                gc.mean_nrf_vs_species_tree
+            ),
+            svg_rel_path: format!("figures/{}", gc_svg_name),
+            png_rel_path: format!("figures/{}", gc_png_name),
+            pdf_rel_path: format!("figures/{}", gc_pdf_name),
+            width_px: 1600,
+            height_px: 1180,
+        });
+        let (f8h, t3eh) = crate::gene_clock_incongruence::render_per_gene_clocks_html_block(gc, &svg_text);
+        let (f8t, t3et) = crate::gene_clock_incongruence::render_per_gene_clocks_latex_block(gc, &gc_pdf_name);
+        (f8h, t3eh, f8t, t3et)
+    } else {
+        (String::new(), String::new(), String::new(), String::new())
+    };
+
     let table_audit = audit_run_dir_tables_and_gates(report, manifest, run_dir);
     let audit_json_path = run_dir.join("manuscript_table_audit.json");
     if let Ok(audit_text) = serde_json::to_string_pretty(&table_audit) {
@@ -3345,6 +3382,26 @@ pub fn export_declarative_manuscript_and_staged_bundle(
             }
         }
 
+        let conclusions_section = mp
+            .conclusions_paragraph
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|p| {
+                let c_title = mp
+                    .conclusions_title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Conclusions");
+                format!(
+                    "\n<section class=\"labs-study-section labs-plain-conclusions-box\">\n  <h2>8. {}</h2>\n  <p>{}</p>\n</section>\n",
+                    html_esc(strip_leading_section_num(c_title)),
+                    format_prose_html_with_citations(p, max_ref)
+                )
+            })
+            .unwrap_or_default();
+
         let raw_html = format!(
 r#"<section class="labs-study-section">
   <h2>1. {s1_title}</h2>
@@ -3381,6 +3438,8 @@ r#"<section class="labs-study-section">
   <div class="labs-copy-box" data-copy-mode="table"><div class="labs-copy-box-header"><span class="labs-copy-title">Table 2B. Clade Benchmark Recovery &amp; ABBA-BABA Introgression Tests</span></div><div class="labs-table-scroll"><table class="labs-data-table labs-compact-table"><thead><tr><th>ID</th><th>Clade</th><th>Tier</th><th>ML RY3</th><th>Quartet MSC</th></tr></thead><tbody>{bench_rows}</tbody></table><table class="labs-data-table labs-compact-table" style="margin-top:6pt;"><thead><tr><th>Test</th><th>P1 / P2 / P3</th><th>BBAA/ABBA/BABA</th><th>D (Z)</th><th>Interpretation</th></tr></thead><tbody>{abba_rows}</tbody></table></div></div>
   {t3a}
   {t3d}
+  {t3e}
+  {fig8}
   {t3b}
   {t3c}
   <div class="labs-copy-box" data-copy-mode="table"><div class="labs-copy-box-header"><span class="labs-copy-title">Table 4A. 61-State Goldman-Yang Codon Selection Summary ({tot_fam_recs} Orthologs)</span></div><div class="labs-table-scroll"><table class="labs-data-table labs-compact-table"><thead><tr><th>Family</th><th>Title</th><th>N</th><th>Codons</th><th>M0 w</th><th>M2a w2</th><th>M0 k</th><th>LRT</th><th>BEB Sites</th></tr></thead><tbody>{t4a_rows}</tbody></table></div><div class="labs-box-tool-footer">{pdb_sum}</div></div>
@@ -3392,7 +3451,7 @@ r#"<section class="labs-study-section">
 <section class="labs-study-section labs-plain-discussion-box">
   <h2>7. {disc_title}</h2>
 {disc_ps}{rem_note}</section>
-
+{conclusions_section}
 {refs_block}
 
 <h2 id="supplemental-data" class="supplemental-section-heading">Supplemental Figures (S1-S4) &amp; Complete Record Ledgers (S1-S4)</h2>
@@ -3444,6 +3503,8 @@ r#"<section class="labs-study-section">
             abba_rows = abba_rows,
             t3a = table3a,
             t3d = table3d,
+            t3e = table3e_html,
+            fig8 = fig8_html,
             t3b = table3b,
             t3c = table3c,
             tot_fam_recs = tot_fam_recs,
@@ -3454,6 +3515,7 @@ r#"<section class="labs-study-section">
             sky_pre = html_esc(sky_pre.trim_end()),
             disc_title = html_esc(strip_leading_section_num(&mp.discussion_title)),
             disc_ps = disc_ps,
+            conclusions_section = conclusions_section,
             rem_note = cfg
                 .remediation_note
                 .as_deref()
@@ -3775,9 +3837,12 @@ r#"<!DOCTYPE html>
 \\section{{Quantitative Benchmark, ModelTest \\& Coalescent Tables}}
 {s6_tex}
 {table3d_tex}
+{table3e_tex}
+{fig8_tex}
 
 \\section{{{disc_t}}}
 {disc_tex}
+{conclusions_tex}
 
 \\section*{{Supplemental Figures}}
 \\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.92\\textwidth]{{figures/{s1_png}}}\\caption{{{s1_cap}}}\\end{{figure}}
@@ -3804,7 +3869,28 @@ r#"<!DOCTYPE html>
         s6_tex = join_tex_paras(&[], &s6_fb),
         disc_t = tex_esc(strip_leading_section_num(&mp_tex.discussion_title)),
         disc_tex = join_tex_paras(&mp_tex.discussion_paragraphs, &[]),
+        conclusions_tex = mp_tex
+            .conclusions_paragraph
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|p| {
+                let c_title = mp_tex
+                    .conclusions_title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Conclusions");
+                format!(
+                    "\n\\section{{{}}}\n{}\n",
+                    tex_esc(strip_leading_section_num(c_title)),
+                    format_prose_tex_with_citations(p, 0)
+                )
+            })
+            .unwrap_or_default(),
         table3d_tex = table3d_tex,
+        table3e_tex = table3e_tex,
+        fig8_tex = fig8_tex,
         f1_pdf = th.fig1_web_svg.replace(".svg", ".pdf"),
         f1_cap = tex_esc(&th.fig1_caption),
         f2_pdf = th.fig2_web_svg.replace(".svg", ".pdf"),

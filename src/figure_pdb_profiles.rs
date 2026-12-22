@@ -128,6 +128,26 @@ const PDB_PANEL_PROFILES: &[PdbPanelProfile] = &[
         het_unit: "Cl⁻",
     },
     PdbPanelProfile {
+        code_token: "7S9A",
+        upper_corners: [
+            "● TM1–TM4 Core & Phe101/Ala138 Wall",
+            "● TM8–TM10 Anion Dipole (Met451)",
+            "● Gln97 / Arg399 Gate Counterions",
+            "● TM10 Ser398–Salicylate Pocket",
+        ],
+        lower_header: "Lower: Bound Salicylate Blocker (SAL A:801, 10 Atoms) & Ser398–Oγ Anchor (3.65 Å)",
+        pocket_banner: "Dolphin Prestin Pocket: Phe101 / Ala138 / Val221 / Leu397 / Ser398 / Met451",
+        metal_anchor_atom_lbl: "Oγ",
+        non_metal_anchor_atom_lbl: "Oγ",
+        non_metal_anchor_colors: ("#dc2626", "#7f1d1d"),
+        bond_prefix: "Ser398",
+        bond_suffix: "Oγ–SAL",
+        footer_bond_prefix: "Ser398 Oγ–SAL",
+        lower_legend: "● Salicylate C1–C7 (SAL A:801)  ● Carboxylate/Hydroxyl O⁻  ● Ser398 Oγ Anchor  ● TM3–TM10 Cavity",
+        default_tpl_name: "7S9A Chain A",
+        het_unit: "SAL",
+    },
+    PdbPanelProfile {
         code_token: "4Z39",
         upper_corners: [
             "● α1–α3 Disulfide Lock (Cys17–Cys44)",
@@ -1611,6 +1631,20 @@ pub(crate) fn resolve_supp_s1_profile(
                 "Conserved TM7 Lys296 protonated Schiff-base & NPxxY switch across squamate RH1 (1U19 2.20 A)"
                     .to_string(),
             status_window_suffix: "7-TM Opsin Chromophore Window".to_string(),
+        };
+    }
+    if has_tok("7S9A") {
+        return SuppS1Profile {
+            motifs: &["GISTG", "VLGDL", "FAMLAA", "PVFGL", "SLSV", "GYQVDG"],
+            strip_heme_motifs: true,
+            strip_gxgxxg_motifs: true,
+            strip_his_motifs: true,
+            feature_id: "SLC26A5-7S9A-POCKET".to_string(),
+            feature_label: "Dolphin Prestin TM3–TM10 Anion/Salicylate Pocket (PDB 7S9A)".to_string(),
+            feature_description:
+                "Conserved TM3–TM10 helical dipole & Ser398/Leu397/Met451 salicylate pocket (7S9A 3.80 A)"
+                    .to_string(),
+            status_window_suffix: "Prestin TM3–TM10 Anion Window".to_string(),
         };
     }
     if has_tok("SLC26A5") || has_tok("PRESTIN") || has_tok("7LGU") {

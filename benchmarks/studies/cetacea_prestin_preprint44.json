@@ -1,0 +1,2167 @@
+{
+  "study_slug": "cetacea-prestin-hypoxia-evolution",
+  "fig_prefix": "cetacea-prestin",
+  "run_id": "runie-native-cetacea-prestin-44",
+  "preprint_slug": "cetacea-prestin-hypoxia-preprint",
+  "discovery_slug": "cetacea-prestin-hypoxia-evolution",
+  "validation_set_id": "VAL-SET-083-CETACEA-PRESTIN-HYPOXIA",
+  "preprint_label": "PREPRINT-44",
+  "preprint_version": "1.0.0",
+  "concept_doi": "10.5281/zenodo.25544104",
+  "remediation_note": "",
+  "telemetry_filename": "cetacea-prestin-telemetry.json",
+  "companion_label": "Lab Discovery #159",
+  "title": "Evolution of Cetacean Prestin (SLC26A5) Echolocation Remodeling (PDB 7S9A), Deep-Diving Myoglobin Charge Convergence, and Unannotated Beaked-Whale Genomics",
+  "subtitle_prefix": "12-Locus Conserved & Acoustic/Hypoxia Nuclear Exons + 11 COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "category": "Comparative Marine-Mammal Genomics, Echolocation Biophysics & Deep-Diving Phylogenomics",
+  "read_time": "28 min read",
+  "complexity": "High (Graduate Marine-Mammal Phylogenomics, Structural Biophysics & Hypoxia Evolution)",
+  "taxonomic_scope": "Artiodactyla & Pinnipedia Outgroups [A] + Balaenidae [B] + Balaenopteroidea [C] + Physeteroidea [D] + Ziphiidae [E] + Monodontidae & Phocoenidae [F] + Delphinidae [G]",
+  "genetic_code_table": 2,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": true,
+  "enable_genome_cds_extraction": true,
+  "reference_protein_species": "Tursiops truncatus",
+  "keep_raw_genomes": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/cetacea_prestin_preprint44_design.json",
+  "cache_subdir": "cetacea_prestin_val_083",
+  "seqnet_sqlite_name": "seqnet_cetacea_prestin_083.sqlite",
+  "nexus_filename": "cetacea_prestin_64taxa.nex",
+  "supermatrix_fasta_name": "cetacea_prestin_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "cet44_mito_A",
+      "query": "(\"Hippopotamus amphibius\"[Organism] OR \"Bos taurus\"[Organism] OR \"Sus scrofa\"[Organism] OR \"Camelus dromedarius\"[Organism] OR \"Cervus elaphus\"[Organism] OR \"Giraffa camelopardalis\"[Organism] OR \"Zalophus californianus\"[Organism] OR \"Phoca vitulina\"[Organism] OR \"Mirounga angustirostris\"[Organism] OR \"Leptonychotes weddellii\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 30,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "cet44_mito_B",
+      "query": "(\"Balaena mysticetus\"[Organism] OR \"Eubalaena glacialis\"[Organism] OR \"Eubalaena japonica\"[Organism] OR \"Eubalaena australis\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 12,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "cet44_mito_C",
+      "query": "(\"Balaenoptera musculus\"[Organism] OR \"Balaenoptera physalus\"[Organism] OR \"Balaenoptera acutorostrata\"[Organism] OR \"Balaenoptera bonaerensis\"[Organism] OR \"Balaenoptera borealis\"[Organism] OR \"Balaenoptera edeni\"[Organism] OR \"Balaenoptera omurai\"[Organism] OR \"Megaptera novaeangliae\"[Organism] OR \"Eschrichtius robustus\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 27,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "cet44_mito_D",
+      "query": "(\"Physeter macrocephalus\"[Organism] OR \"Kogia breviceps\"[Organism] OR \"Kogia sima\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 12,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "cet44_mito_E_v2",
+      "query": "(\"Ziphius cavirostris\"[Organism] OR \"Mesoplodon bidens\"[Organism] OR \"Mesoplodon densirostris\"[Organism] OR \"Mesoplodon stejnegeri\"[Organism] OR \"Mesoplodon europaeus\"[Organism] OR \"Mesoplodon mirus\"[Organism] OR \"Mesoplodon grayi\"[Organism] OR \"Mesoplodon ginkgodens\"[Organism] OR \"Berardius bairdii\"[Organism] OR \"Indopacetus pacificus\"[Organism] OR \"Hyperoodon ampullatus\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 33,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "cet44_mito_F",
+      "query": "(\"Delphinapterus leucas\"[Organism] OR \"Monodon monoceros\"[Organism] OR \"Phocoena phocoena\"[Organism] OR \"Phocoena sinus\"[Organism] OR \"Phocoena spinipinnis\"[Organism] OR \"Phocoena dioptrica\"[Organism] OR \"Phocoenoides dalli\"[Organism] OR \"Neophocaena asiaeorientalis\"[Organism] OR \"Neophocaena phocaenoides\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 27,
+      "min_bp": 15000,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "cet44_mito_G",
+      "query": "(\"Tursiops truncatus\"[Organism] OR \"Tursiops aduncus\"[Organism] OR \"Orcinus orca\"[Organism] OR \"Globicephala melas\"[Organism] OR \"Globicephala macrorhynchus\"[Organism] OR \"Lagenorhynchus obliquidens\"[Organism] OR \"Lagenorhynchus albirostris\"[Organism] OR \"Grampus griseus\"[Organism] OR \"Pseudorca crassidens\"[Organism] OR \"Delphinus delphis\"[Organism] OR \"Stenella coeruleoalba\"[Organism] OR \"Stenella attenuata\"[Organism] OR \"Stenella longirostris\"[Organism] OR \"Sousa chinensis\"[Organism] OR \"Steno bredanensis\"[Organism] OR \"Feresa attenuata\"[Organism] OR \"Peponocephala electra\"[Organism] OR \"Lissodelphis borealis\"[Organism]) AND mitochondrion[Filter] AND 15000:18500[SLEN]",
+      "target_n": 54,
+      "min_bp": 15000,
+      "max_bp": 18500
+    }
+  ],
+  "fallback_mito_accessions": [],
+  "s4_banner_title": "23-Locus Partitioned Supermatrix Completeness Gate (Cetacea & Marine Mammals, 64 Taxa)",
+  "anchor_species": "Tursiops truncatus",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": true,
+  "coverage_gate_floor_ratio": 0.8,
+  "coverage_gate_min_otus_per_sector": 2,
+  "locus_defs": [
+    {
+      "canonical": "SLC26A5",
+      "display_name": "SLC26A5/Prestin",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 700,
+      "max_bp": 3500,
+      "min_taxa": 16,
+      "min_aa": 200,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "MB",
+      "display_name": "MB/Myoglobin",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 350,
+      "max_bp": 1600,
+      "min_taxa": 16,
+      "min_aa": 110,
+      "min_aa_identity": 0.32,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "EPAS1",
+      "display_name": "EPAS1/HIF-2a",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 900,
+      "max_bp": 4500,
+      "min_taxa": 14,
+      "min_aa": 250,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "TMC1",
+      "display_name": "TMC1",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 800,
+      "max_bp": 4000,
+      "min_taxa": 14,
+      "min_aa": 220,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "RAG2",
+      "display_name": "RAG2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 3000,
+      "min_taxa": 16,
+      "min_aa": 180,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "FOXP2",
+      "display_name": "FOXP2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 800,
+      "max_bp": 3600,
+      "min_taxa": 14,
+      "min_aa": 220,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "TP53",
+      "display_name": "TP53",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 2600,
+      "min_taxa": 14,
+      "min_aa": 180,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "P2RX4",
+      "display_name": "P2RX4",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 2500,
+      "min_taxa": 14,
+      "min_aa": 180,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "BMP2",
+      "display_name": "BMP2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 550,
+      "max_bp": 2600,
+      "min_taxa": 14,
+      "min_aa": 160,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "univ_mcm7",
+      "display_name": "MCM7",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 700,
+      "max_bp": 3400,
+      "min_taxa": 14,
+      "min_aa": 200,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "univ_rpl3",
+      "display_name": "RPL3",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 2400,
+      "min_taxa": 14,
+      "min_aa": 180,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "univ_rad51",
+      "display_name": "RAD51",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 450,
+      "max_bp": 2400,
+      "min_taxa": 14,
+      "min_aa": 130,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "COI",
+      "display_name": "COX1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 500,
+      "max_bp": 2000,
+      "min_taxa": 32,
+      "min_aa": 150,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "COII",
+      "display_name": "COX2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 400,
+      "max_bp": 1200,
+      "min_taxa": 28,
+      "min_aa": 120,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "COIII",
+      "display_name": "COX3",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 400,
+      "max_bp": 1200,
+      "min_taxa": 28,
+      "min_aa": 120,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "CYTB",
+      "display_name": "CYTB",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 600,
+      "max_bp": 1500,
+      "min_taxa": 32,
+      "min_aa": 180,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48
+    },
+    {
+      "canonical": "ND1",
+      "display_name": "ND1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 500,
+      "max_bp": 1400,
+      "min_taxa": 28,
+      "min_aa": 150,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "ND2",
+      "display_name": "ND2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 500,
+      "max_bp": 1500,
+      "min_taxa": 28,
+      "min_aa": 150,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "ND4",
+      "display_name": "ND4",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 700,
+      "max_bp": 1800,
+      "min_taxa": 28,
+      "min_aa": 200,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "ND5",
+      "display_name": "ND5",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 900,
+      "max_bp": 2200,
+      "min_taxa": 28,
+      "min_aa": 250,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44
+    },
+    {
+      "canonical": "ATP6",
+      "display_name": "ATP6",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1000,
+      "min_taxa": 28,
+      "min_aa": 110,
+      "min_aa_identity": 0.24,
+      "min_dayhoff6_sim": 0.42
+    },
+    {
+      "canonical": "rrnS_12S",
+      "display_name": "12S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 550,
+      "max_bp": 1400,
+      "min_taxa": 28,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0
+    },
+    {
+      "canonical": "rrnL_16S",
+      "display_name": "16S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 900,
+      "max_bp": 2200,
+      "min_taxa": 28,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0
+    }
+  ],
+  "species_slots": [
+    {
+      "tip_code": "A:T001",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Hippopotamidae",
+      "species": "Hippopotamus amphibius",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T002",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Bovidae",
+      "species": "Bos taurus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T003",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Suidae",
+      "species": "Sus scrofa",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T004",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Camelidae",
+      "species": "Camelus dromedarius",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T005",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Cervidae",
+      "species": "Cervus elaphus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T006",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Giraffidae",
+      "species": "Giraffa camelopardalis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T007",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Otariidae",
+      "species": "Zalophus californianus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T008",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Phocidae",
+      "species": "Phoca vitulina",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T009",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Phocidae",
+      "species": "Mirounga angustirostris",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T010",
+      "sector_code": "[A] Outgroups (Artiodactyla/Pinnipedia)",
+      "family": "Phocidae",
+      "species": "Leptonychotes weddellii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T011",
+      "sector_code": "[B] Balaenidae",
+      "family": "Balaenidae",
+      "species": "Balaena mysticetus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T012",
+      "sector_code": "[B] Balaenidae",
+      "family": "Balaenidae",
+      "species": "Eubalaena glacialis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T013",
+      "sector_code": "[B] Balaenidae",
+      "family": "Balaenidae",
+      "species": "Eubalaena japonica",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T014",
+      "sector_code": "[B] Balaenidae",
+      "family": "Balaenidae",
+      "species": "Eubalaena australis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T015",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Balaenopteridae",
+      "species": "Balaenoptera musculus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T016",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Balaenopteridae",
+      "species": "Balaenoptera physalus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T017",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Balaenopteridae",
+      "species": "Balaenoptera acutorostrata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T018",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Balaenopteridae",
+      "species": "Balaenoptera bonaerensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T019",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Balaenopteridae",
+      "species": "Balaenoptera borealis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T020",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Balaenopteridae",
+      "species": "Balaenoptera edeni",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T021",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Balaenopteridae",
+      "species": "Balaenoptera omurai",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T022",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Balaenopteridae",
+      "species": "Megaptera novaeangliae",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T023",
+      "sector_code": "[C] Balaenopteroidea",
+      "family": "Eschrichtiidae",
+      "species": "Eschrichtius robustus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T024",
+      "sector_code": "[D] Physeteroidea",
+      "family": "Physeteridae",
+      "species": "Physeter macrocephalus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T025",
+      "sector_code": "[D] Physeteroidea",
+      "family": "Kogiidae",
+      "species": "Kogia breviceps",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T026",
+      "sector_code": "[D] Physeteroidea",
+      "family": "Kogiidae",
+      "species": "Kogia sima",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T027",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Ziphius cavirostris",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T028",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Mesoplodon bidens",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T029",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Mesoplodon densirostris",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T030",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Mesoplodon stejnegeri",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T031",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Mesoplodon europaeus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T032",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Mesoplodon mirus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T033",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Mesoplodon grayi",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T034",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Mesoplodon ginkgodens",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T035",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Berardius bairdii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T036",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Indopacetus pacificus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T037",
+      "sector_code": "[E] Ziphiidae",
+      "family": "Ziphiidae",
+      "species": "Hyperoodon ampullatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T038",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Monodontidae",
+      "species": "Delphinapterus leucas",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T039",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Monodontidae",
+      "species": "Monodon monoceros",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T040",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Phocoenidae",
+      "species": "Phocoena phocoena",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T041",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Phocoenidae",
+      "species": "Phocoena sinus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T042",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Phocoenidae",
+      "species": "Phocoena spinipinnis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T043",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Phocoenidae",
+      "species": "Phocoena dioptrica",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T044",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Phocoenidae",
+      "species": "Phocoenoides dalli",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T045",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Phocoenidae",
+      "species": "Neophocaena asiaeorientalis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T046",
+      "sector_code": "[F] Monodontidae & Phocoenidae",
+      "family": "Phocoenidae",
+      "species": "Neophocaena phocaenoides",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T047",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Tursiops truncatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T048",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Tursiops aduncus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T049",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Orcinus orca",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T050",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Globicephala melas",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T051",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Globicephala macrorhynchus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T052",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Lagenorhynchus obliquidens",
+      "synonyms": [
+        "Sagmatias obliquidens"
+      ]
+    },
+    {
+      "tip_code": "G:T053",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Lagenorhynchus albirostris",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T054",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Grampus griseus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T055",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Pseudorca crassidens",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T056",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Delphinus delphis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T057",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Stenella coeruleoalba",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T058",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Stenella attenuata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T059",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Stenella longirostris",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T060",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Sousa chinensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T061",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Steno bredanensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T062",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Feresa attenuata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T063",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Peponocephala electra",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T064",
+      "sector_code": "[G] Delphinidae",
+      "family": "Delphinidae",
+      "species": "Lissodelphis borealis",
+      "synonyms": []
+    }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Cetacean Prestin Motor Protein (SLC26A5 / PDB 7S9A)",
+      "physiological_role": "Outer hair cell piezoelectric anion-sensitive motor protein driving ultrasonic echolocation amplification in Odontoceti vs. infrasonic reversal in Mysticeti (PDB 7S9A Chain A)",
+      "gene_symbol": "SLC26A5",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Cetacea[Organism] OR Hippopotamus amphibius[Organism] OR Bos taurus[Organism] OR Phoca vitulina[Organism]) AND (SLC26A5[Gene] OR prestin[Title]) AND refseq[Filter] AND 1800:5500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]",
+        "(Cetacea[Organism] OR Artiodactyla[Organism] OR Pinnipedia[Organism]) AND (SLC26A5[Gene] OR prestin[Title]) AND 1800:4500[SLEN] NOT pseudogene[Title] NOT partial[Title]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "cet44_fam01_slc26a5_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1200,
+        "max_bp": 6500,
+        "max_domain_bp": 2400,
+        "min_aa_len": 450,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Tursiops truncatus",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.25,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.6
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Deep-Diving Marine Mammal Myoglobin (MB)",
+      "physiological_role": "Intracellular skeletal and cardiac muscle oxygen-storage hemoprotein exhibiting elevated net positive surface charge in deep-diving cetaceans and pinnipeds",
+      "gene_symbol": "MB",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Cetacea[Organism] OR Phoca vitulina[Organism] OR Mirounga angustirostris[Organism] OR Bos taurus[Organism] OR Hippopotamus amphibius[Organism]) AND (MB[Gene] OR myoglobin[Title]) AND refseq[Filter] AND 400:2500[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT like[Title]",
+        "(Cetacea[Organism] OR Pinnipedia[Organism] OR Artiodactyla[Organism]) AND (MB[Gene] OR myoglobin[Title]) AND 400:1800[SLEN] NOT pseudogene[Title] NOT partial[Title] NOT like[Title]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "cet44_fam02_mb_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 360,
+        "max_bp": 3000,
+        "max_domain_bp": 600,
+        "min_aa_len": 120,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Physeter macrocephalus",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.25,
+        "min_row_coverage": 0.6,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.6
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Hypoxia-Inducible Factor 2-Alpha (EPAS1)",
+      "physiological_role": "Master hypoxia-responsive transcription factor governing erythropoiesis, vascular remodeling, and diving bradycardia tolerance",
+      "gene_symbol": "EPAS1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Cetacea[Organism] OR Bos taurus[Organism] OR Hippopotamus amphibius[Organism] OR Phoca vitulina[Organism]) AND EPAS1[Gene] AND refseq[Filter] AND 2000:6500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]",
+        "(Cetacea[Organism] OR Pinnipedia[Organism] OR Artiodactyla[Organism]) AND EPAS1[Gene] AND 1800:5500[SLEN] NOT pseudogene[Title] NOT partial[Title]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "cet44_fam03_epas1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1200,
+        "max_bp": 7500,
+        "max_domain_bp": 2700,
+        "min_aa_len": 450,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Tursiops truncatus",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.25,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.6
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Auditory Mechanotransduction Channel (TMC1)",
+      "physiological_role": "Cochlear hair-cell stereocilia mechanosensory ion channel co-evolving with Prestin (SLC26A5) across high-frequency echolocating cetaceans",
+      "gene_symbol": "TMC1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Cetacea[Organism] OR Bos taurus[Organism] OR Hippopotamus amphibius[Organism] OR Phoca vitulina[Organism]) AND TMC1[Gene] AND refseq[Filter] AND 1800:6500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]",
+        "(Cetacea[Organism] OR Pinnipedia[Organism] OR Artiodactyla[Organism]) AND TMC1[Gene] AND 1500:5000[SLEN] NOT pseudogene[Title] NOT partial[Title]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "cet44_fam04_tmc1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1200,
+        "max_bp": 7500,
+        "max_domain_bp": 2400,
+        "min_aa_len": 420,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Tursiops truncatus",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.25,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.6
+      },
+      "msa_min_occ": 0.65
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "7S9A",
+    "chain_id": "A",
+    "het_resname": "SAL",
+    "het_resseq": 801,
+    "metal_resname": null,
+    "anchor_resname": "SER",
+    "anchor_atom_name": "OG",
+    "cys_site": 398,
+    "pdb_filename": "cetacea_prestin_7s9a.pdb",
+    "gene_symbol": "SLC26A5",
+    "template_label": "7S9A Chain A (3.80 A Dolphin Prestin Bound to Salicylate SAL A:801)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Ser{cys} / 7S9A Ser398 (Oγ to Salicylate SAL A:801 O2' = {fe_sg} A)",
+      "Leu397 & Met451 Hydrophobic Pocket Wall (3.61-3.63 A to SAL C3)",
+      "Phe101 & Ala138 Anion-Binding Cavity Rim (3.61-3.66 A to SAL C6/O1')",
+      "Ala217 / Ala218 / Val221 TM3-TM10 Dipole Collar (3.76-3.82 A to SAL C5/C6)",
+      "Gln97 / Arg399 Gate Counterions & Extrinsic Chloride Voltage Sensor"
+    ],
+    "srs1_range": [
+      75,
+      160
+    ],
+    "fg_lid_range": [
+      200,
+      260
+    ],
+    "i_helix_range": [
+      340,
+      415
+    ],
+    "cys_loop_range": [
+      416,
+      480
+    ],
+    "l_helix_range": [
+      481,
+      723
+    ]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Odontoceti mtDNA Control-Region Skylines (R1-R6)",
+      "region_label": "Bottlenose Dolphin CR (Tursiops truncatus)",
+      "clade_lineage": "Delphinidae Tursiops truncatus",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P44-R1",
+      "locality": "North Atlantic, Mediterranean & Indo-Pacific Coastal Shelves",
+      "cache_key": "cet44_pop_r1_dloop",
+      "query": "\"Tursiops truncatus\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 300:1100[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 300,
+      "max_bp": 1100
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Odontoceti mtDNA Control-Region Skylines (R1-R6)",
+      "region_label": "Short-Beaked Common Dolphin CR (Delphinus delphis)",
+      "clade_lineage": "Delphinidae Delphinus delphis",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P44-R2",
+      "locality": "Temperate & Tropical Pelagic Atlantic-Pacific Basins",
+      "cache_key": "cet44_pop_r2_dloop_v2",
+      "query": "\"Delphinus delphis\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Odontoceti mtDNA Control-Region Skylines (R1-R6)",
+      "region_label": "Killer Whale CR (Orcinus orca)",
+      "clade_lineage": "Delphinidae Orcinus orca",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P44-R3",
+      "locality": "North Pacific, North Atlantic & Southern Ocean Ecotypes",
+      "cache_key": "cet44_pop_r3_dloop_v2",
+      "query": "\"Orcinus orca\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Odontoceti mtDNA Control-Region Skylines (R1-R6)",
+      "region_label": "Harbor Porpoise CR (Phocoena phocoena)",
+      "clade_lineage": "Phocoenidae Phocoena phocoena",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.016,
+      "source_id": "P44-R4",
+      "locality": "North Atlantic, Baltic, Black Sea & North Pacific Coasts",
+      "cache_key": "cet44_pop_r4_dloop_v2",
+      "query": "\"Phocoena phocoena\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Odontoceti mtDNA Control-Region Skylines (R1-R6)",
+      "region_label": "Beluga Whale CR (Delphinapterus leucas)",
+      "clade_lineage": "Monodontidae Delphinapterus leucas",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P44-R5",
+      "locality": "Arctic & Sub-Arctic Beaufort, Hudson Bay & St. Lawrence",
+      "cache_key": "cet44_pop_r5_dloop",
+      "query": "\"Delphinapterus leucas\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 300:1100[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 300,
+      "max_bp": 1100
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Odontoceti mtDNA Control-Region Skylines (R1-R6)",
+      "region_label": "Sperm Whale CR (Physeter macrocephalus)",
+      "clade_lineage": "Physeteridae Physeter macrocephalus",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P44-R6",
+      "locality": "Global Deep-Ocean Bathypelagic Basins",
+      "cache_key": "cet44_pop_r6_dloop_v2",
+      "query": "\"Physeter macrocephalus\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Mysticeti CR & Pinniped 18S rDNA Skylines (L1-L6)",
+      "region_label": "Humpback Whale CR (Megaptera novaeangliae)",
+      "clade_lineage": "Balaenopteridae Megaptera novaeangliae",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P44-L1",
+      "locality": "Global Ocean Breeding & Polar Feeding Corridors",
+      "cache_key": "cet44_pop_l1_dloop_v2",
+      "query": "\"Megaptera novaeangliae\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Mysticeti CR & Pinniped 18S rDNA Skylines (L1-L6)",
+      "region_label": "Fin Whale CR (Balaenoptera physalus)",
+      "clade_lineage": "Balaenopteridae Balaenoptera physalus",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P44-L2",
+      "locality": "North Atlantic, Mediterranean & Southern Hemisphere",
+      "cache_key": "cet44_pop_l2_dloop_v2",
+      "query": "\"Balaenoptera physalus\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Mysticeti CR & Pinniped 18S rDNA Skylines (L1-L6)",
+      "region_label": "Gray Whale CR (Eschrichtius robustus)",
+      "clade_lineage": "Eschrichtiidae Eschrichtius robustus",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P44-L3",
+      "locality": "Eastern & Western North Pacific Migration Corridor",
+      "cache_key": "cet44_pop_l3_dloop_v2",
+      "query": "\"Eschrichtius robustus\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Mysticeti CR & Pinniped 18S rDNA Skylines (L1-L6)",
+      "region_label": "Common Minke Whale CR (Balaenoptera acutorostrata)",
+      "clade_lineage": "Balaenopteridae Balaenoptera acutorostrata",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P44-L4",
+      "locality": "North Atlantic & North Pacific Pelagic Shelves",
+      "cache_key": "cet44_pop_l4_dloop_v2",
+      "query": "\"Balaenoptera acutorostrata\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Mysticeti CR & Pinniped 18S rDNA Skylines (L1-L6)",
+      "region_label": "Blue Whale CR (Balaenoptera musculus)",
+      "clade_lineage": "Balaenopteridae Balaenoptera musculus",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.013,
+      "source_id": "P44-L5",
+      "locality": "Antarctic, Eastern Pacific & North Atlantic Basins",
+      "cache_key": "cet44_pop_l5_dloop_v2",
+      "query": "\"Balaenoptera musculus\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 350:650[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 650
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Mysticeti CR & Pinniped 18S rDNA Skylines (L1-L6)",
+      "region_label": "Harbor Seal Nuclear 18S rDNA (Phoca vitulina)",
+      "clade_lineage": "Phocidae Phoca vitulina",
+      "locus_name": "Nuclear 18S rDNA (4Ne Diploid Control)",
+      "locus_tag": "18S",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.002,
+      "source_id": "P44-L6",
+      "locality": "North Atlantic & North Pacific Temperate Coasts",
+      "cache_key": "cet44_pop_l6_18s",
+      "query": "\"Phoca vitulina\"[Organism] AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title] OR \"small subunit ribosomal RNA\"[Title]) AND 450:2200[SLEN] NOT \"complete genome\"[Title] NOT ITS1[Title] NOT 28S[Title]",
+      "fallback_query": "",
+      "min_bp": 450,
+      "max_bp": 2200
+    }
+  ],
+  "skyline_epochs": [
+    {
+      "label": "Epoch 1: Mid-Pleistocene Glacial Cycles",
+      "age_max_ka": 400,
+      "age_min_ka": 180,
+      "period_label": "400-180 ka (MIS 11-6)",
+      "ecological_context": "Pleistocene upwelling shifts restructuring mysticete feeding grounds and odontocete shelf habitats"
+    },
+    {
+      "label": "Epoch 2: Eemian Interglacial Highstand",
+      "age_max_ka": 180,
+      "age_min_ka": 80,
+      "period_label": "180-80 ka (MIS 6-5)",
+      "ecological_context": "High-latitude ice retreat expanding beluga, bowhead, and polar rorqual corridors"
+    },
+    {
+      "label": "Epoch 3: Last Glacial Maximum Isolation",
+      "age_max_ka": 80,
+      "age_min_ka": 22,
+      "period_label": "80-22 ka (MIS 4-2)",
+      "ecological_context": "120 m sea-level drawdown isolating coastal bottlenose dolphins, harbor porpoises, and gray whales"
+    },
+    {
+      "label": "Epoch 4: Post-LGM Deglaciation",
+      "age_max_ka": 22,
+      "age_min_ka": 8,
+      "period_label": "22-8 ka (Deglacial)",
+      "ecological_context": "Opening of continental shelves and Bering Strait enabling inter-basin cetacean expansion"
+    },
+    {
+      "label": "Epoch 5: Mid-Holocene Thermal Optimum",
+      "age_max_ka": 8,
+      "age_min_ka": 2,
+      "period_label": "8-2 ka (Holocene)",
+      "ecological_context": "Modern oceanographic gyres and polar productivity stabilizing cetacean effective sizes"
+    },
+    {
+      "label": "Epoch 6: Recent Historic Horizon",
+      "age_max_ka": 2,
+      "age_min_ka": 0,
+      "period_label": "2 ka-Present",
+      "ecological_context": "Contemporary pre-whaling and modern marine-mammal effective population trajectories"
+    }
+  ],
+  "supp_s2_cohort_code": "L6",
+  "haplotype_panels": [
+    {
+      "panel_id": "Cetacean & Marine-Mammal Prestin (SLC26A5) Acoustic Allele Network",
+      "fasta_filename": "cohort_cet44_slc26a5_network.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "SLC26A5",
+      "label_suffix": "",
+      "min_occ": 0.5,
+      "nucleotide_core_mode": true,
+      "max_records": 85,
+      "max_step_threshold": 8,
+      "queries": [
+        {
+          "cache_key": "cet44_hap_pre_delph",
+          "group_label": "Delphinidae Broadband",
+          "target_n": 22,
+          "min_bp": 500,
+          "max_bp": 4500,
+          "query": "Delphinidae[Organism] AND (SLC26A5[Gene] OR prestin[Title]) AND 500:4500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "cet44_hap_pre_nbhf",
+          "group_label": "NBHF Phocoenidae/Kogia",
+          "target_n": 15,
+          "min_bp": 500,
+          "max_bp": 4500,
+          "query": "(Phocoenidae[Organism] OR Kogiidae[Organism]) AND (SLC26A5[Gene] OR prestin[Title]) AND 500:4500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "cet44_hap_pre_deep",
+          "group_label": "Ziphiidae/Physeteroidea/Monod.",
+          "target_n": 18,
+          "min_bp": 500,
+          "max_bp": 4500,
+          "query": "(Ziphiidae[Organism] OR Physeteridae[Organism] OR Monodontidae[Organism] OR Iniidae[Organism] OR Lipotidae[Organism] OR Pontoporiidae[Organism]) AND (SLC26A5[Gene] OR prestin[Title]) AND 500:4500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "cet44_hap_pre_myst",
+          "group_label": "Mysticeti Infrasonic",
+          "target_n": 15,
+          "min_bp": 500,
+          "max_bp": 4500,
+          "query": "Mysticeti[Organism] AND (SLC26A5[Gene] OR prestin[Title]) AND 500:4500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "cet44_hap_pre_out",
+          "group_label": "Artiodactyla & Pinnipedia",
+          "target_n": 15,
+          "min_bp": 500,
+          "max_bp": 4500,
+          "query": "(Hippopotamidae[Organism] OR Bovidae[Organism] OR Phocidae[Organism] OR Otariidae[Organism]) AND (SLC26A5[Gene] OR prestin[Title]) AND refseq[Filter] AND 500:4500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Deep-Diving Marine-Mammal Myoglobin (MB) Oxygen-Store Network",
+      "fasta_filename": "cohort_cet44_mb_network.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "MB",
+      "label_suffix": "",
+      "min_occ": 0.55,
+      "nucleotide_core_mode": true,
+      "max_records": 85,
+      "max_step_threshold": 8,
+      "queries": [
+        {
+          "cache_key": "cet44_hap_mb_deep",
+          "group_label": "Extreme Divers (Ziphiidae/Physeter)",
+          "target_n": 20,
+          "min_bp": 350,
+          "max_bp": 2200,
+          "query": "(Ziphiidae[Organism] OR Physeteroidea[Organism]) AND (MB[Gene] OR myoglobin[Title]) AND 350:2200[SLEN] NOT pseudogene[Title] NOT like[Title]"
+        },
+        {
+          "cache_key": "cet44_hap_mb_odont",
+          "group_label": "Delphinidae & Phocoenidae",
+          "target_n": 22,
+          "min_bp": 350,
+          "max_bp": 2200,
+          "query": "(Delphinidae[Organism] OR Phocoenidae[Organism] OR Monodontidae[Organism]) AND (MB[Gene] OR myoglobin[Title]) AND 350:2200[SLEN] NOT pseudogene[Title] NOT like[Title]"
+        },
+        {
+          "cache_key": "cet44_hap_mb_myst",
+          "group_label": "Mysticeti (Baleen Whales)",
+          "target_n": 15,
+          "min_bp": 350,
+          "max_bp": 2200,
+          "query": "Mysticeti[Organism] AND (MB[Gene] OR myoglobin[Title]) AND 350:2200[SLEN] NOT pseudogene[Title] NOT like[Title]"
+        },
+        {
+          "cache_key": "cet44_hap_mb_pinn",
+          "group_label": "Pinnipedia Divers",
+          "target_n": 14,
+          "min_bp": 350,
+          "max_bp": 2200,
+          "query": "(Phocidae[Organism] OR Otariidae[Organism]) AND (MB[Gene] OR myoglobin[Title]) AND 350:2200[SLEN] NOT pseudogene[Title] NOT like[Title]"
+        },
+        {
+          "cache_key": "cet44_hap_mb_artio",
+          "group_label": "Terrestrial Artiodactyla",
+          "target_n": 14,
+          "min_bp": 350,
+          "max_bp": 2200,
+          "query": "(Hippopotamidae[Organism] OR Bovidae[Organism] OR Suidae[Organism] OR Cervidae[Organism]) AND (MB[Gene] OR myoglobin[Title]) AND refseq[Filter] AND 350:2200[SLEN] NOT pseudogene[Title] NOT like[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Laurasiatheria Root (Outgroups [A] + Cetacea [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous crown Laurasiatheria (66.0-90.0 Ma; Meredith et al. 2011; Benton et al. 2015)",
+      "target_age_ma": 78,
+      "ci_min_ma": 66,
+      "ci_max_ma": 90,
+      "trophic_guild": "Terrestrial/amphibious outgroups vs. obligate aquatic cetaceans",
+      "key_enzymes_or_loci": "23-locus nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Baseline mammalian SLC26A5 and myoglobin prior to marine transition",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001",
+        "A_T002",
+        "A_T003",
+        "A_T004",
+        "A_T005",
+        "A_T006",
+        "A_T007",
+        "A_T008",
+        "A_T009",
+        "A_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "D_T024",
+        "D_T025",
+        "D_T026",
+        "E_T027",
+        "E_T028",
+        "E_T029",
+        "E_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "G_T047",
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Crown Cetacea (Mysticeti [B]-[C] + Odontoceti [D]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Eocene Mystacodon selenensis (~36.4 Ma; Lambert et al. 2017; McGowen et al. 2020: 36.7 Ma)",
+      "target_age_ma": 36.7,
+      "ci_min_ma": 33.9,
+      "ci_max_ma": 40.5,
+      "trophic_guild": "Filter-feeding baleen whales vs. echolocating toothed whales",
+      "key_enzymes_or_loci": "SLC26A5 / MB / EPAS1 / TMC1",
+      "ecosystem_role": "Divergence of ultrasonic odontocete sonar and infrasonic mysticete hearing",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "D_T024",
+        "D_T025",
+        "D_T026",
+        "E_T027",
+        "E_T028",
+        "E_T029",
+        "E_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "G_T047",
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Crown Mysticeti (Balaenidae [B] + Balaenopteroidea [C])",
+      "sector_code": "[B]-[C]",
+      "fossil_or_biogeo_anchor": "Late Oligocene crown mysticetes (23.0-32.0 Ma; McGowen et al. 2020: 25.9-29.5 Ma)",
+      "target_age_ma": 27.5,
+      "ci_min_ma": 23,
+      "ci_max_ma": 32,
+      "trophic_guild": "Skim-feeding bowhead/right whales vs. lunge-feeding rorquals",
+      "key_enzymes_or_loci": "SLC26A5 infrasonic tuning",
+      "ecosystem_role": "Ocean-basin bulk filter feeding and long-distance low-frequency song",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Crown Balaenopteroidea (Rorquals & Gray Whale [C])",
+      "sector_code": "[C]",
+      "fossil_or_biogeo_anchor": "Miocene crown Balaenopteroidea (11.5-19.5 Ma; McGowen et al. 2020: 13.8-15.5 Ma)",
+      "target_age_ma": 14.8,
+      "ci_min_ma": 11.5,
+      "ci_max_ma": 19.5,
+      "trophic_guild": "Pelagic lunge-feeders and benthic suction-feeding gray whale",
+      "key_enzymes_or_loci": "MB / EPAS1 / 11-mito core",
+      "ecosystem_role": "Neogene Southern Ocean and upwelling-driven gigantism radiation",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T015",
+        "C_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Crown Odontoceti (Physeteroidea [D] + Ziphiidae [E] + Delphinoidea [F]-[G])",
+      "sector_code": "[D]-[G]",
+      "fossil_or_biogeo_anchor": "Early Oligocene Simocetus rayi (~32 Ma; McGowen et al. 2020: 32.7 Ma)",
+      "target_age_ma": 32.5,
+      "ci_min_ma": 28,
+      "ci_max_ma": 35.5,
+      "trophic_guild": "Bathypelagic suction hunters and epipelagic pursuit predators",
+      "key_enzymes_or_loci": "SLC26A5 ultrasonic + TMC1",
+      "ecosystem_role": "Origin of high-frequency biosonar and extreme diving breath-hold capacity",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "D_T024",
+        "D_T025",
+        "D_T026",
+        "E_T027",
+        "E_T028",
+        "E_T029",
+        "E_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "G_T047",
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Crown Ziphiidae (Beaked Whales [E])",
+      "sector_code": "[E]",
+      "fossil_or_biogeo_anchor": "Miocene Messapicetus / stem ziphiids (14.0-25.5 Ma; McGowen et al. 2020: 19.7-21.5 Ma)",
+      "target_age_ma": 20.5,
+      "ci_min_ma": 14,
+      "ci_max_ma": 25.5,
+      "trophic_guild": "Extreme deep-diving teuthophages (>1,500-2,900 m)",
+      "key_enzymes_or_loci": "MB charge + EPAS1 hypoxia",
+      "ecosystem_role": "Deep-scattering-layer foraging with record mammalian dive durations",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T027",
+        "E_T028",
+        "E_T029",
+        "E_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Crown Delphinoidea (Monodontidae/Phocoenidae [F] + Delphinidae [G])",
+      "sector_code": "[F]-[G]",
+      "fossil_or_biogeo_anchor": "Early Miocene Kentriodon pernix (~19 Ma; McGowen et al. 2020: 19.2-20.5 Ma)",
+      "target_age_ma": 19.8,
+      "ci_min_ma": 16,
+      "ci_max_ma": 23.5,
+      "trophic_guild": "NBHF coastal porpoises/polar monodontids vs. broadband dolphins",
+      "key_enzymes_or_loci": "SLC26A5 / TMC1 / FOXP2",
+      "ecosystem_role": "Split between narrow-band high-frequency (NBHF) and broadband biosonar",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "F_T038",
+        "F_T039",
+        "F_T040",
+        "F_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "G_T047",
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Delphinidae (Oceanic Dolphins [G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Late Miocene Eodelphinus kabatensis (~10.5 Ma; McGowen et al. 2020: 10.2-11.5 Ma)",
+      "target_age_ma": 11,
+      "ci_min_ma": 7.5,
+      "ci_max_ma": 14,
+      "trophic_guild": "Social broadband echolocating pelagic and coastal dolphins",
+      "key_enzymes_or_loci": "PDB 7S9A Tursiops Prestin",
+      "ecosystem_role": "Rapid late-Miocene-Pliocene acoustic and trophic radiation",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T047",
+        "G_T048",
+        "G_T049",
+        "G_T050",
+        "G_T051",
+        "G_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "G_T047",
+      "p2_tip": "G_T056",
+      "p3_tip": "F_T040",
+      "outgroup_tip": "B_T011",
+      "interpretation": "Delphinoidea biosonar sorting: Tursiops truncatus + Delphinus delphis vs. Phocoena phocoena relative to Balaena mysticetus"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "D_T024",
+      "p2_tip": "D_T025",
+      "p3_tip": "E_T027",
+      "outgroup_tip": "B_T011",
+      "interpretation": "Deep-diving convergence/ILS: Physeter macrocephalus + Kogia breviceps vs. Ziphius cavirostris relative to Balaena mysticetus"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "F_T038",
+      "p2_tip": "F_T039",
+      "p3_tip": "F_T040",
+      "outgroup_tip": "G_T047",
+      "interpretation": "Monodontidae/Phocoenidae sorting: Delphinapterus leucas + Monodon monoceros vs. Phocoena phocoena relative to Tursiops truncatus"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "C_T015",
+      "p2_tip": "C_T022",
+      "p3_tip": "B_T011",
+      "outgroup_tip": "A_T001",
+      "interpretation": "Mysticeti basal sorting: Balaenoptera musculus + Megaptera novaeangliae vs. Balaena mysticetus relative to Hippopotamus amphibius"
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Cetacea",
+    "Prestin SLC26A5",
+    "PDB 7S9A",
+    "Myoglobin Charge",
+    "EPAS1 Hypoxia",
+    "Ziphiidae Beaked Whales",
+    "Echolocation Evolution"
+  ],
+  "genetic_loci_summary": [
+    "SLC26A5",
+    "MB",
+    "EPAS1",
+    "TMC1",
+    "RAG2",
+    "FOXP2",
+    "TP53",
+    "P2RX4",
+    "BMP2",
+    "MCM7",
+    "RPL3",
+    "RAD51",
+    "COX1",
+    "COX2",
+    "COX3",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "12S mt-rRNA",
+    "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Bavi, N., Clark, M. D., Contreras, G. F., Shen, R., Reddy, B. G., Milewski, W., & Perozo, E. (2021). The conformational cycle of prestin underlies outer-hair cell electromotility (Cryo-EM Dolphin Prestin PDB 7S9A). Nature, 600, 553-558. DOI: 10.1038/s41586-021-04152-4",
+      "url": "https://doi.org/10.1038/s41586-021-04152-4"
+    },
+    {
+      "text": "Ge, J., Elferich, J., Dehghani-Ghahnaviyeh, S., et al. (2021). Molecular mechanism of prestin electromotive signal amplification (PDB 7LGU). Cell, 184(18), 4669-4679. DOI: 10.1016/j.cell.2021.07.034",
+      "url": "https://doi.org/10.1016/j.cell.2021.07.034"
+    },
+    {
+      "text": "Mirceta, S., Signore, A. V., Burns, J. M., Cossins, A. R., Campbell, K. L., & Berenbrink, M. (2013). Evolution of mammalian diving capacity traced by myoglobin net surface charge. Science, 340(6138), 1234192. DOI: 10.1126/science.1234192",
+      "url": "https://doi.org/10.1126/science.1234192"
+    },
+    {
+      "text": "McGowen, M. R., Tsagkogeorga, G., Alvarez-Carretero, S., et al. (2020). Phylogenomic resolution of the cetacean tree of life using target sequence capture. Systematic Biology, 69(3), 479-501. DOI: 10.1093/sysbio/syz068",
+      "url": "https://doi.org/10.1093/sysbio/syz068"
+    },
+    {
+      "text": "Liu, Y., Cotton, J. A., Shen, B., Han, X., Rossiter, S. J., & Zhang, S. (2010). Convergent sequence evolution between echolocating bats and dolphins. Current Biology, 20(2), R53-R54. DOI: 10.1016/j.cub.2009.11.058",
+      "url": "https://doi.org/10.1016/j.cub.2009.11.058"
+    },
+    {
+      "text": "Parker, J., Tsagkogeorga, G., Cotton, J. A., et al. (2013). Genome-wide signatures of convergent evolution in echolocating mammals. Nature, 502, 228-231. DOI: 10.1038/nature12511",
+      "url": "https://doi.org/10.1038/nature12511"
+    },
+    {
+      "text": "Foote, A. D., Liu, Y., Thomas, G. W. C., et al. (2015). Convergent evolution of the genomes of marine mammals. Nature Genetics, 47, 272-275. DOI: 10.1038/ng.3198",
+      "url": "https://doi.org/10.1038/ng.3198"
+    },
+    {
+      "text": "Lambert, O., Martinez-Caceres, M., Bianucci, G., Di Celma, C., Salas-Gismondi, R., Steurbaut, E., Urbina, M., & de Muizon, C. (2017). Earliest mysticete from the late Eocene of Peru sheds new light on the origin of baleen whales. Current Biology, 27(10), 1535-1541. DOI: 10.1016/j.cub.2017.04.026",
+      "url": "https://doi.org/10.1016/j.cub.2017.04.026"
+    },
+    {
+      "text": "Meredith, R. W., Janecka, J. E., Gatesy, J., et al. (2011). Impacts of the Cretaceous Terrestrial Revolution and KPg extinction on mammal diversification. Science, 334(6055), 521-524. DOI: 10.1126/science.1211028",
+      "url": "https://doi.org/10.1126/science.1211028"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian coalescent inference of past population dynamics from molecular sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic analysis by maximum likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [
+      48,
+      8,
+      15,
+      18,
+      20,
+      14,
+      11
+    ],
+    "backbone_node_ages": [
+      78,
+      36.7,
+      27.5,
+      32.5,
+      25,
+      19.8
+    ],
+    "fig1_max_ma": 95,
+    "fig1_eras": [
+      [
+        "Cretaceous",
+        95,
+        66,
+        "#f1f5f9"
+      ],
+      [
+        "Paleogene",
+        66,
+        23.03,
+        "#f8fafc"
+      ],
+      [
+        "Neogene",
+        23.03,
+        2.58,
+        "#f1f5f9"
+      ],
+      [
+        "Quaternary",
+        2.58,
+        0,
+        "#f8fafc"
+      ]
+    ],
+    "fig1_ticks": [
+      90,
+      80,
+      66,
+      56,
+      48,
+      36,
+      23,
+      15,
+      8,
+      0
+    ],
+    "fig1_node_y_slots": [
+      5,
+      12,
+      18,
+      26,
+      34,
+      42,
+      50,
+      58
+    ],
+    "fig1_clade_cards": [
+      [
+        "[A]",
+        0,
+        9,
+        "Artiodactyla & Pinnipedia Outgroups (n=10)",
+        "Hippopotamus amphibius, Bos taurus, Sus scrofa, Camelus dromedarius",
+        "Terrestrial/Pinniped Non-Echolocation Control"
+      ],
+      [
+        "[B]",
+        10,
+        13,
+        "Balaenidae (Right & Bowhead Whales) (n=4)",
+        "Balaena mysticetus, Eubalaena glacialis, Eubalaena japonica, Eubalaena australis",
+        "Infrasonic Baleen Whales (Prestin Reversal)"
+      ],
+      [
+        "[C]",
+        14,
+        22,
+        "Balaenopteroidea (Rorquals & Gray) (n=9)",
+        "Balaenoptera musculus, Balaenoptera physalus, Balaenoptera acutorostrata, Balaenoptera bonaerensis",
+        "Lunge-Feeding Mysticeti (Low-Freq Acoustic)"
+      ],
+      [
+        "[D]",
+        23,
+        25,
+        "Physeteroidea (Sperm Whales) (n=3)",
+        "Physeter macrocephalus, Kogia breviceps, Kogia sima",
+        "Extreme Deep Divers & NBHF Kogia Clicks"
+      ],
+      [
+        "[E]",
+        26,
+        36,
+        "Ziphiidae (Beaked Whales) (n=11)",
+        "Ziphius cavirostris, Mesoplodon bidens, Mesoplodon densirostris, Mesoplodon stejnegeri",
+        "Record-Depth Hypoxia Divers & FM Echolocation"
+      ],
+      [
+        "[F]",
+        37,
+        45,
+        "Monodontidae & Phocoenidae (n=9)",
+        "Delphinapterus leucas, Monodon monoceros, Phocoena phocoena, Phocoena sinus",
+        "NBHF Porpoise Sonar & Arctic Beluga/Narwhal"
+      ],
+      [
+        "[G]",
+        46,
+        63,
+        "Delphinidae (Oceanic Dolphins) (n=18)",
+        "Tursiops truncatus, Tursiops aduncus, Orcinus orca, Globicephala melas",
+        "Broadband Ultrasonic Echolocation (PDB 7S9A)"
+      ]
+    ],
+    "fig1_web_svg": "cetacea-prestin-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Cetacea and Marine-Mammal Diving Lineages (Nodes I-VIII)",
+    "fig1_caption": "Vertical autocorrelated relaxed-clock chronogram uniting Artiodactyla and Pinnipedia outgroups, Balaenidae, Balaenopteroidea, Physeteroidea, Ziphiidae, Monodontidae/Phocoenidae, and Delphinidae with two-sided 95% HPD intervals.",
+    "fig2_sec_ranges": [
+      [
+        "[A]",
+        0,
+        9,
+        "Artiodactyla & Pinnipedia Outgroups (n=10)",
+        ""
+      ],
+      [
+        "[B]",
+        10,
+        13,
+        "Balaenidae (Right & Bowhead Whales) (n=4)",
+        ""
+      ],
+      [
+        "[C]",
+        14,
+        22,
+        "Balaenopteroidea (n=6)",
+        ""
+      ],
+      [
+        "[D]",
+        23,
+        25,
+        "Physeteroidea (Sperm Whales) (n=3)",
+        ""
+      ],
+      [
+        "[E]",
+        26,
+        36,
+        "Ziphiidae (Beaked Whales) (n=11)",
+        ""
+      ],
+      [
+        "[F]",
+        37,
+        45,
+        "Monodontidae & Phocoenidae (n=9)",
+        ""
+      ],
+      [
+        "[G]",
+        46,
+        63,
+        "Delphinidae (Oceanic Dolphins) (n=18)",
+        ""
+      ]
+    ],
+    "fig2_web_svg": "cetacea-prestin-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Cetacea Across Completeness-Gated Lineages",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Cetacea, Artiodactyla, and Pinnipedia OTUs.",
+    "fig3_sec_tip_anchors": [
+      [
+        "Node I",
+        "A:T001",
+        0
+      ],
+      [
+        "Node II",
+        "B:T011",
+        1
+      ],
+      [
+        "Node III",
+        "B:T011",
+        2
+      ],
+      [
+        "Node IV",
+        "C:T015",
+        3
+      ],
+      [
+        "Node V",
+        "D:T024",
+        4
+      ],
+      [
+        "Node VI",
+        "E:T027",
+        5
+      ],
+      [
+        "Node VII",
+        "F:T038",
+        6
+      ],
+      [
+        "Node VIII",
+        "G:T047",
+        7
+      ]
+    ],
+    "fig3_abba_arc_tips": [
+      "G_T047",
+      "F_T040"
+    ],
+    "fig3_web_svg": "cetacea-prestin-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Taxon Quartet Multispecies Coalescent Species Tree Uniting Mysticeti, Ziphiidae, and Delphinoidea",
+    "fig3_caption": "Complete 64-taxon bifurcating quartet coalescent species tree resolving Laurasiatheria outgroups, Mysticeti, Physeteroidea, Ziphiidae, Monodontidae/Phocoenidae, and Delphinidae with ABBA-BABA contrasts.",
+    "fig4a_web_svg": "cetacea-prestin-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Odontoceti Control-Region Coalescent Skylines (R1-R6)",
+    "fig4a_caption": "Six single-species mitochondrial control-region coalescent skylines across Tursiops truncatus (R1), Delphinus delphis (R2), Orcinus orca (R3), Phocoena phocoena (R4), Delphinapterus leucas (R5), and Physeter macrocephalus (R6).",
+    "fig4b_web_svg": "cetacea-prestin-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Mysticeti Control-Region & Pinniped Nuclear 18S rDNA Skylines (L1-L6)",
+    "fig4b_caption": "Six single-species skylines contrasting Megaptera novaeangliae (L1), Balaenoptera physalus (L2), Eschrichtius robustus (L3), Balaenoptera acutorostrata (L4), Balaenoptera musculus (L5), and Phoca vitulina nuclear 18S rDNA control (L6).",
+    "fig5_short_fam_titles": [
+      "Prestin (7S9A)",
+      "Myoglobin (MB)",
+      "EPAS1 (HIF-2a)",
+      "Cochlear TMC1"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: SLC26A5 (7S9A)",
+      "FAM-02: MB (Myoglobin)",
+      "FAM-03: EPAS1 (HIF-2a)",
+      "FAM-04: TMC1"
+    ],
+    "fig5_panel_d_header": "Panel D | Dolphin Prestin (PDB 7S9A) Salicylate/Anion Pocket & Ser398 Anchor",
+    "fig5_panel_d_upper_subtitle": "Upper: Bos taurus Prestin (97.6% Core Id.) Threaded onto Dolphin PDB 7S9A Chain A",
+    "fig5_web_svg": "cetacea-prestin-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Cetacean Prestin/MB/EPAS1/TMC1 Motif Alignments, Codon Selection & PDB 7S9A Threading",
+    "fig5_caption": "Translated Nuclear Code-1 amino-acid motif alignments across Prestin (SLC26A5), myoglobin (MB), EPAS1, and TMC1 paired with Goldman-Yang dN/dS estimates and 3D threading onto cryo-EM dolphin Prestin PDB 7S9A Chain A bound to salicylate SAL A:801.",
+    "fig6_web_svg": "cetacea-prestin-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B.",
+    "fig6_clade_label": "Cetacea & Marine Mammals",
+    "fig6_p450_label": "SLC26A5 (7S9A) / MB / EPAS1 / TMC1",
+    "fig6_its_label": "Phoca vitulina 18S rDNA",
+    "supp_s1_fasta_name": "supp_s1_slc26a5_cds.fasta",
+    "supp_s1_title": "FAM-01 Cetacean Prestin (SLC26A5 / PDB 7S9A) Coding Alignment",
+    "supp_s1_source": "VAL-SET-083-CETACEA-PRESTIN-HYPOXIA (FAM-01 SLC26A5)",
+    "supp_s1_stem": "cetacea-prestin-supp-s1-slc26a5-alignview",
+    "supp_s2_title": "Cohort L6 Phoca vitulina Single-Subunit 18S rDNA Structural Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-083-CETACEA-PRESTIN-HYPOXIA (Cohort L6 18S rDNA)",
+    "supp_s2_stem": "cetacea-prestin-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Cetacea & Outgroups Mitochondrial COX1 (Vertebrate Code 2 RY3) Alignment",
+    "supp_s3_source": "VAL-SET-083-CETACEA-PRESTIN-HYPOXIA (Mitochondrial COX1 Code 2)",
+    "supp_s3_stem": "cetacea-prestin-supp-s3-cox1-ry3-alignview"
+  },
+  "manuscript_prose": {
+    "section1_title": "1. Acoustic Electromotility and Deep-Diving Hypoxia Across Cetacea",
+    "section1_paragraphs": [
+      "Cetaceans transitioned from amphibious Eocene artiodactyls into two ecologically divergent marine radiations: bulk filter-feeding baleen whales (Mysticeti) that communicate across ocean basins via infrasonic vocalizations, and toothed whales (Odontoceti) that navigate and forage using ultrasonic echolocation clicks reaching 20 to 150 kHz. High-frequency hearing in odontocetes depends on cochlear outer hair cell electromotility driven by the piezoelectric anion-sensitive motor protein Prestin (SLC26A5), working in concert with the stereocilia mechanotransduction channel TMC1. Simultaneously, extreme deep-diving clades such as sperm whales (Physeteridae) and beaked whales (Ziphiidae) sustain breath-hold foraging dives exceeding 1,500 m through elevated skeletal muscle myoglobin (MB) net surface charge and hypoxia-responsive EPAS1 (HIF-2a) regulation.",
+      "Reconstructing the macroevolutionary timing and structural sequence changes underlying these coupled sensory and metabolic transitions remains challenging for three reasons. First, deep mammalian mitochondrial divergences accumulate third-codon compositional saturation that can confound unrecoded likelihood trees. Second, only 29 of 125 latest Cetacea assemblies on NCBI carry RefSeq annotations, leaving key beaked whales (Ziphiidae), right whales, and oceanic dolphins absent from standard mRNA queries. Third, evaluating candidate echolocation substitutions requires direct structural mapping onto an empirical marine-mammal template rather than relying on sequence conservation alone.",
+      "Here we unite 64 curated Laurasiatheria taxa across seven sectors spanning Artiodactyla and Pinnipedia outgroups, Balaenidae, Balaenopteroidea, Physeteroidea, Ziphiidae, Monodontidae/Phocoenidae, and Delphinidae. We pair local exon-chaining CDS extraction on 11 unannotated assemblies (69 rescued nuclear coding sequences) with a 23-locus partitioned supermatrix, autocorrelated relaxed-clock dating anchored to eight fossil horizons, 63-taxon quartet multispecies coalescent (MSC) inference, 61-state Goldman-Yang codon modeling across SLC26A5, MB, EPAS1, and TMC1, cryo-EM dolphin Prestin (PDB 7S9A) threading, twelve single-species coalescent skylines, and dual SLC26A5 and MB allele networks."
+    ],
+    "section2_title": "2. Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
+    "section2_paragraphs": [
+      "Sequence-hygiene filtering across 64 Laurasiatheria species retained 63 complete or near-complete Vertebrate Code-2 mitogenomes (only one taxon lacked a full mitochondrial genome) and quarantined 16 anomalous submissions alongside 773 redundant or outlier records. Local exon-chaining CDS annotation recovered 69 nuclear coding sequences across 11 assemblies lacking complete RefSeq annotations, including Eubalaena japonica (12 loci, GCA_004363455.1), Balaenoptera bonaerensis (12 loci, GCA_000978805.1), Tursiops aduncus (11 loci, GCA_011057625.1), Ziphius cavirostris (10 loci, GCA_004364475.1), Giraffa camelopardalis (9 loci, GCA_017591445.1), Peponocephala electra (5 loci, GCA_051427945.1), Steno bredanensis (4 loci, GCA_028646385.1), and Balaenoptera edeni (3 loci, GCA_052818205.1). Thirty-eight completeness-gated taxa cleared the 80.0% valid-site coverage gate across all seven sectors (10, 2, 6, 2, 4, 5, 9) and 23 partitioned loci (12 nuclear exons: SLC26A5, MB, EPAS1, TMC1, RAG2, FOXP2, TP53, P2RX4, BMP2, MCM7, RPL3, RAD51; 11 COX1-phased mitochondrial loci: COX1, COX2, COX3, CYTB, ND1, ND2, ND4, ND5, ATP6, 12S mt-rRNA, and 16S mt-rRNA; 30,706 aligned columns, 5,323 parsimony-informative RY3 sites). Edge-linked partitioned RY3 inference (-133,914.35 nats; k = 309; BIC = 271,021.35; RCFV = 0.0018; 88.7% mean UFBoot2) improved fit by +5,343.61 nats over unpartitioned RY3 (-139,257.96 nats; k = 81; BIC = 279,352.83), +79,628.01 nats over unrecoded GTR+F+I+G4 (-213,542.35 nats; RCFV = 0.0118), and +1,233,461.48 nats over the unphased negative control (-1,367,375.83 nats; RCFV = 0.0970), lowering compositional heterogeneity by 98.1% relative to the unphased control. Per-locus BIC selection (Table 3D) favored GTR+F+G4 across 13 loci, GTR+F+I+G4 across 6 mitochondrial loci, and GTR+F+R2 across 4 heterogeneous nuclear genes (EPAS1, TMC1, FOXP2, P2RX4).",
+      "Autocorrelated relaxed-clock calibration achieved 14/14 crown monophyly across all seven scored benchmark clades with 91.8%-100.0% UFBoot2 support (mean 96.9% across calibrated nodes) and two-sided 95% HPD intervals on every internal vertex (Table 2A). Crown Laurasiatheria (Node I) dated to 70.08 Ma (95% HPD: 62.82-77.71 Ma; 91.8% UFBoot2), crown Cetacea (Node II) to 38.48 Ma (36.14-40.60 Ma; 91.8%), crown Mysticeti (Node III) to 24.01 Ma (21.69-26.24 Ma; 91.8%), crown Balaenopteroidea (Node IV) to 15.18 Ma (13.47-17.17 Ma; 100.0%), crown Odontoceti (Node V) to 33.78 Ma (31.58-35.64 Ma; 100.0%), Ziphiidae Node VI (Mesoplodon plus Hyperoodon) to 15.26 Ma (13.01-17.48 Ma; 100.0%), crown Delphinoidea (Node VII) to 17.79 Ma (15.88-19.66 Ma; 100.0%), and crown Delphinidae (Node VIII) to 7.75 Ma (6.40-9.30 Ma; 100.0%). Because Berardius bairdii fell below the 80.0% supermatrix completeness gate, Node VI specifically dates the Mesoplodon-Hyperoodon split in the 38-OTU tree, whereas Berardius resolves basally within Ziphiidae in the 63-taxon Quartet MSC species tree (Figure 3). These dates align closely with target-capture phylogenomic ages from McGowen et al. (2020) for Cetacea (36.7 Ma), Odontoceti (32.7 Ma), Balaenopteroidea (13.8-15.5 Ma), and Delphinoidea (19.2-20.5 Ma), as well as late Eocene Mystacodon selenensis and Oligocene Simocetus fossil horizons.",
+      "To disentangle locus-specific evolutionary rates from species-tree topology, we inferred individual maximum-likelihood trees and autocorrelated relaxed-clock chronograms across five focal genes exceeding the 1,000 bp molecular-clock floor (SLC26A5 2,223 bp, TMC1 2,283 bp, EPAS1 2,601 bp, FOXP2 2,193 bp, and COX1 1,548 bp; Figure 8 and Table 3E). Myoglobin (MB, 462 bp) was excluded from standalone relaxed-clock dating because it falls below the 1,000 bp clock floor and is evaluated instead through its partition rate (r = 0.692), codon modeling (M0 omega = 0.1921), net surface charge, and histidine composition. Across the five dated loci, mean clock rates spanned 24.0-fold from mitochondrial COX1 (4.80x10⁻³ subs/site/Myr; r = 1.176; nRF = 0.314; 7/7 monophyly; RMSD = 3.16 Ma) to the purifying vocal-control locus FOXP2 (0.20x10⁻³ subs/site/Myr; r = 0.066; N = 37, absent in Giraffa camelopardalis; nRF = 0.500; 6/7 monophyly; RMSD = 3.49 Ma). Outgroup-rooted root-to-tip distances ([A] versus [B-G]) recovered a consistent 2- to 4-fold cetacean clock deceleration across all four clean loci (Cetacea/Outgroup = 0.26x in EPAS1, 0.28x in FOXP2, 0.33x in SLC26A5, and 0.50x in COX1), consistent with larger body size and longer generation times relative to terrestrial Artiodactyla and Pinnipedia. Within Cetacea, SLC26A5/Prestin exhibited a 2.00x Odontoceti-to-Mysticeti rate acceleration (Cetacea r2t CV = 0.321; Ziph/Delph = 0.70x; nRF = 0.371; 6/7 monophyly; RMSD = 1.90 Ma)—double the symmetric 1.00x ratio in FOXP2 (CV = 0.166)—while EPAS1 remained slightly faster in Odontoceti (Od/My = 1.40x; CV = 0.224; 7/7 monophyly; RMSD = 3.24 Ma) and COX1 served as the generation-time baseline (Od/My = 1.25x; CV = 0.154). By contrast, TMC1 displayed anomalous incongruence (nRF = 0.657, pairwise nRF = 0.743-0.794 against the other four loci, 3/7 monophyly breaking [C], [D], [F], and [G], and Cetacea r2t CV = 0.734), traced below to an alternative 3'-terminal splice exon rather than uniform coding divergence."
+    ],
+    "section1_p1": "Cetaceans radiated from Eocene amphibious artiodactyls into infrasonic mysticetes and ultrasonic echolocating odontocetes, coupling Prestin (SLC26A5) electromotility and TMC1 mechanotransduction with deep-diving hypoxia adaptations in myoglobin (MB) and EPAS1.",
+    "section1_p2": "We combine local exon-chaining CDS extraction across 11 unannotated assemblies with 23-locus partitioned phylogenomics, per-gene relaxed-clock incongruence analysis across five focal loci, PDB 7S9A dolphin Prestin threading, twelve single-species skylines, and dual SLC26A5 and MB networks.",
+    "section3_title": "3. All-Taxon Quartet MSC and ABBA-BABA Concordance",
+    "section3_paragraphs": [
+      "Evaluating all 23 gene trees under the Native Quartet Multispecies Coalescent reconciled 63 taxa across 7,849,754 quartets with a normalized quartet score of Q = 0.8998 and mean local posterior probability LPP = 0.8286 (Figure 3). Deep backbone stems exhibited high quartet concordance and LPP: Laurasiatheria Node I (Q1 = 0.988, LPP = 1.000, 4.02 CU), Ziphiidae Node VI (Q1 = 0.991, LPP = 1.000, 4.29 CU), Delphinoidea Node VII (Q1 = 0.915, LPP = 1.000, 2.06 CU), Delphinidae Node VIII (Q1 = 0.883, LPP = 1.000, 1.74 CU), and Mysticeti Node III (Q1 = 0.857, LPP = 1.000, 1.54 CU). By contrast, rapid basal radiations at crown Cetacea (Node II: Q1 = 0.565, LPP = 0.963, 0.43 CU) and crown Odontoceti (Node V: Q1 = 0.552, LPP = 0.951, 0.40 CU) showed genuine incomplete lineage sorting consistent with rapid Eocene-Oligocene divergence.",
+      "Four-taxon Patterson's D contrasts (ABBA-BABA) tested for asymmetric allele sharing across acoustic and deep-diving pairs. None of the four contrasts reached genome-wide significance (|Z| >= 3.0), indicating that observed functional convergence reflects independent sorting or selection rather than widespread inter-familial introgression: Delphinoidea biosonar contrast ABBA-1 (Tursiops truncatus + Delphinus delphis vs. Phocoena phocoena; D = +0.0217, Z = 0.21), deep-diving contrast ABBA-2 (Physeter macrocephalus + Kogia breviceps vs. Ziphius cavirostris; D = +0.0462, Z = 0.94), Monodontidae/Phocoenidae contrast ABBA-3 (Delphinapterus leucas + Monodon monoceros vs. Phocoena phocoena; D = -0.0891, Z = 1.27), and Mysticeti basal contrast ABBA-4 (Balaenoptera musculus + Megaptera novaeangliae vs. Balaena mysticetus; D = -0.0377, Z = 0.55)."
+    ],
+    "section4_title": "4. Codon Selection Modeling and Cryo-EM PDB 7S9A Structural Threading",
+    "section4_body": "Sixty-one-state Goldman-Yang codon modeling across 47 verified mammalian orthologs quantified selective constraint across Prestin (SLC26A5; 12 taxa, 741 codons), myoglobin (MB; 12 taxa, 154 codons), EPAS1 (12 taxa, 872 codons), and cochlear TMC1 (11 taxa, 761 codons).",
+    "section4_paragraphs": [
+      "Sixty-one-state Goldman-Yang codon modeling across 47 verified orthologs revealed strong purifying constraint across the sensory and hypoxia pathways (Figure 5). Constraint was strongest in the hypoxia transcription factor EPAS1 (FAM-03; n = 12, 872 codons; M0 omega = 0.1196, kappa = 3.62, M1a p1 = 12.0%, M2a 2Δln L = 0.00), followed by myoglobin MB (FAM-02; n = 12, 154 codons; M0 omega = 0.1921, kappa = 1.74, M1a p1 = 14.95%, M2a p2 = 1.0%, omega2 = 6.14, 2Δln L = 1.32) and Prestin SLC26A5 (FAM-01; n = 12, 741 codons; M0 omega = 0.1978, kappa = 4.96, M1a p1 = 16.0%, M2a 2Δln L = 0.00). In cochlear TMC1 (FAM-04; n = 11, 761 codons; M0 omega = 0.2165, kappa = 1.86, M1a p1 = 17.5%), the site-model M2a test returned an elevated likelihood ratio (p2 = 3.96%, omega2 = 4.62, 2Δln L = 21.28 vs. M1a; four BEB sites at Pr >= 0.95). Direct residue inspection showed that all four BEB sites map to N-terminal codons 2-5 (P2, P3, K4, K5), driven by an alternative 5'-terminal splice exon in Hyperoodon ampullatus (XM_079705859.1, TSFSSL versus canonical MPPKKV), rather than transmembrane pore positive selection. Independently, the Figure 8B gene-tree diagnostic uncovered a parallel alternative 3'-terminal splice exon (2,131-2,275 bp; 2,268 bp versus canonical 2,283 bp; 75 fixed diagnostic SNPs) across eight cetacean RefSeq models spanning four families (Balaenoptera physalus, B. acutorostrata, B. borealis, Megaptera novaeangliae, Kogia breviceps, Phocoena sinus, Tursiops truncatus, and Orcinus orca). Whereas B. physalus and B. musculus share 99.72% identity across core TMC1 positions 1-2,130 bp, identity drops to 32.61% across the terminal 138 bp, directly generating the bimodal GTR+F+R2 rate spike (r2 = 8.035; ΔBIC = 253.51 over TN+F+I+G4), inflated partition rate (r = 0.555), and 3/7 sector monophyly.",
+      "Threading onto the 3.80 Å cryo-EM structure of bottlenose dolphin Prestin bound to the competitive blocker salicylate (PDB 7S9A Chain A; 675 Cα residues, SAL A:801 with 10 heavy atoms) anchored the TM10 Ser398 Oγ dipole directly to SAL O2' at 3.65 Å (Kabsch RMSD = 0.0151 Å, TM-score = 1.000, pocket volume = 237.38 Å³, Vina affinity = -5.06 kcal/mol). The automated threading pipeline paired the terrestrial reference Bos taurus NM_001192878.2 against dolphin PDB 7S9A (97.6% identity across the 468-residue core; 34/741 total substitutions including N7T, N308S, I384T, and S392A), preserving all eight salicylate/chloride cavity-lining residues (Phe101, Ala138, Ala217, Ala218, Val221, Leu397, Ser398, Arg399, and Met451) completely invariant across 40/40 clean full-length terrestrial, pinniped, mysticete, and odontocete sequences. Mapping canonical echolocation sites (positions 7/308/384/566) across all 52 aligned Prestin sequences recovered five discrete combinatorial genotypes: terrestrial outgroups and Mysticeti (7/7) retain N/N/I/L (F566L fixed across all 7 mysticetes, Hippopotamus, Sus, and phocid seals); Delphinidae (9/9 clean) carry T/S/T/F; Monodontidae and Phocoenidae (5/5) share a unique N7S synapomorphy (S/S/T/F); Ziphiidae including locally rescued Ziphius cavirostris (5/5) retain ancestral N308 (T/N/T/F); Physeter macrocephalus carries N/S/T/F; and NBHF Kogia breviceps carries T/S/I/F, achieving narrow-band high-frequency echolocation without I384T. One partial exon-chained draft (Tursiops aduncus GCA_011057625.1, 1,851 bp, 79.35% AA identity) exhibited divergent residues at positions 138/217/218/221/308 and is flagged as a low-identity assembly-boundary outlier rather than a biological substitution."
+    ],
+    "section5_title": "5. Conspecific Coalescent Skylines, Myoglobin Charge Convergence, and Focal-Gene Networks",
+    "section5_paragraphs": [
+      "Twelve single-species coalescent skylines tracked Late Pleistocene-Holocene effective population dynamics across six odontocete control-region cohorts (R1 Tursiops truncatus N = 36, R2 Delphinus delphis N = 6, R3 Orcinus orca N = 12, R4 Phocoena phocoena N = 27, R5 Delphinapterus leucas N = 36, R6 Physeter macrocephalus N = 6), five mysticete control-region cohorts (L1 Megaptera novaeangliae N = 27, L2 Balaenoptera physalus N = 19, L3 Eschrichtius robustus N = 13, L4 Balaenoptera acutorostrata N = 36, L5 Balaenoptera musculus N = 13), and the Phoca vitulina nuclear 18S rDNA structural control (L6, N = 36, 1,871 aligned columns; Figure 4A-B). Both focal functional allele networks passed the multi-cluster gate (Figure 7A-B): the SLC26A5 (Prestin) network (n = 63, 2,226 bp, 57 haplotypes, 42 clusters, 17 multi-haplotype hulls, max k-core = 1, Hudson FST = 0.5785, pi = 0.0307, Tajima's D = -0.7490) separated broadband Delphinidae, NBHF porpoises, deep-diving Ziphiidae/Physeteroidea, Mysticeti, and outgroups, while the MB (Myoglobin) network (n = 73, 555 bp, 64 haplotypes, 60 clusters, 12 multi-haplotype hulls, FST = 0.7687, pi = 0.0794, Tajima's D = -0.5658) captured even steeper inter-clade divergence between terrestrial artiodactyls and marine divers.",
+      "Translating the full 462-bp myoglobin partition across 47 complete mammalian sequences (>= 130 aa) directly reproduced and extended the electrostatic self-repulsion model of Mirceta et al. (2013). While terrestrial Artiodactyla exhibited neutral-to-negative net surface charge (Z(Mb) = R + K - D - E: Bos taurus -1, Sus scrofa -1, Cervus elaphus -1, locally rescued Giraffa camelopardalis -1, Camelus dromedarius 0), 100% of sampled diving species (42/42 across Cetacea, Pinnipedia, and amphibious Hippopotamus amphibius) shifted positive (Z(Mb) = +1 to +3): Zalophus californianus reached +3 (R = 4, K = 21, D = 9, E = 13), Hippopotamus amphibius and all 3 phocid seals reached +2, and 35/36 cetaceans reached +2 (Balaenoptera physalus = +1). Beyond bulk net charge, histidine residue counts formed a four-step ladder atop eight invariant mammalian histidines (His24, 36, 64, 81, 82, 93, 97, and 119): Mysticeti reached H = 11 (+H48, H113, H116), Delphinoidea reached H = 12 (+Q152H), Physeter macrocephalus reached H = 12 (+N12H), Kogia breviceps reached H = 13 (+N12H plus Kogia-exclusive G35H), and all six Ziphiidae beaked whales—including locally rescued Ziphius cavirostris (GCA_004364475.1), Mesoplodon bidens, M. densirostris, M. stejnegeri, M. mirus, and Hyperoodon ampullatus—reached H = 14 (+N12H, +Q152H, and Ziphiidae-exclusive N66H located two residues from distal heme His64 [E7], contrasting with N66V in Physeteroidea)."
+    ],
+    "section6_intro": "Quantitative benchmark tables, calibrated node comparisons against published cetacean timescales, per-locus BIC ModelTest summaries, individual five-gene relaxed-clock and topological incongruence diagnostics (Table 3E and Figure 8), and reproducible alignment blocks summarize the empirical study.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Phylogenomic Topology, Compositional Bias, and Per-Gene Clock Incongruence.** Edge-linked partitioned RY3 inference across 23 loci (30,706 aligned columns) reduced RCFV by 98.1% relative to the unphased negative control (0.0018 vs. 0.0970) and improved log-likelihood by +5,343.61 nats over unpartitioned RY3 while achieving 14/14 crown monophyly. Local exon-chaining CDS rescue added 69 nuclear coding sequences across 11 unannotated assemblies—notably 12 loci in Eubalaena japonica, 12 in Balaenoptera bonaerensis, and 10 in Cuvier's beaked whale (Ziphius cavirostris)—enabling balanced sampling across all seven sectors. Extending dating to five individual loci exceeding the 1,000 bp floor (Figure 8 and Table 3E) uncovered a 24.0-fold rate spread from COX1 (4.80x10⁻³ subs/site/Myr) to FOXP2 (0.20x10⁻³) alongside a 2- to 4-fold cetacean clock deceleration (Cetacea/Outgroup = 0.26x-0.50x) consistent with large body size and long generation times. Notably, SLC26A5/Prestin accelerated to 2.00x faster in Odontoceti than Mysticeti (Cetacea r2t CV = 0.321), double the symmetric 1.00x ratio of the FOXP2 purifying control (CV = 0.166), pointing to lineage-specific acoustic-motor divergence within echolocating toothed whales.",
+      "**Geological Horizons and Paleoceanographic Radiation.** Relaxed-clock estimates place crown Cetacea at 38.48 Ma (36.14-40.60 Ma), crown Odontoceti at 33.78 Ma (31.58-35.64 Ma), and crown Mysticeti at 24.01 Ma (21.69-26.24 Ma), closely matching target-capture dates from McGowen et al. (2020) and bracketing the late Eocene Mystacodon and early Oligocene Simocetus horizons. The radiation of crown Delphinoidea (17.79 Ma), Ziphiidae Node VI (Mesoplodon-Hyperoodon, 15.26 Ma; Berardius basal in the 63-taxon MSC tree), Balaenopteroidea (15.18 Ma), and Delphinidae (7.75 Ma) coincides with Miocene ocean cooling, Antarctic Circumpolar Current intensification, and expansion of deep-scattering-layer squid prey.",
+      "**Structural Conservation and Peripheral Echolocation Tuning in Prestin (PDB 7S9A).** Mapping 52 Prestin sequences onto dolphin PDB 7S9A indicates conserved geometry of the salicylate/chloride binding cavity core (Phe101, Ala138, Ala217, Ala218, Val221, Leu397, Ser398, Arg399, Met451; Ser398 Oγ to SAL O2' = 3.65 Å) across both echolocating and non-echolocating mammals. Odontocete high-frequency specialization instead maps to five discrete combinatorial genotypes across positions 7/308/384/566 separating Delphinidae (T/S/T/F), Monodontidae/Phocoenidae (unique N7S synapomorphy, S/S/T/F), Ziphiidae (T/N/T/F), Physeter macrocephalus (N/S/T/F), and NBHF Kogia breviceps (T/S/I/F without I384T), while mysticetes retain ancestral N/N/I/L. Paired with the 2.00x Odontoceti-to-Mysticeti substitution acceleration in SLC26A5, this pattern supports modular peripheral tuning rather than anion-cavity remodeling.",
+      "**Dual Splice-Isoform Artifacts Caught by Per-Gene Incongruence Diagnostics.** Although TMC1 initially showed the strongest site-model M2a signal (2Δln L = 21.28, omega2 = 4.62), residue-level and gene-tree diagnostics refuted a simple positive-selection interpretation. First, all four BEB Pr >= 0.95 sites (P2, P3, K4, K5) arose from an alternative 5'-terminal splice exon in Hyperoodon ampullatus (XM_079705859.1). Second, Figure 8B exposed an alternative 3'-terminal splice exon (2,131-2,275 bp; 75 fixed diagnostic SNPs; 32.61% tail identity versus 99.72% core identity) in eight cetacean RefSeq models spanning four families, driving TMC1's bimodal GTR+F+R2 rate spike (r2 = 8.035), inflated partition rate (r = 0.555), broken monophyly (3/7), and pairwise nRF = 0.743-0.794 against all four clean loci. This finding highlights how per-gene clock and topology screening detects isoform mixing that passes full-length CDS homology filters.",
+      "**Electrostatic Net Charge and Four-Step Histidine Buffering in Myoglobin.** The 100% positive net-charge transition across 42/42 diving species (Z(Mb) = +1 to +3 vs. -1 to 0 in terrestrial artiodactyls) independently replicates Mirceta et al. (2013), indicating that locally rescued Ziphius cavirostris, Eubalaena japonica, and Balaenoptera bonaerensis conform to the diving charge rule (Z(Mb) = +2). The stepwise histidine-stacking ladder—rising from H = 11 in Mysticeti to H = 12 in Delphinoidea and Physeter, H = 13 in Kogia (G35H), and H = 14 across all six Ziphiidae (adding Ziphiidae-exclusive N66H two residues from distal heme His64 [E7], versus N66V in Physeteroidea)—provides a testable biophysical candidate mechanism for extreme breath-hold proton buffering.",
+      "**Study Limitations.** Several limitations bound interpretation of these in-silico findings. First, eight of the twelve control-region skyline cohorts yielded N = 6 to 27 non-overlapping isolates after 350 to 650 bp core filtering (below the recommended N = 30 conspecific floor), broadening recent demographic credible intervals; four cohorts (R1, R5, L4, L6) met or exceeded N = 36. Second, the automated PDB 7S9A threading template paired Bos taurus NM_001192878.2 against dolphin Prestin (97.6% core identity), so exact side-chain electrostatics of odontocete peripheral switches require experimental cryo-EM or patch-clamp electrophysiology. Third, both the locally rescued Tursiops aduncus SLC26A5 draft (1,851 bp, 79.35% AA identity) and the mixed RefSeq TMC1 5' and 3' terminal splice isoforms require isoform-resolved long-read transcript verification before inferring coding selection on TMC1; MB (462 bp) was likewise omitted from standalone clock dating under the 1,000 bp floor. Fourth, Node VI (15.26 Ma) excludes Berardius bairdii due to completeness gating, and elevated Ziphiidae myoglobin histidine counts represent candidate statistical correlations requiring wet-lab buffering assays rather than causal proof."
+    ],
+    "conclusions_title": "Conclusions",
+    "conclusions_paragraph": "Together, these findings indicate that whales and dolphins evolved underwater echolocation and deep-diving endurance along separate evolutionary tracks rather than through a single uniform genetic shift. By recovering missing genes from unannotated whale genomes and comparing five individual gene clocks side by side, we found that the inner-ear motor protein Prestin evolved twice as fast in echolocating toothed whales as in baleen whales, adjusting outer switches around an unchanged core pocket, while deep-diving beaked whales stacked extra positively charged histidines onto myoglobin that may help buffer acid buildup during long dives. Just as importantly, examining each gene tree individually caught hidden splice-variant mismatches in public reference records of the hearing channel TMC1, offering a practical quality-control roadmap for future studies of marine mammals and other poorly annotated wild genomes.",
+    "abstract_context": "Comparative marine-mammal phylogenomics, local GCA CDS rescue, five-gene relaxed-clock incongruence, TMC1 splice-isoform QC, cryo-EM Prestin PDB 7S9A threading, and myoglobin net-charge and histidine-buffering analysis.",
+    "executive_summary_lead": "Across 64 Cetacea, Pinnipedia, and Artiodactyla species, we integrate a 23-locus supermatrix (30,706 columns; 38 gated OTUs), 69 rescued nuclear CDSs from 11 unannotated assemblies, five-gene relaxed-clock incongruence diagnostics, dolphin Prestin (PDB 7S9A) threading, and SLC26A5/MB allele networks. Partitioned RY3 cuts bias by 98.1% (RCFV = 0.0018; 14/14 monophyly), uncovers a 2.00x Odontoceti SLC26A5 acceleration and dual TMC1 splice-isoform mixing, maps five Prestin genotypes, and defines a four-step myoglobin histidine ladder reaching H = 14 in Ziphiidae.",
+    "latex_intro": "Cetaceans evolved ultrasonic biosonar and extreme breath-hold diving from amphibious Eocene ancestors via coordinated remodeling of Prestin (SLC26A5), cochlear TMC1, myoglobin (MB), and EPAS1.",
+    "seed_base": 4401,
+    "abstract_override": "Cetaceans radiated from Eocene ancestors into infrasonic Mysticeti and echolocating Odontoceti, pairing outer hair cell Prestin (SLC26A5) electromotility with deep-diving hypoxia adaptations in myoglobin (MB) and EPAS1. We unite 64 Laurasiatheria taxa, 69 locally exon-chained nuclear coding sequences across 11 unannotated assemblies, and a 23-locus partitioned supermatrix (30,706 aligned columns; 38 gated OTUs). Edge-linked partitioned RY3 (-133,914.35 nats; RCFV = 0.0018) outperformed unpartitioned RY3 by +5,343.61 nats and unrecoded GTR+F+I+G4 by +79,628.01 nats with 14/14 crown monophyly (63-taxon MSC Q = 0.8998). Relaxed-clock dating matches paleontological benchmarks (Cetacea 38.48 Ma; Odontoceti 33.78 Ma; Mysticeti 24.01 Ma; Delphinoidea 17.79 Ma; Mesoplodon-Hyperoodon 15.26 Ma; Delphinidae 7.75 Ma). Individual relaxed-clock trees across five loci (>= 1,548 bp; Figure 8) span 24.0-fold rates (COX1 4.80x10⁻³ vs. FOXP2 0.20x10⁻³ subs/site/Myr), show 2- to 4-fold cetacean deceleration (Cetacea/Outgroup 0.26x-0.50x), and reveal a 2.00x Odontoceti SLC26A5 acceleration versus 1.00x in FOXP2. Per-gene topology and codon diagnostics also identify dual 5' and 3' alternative splice exons in RefSeq TMC1 models (nRF = 0.657, 3/7 monophyly). Dolphin Prestin (PDB 7S9A; Ser398-SAL 3.65 Å) maps five N7/N308/I384/F566 genotypes, while MB shows +1 to +3 charge convergence (42/42 divers) and a four-step histidine ladder reaching H = 14 in Ziphiidae."
+  }
+}

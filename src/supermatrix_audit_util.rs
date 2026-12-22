@@ -3220,6 +3220,10 @@ pub struct DeclarativeManuscriptProse {
     pub discussion_title: String,
     pub discussion_paragraphs: Vec<String>,
     #[serde(default)]
+    pub conclusions_title: Option<String>,
+    #[serde(default)]
+    pub conclusions_paragraph: Option<String>,
+    #[serde(default)]
     pub latex_intro: String,
     #[serde(default)]
     pub abstract_override: Option<String>,

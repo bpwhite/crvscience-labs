@@ -3636,6 +3636,8 @@ struct ParsedSupervisorCli {
     nuclear_clock_branches: bool,
     reskyline_cohorts: bool,
     refam_orthologs: bool,
+    gene_clocks: bool,
+    gene_clocks_loci: Vec<String>,
     strict_audit: bool,
     json_output: bool,
     audit_all_studies: bool,
@@ -3667,6 +3669,8 @@ fn parse_supervisor_cli_args(args: &[String]) -> Result<ParsedSupervisorCli, Str
     let mut nuclear_clock_branches = false;
     let mut reskyline_cohorts = false;
     let mut refam_orthologs = false;
+    let mut gene_clocks = false;
+    let mut gene_clocks_loci: Vec<String> = Vec::new();
     let mut strict_audit = false;
     let mut json_output = false;
     let mut audit_all_studies = false;
@@ -3726,6 +3730,8 @@ fn parse_supervisor_cli_args(args: &[String]) -> Result<ParsedSupervisorCli, Str
                     nuclear_clock_branches,
                     reskyline_cohorts,
                     refam_orthologs,
+                    gene_clocks,
+                    gene_clocks_loci,
                     strict_audit,
                     json_output,
                     audit_all_studies,
@@ -3749,6 +3755,8 @@ fn parse_supervisor_cli_args(args: &[String]) -> Result<ParsedSupervisorCli, Str
                     nuclear_clock_branches,
                     reskyline_cohorts,
                     refam_orthologs,
+                    gene_clocks,
+                    gene_clocks_loci,
                     strict_audit,
                     json_output,
                     audit_all_studies,
@@ -3789,6 +3797,17 @@ fn parse_supervisor_cli_args(args: &[String]) -> Result<ParsedSupervisorCli, Str
             }
             "--refam" => {
                 refam_orthologs = true;
+            }
+            "--gene-clocks" => {
+                gene_clocks = true;
+            }
+            "--loci" => {
+                let v = next_val(flag, inline_val, &mut i)?;
+                gene_clocks_loci = v
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
             }
             "--strict-audit" => {
                 strict_audit = true;
@@ -4021,6 +4040,8 @@ fn parse_supervisor_cli_args(args: &[String]) -> Result<ParsedSupervisorCli, Str
         nuclear_clock_branches,
         reskyline_cohorts,
         refam_orthologs,
+        gene_clocks,
+        gene_clocks_loci,
         strict_audit,
         json_output,
         audit_all_studies,
@@ -4057,6 +4078,8 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
         nuclear_clock_branches,
         reskyline_cohorts,
         refam_orthologs,
+        gene_clocks,
+        gene_clocks_loci,
         strict_audit,
         json_output,
         audit_all_studies,
@@ -5161,6 +5184,22 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         if let Ok(cfg_json) = serde_json::to_string_pretty(&cfg) {
                             let _ = write_text_atomic(&embedded_cfg_path, &cfg_json);
                         }
+                    }
+                    if gene_clocks {
+                        let b_reps = if has_explicit_bootstrap {
+                            spec.bootstrap_replicates.max(100)
+                        } else {
+                            100
+                        };
+                        crate::gene_clock_incongruence::run_per_gene_clock_incongruence(
+                            &cfg,
+                            &m,
+                            &rep,
+                            &run_dir,
+                            Some(labs_fig_dir.as_path()),
+                            &gene_clocks_loci,
+                            b_reps,
+                        )?;
                     }
                     crate::supervisor_figures::generate_declarative_locked_figures(
                         &mut m,

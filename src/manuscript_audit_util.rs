@@ -313,6 +313,7 @@ pub fn audit_run_dir_tables_and_gates(
             }
         }
     }
+    audit_per_gene_clock_report(run_dir, &mut audit.issues);
     audit.error_count = audit
         .issues
         .iter()
@@ -959,6 +960,32 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 ),
             });
         }
+        for loc in &pr.per_locus_models {
+            if loc.winning_model_code.contains("+R2") {
+                if let Some((r1, r2, w2)) =
+                    parse_freerate_r2_summary(&loc.gamma_or_freerate_summary)
+                {
+                    if crate::splice_isoform_util::has_bimodal_freerate_isoform_signature(
+                        r1, r2, w2,
+                    ) {
+                        issues.push(ManuscriptTableAuditIssue {
+                            code: "T3D_BIMODAL_FREERATE_ISOFORM_ALERT".to_string(),
+                            severity: AuditSeverity::Warning,
+                            table_or_gate: "Table 3D / Splice-Isoform QC".to_string(),
+                            message: format!(
+                                "Locus '{}' ({}) shows extreme bimodal +R2 spike (r1={:.3}, r2={:.3}, w2={:.3}, r2/r1={:.1}x); inspect for mixed terminal splice isoforms.",
+                                loc.locus_name,
+                                loc.winning_model_code,
+                                r1,
+                                r2,
+                                w2,
+                                r2 / r1
+                            ),
+                        });
+                    }
+                }
+            }
+        }
     }
 
     // 6. Stage 4 Functional Gene Family Codon Selection Numerical Hygiene
@@ -1331,6 +1358,73 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
         monophyly_clades_checked,
         haplotype_figures_checked,
         issues,
+    }
+}
+
+/// Parses a `+R2` FreeRate summary string such as `"R2 (r1=0.131, w1=0.890; r2=8.035)"`
+/// into `(r1, r2, w2)` where `w2 = 1.0 - w1`.
+fn parse_freerate_r2_summary(s: &str) -> Option<(f64, f64, f64)> {
+    let extract = |key: &str| -> Option<f64> {
+        let idx = s.find(key)?;
+        let rest = &s[idx + key.len()..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' || c == 'E' || c == '+'))
+            .unwrap_or(rest.len());
+        rest[..end].parse::<f64>().ok()
+    };
+    let r1 = extract("r1=")?;
+    let w1 = extract("w1=")?;
+    let r2 = extract("r2=")?;
+    let w2 = extract("w2=").unwrap_or_else(|| (1.0 - w1).clamp(0.0, 1.0));
+    Some((r1, r2, w2))
+}
+
+fn audit_per_gene_clock_report(run_dir: &Path, issues: &mut Vec<ManuscriptTableAuditIssue>) {
+    let path = run_dir.join("trees").join("per_gene_clock_incongruence.json");
+    if !path.is_file() {
+        return;
+    }
+    let Some(gc) = crate::gene_clock_incongruence::load_per_gene_clock_report(run_dir) else {
+        issues.push(ManuscriptTableAuditIssue {
+            code: "FIG8_CORRUPT_REPORT".to_string(),
+            severity: AuditSeverity::Error,
+            table_or_gate: "Figure 8 / Table 3E".to_string(),
+            message: "trees/per_gene_clock_incongruence.json exists on disk but failed to parse."
+                .to_string(),
+        });
+        return;
+    };
+    for g in &gc.genes {
+        let bad = !g.clock_rate_subs_per_myr.is_finite()
+            || g.clock_rate_subs_per_myr <= 0.0
+            || !g.normalized_rf.is_finite()
+            || !(0.0..=1.0).contains(&g.normalized_rf)
+            || !g.r2t_cv.is_finite()
+            || g.r2t_cv < 0.0;
+        if bad {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "FIG8_INVALID_CLOCK_METRIC".to_string(),
+                severity: AuditSeverity::Error,
+                table_or_gate: "Figure 8 / Table 3E".to_string(),
+                message: format!(
+                    "Per-gene clock record '{}' has invalid clock_rate ({:.4e}), nRF ({:.4}), or r2t_cv ({:.4}).",
+                    g.display_label, g.clock_rate_subs_per_myr, g.normalized_rf, g.r2t_cv
+                ),
+            });
+        }
+        if !g.splice_isoform_alerts.is_empty() {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "FIG8_SPLICE_ISOFORM_ALERT".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "Figure 8 / Table 3E Splice-Isoform QC".to_string(),
+                message: format!(
+                    "Per-gene clock locus '{}' carries {} terminal splice-isoform alert(s) (e.g., {}).",
+                    g.display_label,
+                    g.splice_isoform_alerts.len(),
+                    g.splice_isoform_alerts[0]
+                ),
+            });
+        }
     }
 }
 
@@ -3012,5 +3106,91 @@ mod tests {
         ] {
             assert!(cfg_codes.contains(expected), "expected '{}' in {:?}", expected, cfg_codes);
         }
+    }
+
+    #[test]
+    fn test_parse_freerate_r2_and_bimodal_isoform_alert() {
+        let (r1, r2, w2) =
+            parse_freerate_r2_summary("R2 (r1=0.131, w1=0.890; r2=8.035)").expect("parse R2");
+        assert!((r1 - 0.131).abs() < 1e-6);
+        assert!((r2 - 8.035).abs() < 1e-6);
+        assert!((w2 - 0.110).abs() < 1e-6);
+        assert!(crate::splice_isoform_util::has_bimodal_freerate_isoform_signature(r1, r2, w2));
+
+        let (er1, er2, ew2) =
+            parse_freerate_r2_summary("R2 (r1=0.362, w1=0.890; r2=6.158)").expect("parse EPAS1");
+        assert!(!crate::splice_isoform_util::has_bimodal_freerate_isoform_signature(er1, er2, ew2));
+        assert!(parse_freerate_r2_summary("G4 (alpha=0.50)").is_none());
+    }
+
+    #[test]
+    fn test_audit_per_gene_clock_report_flags_bad_metrics_and_isoforms() {
+        let tmp = std::env::temp_dir().join(format!(
+            "crv_fig8_audit_test_{}",
+            std::process::id()
+        ));
+        let trees_dir = tmp.join("trees");
+        std::fs::create_dir_all(&trees_dir).unwrap();
+        let rep = crate::gene_clock_incongruence::PerGeneClockIncongruenceReport {
+            study_slug: "s".to_string(),
+            fig_prefix: "p".to_string(),
+            species_tree_n_taxa: 4,
+            species_tree_n_loci: 5,
+            bootstrap_replicates: 100,
+            genes: vec![crate::gene_clock_incongruence::PerGeneClockRecord {
+                locus_name: "TMC1".to_string(),
+                display_label: "TMC1".to_string(),
+                functional_class: "Mechanotransduction".to_string(),
+                length_bp: 2283,
+                n_taxa: 4,
+                winning_model: "GTR+F+R2".to_string(),
+                partition_rate_r: 0.55,
+                rcfv: 0.01,
+                mean_ufboot_pct: 80.0,
+                total_tree_length: 0.4,
+                rf_distance: 2,
+                max_rf: 2,
+                normalized_rf: 1.5, // invalid > 1.0
+                shared_splits: 0,
+                monophyly_passed_count: 1,
+                monophyly_total_count: 2,
+                broken_clades: vec!["[C]".to_string()],
+                clock_rate_subs_per_myr: 0.0003,
+                rate_fold_vs_slowest: 1.0,
+                lsd2_objective_q: 1.0,
+                r2t_mean_subst: 0.05,
+                r2t_cv: 0.7,
+                cet_to_out_rate_ratio: 0.7,
+                odont_to_myst_rate_ratio: 0.6,
+                ziph_to_delph_rate_ratio: 0.5,
+                sector_r2t_means: std::collections::BTreeMap::new(),
+                max_sector_rate_ratio: 1.2,
+                splice_isoform_alerts: vec!["C_T016 3'-terminal [2131-2268]".to_string()],
+                node_summaries: Vec::new(),
+                age_rmsd_ma: 1.5,
+                max_abs_age_residual_ma: 3.0,
+                ml_newick: "(A:0.1,B:0.1);".to_string(),
+                timetree_newick: "(A:1.0,B:1.0);".to_string(),
+                tip_labels: vec!["A".into(), "B".into()],
+            }],
+            pairwise_nrf_matrix: vec![vec![0.0]],
+            max_rate_fold_spread: 1.0,
+            mean_nrf_vs_species_tree: 1.5,
+            sector_labels: Vec::new(),
+        };
+        std::fs::write(
+            trees_dir.join("per_gene_clock_incongruence.json"),
+            serde_json::to_string(&rep).unwrap(),
+        )
+        .unwrap();
+
+        let mut issues = Vec::new();
+        audit_per_gene_clock_report(&tmp, &mut issues);
+        let _ = std::fs::remove_dir_all(&tmp);
+
+        let codes: std::collections::HashSet<&str> =
+            issues.iter().map(|i| i.code.as_str()).collect();
+        assert!(codes.contains("FIG8_INVALID_CLOCK_METRIC"), "got {:?}", codes);
+        assert!(codes.contains("FIG8_SPLICE_ISOFORM_ALERT"), "got {:?}", codes);
     }
 }

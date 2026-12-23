@@ -4469,4 +4469,69 @@ mod tests {
         assert!(full.branch_2ratio_lnl >= full.m0_lnl - 1e-4);
         assert!(full.lrt_m2a_vs_m1a_stat >= 0.0);
     }
+
+    #[test]
+    fn test_flag_terminal_isoform_beb_sites_catches_exon1_artifact() {
+        let m = "ATGCCACCCAAGAAAGTGCAGCCCCTGCGCTCCACCGGTGCCGTGCTGTTCTACGAGGAC";
+        let mut core = String::new();
+        while core.len() < 420 {
+            core.push_str(m);
+        }
+        core.truncate(420);
+        let mut alt = core.clone().into_bytes();
+        // Replace first 6 codons (18 bp) simulating alternative 5' splice exon (P2-K5)
+        alt[0..18].copy_from_slice(b"ACGAGCTTCAGCTCGCTG");
+        let seqs = vec![
+            ("S1".into(), core.clone()),
+            ("S2".into(), core.clone()),
+            ("S3".into(), core.clone()),
+            ("HYP".into(), String::from_utf8(alt).unwrap()),
+        ];
+        let hits = flag_terminal_isoform_beb_sites(&seqs, &[2, 3, 4, 5, 80]);
+        assert_eq!(hits.len(), 4, "Expected codons 2..=5 flagged, got {:?}", hits);
+        assert!(hits.iter().all(|s| !s.contains("codon 80")));
+        assert!(flag_terminal_isoform_beb_sites(&seqs, &[80, 95]).is_empty());
+    }
+}
+
+/// Checks whether any 1-based `BEB Pr >= 0.95` codon positions overlap a terminal 5′ or 3′
+/// alternative splice exon detected by [`crate::splice_isoform_util::detect_terminal_splice_isoforms`].
+pub fn flag_terminal_isoform_beb_sites(
+    sequences: &[(String, String)],
+    beb_codons_1based: &[usize],
+) -> Vec<String> {
+    if beb_codons_1based.is_empty() {
+        return Vec::new();
+    }
+    let rep = crate::splice_isoform_util::detect_terminal_splice_isoforms(
+        sequences,
+        &crate::splice_isoform_util::SpliceIsoformQcConfig::default(),
+    );
+    if !rep.has_alerts() {
+        return Vec::new();
+    }
+    let mut warnings = Vec::new();
+    for &codon in beb_codons_1based {
+        if codon == 0 {
+            continue;
+        }
+        let col_s = (codon - 1) * 3 + 1;
+        let col_e = codon * 3;
+        if let Some(alert) = rep
+            .alerts
+            .iter()
+            .find(|a| col_s <= a.end_col_1based && col_e >= a.start_col_1based)
+        {
+            warnings.push(format!(
+                "BEB codon {} overlaps {} splice exon [{}-{}] in {} ({} diffs)",
+                codon,
+                alert.side.label(),
+                alert.start_col_1based,
+                alert.end_col_1based,
+                alert.taxon_id,
+                alert.divergent_sites
+            ));
+        }
+    }
+    warnings
 }

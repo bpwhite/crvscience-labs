@@ -69,6 +69,12 @@ pub struct PerGeneClockRecord {
     pub cet_to_out_rate_ratio: f64,
     pub odont_to_myst_rate_ratio: f64,
     pub ziph_to_delph_rate_ratio: f64,
+    #[serde(default)]
+    pub sector_r2t_means: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub max_sector_rate_ratio: f64,
+    #[serde(default)]
+    pub splice_isoform_alerts: Vec<String>,
     pub node_summaries: Vec<GeneNodeClockSummary>,
     pub age_rmsd_ma: f64,
     pub max_abs_age_residual_ma: f64,
@@ -88,6 +94,65 @@ pub struct PerGeneClockIncongruenceReport {
     pub pairwise_nrf_matrix: Vec<Vec<f64>>,
     pub max_rate_fold_spread: f64,
     pub mean_nrf_vs_species_tree: f64,
+    #[serde(default)]
+    pub sector_labels: Vec<(String, String)>,
+}
+
+fn format_sector_legend_label(code: &str, raw_name: &str) -> String {
+    let base = raw_name.split(" (n=").next().unwrap_or(raw_name).trim();
+    let short: String = if base.chars().count() > 22 {
+        let mut s: String = base.chars().take(21).collect();
+        s.push('…');
+        s
+    } else {
+        base.to_string()
+    };
+    if short.is_empty() {
+        code.to_string()
+    } else {
+        format!("{} {}", code, short)
+    }
+}
+
+fn compute_sector_r2t_means_and_spread(ml_nwk: &str) -> (BTreeMap<String, f64>, f64) {
+    let (nodes, root) = parse_annotated_rooted_newick(ml_nwk);
+    if nodes.is_empty() {
+        return (BTreeMap::new(), 1.0);
+    }
+    let mut by_sec: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+    fn dfs(nid: usize, dist: f64, nodes: &[SimpleTreeNode], out: &mut BTreeMap<String, Vec<f64>>) {
+        if nodes[nid].children.is_empty() && !nodes[nid].label.trim().is_empty() {
+            let ch = nodes[nid].label.trim_start().chars().next().unwrap_or('A');
+            out.entry(format!("[{}]", ch)).or_default().push(dist);
+        } else {
+            for &c in &nodes[nid].children {
+                dfs(c, dist + nodes[c].branch_len.max(0.0), nodes, out);
+            }
+        }
+    }
+    dfs(root, 0.0, &nodes, &mut by_sec);
+    let mut means = BTreeMap::new();
+    let mut min_v = f64::INFINITY;
+    let mut max_v = 0.0f64;
+    for (k, vs) in by_sec {
+        if vs.is_empty() {
+            continue;
+        }
+        let m = vs.iter().sum::<f64>() / vs.len() as f64;
+        if m > 0.0 {
+            if k != "[A]" {
+                min_v = min_v.min(m);
+                max_v = max_v.max(m);
+            }
+            means.insert(k, (m * 10000.0).round() / 10000.0);
+        }
+    }
+    let spread = if min_v.is_finite() && min_v > 1e-9 && max_v > 0.0 {
+        ((max_v / min_v) * 100.0).round() / 100.0
+    } else {
+        1.0
+    };
+    (means, spread)
 }
 
 fn map_model_code(code: &str) -> PhyloRunModel {
@@ -769,9 +834,23 @@ fn run_single_gene_analysis(
         seed.wrapping_add(97),
     )?;
 
-    // Rooted substitution-rate stats from the ML tree topology (re-rooted via lsd tree tip ordering)
+    // Rooted substitution-rate stats from the ML tree topology
     let (r2t_mean, r2t_cv, cet_out, odont_myst, ziph_delph) =
         compute_r2t_stats(&metrics.newick_tree);
+    let (sector_r2t_means, max_sector_rate_ratio) =
+        compute_sector_r2t_means_and_spread(&metrics.newick_tree);
+
+    // Terminal 5'/3' splice-isoform QC screen across aligned coding sequences
+    let aligned_pairs: Vec<(String, String)> = labels
+        .iter()
+        .cloned()
+        .zip(seqs.iter().cloned())
+        .collect();
+    let isoform_rep = crate::splice_isoform_util::detect_terminal_splice_isoforms(
+        &aligned_pairs,
+        &crate::splice_isoform_util::SpliceIsoformQcConfig::default(),
+    );
+    let splice_isoform_alerts = isoform_rep.summary_strings();
 
     let mut node_summaries = Vec::new();
     let mut sq_err = 0.0f64;
@@ -838,6 +917,9 @@ fn run_single_gene_analysis(
         cet_to_out_rate_ratio: (cet_out * 1000.0).round() / 1000.0,
         odont_to_myst_rate_ratio: (odont_myst * 1000.0).round() / 1000.0,
         ziph_to_delph_rate_ratio: (ziph_delph * 1000.0).round() / 1000.0,
+        sector_r2t_means,
+        max_sector_rate_ratio,
+        splice_isoform_alerts,
         node_summaries,
         age_rmsd_ma: (age_rmsd * 100.0).round() / 100.0,
         max_abs_age_residual_ma: (max_abs * 100.0).round() / 100.0,
@@ -1012,6 +1094,24 @@ pub fn run_per_gene_clock_incongruence(
     } else {
         0.0
     };
+    let sector_labels: Vec<(String, String)> = if cfg.figure_theme.fig2_sec_ranges.is_empty() {
+        vec![
+            ("[A]".to_string(), "Outgroups".to_string()),
+            ("[B]".to_string(), "Sector B".to_string()),
+            ("[C]".to_string(), "Sector C".to_string()),
+            ("[D]".to_string(), "Sector D".to_string()),
+            ("[E]".to_string(), "Sector E".to_string()),
+            ("[F]".to_string(), "Sector F".to_string()),
+            ("[G]".to_string(), "Sector G".to_string()),
+        ]
+    } else {
+        cfg.figure_theme
+            .fig2_sec_ranges
+            .iter()
+            .map(|r| (r.0.clone(), r.3.clone()))
+            .collect()
+    };
+
     let report_out = PerGeneClockIncongruenceReport {
         study_slug: cfg.study_slug.clone(),
         fig_prefix: cfg.fig_prefix.clone(),
@@ -1026,6 +1126,7 @@ pub fn run_per_gene_clock_incongruence(
             1.0
         },
         mean_nrf_vs_species_tree: (mean_nrf * 10000.0).round() / 10000.0,
+        sector_labels,
     };
 
     let json_path = run_dir.join("trees").join("per_gene_clock_incongruence.json");
@@ -1246,14 +1347,26 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         } else {
             format!("Non-mono: {}", g.broken_clades.join(" "))
         };
+        let isoform_tag = if g.splice_isoform_alerts.is_empty() {
+            String::new()
+        } else {
+            format!(" • [ISOFORM:{}]", g.splice_isoform_alerts.len())
+        };
+        let footer_fill = if g.splice_isoform_alerts.is_empty() {
+            "#475569"
+        } else {
+            "#b45309"
+        };
         svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.1\" font-weight=\"600\" fill=\"#475569\">Odon/Myst={:.2}× • Ziph/Delph={:.2}× • r2t CV={:.2} • {}</text>\n",
+            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.1\" font-weight=\"600\" fill=\"{}\">Odon/Myst={:.2}× • Ziph/Delph={:.2}× • r2t CV={:.2} • {}{}</text>\n",
             px + 12.0,
             py + cell_h - 6.0,
+            footer_fill,
             g.odont_to_myst_rate_ratio,
             g.ziph_to_delph_rate_ratio,
             g.r2t_cv,
-            xml_escape(&broken_txt)
+            xml_escape(&broken_txt),
+            xml_escape(&isoform_tag)
         ));
     }
 
@@ -1278,10 +1391,11 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         fy + 18.0
     ));
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.5\" font-weight=\"600\" fill=\"#dbeafe\">Max Rate Spread: {:.1}×  •  Mean nRF vs. 23-Locus Tree: {:.3}</text>\n",
+        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.5\" font-weight=\"600\" fill=\"#dbeafe\">Max Rate Spread: {:.1}×  •  Mean nRF vs. {}-Locus Tree: {:.3}</text>\n",
         fx + 12.0,
         fy + 34.0,
         report.max_rate_fold_spread,
+        report.species_tree_n_loci,
         report.mean_nrf_vs_species_tree
     ));
 
@@ -1331,11 +1445,11 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         cy += 31.0;
     }
 
-    // Bottom sub-chart: Node-Age Residual Heatmap (ΔMa = t_gene - t_23locus)
+    // Bottom sub-chart: Node-Age Residual Heatmap (ΔMa = t_gene - t_supermatrix)
     let hy = cy + 24.0;
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.5\" font-weight=\"800\" fill=\"#0f172a\">Node-Age Residual ΔMa (Gene − 23-Locus Chronogram)</text>\n",
-        fx + 12.0, hy - 8.0
+        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.5\" font-weight=\"800\" fill=\"#0f172a\">Node-Age Residual ΔMa (Gene − {}-Locus Chronogram)</text>\n",
+        fx + 12.0, hy - 8.0, report.species_tree_n_loci
     ));
     let hm_x = fx + 72.0;
     let hm_w = cell_w - 86.0;
@@ -1402,9 +1516,10 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         }
     }
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"7.9\" font-weight=\"600\" fill=\"#475569\">Red = older than 23-locus tree (+Ma)  •  Blue = younger (−Ma)  •  MB (462 bp) omitted (&lt;1,000 bp floor)</text>\n",
+        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"7.9\" font-weight=\"600\" fill=\"#475569\">Red = older than {}-locus tree (+Ma)  •  Blue = younger (−Ma)  •  Loci &lt;1,000 bp omitted</text>\n",
         fx + 12.0,
-        fy + cell_h - 6.0
+        fy + cell_h - 6.0,
+        report.species_tree_n_loci
     ));
 
     // Bottom sector color legend bar across full canvas
@@ -1413,16 +1528,43 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"28\" rx=\"6\" fill=\"#f1f5f9\" stroke=\"#cbd5e1\" stroke-width=\"0.9\"/>\n",
         pad_x, ly - 14.0, w - 2.0 * pad_x
     ));
-    let legend_items = [
-        ("[A] Outgroups", "#475569"),
-        ("[B] Balaenidae", "#0d9488"),
-        ("[C] Balaenopteroidea", "#2563eb"),
-        ("[D] Physeteroidea", "#7c3aed"),
-        ("[E] Ziphiidae", "#d97706"),
-        ("[F] Monodont./Phocoen.", "#16a34a"),
-        ("[G] Delphinidae", "#0284c7"),
+    let palette = [
+        ("[A]", "#475569"),
+        ("[B]", "#0d9488"),
+        ("[C]", "#2563eb"),
+        ("[D]", "#7c3aed"),
+        ("[E]", "#d97706"),
+        ("[F]", "#16a34a"),
+        ("[G]", "#0284c7"),
     ];
-    let step = (w - 2.0 * pad_x - 36.0) / legend_items.len() as f64;
+    let color_for = |code: &str| -> &'static str {
+        palette
+            .iter()
+            .find(|(k, _)| *k == code)
+            .map(|(_, c)| *c)
+            .unwrap_or("#64748b")
+    };
+    let legend_items: Vec<(String, &'static str)> = if report.sector_labels.is_empty() {
+        palette
+            .iter()
+            .map(|(k, c)| {
+                let lbl = if *k == "[A]" {
+                    "[A] Outgroups".to_string()
+                } else {
+                    format!("{} Sector {}", k, &k[1..2])
+                };
+                (lbl, *c)
+            })
+            .collect()
+    } else {
+        report
+            .sector_labels
+            .iter()
+            .take(7)
+            .map(|(k, name)| (format_sector_legend_label(k, name), color_for(k)))
+            .collect()
+    };
+    let step = (w - 2.0 * pad_x - 36.0) / legend_items.len().max(1) as f64;
     for (li, (txt, col)) in legend_items.iter().enumerate() {
         let lx = pad_x + 22.0 + li as f64 * step;
         svg.push_str(&format!(
@@ -1445,8 +1587,8 @@ pub fn render_per_gene_clocks_html_block(
     svg_content: &str,
 ) -> (String, String) {
     let fig_html = format!(
-        "<figure id=\"fig-8\" class=\"labs-figure-card labs-figure-card--print-full\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">Figure 8. Individual Gene Relaxed-Clock Chronograms (Panels A-E) &amp; Rate/Topology Incongruence Dashboard (Panel F)</span></div><div class=\"labs-inline-svg-figure\">{}</div><figcaption>Individual ML trees dated under identical autocorrelated relaxed-clock fossil priors (Nodes I-VIII; two-sided 95% HPD bands) across five focal genes (&ge; 1,548 bp), revealing {:.1}&times; clock-rate variation and mean normalized Robinson-Foulds distance nRF = {:.3} against the 23-locus partitioned species tree.</figcaption></figure>",
-        svg_content, report.max_rate_fold_spread, report.mean_nrf_vs_species_tree
+        "<figure id=\"fig-8\" class=\"labs-figure-card labs-figure-card--print-full\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">Figure 8. Individual Gene Relaxed-Clock Chronograms (Panels A-E) &amp; Rate/Topology Incongruence Dashboard (Panel F)</span></div><div class=\"labs-inline-svg-figure\">{}</div><figcaption>Individual ML trees dated under identical autocorrelated relaxed-clock fossil priors (Nodes I-VIII; two-sided 95% HPD bands) across {} focal genes (&ge; 1,000 bp), revealing {:.1}&times; clock-rate variation and mean normalized Robinson-Foulds distance nRF = {:.3} against the {}-locus partitioned species tree.</figcaption></figure>",
+        svg_content, report.genes.len(), report.max_rate_fold_spread, report.mean_nrf_vs_species_tree, report.species_tree_n_loci
     );
 
     let mut rows = String::new();
@@ -1456,9 +1598,15 @@ pub fn render_per_gene_clocks_html_block(
         } else {
             g.broken_clades.join(", ")
         };
+        let qc_badge = if g.splice_isoform_alerts.is_empty() {
+            String::new()
+        } else {
+            format!(" <span style=\"color:#b45309;font-weight:700;\">[ISOFORM:{}]</span>", g.splice_isoform_alerts.len())
+        };
         rows.push_str(&format!(
-            "<tr><td><strong>{}</strong></td><td>{}</td><td>{} bp</td><td>{}</td><td>{}</td><td>{:.3}</td><td>{:.2}&times;10<sup>&minus;3</sup> ({:.1}&times;)</td><td>{:.2}</td><td>{:.2}&times; / {:.2}&times;</td><td>{}/{} ({})</td><td>{:.3} ({}/{})</td><td>{:.2} / {:+.2}</td></tr>",
+            "<tr><td><strong>{}</strong>{}</td><td>{}</td><td>{} bp</td><td>{}</td><td>{}</td><td>{:.3}</td><td>{:.2}&times;10<sup>&minus;3</sup> ({:.1}&times;)</td><td>{:.2}</td><td>{:.2}&times; / {:.2}&times;</td><td>{}/{} ({})</td><td>{:.3} ({}/{})</td><td>{:.2} / {:+.2}</td></tr>",
             xml_escape(&g.display_label),
+            qc_badge,
             xml_escape(&g.functional_class),
             g.length_bp,
             g.n_taxa,
@@ -1480,8 +1628,8 @@ pub fn render_per_gene_clocks_html_block(
         ));
     }
     let table_html = format!(
-        "<div class=\"labs-copy-box\" data-copy-mode=\"table\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">Table 3E. Individual Gene Clock-Rate, Root-to-Tip Heterogeneity &amp; Topological Incongruence vs. 23-Locus Species Tree</span></div><div class=\"labs-table-scroll\"><table class=\"labs-data-table labs-compact-table\"><thead><tr><th>Gene</th><th>Functional Class</th><th>Len</th><th>N</th><th>Model</th><th>Part. r</th><th>Clock Rate (/Myr)</th><th>Cet r2t CV</th><th>Od/My &bull; Zi/De</th><th>Monophyly (Broken)</th><th>nRF (RF/Max)</th><th>RMSD / Max |&Delta;Ma|</th></tr></thead><tbody>{}</tbody></table></div><div class=\"labs-box-tool-footer\">Per-Gene ML (B={} RELL) + Native TimeTreeLSD2 Relaxed Clock &bull; MB (462 bp) omitted (&lt;1,000 bp floor)</div></div>",
-        rows, report.bootstrap_replicates
+        "<div class=\"labs-copy-box\" data-copy-mode=\"table\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">Table 3E. Individual Gene Clock-Rate, Root-to-Tip Heterogeneity &amp; Topological Incongruence vs. {}-Locus Species Tree</span></div><div class=\"labs-table-scroll\"><table class=\"labs-data-table labs-compact-table\"><thead><tr><th>Gene</th><th>Functional Class</th><th>Len</th><th>N</th><th>Model</th><th>Part. r</th><th>Clock Rate (/Myr)</th><th>r2t CV</th><th>Od/My &bull; Zi/De</th><th>Monophyly (Broken)</th><th>nRF (RF/Max)</th><th>RMSD / Max |&Delta;Ma|</th></tr></thead><tbody>{}</tbody></table></div><div class=\"labs-box-tool-footer\">Per-Gene ML (B={} RELL) + Native TimeTreeLSD2 Relaxed Clock &bull; Loci &lt;1,000 bp omitted</div></div>",
+        report.species_tree_n_loci, rows, report.bootstrap_replicates
     );
     (fig_html, table_html)
 }
@@ -1492,8 +1640,8 @@ pub fn render_per_gene_clocks_latex_block(
     pdf_filename: &str,
 ) -> (String, String) {
     let fig_tex = format!(
-        "\\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.95\\textwidth]{{figures/{}}}\\caption{{Individual gene relaxed-clock chronograms (Panels A--E) and rate/topology incongruence dashboard (Panel F) across five focal loci (max rate spread {:.1}$\\times$, mean nRF = {:.3} vs. the 23-locus partitioned species tree).}}\\end{{figure}}",
-        pdf_filename, report.max_rate_fold_spread, report.mean_nrf_vs_species_tree
+        "\\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.95\\textwidth]{{figures/{}}}\\caption{{Individual gene relaxed-clock chronograms (Panels A--E) and rate/topology incongruence dashboard (Panel F) across {} focal loci (max rate spread {:.1}$\\times$, mean nRF = {:.3} vs. the {}-locus partitioned species tree).}}\\end{{figure}}",
+        pdf_filename, report.genes.len(), report.max_rate_fold_spread, report.mean_nrf_vs_species_tree, report.species_tree_n_loci
     );
     let mut rows = String::new();
     for g in &report.genes {
@@ -1513,8 +1661,8 @@ pub fn render_per_gene_clocks_latex_block(
         ));
     }
     let tbl_tex = format!(
-        "\\begin{{table}}[htbp]\\centering\\small\\caption{{Table 3E. Individual Gene Clock-Rate and Topological Incongruence vs. 23-Locus Species Tree.}}\n\\begin{{tabular}}{{lrllrrrrr}}\\hline\nGene & Len & N & Model & Rate ($\\times 10^{{-3}}$/Myr) & CV & Mono & nRF & RMSD (Ma) \\\\\\hline\n{}\\hline\\end{{tabular}}\\end{{table}}",
-        rows
+        "\\begin{{table}}[htbp]\\centering\\small\\caption{{Table 3E. Individual Gene Clock-Rate and Topological Incongruence vs. {}-Locus Species Tree.}}\n\\begin{{tabular}}{{lrllrrrrr}}\\hline\nGene & Len & N & Model & Rate ($\\times 10^{{-3}}$/Myr) & CV & Mono & nRF & RMSD (Ma) \\\\\\hline\n{}\\hline\\end{{tabular}}\\end{{table}}",
+        report.species_tree_n_loci, rows
     );
     (fig_tex, tbl_tex)
 }
@@ -1583,6 +1731,9 @@ mod tests {
                 cet_to_out_rate_ratio: 1.1,
                 odont_to_myst_rate_ratio: 1.3,
                 ziph_to_delph_rate_ratio: 0.9,
+                sector_r2t_means: BTreeMap::new(),
+                max_sector_rate_ratio: 1.3,
+                splice_isoform_alerts: vec!["T1 3'-terminal [100-130]: core 99.0% vs term 30.0% (20 diffs)".to_string()],
                 node_summaries: vec![GeneNodeClockSummary {
                     node_id: "Node I".to_string(),
                     age_ma: 70.0,
@@ -1601,12 +1752,21 @@ mod tests {
             pairwise_nrf_matrix: vec![vec![0.0]],
             max_rate_fold_spread: 1.0,
             mean_nrf_vs_species_tree: 0.0,
+            sector_labels: vec![
+                ("[A]".to_string(), "Mollusca Outgroups (n=6)".to_string()),
+                ("[B]".to_string(), "Nautiloidea (n=3)".to_string()),
+            ],
         };
         let svg = render_per_gene_clocks_svg(&rep, 95.0);
         assert!(svg.starts_with("<svg ") && svg.trim_end().ends_with("</svg>"));
         assert!(!svg.contains("NaN"));
         assert!(svg.contains("Panel A | SLC26A5"));
         assert!(svg.contains("Panel F | Rate Heterogeneity"));
+        assert!(svg.contains("5-Locus Tree"), "Expected dynamic locus count in Panel F");
+        assert!(svg.contains("[A] Mollusca Outgroups"), "Expected dynamic sector label");
+        assert!(svg.contains("[B] Nautiloidea"), "Expected dynamic non-cetacean sector label");
+        assert!(!svg.contains("Balaenidae"), "Should not contain hardcoded Cetacea legend");
+        assert!(svg.contains("[ISOFORM:1]"), "Expected isoform warning tag in panel footer");
     }
 
     #[test]

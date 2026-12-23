@@ -58,6 +58,7 @@ pub mod phylo;
 pub mod prng_util;
 pub mod privacy;
 pub mod seqnet_runie;
+pub mod splice_isoform_util;
 pub mod pipelines;
 pub mod pocket_dock;
 pub mod popgen_calibration;

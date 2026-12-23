@@ -1420,7 +1420,7 @@ pub fn solve_empirical_lsd2_from_ml_tree(
     Ok(EmpiricalLsd2Summary {
         calibrated_nodes,
         timetree_newick,
-        clock_rate_subs_per_myr: round4(solved_rate),
+        clock_rate_subs_per_myr: (solved_rate * 1_000_000.0).round() / 1_000_000.0,
         lsd2_objective_q: solved_q,
     })
 }

@@ -3276,4 +3276,117 @@ mod tests {
             "Must strictly reject stop-bearing CDS with zero false positives"
         );
     }
+
+    #[test]
+    fn test_terminal_window_aa_identity_detects_corrupted_ends() {
+        let ref_aa = "MPPKKVQPLRSTGAVLFYEDCNQIHWMPPKKVQPLRSTGAVLFYEDCNQIHW";
+        let mut q = ref_aa.as_bytes().to_vec();
+        // Corrupt first 6 N-terminal residues (simulating alternative 5' splice exon)
+        for (i, &b) in b"TSFSSL".iter().enumerate() {
+            q[i] = b;
+        }
+        let q_str = String::from_utf8(q).unwrap();
+        let (n_id, c_id) = terminal_window_aa_identity(&q_str, ref_aa, 10);
+        assert!(n_id < 0.50, "Expected low N-terminal identity, got {}", n_id);
+        assert!(c_id > 0.99, "Expected intact C-terminal identity, got {}", c_id);
+    }
+
+    #[test]
+    fn test_filter_cohort_cds_outliers_rejects_partial_draft() {
+        let mk_hit = |asm: &str, id: f64| ExtractedCdsHit {
+            locus: "SLC26A5".to_string(),
+            assembly_accession: asm.to_string(),
+            contig_id: "c1".to_string(),
+            strand: "+".to_string(),
+            exon_count: 1,
+            exon_coords: vec![(1, 300)],
+            splice_motifs: Vec::new(),
+            aa_identity: id,
+            ref_coverage: 0.95,
+            cds_bp: 300,
+            cds_sha256: "abc".to_string(),
+            cds_seq: String::new(),
+            source_mode: "test".to_string(),
+        };
+        let hits = vec![
+            mk_hit("GCA_1", 0.97),
+            mk_hit("GCA_2", 0.96),
+            mk_hit("GCA_3", 0.95),
+            mk_hit("GCA_4", 0.98),
+            mk_hit("GCA_OUTLIER", 0.7935),
+        ];
+        let (kept, rej) = filter_cohort_cds_outliers(&hits, 0.12);
+        assert_eq!(kept.len(), 4);
+        assert_eq!(rej.len(), 1);
+        assert_eq!(rej[0].0, "GCA_OUTLIER");
+    }
+}
+
+/// Computes N-terminal and C-terminal `win`-residue exact amino-acid identity fractions
+/// against `ref_aa` to detect assembly-boundary truncation or alternative terminal exons.
+pub fn terminal_window_aa_identity(query_aa: &str, ref_aa: &str, win: usize) -> (f64, f64) {
+    let q = query_aa.as_bytes();
+    let r = ref_aa.as_bytes();
+    let min_len = q.len().min(r.len());
+    let w = win.min(min_len);
+    if w == 0 {
+        return (1.0, 1.0);
+    }
+    let n_match = (0..w)
+        .filter(|&i| q[i].to_ascii_uppercase() == r[i].to_ascii_uppercase())
+        .count();
+    let c_match = (0..w)
+        .filter(|&i| q[q.len() - 1 - i].to_ascii_uppercase() == r[r.len() - 1 - i].to_ascii_uppercase())
+        .count();
+    (n_match as f64 / w as f64, c_match as f64 / w as f64)
+}
+
+/// Filters per-locus CDS extraction outliers whose `aa_identity` falls more than
+/// `max_drop_below_median` below the locus cohort median (when a locus has `>= 5` hits).
+/// Returns `(kept_hits, rejected_with_reason)`.
+pub fn filter_cohort_cds_outliers(
+    hits: &[ExtractedCdsHit],
+    max_drop_below_median: f64,
+) -> (Vec<ExtractedCdsHit>, Vec<(String, String)>) {
+    let mut by_locus: HashMap<&str, Vec<f64>> = HashMap::new();
+    for h in hits {
+        by_locus
+            .entry(h.locus.as_str())
+            .or_default()
+            .push(h.aa_identity);
+    }
+    let mut medians: HashMap<&str, f64> = HashMap::new();
+    for (loc, mut vals) in by_locus {
+        if vals.len() >= 5 {
+            vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let mid = vals.len() / 2;
+            let med = if vals.len() % 2 == 0 {
+                0.5 * (vals[mid - 1] + vals[mid])
+            } else {
+                vals[mid]
+            };
+            medians.insert(loc, med);
+        }
+    }
+    let mut kept = Vec::with_capacity(hits.len());
+    let mut rejected = Vec::new();
+    for h in hits {
+        if let Some(&med) = medians.get(h.locus.as_str()) {
+            if h.aa_identity + 1e-9 < med - max_drop_below_median {
+                rejected.push((
+                    h.assembly_accession.clone(),
+                    format!(
+                        "{}: aa_identity {:.2}% < cohort median {:.2}% - {:.1}%",
+                        h.locus,
+                        h.aa_identity * 100.0,
+                        med * 100.0,
+                        max_drop_below_median * 100.0
+                    ),
+                ));
+                continue;
+            }
+        }
+        kept.push(h.clone());
+    }
+    (kept, rejected)
 }

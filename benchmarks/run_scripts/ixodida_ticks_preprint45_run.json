@@ -1,0 +1,40 @@
+{
+  "study_config": "benchmarks/studies/ixodida_ticks_preprint45.json",
+  "description": "Zero-recompile declarative JSON run script for PREPRINT-45 (Ixodida ticks): pre-flight audit, full 5-stage study, multi-specimen provenance audit (Supplemental Table S1B), splice-isoform QC, 5-gene relaxed-clock incongruence (Figure 8 / Table 3E), figure/manuscript refresh, and post-run audit.",
+  "stages": [
+    {
+      "op": "audit_config",
+      "enabled": true,
+      "strict_audit": true
+    },
+    {
+      "op": "full_study",
+      "enabled": true
+    },
+    {
+      "op": "specimen_provenance",
+      "enabled": true
+    },
+    {
+      "op": "splice_isoform_qc",
+      "enabled": true,
+      "mode": "report",
+      "min_divergent_sites": 10
+    },
+    {
+      "op": "per_gene_clocks",
+      "enabled": true,
+      "loci": ["CALR", "ACE1", "univ_vmaA", "univ_ef2", "COI"],
+      "bootstrap_replicates": 100
+    },
+    {
+      "op": "render_figures_and_manuscript",
+      "enabled": true
+    },
+    {
+      "op": "audit_run",
+      "enabled": true,
+      "strict_audit": false
+    }
+  ]
+}

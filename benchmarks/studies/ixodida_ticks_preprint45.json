@@ -1,0 +1,2345 @@
+{
+  "study_slug": "ixodida-tick-salivary-phylogenomics",
+  "fig_prefix": "ixodida-ticks",
+  "run_id": "runie-native-ixodida-ticks-45",
+  "preprint_slug": "ixodida-tick-salivary-preprint",
+  "discovery_slug": "ixodida-tick-salivary-phylogenomics",
+  "validation_set_id": "VAL-SET-084-IXODIDA-RADIATION",
+  "preprint_label": "PREPRINT-45",
+  "preprint_version": "1.0.0",
+  "concept_doi": "",
+  "remediation_note": "",
+  "telemetry_filename": "ixodida-ticks-telemetry.json",
+  "companion_label": "Lab Discovery #160",
+  "title": "Paleozoic-Mesozoic Radiation of Ixodida via 23-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution",
+  "subtitle_prefix": "12-Locus Conserved & Hematophagy Nuclear Exons + 11 COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "category": "Arthropod Vector Phylogenomics, Salivary Structural Biophysics & Hematophagy Evolution",
+  "read_time": "28 min read",
+  "complexity": "High (Graduate Comparative Genomics, Phylogenomics & Structural Biophysics)",
+  "taxonomic_scope": "Mesostigmata Outgroups [A] + Nuttalliellidae & Argasidae [B] + Prostriata (Ixodes) [C] + Amblyomminae & Bothriocrotoninae [D] + Haemaphysalinae [E] + Dermacentorinae [F] + Hyalomminae & Rhipicephalinae [G]",
+  "genetic_code_table": 5,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": true,
+  "enable_genome_cds_extraction": true,
+  "reference_protein_species": "Ixodes scapularis",
+  "keep_raw_genomes": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/ixodida_ticks_preprint45_design.json",
+  "cache_subdir": "ixodida_ticks_val_084",
+  "seqnet_sqlite_name": "seqnet_ixodida_ticks_084.sqlite",
+  "nexus_filename": "ixodida_ticks_64taxa.nex",
+  "supermatrix_fasta_name": "ixodida_ticks_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "ix45_mito_A",
+      "query": "(\"Varroa destructor\"[Organism] OR \"Tropilaelaps mercedesae\"[Organism] OR \"Dermanyssus gallinae\"[Organism] OR \"Galendromus occidentalis\"[Organism] OR \"Neoseiulus californicus\"[Organism] OR \"Macrocheles glaber\"[Organism] OR \"Parasitus fimetorum\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:26000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 13800,
+      "max_bp": 26000
+    },
+    {
+      "cache_key": "ix45_mito_B1",
+      "query": "(\"Nuttalliella namaqua\"[Organism] OR \"Ornithodoros turicata\"[Organism] OR \"Ornithodoros moubata\"[Organism] OR \"Argas persicus\"[Organism] OR \"Argas vulgaris\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_B2",
+      "query": "(\"Ornithodoros porcinus\"[Organism] OR \"Ornithodoros savignyi\"[Organism] OR \"Ornithodoros parkeri\"[Organism] OR \"Carios vespertilionis\"[Organism] OR \"Otobius megnini\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_C1",
+      "query": "(\"Ixodes scapularis\"[Organism] OR \"Ixodes ricinus\"[Organism] OR \"Ixodes persulcatus\"[Organism] OR \"Ixodes pacificus\"[Organism] OR \"Ixodes hexagonus\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_C2",
+      "query": "(\"Ixodes holocyclus\"[Organism] OR \"Ixodes uriae\"[Organism] OR \"Ixodes pavlovskyi\"[Organism] OR \"Ixodes ovatus\"[Organism] OR \"Ixodes simplex\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_D1",
+      "query": "(\"Amblyomma americanum\"[Organism] OR \"Amblyomma maculatum\"[Organism] OR \"Amblyomma mixtum\"[Organism] OR \"Amblyomma variegatum\"[Organism] OR \"Amblyomma sculptum\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_D2",
+      "query": "(\"Amblyomma cajennense\"[Organism] OR \"Amblyomma testudinarium\"[Organism] OR \"Amblyomma javanense\"[Organism] OR \"Amblyomma hebraeum\"[Organism] OR \"Bothriocroton concolor\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_E1",
+      "query": "(\"Haemaphysalis longicornis\"[Organism] OR \"Haemaphysalis concinna\"[Organism] OR \"Haemaphysalis bispinosa\"[Organism] OR \"Haemaphysalis flava\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_E2",
+      "query": "(\"Haemaphysalis qinghaiensis\"[Organism] OR \"Haemaphysalis punctata\"[Organism] OR \"Haemaphysalis hystricis\"[Organism] OR \"Haemaphysalis japonica\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_F1",
+      "query": "(\"Dermacentor silvarum\"[Organism] OR \"Dermacentor andersoni\"[Organism] OR \"Dermacentor variabilis\"[Organism] OR \"Dermacentor albipictus\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_F2",
+      "query": "(\"Dermacentor reticulatus\"[Organism] OR \"Dermacentor marginatus\"[Organism] OR \"Dermacentor nuttalli\"[Organism] OR \"Dermacentor nitens\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_G1",
+      "query": "(\"Rhipicephalus sanguineus\"[Organism] OR \"Rhipicephalus microplus\"[Organism] OR \"Rhipicephalus appendiculatus\"[Organism] OR \"Rhipicephalus annulatus\"[Organism] OR \"Rhipicephalus turanicus\"[Organism] OR \"Rhipicephalus linnaei\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 18,
+      "min_bp": 13800,
+      "max_bp": 18000
+    },
+    {
+      "cache_key": "ix45_mito_G2",
+      "query": "(\"Hyalomma asiaticum\"[Organism] OR \"Hyalomma marginatum\"[Organism] OR \"Hyalomma scupense\"[Organism] OR \"Hyalomma lusitanicum\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 13800:18000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 16,
+      "min_bp": 13800,
+      "max_bp": 18000
+    }
+  ],
+  "fallback_mito_accessions": [],
+  "s4_banner_title": "23-Locus Partitioned Supermatrix Completeness Gate (Ixodida & Mesostigmata, 64 Taxa)",
+  "anchor_species": "Ixodes scapularis",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": true,
+  "coverage_gate_floor_ratio": 0.8,
+  "coverage_gate_min_otus_per_sector": 2,
+  "locus_defs": [
+    {
+      "canonical": "CALR",
+      "display_name": "Calreticulin",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 2200,
+      "min_taxa": 12,
+      "min_aa": 200,
+      "min_aa_identity": 0.35,
+      "min_dayhoff6_sim": 0.52,
+      "protein_entrez_query": "(calreticulin[Title] OR CALR[Gene]) AND 320:520[SLEN] NOT like[Title]",
+      "functional_class": "Salivary Anti-Hemostatic"
+    },
+    {
+      "canonical": "FER1",
+      "display_name": "Ferritin-1",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 360,
+      "max_bp": 1500,
+      "min_taxa": 12,
+      "min_aa": 120,
+      "min_aa_identity": 0.32,
+      "min_dayhoff6_sim": 0.48,
+      "protein_entrez_query": "(ferritin[Title] OR FER1[Gene]) AND 140:260[SLEN]",
+      "functional_class": "Blood-Meal Iron Storage"
+    },
+    {
+      "canonical": "ACE1",
+      "display_name": "AChE1",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 900,
+      "max_bp": 3200,
+      "min_taxa": 12,
+      "min_aa": 300,
+      "min_aa_identity": 0.32,
+      "min_dayhoff6_sim": 0.48,
+      "protein_entrez_query": "(acetylcholinesterase[Title] OR ace1[Gene]) AND 500:780[SLEN] NOT \"acetylcholinesterase 2\"[Title]",
+      "functional_class": "Acaricide Target (Synapse)"
+    },
+    {
+      "canonical": "univ_rpb1",
+      "display_name": "RPB1/POLR2A",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1600,
+      "max_bp": 7500,
+      "min_taxa": 12,
+      "min_aa": 500,
+      "min_aa_identity": 0.35,
+      "min_dayhoff6_sim": 0.52,
+      "functional_class": "Core Transcription"
+    },
+    {
+      "canonical": "univ_rpb2",
+      "display_name": "RPB2/POLR2B",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1200,
+      "max_bp": 4800,
+      "min_taxa": 12,
+      "min_aa": 380,
+      "min_aa_identity": 0.35,
+      "min_dayhoff6_sim": 0.52,
+      "functional_class": "Core Transcription"
+    },
+    {
+      "canonical": "univ_ef1a",
+      "display_name": "EF-1alpha",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 750,
+      "max_bp": 2400,
+      "min_taxa": 12,
+      "min_aa": 240,
+      "min_aa_identity": 0.42,
+      "min_dayhoff6_sim": 0.58,
+      "functional_class": "Translation Elongation"
+    },
+    {
+      "canonical": "univ_ef2",
+      "display_name": "EF2/EEF2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1200,
+      "max_bp": 3400,
+      "min_taxa": 12,
+      "min_aa": 380,
+      "min_aa_identity": 0.4,
+      "min_dayhoff6_sim": 0.56,
+      "functional_class": "Translation Elongation"
+    },
+    {
+      "canonical": "univ_hsp90",
+      "display_name": "HSP90",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1100,
+      "max_bp": 3000,
+      "min_taxa": 12,
+      "min_aa": 350,
+      "min_aa_identity": 0.38,
+      "min_dayhoff6_sim": 0.54,
+      "functional_class": "Heat-Shock Chaperone"
+    },
+    {
+      "canonical": "univ_hsp70",
+      "display_name": "HSP70",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1000,
+      "max_bp": 2800,
+      "min_taxa": 12,
+      "min_aa": 320,
+      "min_aa_identity": 0.38,
+      "min_dayhoff6_sim": 0.54,
+      "functional_class": "Heat-Shock Chaperone"
+    },
+    {
+      "canonical": "univ_vmaA",
+      "display_name": "ATP6V1A",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1000,
+      "max_bp": 3200,
+      "min_taxa": 12,
+      "min_aa": 320,
+      "min_aa_identity": 0.4,
+      "min_dayhoff6_sim": 0.56,
+      "functional_class": "Salivary V-ATPase Pump"
+    },
+    {
+      "canonical": "univ_mcm7",
+      "display_name": "MCM7",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1000,
+      "max_bp": 3000,
+      "min_taxa": 12,
+      "min_aa": 320,
+      "min_aa_identity": 0.36,
+      "min_dayhoff6_sim": 0.52,
+      "functional_class": "DNA Replication Licensing"
+    },
+    {
+      "canonical": "univ_act1",
+      "display_name": "Actin",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 1800,
+      "min_taxa": 12,
+      "min_aa": 200,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.62,
+      "functional_class": "Cytoskeletal Control"
+    },
+    {
+      "canonical": "COI",
+      "display_name": "COX1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1800,
+      "min_taxa": 28,
+      "min_aa": 140,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "COII",
+      "display_name": "COX2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1000,
+      "min_taxa": 24,
+      "min_aa": 100,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "COIII",
+      "display_name": "COX3",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1050,
+      "min_taxa": 24,
+      "min_aa": 100,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "CYTB",
+      "display_name": "CYTB",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1400,
+      "min_taxa": 28,
+      "min_aa": 140,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.46,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND1",
+      "display_name": "ND1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1200,
+      "min_taxa": 24,
+      "min_aa": 110,
+      "min_aa_identity": 0.24,
+      "min_dayhoff6_sim": 0.42,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND2",
+      "display_name": "ND2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1300,
+      "min_taxa": 22,
+      "min_aa": 100,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.4,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND4",
+      "display_name": "ND4",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1650,
+      "min_taxa": 24,
+      "min_aa": 140,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.4,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND5",
+      "display_name": "ND5",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 550,
+      "max_bp": 2050,
+      "min_taxa": 24,
+      "min_aa": 160,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.4,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ATP6",
+      "display_name": "ATP6",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 300,
+      "max_bp": 900,
+      "min_taxa": 22,
+      "min_aa": 90,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.4,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "rrnS_12S",
+      "display_name": "12S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 250,
+      "max_bp": 1200,
+      "min_taxa": 20,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Mitochondrial rRNA"
+    },
+    {
+      "canonical": "rrnL_16S",
+      "display_name": "16S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 400,
+      "max_bp": 1800,
+      "min_taxa": 20,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Mitochondrial rRNA"
+    }
+  ],
+  "species_slots": [
+    {
+      "tip_code": "A:T001",
+      "sector_code": "[A] Mesostigmata Outgroups",
+      "family": "Varroidae",
+      "species": "Varroa destructor",
+      "genome_accession": "GCF_002443255.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T002",
+      "sector_code": "[A] Mesostigmata Outgroups",
+      "family": "Varroidae",
+      "species": "Varroa jacobsoni",
+      "genome_accession": "GCF_002532875.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T003",
+      "sector_code": "[A] Mesostigmata Outgroups",
+      "family": "Laelapidae",
+      "species": "Tropilaelaps mercedesae",
+      "genome_accession": "GCA_002081605.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T004",
+      "sector_code": "[A] Mesostigmata Outgroups",
+      "family": "Dermanyssidae",
+      "species": "Dermanyssus gallinae",
+      "genome_accession": "GCA_051175695.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T005",
+      "sector_code": "[A] Mesostigmata Outgroups",
+      "family": "Phytoseiidae",
+      "species": "Galendromus occidentalis",
+      "genome_accession": "GCF_000255335.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T006",
+      "sector_code": "[A] Mesostigmata Outgroups",
+      "family": "Phytoseiidae",
+      "species": "Neoseiulus californicus",
+      "genome_accession": "GCA_031001865.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T007",
+      "sector_code": "[A] Mesostigmata Outgroups",
+      "family": "Macrochelidae",
+      "species": "Macrocheles glaber",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T008",
+      "sector_code": "[A] Mesostigmata Outgroups",
+      "family": "Parasitidae",
+      "species": "Parasitus fimetorum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T009",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Nuttalliellidae",
+      "species": "Nuttalliella namaqua",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T010",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Ornithodoros turicata",
+      "genome_accession": "GCF_037126465.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T011",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Ornithodoros moubata",
+      "genome_accession": "GCA_029532675.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T012",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Argas persicus",
+      "genome_accession": "GCA_055769735.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T013",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Argas vulgaris",
+      "genome_accession": "GCA_055769755.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T014",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Ornithodoros porcinus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T015",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Ornithodoros savignyi",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T016",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Ornithodoros parkeri",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T017",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Carios vespertilionis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T018",
+      "sector_code": "[B] Nuttalliellidae & Argasidae",
+      "family": "Argasidae",
+      "species": "Otobius megnini",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T019",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes scapularis",
+      "genome_accession": "GCF_016920785.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T020",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes ricinus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T021",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes persulcatus",
+      "genome_accession": "GCA_964199295.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T022",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes pacificus",
+      "genome_accession": "GCA_964199305.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T023",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes hexagonus",
+      "genome_accession": "GCA_964199285.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T024",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes holocyclus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T025",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes uriae",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T026",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes pavlovskyi",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T027",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes ovatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T028",
+      "sector_code": "[C] Ixodidae: Prostriata (Ixodes)",
+      "family": "Ixodidae",
+      "species": "Ixodes simplex",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T029",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma americanum",
+      "genome_accession": "GCF_052857255.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T030",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma maculatum",
+      "genome_accession": "GCF_055883805.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T031",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma mixtum",
+      "genome_accession": "GCF_055824585.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T032",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma variegatum",
+      "genome_accession": "GCA_965362215.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T033",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma sculptum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T034",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma cajennense",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T035",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma testudinarium",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T036",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma javanense",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T037",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Amblyomminae",
+      "species": "Amblyomma hebraeum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T038",
+      "sector_code": "[D] Amblyomminae & Bothriocrotoninae",
+      "family": "Bothriocrotoninae",
+      "species": "Bothriocroton concolor",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T039",
+      "sector_code": "[E] Haemaphysalinae (Haemaphysalis)",
+      "family": "Haemaphysalinae",
+      "species": "Haemaphysalis longicornis",
+      "genome_accession": "GCF_048455015.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T040",
+      "sector_code": "[E] Haemaphysalinae (Haemaphysalis)",
+      "family": "Haemaphysalinae",
+      "species": "Haemaphysalis concinna",
+      "genome_accession": "GCA_965286775.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T041",
+      "sector_code": "[E] Haemaphysalinae (Haemaphysalis)",
+      "family": "Haemaphysalinae",
+      "species": "Haemaphysalis bispinosa",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T042",
+      "sector_code": "[E] Haemaphysalinae (Haemaphysalis)",
+      "family": "Haemaphysalinae",
+      "species": "Haemaphysalis flava",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T043",
+      "sector_code": "[E] Haemaphysalinae (Haemaphysalis)",
+      "family": "Haemaphysalinae",
+      "species": "Haemaphysalis qinghaiensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T044",
+      "sector_code": "[E] Haemaphysalinae (Haemaphysalis)",
+      "family": "Haemaphysalinae",
+      "species": "Haemaphysalis punctata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T045",
+      "sector_code": "[E] Haemaphysalinae (Haemaphysalis)",
+      "family": "Haemaphysalinae",
+      "species": "Haemaphysalis hystricis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T046",
+      "sector_code": "[E] Haemaphysalinae (Haemaphysalis)",
+      "family": "Haemaphysalinae",
+      "species": "Haemaphysalis japonica",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T047",
+      "sector_code": "[F] Dermacentorinae (Dermacentor)",
+      "family": "Dermacentorinae",
+      "species": "Dermacentor silvarum",
+      "genome_accession": "GCF_013339745.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T048",
+      "sector_code": "[F] Dermacentorinae (Dermacentor)",
+      "family": "Dermacentorinae",
+      "species": "Dermacentor andersoni",
+      "genome_accession": "GCF_023375885.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T049",
+      "sector_code": "[F] Dermacentorinae (Dermacentor)",
+      "family": "Dermacentorinae",
+      "species": "Dermacentor variabilis",
+      "genome_accession": "GCF_050947875.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T050",
+      "sector_code": "[F] Dermacentorinae (Dermacentor)",
+      "family": "Dermacentorinae",
+      "species": "Dermacentor albipictus",
+      "genome_accession": "GCF_038994185.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T051",
+      "sector_code": "[F] Dermacentorinae (Dermacentor)",
+      "family": "Dermacentorinae",
+      "species": "Dermacentor reticulatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T052",
+      "sector_code": "[F] Dermacentorinae (Dermacentor)",
+      "family": "Dermacentorinae",
+      "species": "Dermacentor marginatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T053",
+      "sector_code": "[F] Dermacentorinae (Dermacentor)",
+      "family": "Dermacentorinae",
+      "species": "Dermacentor nuttalli",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T054",
+      "sector_code": "[F] Dermacentorinae (Dermacentor)",
+      "family": "Dermacentorinae",
+      "species": "Dermacentor nitens",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T055",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Rhipicephalinae",
+      "species": "Rhipicephalus sanguineus",
+      "genome_accession": "GCF_013339695.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T056",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Rhipicephalinae",
+      "species": "Rhipicephalus microplus",
+      "genome_accession": "GCF_043290135.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T057",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Rhipicephalinae",
+      "species": "Rhipicephalus appendiculatus",
+      "genome_accession": "GCA_030522465.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T058",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Rhipicephalinae",
+      "species": "Rhipicephalus annulatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T059",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Rhipicephalinae",
+      "species": "Rhipicephalus turanicus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T060",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Rhipicephalinae",
+      "species": "Rhipicephalus linnaei",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T061",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Hyalomminae",
+      "species": "Hyalomma asiaticum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T062",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Hyalomminae",
+      "species": "Hyalomma marginatum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T063",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Hyalomminae",
+      "species": "Hyalomma scupense",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T064",
+      "sector_code": "[G] Hyalomminae & Rhipicephalinae",
+      "family": "Hyalomminae",
+      "species": "Hyalomma lusitanicum",
+      "synonyms": []
+    }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Salivary Histamine-Binding Lipocalin (Ra-HBP2 / PDB 1QFT)",
+      "physiological_role": "Orthogonal dual-pocket (H-site and L-site) hydrophilic lipocalin sequestering host histamine at the tick bite lesion to suppress acute inflammation",
+      "gene_symbol": "HBP2",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"U95023\"[Accession] OR \"U96082\"[Accession] OR \"AF217101\"[Accession] OR \"AY674278\"[Accession] OR \"DQ115980\"[Accession])",
+        "(Ixodida[Organism]) AND (\"histamine-binding\"[Title] OR \"histamine binding\"[Title] OR \"serotonin- and histamine-binding\"[Title]) AND 480:1900[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [
+        "U95023",
+        "U96082",
+        "AF217101",
+        "AY674278",
+        "DQ115980"
+      ],
+      "ortholog_config": {
+        "cache_key": "ix45_fam01_hbp2_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 360,
+        "max_bp": 2200,
+        "max_domain_bp": 750,
+        "min_aa_len": 135,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Rhipicephalus appendiculatus",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.08,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.22,
+        "min_consensus_dayhoff6_sim": 0.4
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Secreted Salivary Calreticulin (CALR)",
+      "physiological_role": "Calcium-binding endoplasmic reticulum chaperone secreted into tick saliva to bind host complement C1q and modulate clotting during prolonged feeding",
+      "gene_symbol": "CALR",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Ixodida[Organism] OR Galendromus occidentalis[Organism] OR Varroa destructor[Organism]) AND calreticulin[Title] AND refseq[Filter] AND 1000:2400[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT like[Title]",
+        "(Ixodida[Organism] OR Parasitiformes[Organism]) AND calreticulin[Title] AND 950:2200[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT like[Title]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "ix45_fam02_calr_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 900,
+        "max_bp": 2600,
+        "max_domain_bp": 1400,
+        "min_aa_len": 310,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Ixodes scapularis",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.22,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.45,
+        "min_consensus_dayhoff6_sim": 0.6
+      },
+      "msa_min_occ": 0.65
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Blood-Meal Heavy-Chain Ferritin (FER1)",
+      "physiological_role": "Cytosolic iron-sequestering nanocage detoxifying heme-derived free iron liberated during massive vertebrate blood-meal digestion",
+      "gene_symbol": "FER1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Ixodida[Organism] OR Varroa jacobsoni[Organism] OR Galendromus occidentalis[Organism]) AND ferritin[Title] AND refseq[Filter] AND 480:1600[SLEN] NOT pseudogene[Title] NOT XR_[Accession]",
+        "(Ixodida[Organism] OR Parasitiformes[Organism]) AND ferritin[Title] AND 450:1500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "ix45_fam03_fer1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 420,
+        "max_bp": 1800,
+        "max_domain_bp": 750,
+        "min_aa_len": 140,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Rhipicephalus microplus",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.2,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.4,
+        "min_consensus_dayhoff6_sim": 0.55
+      },
+      "msa_min_occ": 0.6
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Tick Subolesin / Akirin Cofactor (SUB)",
+      "physiological_role": "Conserved nuclear NF-kappaB transcriptional cofactor regulating innate immunity, salivary feeding, and oviposition across hard and soft ticks",
+      "gene_symbol": "SUB",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Ixodida[Organism] OR Galendromus occidentalis[Organism]) AND (subolesin[Title] OR akirin[Title]) AND refseq[Filter] AND 450:2400[SLEN] NOT pseudogene[Title] NOT XR_[Accession]",
+        "(Ixodida[Organism] OR Parasitiformes[Organism]) AND (subolesin[Title] OR akirin[Title]) AND 420:2000[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "ix45_fam04_sub_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 400,
+        "max_bp": 2600,
+        "max_domain_bp": 750,
+        "min_aa_len": 135,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Dermacentor variabilis",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.2,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.42,
+        "min_consensus_dayhoff6_sim": 0.58
+      },
+      "msa_min_occ": 0.6
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "1QFT",
+    "chain_id": "A",
+    "het_resname": "HSM",
+    "het_resseq": 177,
+    "metal_resname": null,
+    "anchor_resname": "ASP",
+    "anchor_atom_name": "OD2",
+    "cys_site": 110,
+    "pdb_filename": "ixodida_hbp2_1qft.pdb",
+    "gene_symbol": "HBP2",
+    "template_label": "1QFT Chain A (1.25 A Rhipicephalus appendiculatus Ra-HBP2 Bound to Histamine HSM A:177)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Asp{cys} / 1QFT Asp110 (Oδ2 to Upper H-site HSM A:177 N = {fe_sg} A)",
+      "Glu82 & Asp39 Upper H-site Imidazole Polar Clamp (2.70-2.89 A to HSM A:177)",
+      "Glu135 Upper H-site Ammonium H-Bond Donor (2.77 A to HSM A:177 N)",
+      "Lower L-site (HSM A:176): Asp24 / Ser20 / Tyr29 / Tyr100 / Asp120 (2.63-3.09 A)",
+      "Trp42 & Phe108 Aromatic Imidazole-Stacking Walls (H-site Specificity)"
+    ],
+    "srs1_range": [
+      18,
+      45
+    ],
+    "fg_lid_range": [
+      70,
+      95
+    ],
+    "i_helix_range": [
+      96,
+      125
+    ],
+    "cys_loop_range": [
+      126,
+      145
+    ],
+    "l_helix_range": [
+      146,
+      175
+    ]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Holarctic Hard-Tick COX1 Skylines (R1-R6)",
+      "region_label": "Blacklegged Tick COX1 (Ixodes scapularis)",
+      "clade_lineage": "Ixodidae Ixodes scapularis",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P45-R1",
+      "locality": "Eastern & Upper Midwest North America Temperate Forests",
+      "cache_key": "ix45_pop_r1_iscap_coi",
+      "query": "\"Ixodes scapularis\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Holarctic Hard-Tick COX1 Skylines (R1-R6)",
+      "region_label": "Castor Bean Tick COX1 (Ixodes ricinus)",
+      "clade_lineage": "Ixodidae Ixodes ricinus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P45-R2",
+      "locality": "Western, Central & Northern Europe Mixed Woodlands",
+      "cache_key": "ix45_pop_r2_iric_coi",
+      "query": "\"Ixodes ricinus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Holarctic Hard-Tick COX1 Skylines (R1-R6)",
+      "region_label": "Taiga Tick COX1 (Ixodes persulcatus)",
+      "clade_lineage": "Ixodidae Ixodes persulcatus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P45-R3",
+      "locality": "Eurasian Boreal Taiga, Siberia, China & Japan",
+      "cache_key": "ix45_pop_r3_iper_coi",
+      "query": "\"Ixodes persulcatus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Holarctic Hard-Tick COX1 Skylines (R1-R6)",
+      "region_label": "Asian Longhorned Tick COX1 (Haemaphysalis longicornis)",
+      "clade_lineage": "Haemaphysalinae Haemaphysalis longicornis",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P45-R4",
+      "locality": "East Asia, Australasia & Introduced Eastern North America",
+      "cache_key": "ix45_pop_r4_hlon_coi",
+      "query": "\"Haemaphysalis longicornis\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Holarctic Hard-Tick COX1 Skylines (R1-R6)",
+      "region_label": "Ornate Cow Tick COX1 (Dermacentor reticulatus)",
+      "clade_lineage": "Dermacentorinae Dermacentor reticulatus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P45-R5",
+      "locality": "European Floodplain Meadows & Steppe-Forest Ecotones",
+      "cache_key": "ix45_pop_r5_dret_coi",
+      "query": "\"Dermacentor reticulatus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Holarctic Hard-Tick COX1 Skylines (R1-R6)",
+      "region_label": "Bont-Legged Tick COX1 (Hyalomma marginatum)",
+      "clade_lineage": "Hyalomminae Hyalomma marginatum",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.014,
+      "source_id": "P45-R6",
+      "locality": "Mediterranean Basin, Anatolia, Caucasus & North Africa",
+      "cache_key": "ix45_pop_r6_hmar_coi",
+      "query": "\"Hyalomma marginatum\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Cosmopolitan, Soft-Tick & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Southern Cattle Tick COX1 (Rhipicephalus microplus)",
+      "clade_lineage": "Rhipicephalinae Rhipicephalus microplus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P45-L1",
+      "locality": "Pantropical Pastoral Regions (Americas, Asia & Africa)",
+      "cache_key": "ix45_pop_l1_rmic_coi",
+      "query": "\"Rhipicephalus microplus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Cosmopolitan, Soft-Tick & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Brown Dog Tick COX1 (Rhipicephalus sanguineus)",
+      "clade_lineage": "Rhipicephalinae Rhipicephalus sanguineus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.015,
+      "source_id": "P45-L2",
+      "locality": "Global Temperate & Subtropical Peridomestic Habitats",
+      "cache_key": "ix45_pop_l2_rsan_coi",
+      "query": "\"Rhipicephalus sanguineus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Cosmopolitan, Soft-Tick & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "American Dog Tick 16S mt-rRNA (Dermacentor variabilis)",
+      "clade_lineage": "Dermacentorinae Dermacentor variabilis",
+      "locus_name": "Mitochondrial 16S rRNA (1Ne Maternal)",
+      "locus_tag": "rrnL_16S",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P45-L3",
+      "locality": "Eastern & Central North America Old-Field Habitats",
+      "cache_key": "ix45_pop_l3_dvar_16s",
+      "query": "\"Dermacentor variabilis\"[Organism] AND (\"16S\"[Title] OR \"large subunit ribosomal\"[Title]) AND 320:560[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 320,
+      "max_bp": 560
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Cosmopolitan, Soft-Tick & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "African Soft Tick 16S mt-rRNA (Ornithodoros moubata)",
+      "clade_lineage": "Argasidae Ornithodoros moubata",
+      "locus_name": "Mitochondrial 16S rRNA (1Ne Maternal)",
+      "locus_tag": "rrnL_16S",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.007,
+      "source_id": "P45-L4",
+      "locality": "Sub-Saharan African Burrow & Village Ecotones",
+      "cache_key": "ix45_pop_l4_omou_16s",
+      "query": "\"Ornithodoros moubata\"[Organism] AND (\"16S\"[Title] OR \"large subunit ribosomal\"[Title]) AND 320:560[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 320,
+      "max_bp": 560
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Cosmopolitan, Soft-Tick & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Fowl Soft Tick COX1 (Argas persicus)",
+      "clade_lineage": "Argasidae Argas persicus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.013,
+      "source_id": "P45-L5",
+      "locality": "Arid Eurasia, Africa & Global Poultry-Associated Range",
+      "cache_key": "ix45_pop_l5_aper_coi",
+      "query": "\"Argas persicus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 450:800[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 450,
+      "max_bp": 800
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Cosmopolitan, Soft-Tick & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Brown Dog Tick Nuclear ITS2 rDNA (Rhipicephalus sanguineus)",
+      "clade_lineage": "Rhipicephalinae Rhipicephalus sanguineus",
+      "locus_name": "Nuclear 5.8S-ITS2 rDNA (4Ne Diploid Control)",
+      "locus_tag": "ITS2",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.004,
+      "source_id": "P45-L6",
+      "locality": "Global Temperate & Tropical Lineages (Nuclear rDNA Control)",
+      "cache_key": "ix45_pop_l6_rsan_its2",
+      "query": "\"Rhipicephalus sanguineus\"[Organism] AND (\"internal transcribed spacer 2\"[Title] OR \"ITS2\"[Title]) AND 600:1600[SLEN] NOT \"complete genome\"[Title] NOT 18S[Title]",
+      "fallback_query": "\"Ixodes ricinus\"[Organism] AND (\"internal transcribed spacer 2\"[Title] OR \"ITS2\"[Title]) AND 500:1400[SLEN] NOT \"complete genome\"[Title] NOT 18S[Title]",
+      "min_bp": 500,
+      "max_bp": 1600
+    }
+  ],
+  "skyline_epochs": [
+    {
+      "label": "Epoch 1: Mid-Pleistocene Glacial Cycles",
+      "age_max_ka": 400,
+      "age_min_ka": 180,
+      "period_label": "400-180 ka (MIS 11-6)",
+      "ecological_context": "Alternating boreal-temperate forest contraction driving tick refugial subdivision"
+    },
+    {
+      "label": "Epoch 2: Eemian Interglacial Highstand",
+      "age_max_ka": 180,
+      "age_min_ka": 80,
+      "period_label": "180-80 ka (MIS 6-5)",
+      "ecological_context": "Warm interglacial host expansion across northern Eurasia and North America"
+    },
+    {
+      "label": "Epoch 3: Last Glacial Maximum Refugia",
+      "age_max_ka": 80,
+      "age_min_ka": 22,
+      "period_label": "80-22 ka (MIS 4-2)",
+      "ecological_context": "Ice-sheet advance compressing Ixodes and Dermacentor into southern refugia"
+    },
+    {
+      "label": "Epoch 4: Post-LGM Deglaciation",
+      "age_max_ka": 22,
+      "age_min_ka": 8,
+      "period_label": "22-8 ka (Deglacial)",
+      "ecological_context": "Poleward recolonization tracking deer, rodent, and migratory bird hosts"
+    },
+    {
+      "label": "Epoch 5: Holocene Pastoral Expansion",
+      "age_max_ka": 8,
+      "age_min_ka": 2,
+      "period_label": "8-2 ka (Holocene)",
+      "ecological_context": "Domestication of cattle, dogs, and poultry reshaping Rhipicephalus and Argas demography"
+    },
+    {
+      "label": "Epoch 6: Recent Historic Horizon",
+      "age_max_ka": 2,
+      "age_min_ka": 0,
+      "period_label": "2 ka-Present",
+      "ecological_context": "Contemporary global livestock trade and climate-linked range expansion"
+    }
+  ],
+  "supp_s2_cohort_code": "L6",
+  "haplotype_panels": [
+    {
+      "panel_id": "Ixodida Histamine-Binding Salivary Lipocalin (HBP) Allele Network",
+      "fasta_filename": "cohort_ix45_hbp_network.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "HBP2",
+      "label_suffix": "",
+      "min_occ": 0.45,
+      "nucleotide_core_mode": true,
+      "max_records": 85,
+      "max_step_threshold": 8,
+      "queries": [
+        {
+          "cache_key": "ix45_hap_hbp_rhip",
+          "group_label": "Rhipicephalinae",
+          "target_n": 20,
+          "min_bp": 480,
+          "max_bp": 1800,
+          "query": "Rhipicephalus[Organism] AND (\"histamine-binding\"[Title] OR \"histamine binding\"[Title]) AND 480:1800[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ix45_hap_hbp_amb",
+          "group_label": "Amblyomminae",
+          "target_n": 22,
+          "min_bp": 480,
+          "max_bp": 1800,
+          "query": "Amblyomma[Organism] AND (\"histamine-binding\"[Title] OR \"histamine binding\"[Title]) AND 480:1800[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ix45_hap_hbp_derm",
+          "group_label": "Dermacentorinae",
+          "target_n": 18,
+          "min_bp": 480,
+          "max_bp": 1800,
+          "query": "Dermacentor[Organism] AND (\"histamine-binding\"[Title] OR \"histamine binding\"[Title] OR \"serotonin and histamine\"[Title]) AND 480:1800[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ix45_hap_hbp_haem",
+          "group_label": "Haemaphysalinae",
+          "target_n": 12,
+          "min_bp": 480,
+          "max_bp": 1800,
+          "query": "Haemaphysalis[Organism] AND (\"histamine-binding\"[Title] OR \"histamine binding\"[Title]) AND 480:1800[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ix45_hap_hbp_ixod",
+          "group_label": "Prostriata & Soft Ticks",
+          "target_n": 13,
+          "min_bp": 480,
+          "max_bp": 1800,
+          "query": "(Ixodes[Organism] OR Ornithodoros[Organism] OR Argas[Organism]) AND (\"histamine-binding\"[Title] OR \"histamine binding\"[Title]) AND 480:1800[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Ixodida Acetylcholinesterase (ACE1) Acaricide-Target Allele Network",
+      "fasta_filename": "cohort_ix45_ace1_network.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "ACE1",
+      "label_suffix": "",
+      "min_occ": 0.5,
+      "nucleotide_core_mode": true,
+      "max_records": 85,
+      "max_step_threshold": 8,
+      "queries": [
+        {
+          "cache_key": "ix45_hap_ace_rmic",
+          "group_label": "Rhipicephalus",
+          "target_n": 26,
+          "min_bp": 900,
+          "max_bp": 2600,
+          "query": "Rhipicephalus[Organism] AND (acetylcholinesterase[Title] OR AChE[Title] OR Ace1[Title]) AND 900:2600[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT \"acetylcholinesterase 2\"[Title]"
+        },
+        {
+          "cache_key": "ix45_hap_ace_hyal",
+          "group_label": "Hyalomma",
+          "target_n": 16,
+          "min_bp": 900,
+          "max_bp": 2600,
+          "query": "Hyalomma[Organism] AND (acetylcholinesterase[Title] OR AChE[Title] OR Ace1[Title]) AND 900:2600[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT \"acetylcholinesterase 2\"[Title]"
+        },
+        {
+          "cache_key": "ix45_hap_ace_derm",
+          "group_label": "Dermacentor",
+          "target_n": 15,
+          "min_bp": 900,
+          "max_bp": 2600,
+          "query": "Dermacentor[Organism] AND (acetylcholinesterase[Title] OR AChE[Title] OR Ace1[Title]) AND 900:2600[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT \"acetylcholinesterase 2\"[Title]"
+        },
+        {
+          "cache_key": "ix45_hap_ace_amb",
+          "group_label": "Amblyomma & Haemaphysalis",
+          "target_n": 14,
+          "min_bp": 900,
+          "max_bp": 2600,
+          "query": "(Amblyomma[Organism] OR Haemaphysalis[Organism]) AND (acetylcholinesterase[Title] OR AChE[Title] OR Ace1[Title]) AND 900:2600[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT \"acetylcholinesterase 2\"[Title]"
+        },
+        {
+          "cache_key": "ix45_hap_ace_ixod",
+          "group_label": "Ixodes & Soft Ticks",
+          "target_n": 14,
+          "min_bp": 900,
+          "max_bp": 2600,
+          "query": "(Ixodes[Organism] OR Ornithodoros[Organism] OR Argas[Organism]) AND (acetylcholinesterase[Title] OR AChE[Title] OR Ace1[Title]) AND 900:2600[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT \"acetylcholinesterase 2\"[Title]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Parasitiformes Root (Mesostigmata [A] + Ixodida [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Carboniferous Parasitiformes split (285-360 Ma; Mans et al. 2012, 2019)",
+      "target_age_ma": 320,
+      "ci_min_ma": 285,
+      "ci_max_ma": 360,
+      "trophic_guild": "Predatory/nidicolous mites vs. obligate vertebrate ectoparasites",
+      "key_enzymes_or_loci": "23-locus nuclear + mitogenome supermatrix",
+      "ecosystem_role": "Transition from free-living/honeybee mites to obligate hematophagy",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001",
+        "A_T002",
+        "A_T003",
+        "A_T004",
+        "A_T005",
+        "A_T006",
+        "A_T007",
+        "A_T008",
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "B_T017",
+        "B_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "C_T027",
+        "C_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "D_T037",
+        "D_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "E_T045",
+        "E_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "F_T053",
+        "F_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Crown Ixodida (Nuttalliellidae/Argasidae [B] + Ixodidae [C]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Permian-Carboniferous crown Ixodida (240-310 Ma; Mans et al. 2012, 2019: ~290 Ma)",
+      "target_age_ma": 275,
+      "ci_min_ma": 240,
+      "ci_max_ma": 310,
+      "trophic_guild": "Rapid-feeding soft ticks vs. prolonged-feeding hard ticks",
+      "key_enzymes_or_loci": "HBP2 / CALR / FER1 / SUB",
+      "ecosystem_role": "Origin of vertebrate blood-feeding salivary lipocalins and ferritin",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "B_T017",
+        "B_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "C_T027",
+        "C_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "D_T037",
+        "D_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "E_T045",
+        "E_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "F_T053",
+        "F_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Crown Argasidae / Basal Soft Ticks ([B])",
+      "sector_code": "[B]",
+      "fossil_or_biogeo_anchor": "Raritan amber Carios jerseyi (~92 Ma; Klompen & Grimaldi 2001; Mans et al. 2019)",
+      "target_age_ma": 155,
+      "ci_min_ma": 115,
+      "ci_max_ma": 205,
+      "trophic_guild": "Nidicolous rapid-feeding burrow and avian/bat soft ticks",
+      "key_enzymes_or_loci": "11-mito ancestral gene order + Coxiella/Francisella",
+      "ecosystem_role": "Retained ancestral arthropod mitogenome arrangement in rapid feeders",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "B_T017",
+        "B_T018"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Crown Ixodidae (Prostriata [C] + Metastriata [D]-[G])",
+      "sector_code": "[C]-[G]",
+      "fossil_or_biogeo_anchor": "Triassic-Permian hard-tick origin (195-265 Ma; Mans et al. 2019: 249 +/- 23 Ma)",
+      "target_age_ma": 235,
+      "ci_min_ma": 195,
+      "ci_max_ma": 265,
+      "trophic_guild": "Multi-day prolonged-feeding sclerotized hard ticks",
+      "key_enzymes_or_loci": "Salivary cement + lipocalin expansion",
+      "ecosystem_role": "Divergence of anterior-groove Prostriata vs. posterior-groove Metastriata",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "C_T027",
+        "C_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "D_T037",
+        "D_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "E_T045",
+        "E_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "F_T053",
+        "F_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Crown Prostriata (Genus Ixodes [C])",
+      "sector_code": "[C]",
+      "fossil_or_biogeo_anchor": "Burmese amber Cornupalpatum (~99 Ma) & Baltic amber Ixodes succineus (~44 Ma)",
+      "target_age_ma": 135,
+      "ci_min_ma": 100,
+      "ci_max_ma": 175,
+      "trophic_guild": "Temperate forest, seabird, and bat questing hard ticks",
+      "key_enzymes_or_loci": "HBP2 + Rickettsia-like endosymbiont",
+      "ecosystem_role": "Global Holarctic and Austral radiation across mammal and avian hosts",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "C_T027",
+        "C_T028"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Crown Metastriata ([D]-[G])",
+      "sector_code": "[D]-[G]",
+      "fossil_or_biogeo_anchor": "Burmese amber Amblyomma birmitum (~99 Ma; Mans et al. 2019: 124 +/- 17 Ma)",
+      "target_age_ma": 126,
+      "ci_min_ma": 100,
+      "ci_max_ma": 155,
+      "trophic_guild": "Ambush and hunter hard ticks on reptiles, birds & mammals",
+      "key_enzymes_or_loci": "Rearranged mtDNA block + Coxiella symbiont",
+      "ecosystem_role": "Cretaceous radiation coinciding with metastriate mtDNA rearrangement",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "D_T037",
+        "D_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "E_T045",
+        "E_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "F_T053",
+        "F_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Crown Dermacentor + Hyalomma + Rhipicephalus ([F]-[G])",
+      "sector_code": "[F]-[G]",
+      "fossil_or_biogeo_anchor": "Late Cretaceous-Paleogene Rhipicephalinae radiation (60-105 Ma; Jia et al. 2020)",
+      "target_age_ma": 82,
+      "ci_min_ma": 60,
+      "ci_max_ma": 105,
+      "trophic_guild": "Grassland, arid-steppe, and ungulate-specialist hard ticks",
+      "key_enzymes_or_loci": "Ra-HBP2 (PDB 1QFT) / ACE1 / SHBP",
+      "ecosystem_role": "Expansion tracking Paleogene open-habitat mammalian radiations",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "F_T053",
+        "F_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Hyalomma + Rhipicephalus ([G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Eocene-Oligocene crown Hyalomma/Rhipicephalus (32-68 Ma; Beati & Klompen 2019)",
+      "target_age_ma": 48,
+      "ci_min_ma": 32,
+      "ci_max_ma": 68,
+      "trophic_guild": "One-host cattle and arid hunter ticks",
+      "key_enzymes_or_loci": "Ra-HBP2 (1QFT) + ACE1 acaricide target",
+      "ecosystem_role": "Cenozoic pastoral and arid-biome vector diversification",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "G_T055",
+      "p2_tip": "G_T056",
+      "p3_tip": "G_T061",
+      "outgroup_tip": "F_T047",
+      "interpretation": "Rhipicephalinae-Hyalomminae sorting: Rhipicephalus sanguineus + R. microplus vs. Hyalomma asiaticum relative to Dermacentor silvarum"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "D_T029",
+      "p2_tip": "D_T030",
+      "p3_tip": "E_T039",
+      "outgroup_tip": "C_T019",
+      "interpretation": "Metastriata deep sorting: Amblyomma americanum + A. maculatum vs. Haemaphysalis longicornis relative to Ixodes scapularis"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "C_T019",
+      "p2_tip": "C_T020",
+      "p3_tip": "C_T021",
+      "outgroup_tip": "B_T010",
+      "interpretation": "Ixodes ricinus complex sorting: Ixodes scapularis + I. ricinus vs. I. persulcatus relative to Ornithodoros turicata"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "B_T010",
+      "p2_tip": "B_T011",
+      "p3_tip": "B_T012",
+      "outgroup_tip": "A_T001",
+      "interpretation": "Argasidae basal sorting: Ornithodoros turicata + O. moubata vs. Argas persicus relative to Varroa destructor"
+    }
+  ],
+  "clade_rate_contrasts": [
+    {
+      "label": "Metastriata/Prostriata",
+      "num_sectors": [
+        "D",
+        "E",
+        "F",
+        "G"
+      ],
+      "den_sectors": [
+        "C"
+      ]
+    },
+    {
+      "label": "Ixodidae/Argasidae",
+      "num_sectors": [
+        "C",
+        "D",
+        "E",
+        "F",
+        "G"
+      ],
+      "den_sectors": [
+        "B"
+      ]
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Ixodida Ticks",
+    "Ra-HBP2 PDB 1QFT",
+    "Salivary Lipocalin",
+    "Calreticulin",
+    "Ferritin",
+    "AChE1 Resistance",
+    "Mitogenome Rearrangement"
+  ],
+  "genetic_loci_summary": [
+    "CALR",
+    "FER1",
+    "ACE1",
+    "RPB1",
+    "RPB2",
+    "EF-1alpha",
+    "EF2",
+    "HSP90",
+    "HSP70",
+    "ATP6V1A",
+    "MCM7",
+    "Actin",
+    "COX1",
+    "COX2",
+    "COX3",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "12S mt-rRNA",
+    "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Paesen, G. C., Adams, P. L., Harlos, K., Nuttall, P. A., & Stuart, D. I. (1999). Tick histamine-binding proteins: isolation, cloning, and three-dimensional structure (PDB 1QFT). Molecular Cell, 3(5), 661-671. DOI: 10.1016/S1097-2765(00)80359-7",
+      "url": "https://doi.org/10.1016/S1097-2765(00)80359-7"
+    },
+    {
+      "text": "Mans, B. J., de Klerk, D., Pienaar, R., de Castro, M. H., & Latif, A. A. (2012). The mitochondrial genomes of Nuttalliella namaqua (Ixodoidea: Nuttalliellidae) and Argas africolumbae (Ixodoidea: Argasidae): estimation of divergence dates for the major tick lineages and reconstruction of ancestral blood-feeding characters. Ticks and Tick-borne Diseases, 3(4), 243-250. DOI: 10.1016/j.ttbdis.2012.03.005",
+      "url": "https://doi.org/10.1016/j.ttbdis.2012.03.005"
+    },
+    {
+      "text": "Mans, B. J., Featherston, J., Kwasnica, M., et al. (2019). Mitochondrial genomics of the Ixodida and the evolutionary history of ticks. Parasitology, 146(10), 1291-1305. DOI: 10.1017/S0031182019000599",
+      "url": "https://doi.org/10.1017/S0031182019000599"
+    },
+    {
+      "text": "Jia, N., Wang, J., Shi, W., et al. (2020). Large-scale comparative analyses of tick genomes elucidate their genetic diversity and vector capacities. Cell, 182(5), 1328-1340. DOI: 10.1016/j.cell.2020.07.023",
+      "url": "https://doi.org/10.1016/j.cell.2020.07.023"
+    },
+    {
+      "text": "Beati, L., & Klompen, H. (2019). Phylogeography of ticks (Acari: Ixodida). Annual Review of Entomology, 64, 379-397. DOI: 10.1146/annurev-ento-020117-043027",
+      "url": "https://doi.org/10.1146/annurev-ento-020117-043027"
+    },
+    {
+      "text": "Duron, O., Binetruy, F., Noel, V., et al. (2017). Evolutionary changes in symbiont community structure in ticks. Molecular Ecology, 26(11), 2905-2921. DOI: 10.1111/mec.14094",
+      "url": "https://doi.org/10.1111/mec.14094"
+    },
+    {
+      "text": "Klompen, H., & Grimaldi, D. (2001). First Mesozoic record of a parasitiform mite: a larval argasid tick in Cretaceous amber (Acari: Ixodida: Argasidae). Annals of the Entomological Society of America, 94(1), 10-15. DOI: 10.1603/0013-8746(2001)094[0010:FMROAP]2.0.CO;2",
+      "url": "https://doi.org/10.1603/0013-8746(2001)094[0010:FMROAP]2.0.CO;2"
+    },
+    {
+      "text": "Sangamnatdej, S., Paesen, G. C., Slovak, M., & Nuttall, P. A. (2002). A high-affinity serotonin- and histamine-binding lipocalin from tick saliva. Insect Molecular Biology, 11(1), 79-86. DOI: 10.1046/j.0962-1075.2001.00311.x",
+      "url": "https://doi.org/10.1046/j.0962-1075.2001.00311.x"
+    },
+    {
+      "text": "Roversi, P., Lissina, O., Johnson, S., et al. (2007). The structure of OMCI, a novel lipocalin inhibitor of the complement system. Journal of Molecular Biology, 369(3), 784-793. DOI: 10.1016/j.jmb.2007.03.064",
+      "url": "https://doi.org/10.1016/j.jmb.2007.03.064"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian coalescent inference of past population dynamics from molecular sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic analysis by maximum likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [
+      210,
+      155,
+      135,
+      95,
+      58,
+      42,
+      48
+    ],
+    "backbone_node_ages": [
+      320,
+      275,
+      235,
+      126,
+      108,
+      82
+    ],
+    "fig1_max_ma": 375,
+    "fig1_eras": [
+      [
+        "Paleozoic",
+        375,
+        251.9,
+        "#f1f5f9"
+      ],
+      [
+        "Mesozoic",
+        251.9,
+        66,
+        "#f8fafc"
+      ],
+      [
+        "Cenozoic",
+        66,
+        2.58,
+        "#f1f5f9"
+      ],
+      [
+        "Quaternary",
+        2.58,
+        0,
+        "#f8fafc"
+      ]
+    ],
+    "fig1_ticks": [
+      360,
+      320,
+      280,
+      240,
+      200,
+      160,
+      120,
+      80,
+      40,
+      0
+    ],
+    "fig1_node_y_slots": [
+      4,
+      12,
+      16,
+      24,
+      32,
+      42,
+      50,
+      58
+    ],
+    "fig1_clade_cards": [
+      [
+        "[A]",
+        0,
+        7,
+        "Mesostigmata Outgroups (n=8)",
+        "Varroa destructor, Tropilaelaps mercedesae, Galendromus occidentalis",
+        "Predatory & Honeybee Mite Outgroups"
+      ],
+      [
+        "[B]",
+        8,
+        17,
+        "Nuttalliellidae & Argasidae (n=10)",
+        "Nuttalliella namaqua, Ornithodoros turicata, Argas persicus",
+        "Basal & Rapid-Feeding Soft Ticks"
+      ],
+      [
+        "[C]",
+        18,
+        27,
+        "Prostriata: Genus Ixodes (n=10)",
+        "Ixodes scapularis, Ixodes ricinus, Ixodes persulcatus",
+        "Prolonged-Feeding Forest & Bird Ticks"
+      ],
+      [
+        "[D]",
+        28,
+        37,
+        "Amblyomminae & Bothriocroton (n=10)",
+        "Amblyomma americanum, Amblyomma variegatum, Bothriocroton concolor",
+        "Long-Mouthpart Metastriata (Rearranged mtDNA)"
+      ],
+      [
+        "[E]",
+        38,
+        45,
+        "Haemaphysalinae: Haemaphysalis (n=8)",
+        "Haemaphysalis longicornis, Haemaphysalis concinna, Haemaphysalis flava",
+        "Short-Palp Ambush Metastriata"
+      ],
+      [
+        "[F]",
+        46,
+        53,
+        "Dermacentorinae: Dermacentor (n=8)",
+        "Dermacentor silvarum, Dermacentor andersoni, Dermacentor variabilis",
+        "Temperate Grassland & SHBP Ticks"
+      ],
+      [
+        "[G]",
+        54,
+        63,
+        "Hyalomminae & Rhipicephalinae (n=10)",
+        "Rhipicephalus sanguineus, Rhipicephalus microplus, Hyalomma asiaticum",
+        "PDB 1QFT Ra-HBP2 & One-Host Cattle Ticks"
+      ]
+    ],
+    "fig1_web_svg": "ixodida-ticks-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Ixodida and Parasitiformes Outgroups (Nodes I-VIII)",
+    "fig1_caption": "Vertical autocorrelated relaxed-clock chronogram uniting Mesostigmata outgroups, Nuttalliellidae, Argasidae, Prostriata (Ixodes), and Metastriata subfamilies with two-sided 95% HPD intervals.",
+    "fig2_sec_ranges": [
+      [
+        "[A]",
+        0,
+        7,
+        "Mesostigmata Outgroups (n=8)",
+        ""
+      ],
+      [
+        "[B]",
+        8,
+        17,
+        "Nuttalliellidae & Argasidae (n=10)",
+        ""
+      ],
+      [
+        "[C]",
+        18,
+        27,
+        "Prostriata: Ixodes (n=10)",
+        ""
+      ],
+      [
+        "[D]",
+        28,
+        37,
+        "Amblyomminae & Bothriocroton (n=10)",
+        ""
+      ],
+      [
+        "[E]",
+        38,
+        45,
+        "Haemaphysalinae (n=8)",
+        ""
+      ],
+      [
+        "[F]",
+        46,
+        53,
+        "Dermacentorinae (n=8)",
+        ""
+      ],
+      [
+        "[G]",
+        54,
+        63,
+        "Hyalomminae & Rhipicephalinae (n=10)",
+        ""
+      ]
+    ],
+    "fig2_web_svg": "ixodida-ticks-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Ixodida Across Completeness-Gated Lineages",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Ixodida and Mesostigmata OTUs.",
+    "fig3_sec_tip_anchors": [
+      [
+        "Node I",
+        "A:T001",
+        0
+      ],
+      [
+        "Node II",
+        "B:T009",
+        1
+      ],
+      [
+        "Node III",
+        "B:T010",
+        2
+      ],
+      [
+        "Node IV",
+        "C:T019",
+        3
+      ],
+      [
+        "Node V",
+        "C:T020",
+        4
+      ],
+      [
+        "Node VI",
+        "D:T029",
+        5
+      ],
+      [
+        "Node VII",
+        "F:T047",
+        6
+      ],
+      [
+        "Node VIII",
+        "G:T055",
+        7
+      ]
+    ],
+    "fig3_abba_arc_tips": [
+      "G_T055",
+      "G_T061"
+    ],
+    "fig3_web_svg": "ixodida-ticks-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Taxon Quartet Multispecies Coalescent Species Tree Uniting Argasidae, Prostriata, and Metastriata",
+    "fig3_caption": "Bifurcating quartet coalescent species tree resolving Mesostigmata outgroups, Nuttalliellidae/Argasidae, Ixodes, and Metastriata subfamilies with ABBA-BABA contrasts.",
+    "fig4a_web_svg": "ixodida-ticks-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Holarctic Hard-Tick COX1 Coalescent Skylines (R1-R6)",
+    "fig4a_caption": "Six single-species mitochondrial COX1 coalescent skylines across Ixodes scapularis (R1), I. ricinus (R2), I. persulcatus (R3), Haemaphysalis longicornis (R4), Dermacentor reticulatus (R5), and Hyalomma marginatum (R6).",
+    "fig4b_web_svg": "ixodida-ticks-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Cosmopolitan, Soft-Tick & Nuclear 5.8S-ITS2 rDNA Skylines (L1-L6)",
+    "fig4b_caption": "Six single-species skylines contrasting Rhipicephalus microplus (L1), R. sanguineus (L2), Dermacentor variabilis 16S (L3), Ornithodoros moubata 16S (L4), Argas persicus COX1 (L5), and R. sanguineus nuclear ITS2 rDNA control (L6).",
+    "fig5_short_fam_titles": [
+      "Ra-HBP2 (1QFT)",
+      "Calreticulin (CALR)",
+      "Ferritin-1 (FER1)",
+      "Subolesin (SUB)"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: HBP2 (1QFT)",
+      "FAM-02: CALR",
+      "FAM-03: FER1",
+      "FAM-04: SUB"
+    ],
+    "fig5_panel_d_header": "Panel D | Tick Ra-HBP2 Lipocalin (PDB 1QFT) Dual Histamine Pockets & Asp110 Anchor",
+    "fig5_panel_d_upper_subtitle": "Upper: Rhipicephalus appendiculatus Ra-HBP2 Threaded onto 1.25 A X-Ray PDB 1QFT Chain A",
+    "fig5_web_svg": "ixodida-ticks-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Tick Salivary Lipocalin/CALR/FER1/SUB Motif Alignments, Codon Selection & PDB 1QFT Threading",
+    "fig5_caption": "Translated Nuclear Code-1 amino-acid motif alignments across Ra-HBP2, CALR, FER1, and SUB paired with Goldman-Yang dN/dS estimates and 3D threading onto Rhipicephalus appendiculatus PDB 1QFT Chain A bound to histamine HSM A:177.",
+    "fig6_web_svg": "ixodida-ticks-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B.",
+    "fig6_clade_label": "Ixodida & Parasitiformes",
+    "fig6_p450_label": "Ra-HBP2 (1QFT) / CALR / FER1 / SUB",
+    "fig6_its_label": "R. sanguineus ITS2 rDNA",
+    "supp_s1_fasta_name": "supp_s1_hbp2_cds.fasta",
+    "supp_s1_title": "FAM-01 Tick Salivary Histamine-Binding Lipocalin (Ra-HBP2 / PDB 1QFT) Coding Alignment",
+    "supp_s1_source": "VAL-SET-084-IXODIDA-RADIATION (FAM-01 HBP2)",
+    "supp_s1_stem": "ixodida-ticks-supp-s1-hbp2-alignview",
+    "supp_s2_title": "Cohort L6 Rhipicephalus sanguineus Nuclear ITS2 rDNA Structural Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-084-IXODIDA-RADIATION (Cohort L6 ITS2 rDNA)",
+    "supp_s2_stem": "ixodida-ticks-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Ixodida & Mesostigmata Mitochondrial COX1 (Invertebrate Code 5 RY3) Alignment",
+    "supp_s3_source": "VAL-SET-084-IXODIDA-RADIATION (Mitochondrial COX1 Code 5)",
+    "supp_s3_stem": "ixodida-ticks-supp-s3-cox1-ry3-alignview",
+    "pdb_panel_profile": {
+      "code_token": "1QFT",
+      "upper_corners": [
+        "● 8-Strand Antiparallel beta-Barrel",
+        "● Dual Orthogonal Pockets (H & L)",
+        "● Lower L-Site (Asp24 / Tyr29 / Tyr100)",
+        "● Upper H-Site (Asp39 / Glu82 / Asp110)"
+      ],
+      "lower_header": "Lower: Bound Histamine (HSM A:177, 8 Atoms) & Upper H-Site Asp110-Od2 Polar Clamp",
+      "pocket_banner": "Hydrophilic Histamine Pocket: Asp39 / Trp42 / Glu82 / Phe108 / Asp110 / Glu135",
+      "metal_anchor_atom_lbl": "Od2",
+      "non_metal_anchor_atom_lbl": "Od2",
+      "non_metal_anchor_colors": [
+        "#dc2626",
+        "#7f1d1d"
+      ],
+      "bond_prefix": "Asp110",
+      "bond_suffix": "Od2-HSM",
+      "footer_bond_prefix": "Asp110 Od2-HSM",
+      "lower_legend": "● Histamine C/N (HSM A:177)  ● Asp110 Od2 Clamp  ● Glu82 / Asp39 / Glu135 Polar Cavity",
+      "default_tpl_name": "1QFT Chain A",
+      "het_unit": "HSM"
+    },
+    "supp_s1_profile": {
+      "motifs": [
+        "D24",
+        "D39",
+        "W42",
+        "E82",
+        "F108",
+        "D110",
+        "E135"
+      ],
+      "strip_heme_motifs": true,
+      "strip_gxgxxg_motifs": true,
+      "strip_his_motifs": true,
+      "feature_id": "HBP2-POCKET",
+      "feature_label": "Ra-HBP2 H/L-Site",
+      "feature_description": "Hydrophilic histamine-binding residues (Upper H-site Asp39/Glu82/Asp110/Glu135; Lower L-site Asp24/Tyr29/Tyr100) mapped on PDB 1QFT.",
+      "status_window_suffix": "Ra-HBP2 Lipocalin Core"
+    }
+  },
+  "manuscript_prose": {
+    "section1_title": "1. Hematophagy, Salivary Lipocalins, and Deep Tick Phylogenomics",
+    "section1_paragraphs": [
+      "Ticks (Order Ixodida) are obligate hematophagous arachnids partitioned into three extant families with sharply contrasting feeding strategies: the relict southern African monotypic lineage Nuttalliellidae (Nuttalliella namaqua), rapid-feeding soft ticks (Argasidae), and sclerotized hard ticks (Ixodidae) divided into Prostriata (Ixodes) and Metastriata. Prolonged blood feeding lasting days to weeks in hard ticks requires potent salivary anti-hemostatic and anti-inflammatory proteins, including histamine-binding lipocalins (Ra-HBP2, PDB 1QFT), secreted calreticulin (CALR), blood-meal iron-detoxifying ferritin (FER1), and the conserved NF-kappaB cofactor subolesin (SUB).",
+      "Placeholder draft text prior to empirical run completion; all quantitative statistics, divergence ages, gene-tree incongruence values, and PDB 1QFT pocket genotypes will be replaced directly from compiled binary outputs.",
+      "Here we unite 64 Parasitiformes species across seven sectors with 12 nuclear loci, 11 COX1-phased Invertebrate Code-5 mitochondrial loci, CDS extraction from RefSeq and annotated GenBank genomes, eight stratified fossil horizons, 12 single-species coalescent skylines, and dual HBP/ACE1 functional allele networks."
+    ],
+    "section2_title": "2. Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
+    "section2_paragraphs": [
+      "Placeholder paragraph synchronized after initial run completion.",
+      "Placeholder paragraph synchronized after initial run completion."
+    ],
+    "section1_p1": "Ticks evolved obligate vertebrate blood feeding across Paleozoic and Mesozoic radiations spanning Nuttalliellidae, soft ticks (Argasidae), Prostriata (Ixodes), and Metastriata hard ticks.",
+    "section1_p2": "We integrate 23-locus partitioned phylogenomics, genome CDS extraction, PDB 1QFT histamine-binding lipocalin threading, 12 conspecific skylines, and dual HBP/ACE1 networks.",
+    "section3_title": "3. All-Taxon Quartet MSC and ABBA-BABA Concordance",
+    "section3_paragraphs": [
+      "Placeholder paragraph synchronized after initial run completion.",
+      "Placeholder paragraph synchronized after initial run completion."
+    ],
+    "section4_title": "4. Codon Selection Modeling and X-Ray PDB 1QFT Structural Threading",
+    "section4_body": "Goldman-Yang 61-state codon modeling across salivary lipocalin Ra-HBP2, calreticulin (CALR), ferritin-1 (FER1), and subolesin (SUB).",
+    "section4_paragraphs": [
+      "Placeholder paragraph synchronized after initial run completion.",
+      "Placeholder paragraph synchronized after initial run completion."
+    ],
+    "section5_title": "5. Conspecific Coalescent Skylines and Focal-Gene Networks",
+    "section5_paragraphs": [
+      "Placeholder paragraph synchronized after initial run completion.",
+      "Placeholder paragraph synchronized after initial run completion."
+    ],
+    "section6_intro": "Quantitative benchmark tables, calibrated node comparisons, per-locus BIC summaries, per-gene clock diagnostics, and reproducible alignment blocks summarize the empirical study.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Phylogenomic Topology and Compositional Bias.** Placeholder synchronized after empirical execution.",
+      "**Geological Horizons and Amber Calibration.** Placeholder synchronized after empirical execution.",
+      "**Salivary Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Evolution.** Placeholder synchronized after empirical execution.",
+      "**Endosymbiont Shifts and Metastriata Mitogenome Rearrangement.** Placeholder synchronized after empirical execution.",
+      "**Study Limitations.** Placeholder synchronized after empirical execution."
+    ],
+    "conclusions_title": "Conclusions",
+    "conclusions_paragraph": "Placeholder conclusion paragraph rewritten in plain jargon-free prose after empirical run completion.",
+    "abstract_context": "Comparative tick phylogenomics, Ra-HBP2 PDB 1QFT structural threading, salivary anti-hemostatic evolution, and endosymbiont-coupled mitogenome divergence.",
+    "executive_summary_lead": "Across 64 Parasitiformes species, we unite a 23-locus partitioned supermatrix, genome CDS extraction, PDB 1QFT histamine-binding lipocalin threading, 12 conspecific skylines, and dual HBP/ACE1 allele networks.",
+    "latex_intro": "Ticks evolved obligate hematophagy across Paleozoic and Mesozoic radiations uniting Nuttalliellidae, Argasidae, Prostriata, and Metastriata.",
+    "seed_base": 4501,
+    "abstract_override": "Ticks (Order Ixodida) evolved obligate hematophagy across three extant families spanning rapid-feeding soft ticks (Argasidae), relict Nuttalliella namaqua, and prolonged-feeding hard ticks (Ixodidae: Prostriata and Metastriata). Placeholder abstract finalized directly from compiled empirical telemetry after run execution."
+  }
+}

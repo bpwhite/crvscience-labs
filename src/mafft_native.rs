@@ -684,6 +684,27 @@ pub fn normalize_strand_polarity_mafft(seqs: &[Vec<u8>]) -> (Vec<Vec<u8>>, Vec<b
         let rc_m = score_rdna_sense_motifs(&rc_s);
         if rc_m > fwd_m + 20 {
             rc_s
+        } else if best_ref_len == 0 && n >= 3 {
+            // Preserve input majority strand when no conserved rDNA motif anchors polarity.
+            let fk = extract_6mer_multiset(s);
+            let rk = extract_6mer_multiset(&rc_s);
+            let mut prefer_rc = 0usize;
+            let mut prefer_fwd = 0usize;
+            for cand in seqs {
+                let cf = extract_6mer_multiset(cand);
+                let df = shared_6mer_similarity(&cf, &fk);
+                let dr = shared_6mer_similarity(&cf, &rk);
+                if dr > df + 0.02 {
+                    prefer_rc += 1;
+                } else if df > dr + 0.02 {
+                    prefer_fwd += 1;
+                }
+            }
+            if prefer_rc > prefer_fwd {
+                rc_s
+            } else {
+                s.clone()
+            }
         } else {
             s.clone()
         }
@@ -713,7 +734,9 @@ pub fn normalize_strand_polarity_mafft(seqs: &[Vec<u8>]) -> (Vec<Vec<u8>>, Vec<b
         let rc_sim = shared_6mer_similarity(&extract_6mer_multiset(&rc), &ref_kmers);
         // Compare like with like: reverse-strand vs forward-strand 6-mer similarity to the reference
         // (this previously compared a similarity in [0, 1] against the integer motif score).
-        if rc_sim > fwd_sim + 0.08 && rc_sim > fwd_sim * 1.35 {
+        if rc_sim > fwd_sim + 0.08
+            && (rc_sim > fwd_sim * 1.15 || (1.0 - fwd_sim) > (1.0 - rc_sim) * 1.30)
+        {
             out_seqs.push(rc);
             flags.push(true);
         } else {
@@ -4437,13 +4460,18 @@ fn select_6mer_medoid(seqs: &[Vec<u8>]) -> usize {
         return 0;
     }
     let kmers: Vec<Vec<u16>> = seqs.iter().map(|s| extract_6mer_multiset(s)).collect();
+    let rc_kmers: Vec<Vec<u16>> = seqs
+        .iter()
+        .map(|s| extract_6mer_multiset(&reverse_complement_bytes(s)))
+        .collect();
     let mut best_i = 0usize;
     let mut best_sum = -1.0f64;
     for i in 0..seqs.len() {
         let mut s = 0.0f64;
         for j in 0..seqs.len() {
             if i != j {
-                s += shared_6mer_similarity(&kmers[i], &kmers[j]);
+                s += shared_6mer_similarity(&kmers[i], &kmers[j])
+                    .max(shared_6mer_similarity(&kmers[i], &rc_kmers[j]));
             }
         }
         if s > best_sum {
@@ -4938,5 +4966,55 @@ mod strand_polarity_tests {
         seqs.push(reverse_complement_bytes(&template));
         let (_, flipped) = normalize_strand_polarity_mafft(&seqs);
         assert_eq!(flipped, vec![false, false, false, true]);
+    }
+
+    /// AT-rich (~78% A+T) mitochondrial rRNA records with 25% reverse-complemented entries
+    /// (including index 0) must all orient to a single strand despite inflated homopolymer 6-mers.
+    #[test]
+    fn test_normalize_strand_polarity_at_rich_mitochondrial_rrna() {
+        let mut rng = crate::prng_util::DeterministicLcg64::new(4503);
+        let template: Vec<u8> = (0..1000)
+            .map(|_| {
+                let r = rng.gen_range_usize(100);
+                if r < 39 {
+                    b'A'
+                } else if r < 78 {
+                    b'T'
+                } else if r < 89 {
+                    b'C'
+                } else {
+                    b'G'
+                }
+            })
+            .collect();
+        let seqs: Vec<Vec<u8>> = (0..12)
+            .map(|i| {
+                let mut s = template.clone();
+                // Introduce realistic ~8% independent AT-biased divergence across taxa.
+                let mut srng = crate::prng_util::DeterministicLcg64::new(9000 + i as u64);
+                for base in &mut s {
+                    if srng.gen_range_usize(100) < 8 {
+                        let r = srng.gen_range_usize(100);
+                        *base = if r < 39 {
+                            b'A'
+                        } else if r < 78 {
+                            b'T'
+                        } else if r < 89 {
+                            b'C'
+                        } else {
+                            b'G'
+                        };
+                    }
+                }
+                if matches!(i, 0 | 4 | 9) {
+                    reverse_complement_bytes(&s)
+                } else {
+                    s
+                }
+            })
+            .collect();
+        let (_, flipped) = normalize_strand_polarity_mafft(&seqs);
+        let expected: Vec<bool> = (0..12).map(|i| matches!(i, 0 | 4 | 9)).collect();
+        assert_eq!(flipped, expected, "AT-rich mt-rRNA flipped={flipped:?}");
     }
 }

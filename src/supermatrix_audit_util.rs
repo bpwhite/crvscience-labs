@@ -3097,6 +3097,12 @@ pub struct DeclarativeLocusDef {
     /// Optional display functional class for Figure 8 / Table 3E (overrides built-in heuristic).
     #[serde(default)]
     pub functional_class: Option<String>,
+    /// Skip whole-genome CDS extraction downloads for this locus while still loading cached hits.
+    #[serde(default)]
+    pub skip_genome_cds: bool,
+    /// When true, exclude sequences longer than `max_bp` instead of truncating to `max_bp`.
+    #[serde(default)]
+    pub strict_max_bp: bool,
 }
 
 /// Declarative clade-pair clock-rate contrast evaluated by `gene_clock_incongruence`
@@ -5643,15 +5649,23 @@ pub fn execute_declarative_study(
     }
 
     if !cfg.is_prokaryote && cfg.enable_genome_cds_extraction {
-        crate::genome_cds_extract_util::rescue_missing_nuclear_panel_from_genomes(
-            &cfg.species_slots,
-            &cfg.locus_defs,
-            cfg.reference_protein_species.as_deref(),
-            &mut by_sp_loc,
-            &mut by_genus_loc,
-            &val_cache_dir,
-            cfg.keep_raw_genomes,
-        );
+        let gcds_loci: Vec<DeclarativeLocusDef> = cfg
+            .locus_defs
+            .iter()
+            .filter(|l| !l.skip_genome_cds)
+            .cloned()
+            .collect();
+        if !gcds_loci.is_empty() {
+            crate::genome_cds_extract_util::rescue_missing_nuclear_panel_from_genomes(
+                &cfg.species_slots,
+                &gcds_loci,
+                cfg.reference_protein_species.as_deref(),
+                &mut by_sp_loc,
+                &mut by_genus_loc,
+                &val_cache_dir,
+                cfg.keep_raw_genomes,
+            );
+        }
     }
 
     let mut cohort_inputs: Vec<CohortRawInput> = Vec::with_capacity(cfg.skyline_cohorts.len());
@@ -6034,6 +6048,9 @@ pub fn execute_declarative_study(
                     &genus_slot_count,
                 ) {
                     if s.len() >= ldef.min_bp {
+                        if ldef.strict_max_bp && s.len() > ldef.max_bp {
+                            continue;
+                        }
                         have_ids.insert(safe_id.clone());
                         loc_recs.push(FastaRecord {
                             id: safe_id,

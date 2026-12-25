@@ -2950,6 +2950,8 @@ pub fn run_extract_cds_cli(
                 min_dayhoff6_sim: None,
                 protein_entrez_query: None,
                 functional_class: None,
+                skip_genome_cds: false,
+                strict_max_bp: false,
             })
             .collect();
         fetch_entrez_ref_proteins_for_loci(sp, &defs)

@@ -26,6 +26,26 @@ struct NegativePanelCacheSentinel {
     entries: Vec<(String, String, String)>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct PositivePanelCacheEnvelope {
+    entries: Vec<(String, String, String)>,
+    #[serde(default)]
+    requested_loci: Vec<String>,
+}
+
+fn read_existing_positive_panel_entries(cache_path: &Path) -> Vec<(String, String, String)> {
+    let Ok(raw) = fs::read_to_string(cache_path) else {
+        return Vec::new();
+    };
+    if let Ok(env) = serde_json::from_str::<PositivePanelCacheEnvelope>(&raw) {
+        return env.entries;
+    }
+    if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
+        return parsed;
+    }
+    Vec::new()
+}
+
 fn read_nuclear_panel_cache(
     cache_path: &Path,
     cache_dir: &Path,
@@ -33,13 +53,33 @@ fn read_nuclear_panel_cache(
     requested_loci: &[String],
 ) -> Option<Vec<(String, String, String)>> {
     let raw = fs::read_to_string(cache_path).ok()?;
+    if let Ok(env) = serde_json::from_str::<PositivePanelCacheEnvelope>(&raw) {
+        let all_covered = requested_loci.is_empty()
+            || requested_loci.iter().all(|loc| {
+                env.requested_loci.iter().any(|cached| cached == loc)
+                    || env.entries.iter().any(|(k, _, _)| k == loc)
+            });
+        if all_covered {
+            return Some(env.entries);
+        }
+        return None;
+    }
     if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-        if !parsed.is_empty()
-            || cache_dir
+        if parsed.is_empty() {
+            if cache_dir
                 .join("genome_cds")
                 .join(format!("{}_attempted_v1.json", safe_k))
                 .exists()
-        {
+            {
+                return Some(parsed);
+            }
+            return None;
+        }
+        let all_covered = requested_loci.is_empty()
+            || requested_loci
+                .iter()
+                .all(|loc| parsed.iter().any(|(k, _, _)| k == loc));
+        if all_covered {
             return Some(parsed);
         }
         return None;
@@ -64,14 +104,26 @@ fn write_nuclear_panel_cache(
     requested_loci: &[String],
     had_transient_error: bool,
 ) {
+    let mut sorted_loci = requested_loci.to_vec();
+    sorted_loci.sort();
+    sorted_loci.dedup();
     if !out.is_empty() {
-        if let Ok(js) = serde_json::to_string(out) {
+        let covered_loci = if had_transient_error {
+            let mut present: Vec<String> = out.iter().map(|(loc, _, _)| loc.clone()).collect();
+            present.sort();
+            present.dedup();
+            present
+        } else {
+            sorted_loci
+        };
+        let env = PositivePanelCacheEnvelope {
+            entries: out.to_vec(),
+            requested_loci: covered_loci,
+        };
+        if let Ok(js) = serde_json::to_string(&env) {
             let _ = fs::write(cache_path, js);
         }
-    } else if !had_transient_error && !requested_loci.is_empty() {
-        let mut sorted_loci = requested_loci.to_vec();
-        sorted_loci.sort();
-        sorted_loci.dedup();
+    } else if !had_transient_error && !sorted_loci.is_empty() {
         let sentinel = NegativePanelCacheSentinel {
             negative_cache: true,
             status: "no_hits".to_string(),
@@ -742,15 +794,25 @@ where
 
     let mut best: HashMap<String, (bool, String, String)> = HashMap::new();
     let v1_cache_path = cache_dir.join(format!("decl_nuc_panel_v1_{}.json", safe_k));
-    if let Ok(raw) = fs::read_to_string(&v1_cache_path) {
-        if let Ok(parsed) = serde_json::from_str::<Vec<(String, String, String)>>(&raw) {
-            for (loc_s, acc, seq) in parsed {
-                if let Some(&ld) = custom_loci.iter().find(|ld| ld.canonical == loc_s) {
-                    if seq.len() >= ld.min_bp && seq.len() <= ld.max_bp.max(4200) {
-                        let is_ref = acc.starts_with("NP_")
-                            || acc.starts_with("XP_")
-                            || acc.starts_with("NM_")
-                            || acc.starts_with("XM_");
+    for seed_path in [&v1_cache_path, &cache_path] {
+        for (loc_s, acc, seq) in read_existing_positive_panel_entries(seed_path) {
+            if let Some(&ld) = custom_loci.iter().find(|ld| ld.canonical == loc_s) {
+                if seq.len() >= ld.min_bp && seq.len() <= ld.max_bp.max(4200) {
+                    let is_ref = acc.starts_with("NP_")
+                        || acc.starts_with("XP_")
+                        || acc.starts_with("NM_")
+                        || acc.starts_with("XM_");
+                    let replace = best
+                        .get(&loc_s)
+                        .map(|(prev_ref, _, prev_s)| {
+                            if is_ref != *prev_ref {
+                                is_ref
+                            } else {
+                                seq.len() > prev_s.len()
+                            }
+                        })
+                        .unwrap_or(true);
+                    if replace {
                         best.insert(loc_s, (is_ref, acc, seq));
                     }
                 }
@@ -768,9 +830,7 @@ where
             .into_iter()
             .map(|(loc, (_, acc, seq))| (loc, acc, seq))
             .collect();
-        if let Ok(js) = serde_json::to_string(&out) {
-            let _ = fs::write(&cache_path, js);
-        }
+        write_nuclear_panel_cache(&cache_path, &out, &req_custom_owned, false);
         return Ok(out);
     }
 
@@ -1222,6 +1282,8 @@ mod tests {
             min_dayhoff6_sim: None,
             protein_entrez_query: None,
             functional_class: None,
+            skip_genome_cds: false,
+            strict_max_bp: false,
         }
     }
 
@@ -1653,6 +1715,79 @@ mod tests {
         let accs: HashMap<String, String> = got.into_iter().map(|(l, a, _)| (l, a)).collect();
         assert_eq!(accs.get("CALR").map(String::as_str), Some("XP_01"));
         assert_eq!(accs.get("ACE1").map(String::as_str), Some("XP_03"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_positive_panel_cache_incremental_locus_addition() {
+        let dir = make_temp_dir("inc_pos_cache");
+        let slot = sample_slot();
+        let mut calr = sample_custom_locus("CALR");
+        calr.min_bp = 300;
+        calr.max_bp = 600;
+        let mut sub = sample_custom_locus("SUB");
+        sub.min_bp = 300;
+        sub.max_bp = 600;
+        sub.protein_entrez_query = Some("(subolesin[Title] OR akirin[Title]) AND 100:250[SLEN]".to_string());
+
+        let calr_seq = "ATG".repeat(150);
+        let sub_seq = "GCA".repeat(150);
+        // Seed legacy bare Vec containing only CALR (well-covered RefSeq XP_).
+        let legacy = vec![("CALR".to_string(), "XP_CALR".to_string(), calr_seq.clone())];
+        let cache_path = dir.join("decl_nuc_panel_v2_t01.json");
+        fs::write(&cache_path, serde_json::to_string(&legacy).unwrap()).unwrap();
+
+        let mut seen_urls = Vec::new();
+        let sub_fa = format!(
+            ">lcl|XM_SUB [gene=LOC55] [protein=subolesin] [protein_id=XP_SUB]\n{}\n",
+            sub_seq
+        );
+        let mut get_url = |u: &str| {
+            if u.contains("esearch.fcgi") {
+                seen_urls.push(u.to_string());
+                Some(r#"{"esearchresult":{"count":"1","idlist":["99"]}}"#.to_string())
+            } else {
+                Some(sub_fa.clone())
+            }
+        };
+        let mut no_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            Ok(Vec::new())
+        };
+        let got = fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "\"Ixodes scapularis\"[Organism]",
+            &[calr.clone(), sub.clone()],
+            &dir,
+            &mut get_url,
+            &mut no_nuc,
+        )
+        .expect("incremental locus addition should succeed");
+        assert!(
+            !seen_urls.is_empty() && seen_urls.iter().all(|u| !u.contains("CALR")),
+            "must only query newly missing SUB, not cached CALR: {:?}",
+            seen_urls
+        );
+        let map: HashMap<String, String> = got.into_iter().map(|(l, a, _)| (l, a)).collect();
+        assert_eq!(map.get("CALR").map(String::as_str), Some("XP_CALR"));
+        assert_eq!(map.get("SUB").map(String::as_str), Some("XP_SUB"));
+
+        // Second run must hit upgraded PositivePanelCacheEnvelope with zero Entrez calls.
+        let mut never_get = |_u: &str| -> Option<String> {
+            panic!("warm upgraded envelope must not hit Entrez");
+        };
+        let warm = fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "\"Ixodes scapularis\"[Organism]",
+            &[calr, sub],
+            &dir,
+            &mut never_get,
+            &mut no_nuc,
+        )
+        .expect("warm upgraded cache hit should succeed");
+        assert_eq!(warm.len(), 2);
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -1477,6 +1477,8 @@ pub fn run_blastx_native_vs_diamond_calibration(
             min_dayhoff6_sim: None,
             protein_entrez_query: None,
             functional_class: None,
+            skip_genome_cds: false,
+            strict_max_bp: false,
         })
         .collect();
     let real_refs = fetch_entrez_ref_proteins_for_loci("Acyrthosiphon pisum", &defs);

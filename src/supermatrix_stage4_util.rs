@@ -7,9 +7,9 @@ use std::path::Path;
 use std::time::Instant;
 
 use bio_suite_seqnet::coding_ortholog::{
-    audit_aligned_codon_rows, audit_coding_ortholog_cohort, extract_best_sense_orf_with_table,
-    fetch_refseq_gene_orthologs, translate_cds_with_table, CodingOrthologCandidate,
-    CodingOrthologConfig, CodingOrthologSource, OrthologQuarantineHit,
+    audit_and_mask_aligned_codon_rows, audit_coding_ortholog_cohort,
+    extract_best_sense_orf_with_table, fetch_refseq_gene_orthologs, translate_cds_with_table,
+    CodingOrthologCandidate, CodingOrthologConfig, CodingOrthologSource, OrthologQuarantineHit,
 };
 use serde::{Deserialize, Serialize};
 
@@ -245,8 +245,8 @@ pub fn align_and_trim_codon_core_with_qc(
         triples.push((id, aa_t, nt_t));
     }
 
-    let (mut kept_idx, mut q_rows) = audit_aligned_codon_rows(
-        &triples,
+    let (mut kept_idx, mut q_rows) = audit_and_mask_aligned_codon_rows(
+        &mut triples,
         min_row_coverage,
         min_consensus_aa_identity,
         min_consensus_dayhoff6_sim,

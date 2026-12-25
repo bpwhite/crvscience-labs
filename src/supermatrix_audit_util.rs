@@ -4749,8 +4749,8 @@ fn fetch_universal_archaea_eukarya_panel(
             ("univ_tub2", mrna_q("TUB2[Gene] OR TUBB[Gene] OR benA[Gene] OR \"tubulin beta\"[Title] OR \"beta-tubulin\"[Title]", 850, 2000, " NOT alpha[Title] NOT gamma[Title] NOT folding[Title] NOT cofactor[Title] NOT \"like\"[Title]"), 850, 2000, true),
             ("univ_pgk1", mrna_q("PGK1[Gene] OR PGK[Gene] OR \"phosphoglycerate kinase\"[Title]", 900, 1800, " NOT mutase[Title] NOT \"like\"[Title]"), 900, 1800, true),
             ("univ_mcm7", mrna_q("MCM7[Gene] OR CDC47[Gene] OR \"DNA replication licensing factor MCM7\"[Title] OR \"minichromosome maintenance protein 7\"[Title]", 1500, 3400, " NOT \"like\"[Title]"), 1500, 3400, true),
-            ("univ_ssu", format!("{} AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title] OR \"small subunit ribosomal RNA\"[Title]) AND 900:2400[SLEN] NOT \"complete genome\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT 28S[Title] NOT ITS1[Title]", org_clause), 900, 2400, false),
-            ("univ_lsu", format!("{} AND (\"28S ribosomal RNA\"[Title] OR \"26S ribosomal RNA\"[Title] OR \"25S ribosomal RNA\"[Title] OR \"28S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND 1200:4500[SLEN] NOT \"complete genome\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT 18S[Title]", org_clause), 1200, 4500, false),
+            ("univ_ssu", format!("{} AND (\"18S ribosomal RNA\"[Title] OR \"18S rRNA\"[Title] OR \"small subunit ribosomal RNA\"[Title]) AND 900:2400[SLEN] NOT \"complete genome\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT 28S[Title] NOT ITS1[Title] NOT methyltransferase[Title] NOT biomol_mrna[PROP]", org_clause), 900, 2400, false),
+            ("univ_lsu", format!("{} AND (\"28S ribosomal RNA\"[Title] OR \"26S ribosomal RNA\"[Title] OR \"25S ribosomal RNA\"[Title] OR \"28S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND 1200:4500[SLEN] NOT \"complete genome\"[Title] NOT chromosome[Title] NOT mitochondri*[Title] NOT chloroplast[Title] NOT 18S[Title] NOT methyltransferase[Title] NOT biomol_mrna[PROP]", org_clause), 1200, 4500, false),
         ];
         const PARALOG_BLOCKERS: [&str; 25] = [
             "mitochondri",
@@ -5116,6 +5116,18 @@ fn fetch_universal_archaea_eukarya_panel(
         }
     );
     out
+}
+
+/// Returns true for RefSeq protein-coding mRNA accessions (`NM_`/`XM_`), which must never
+/// enter non-coding rRNA partitions (e.g. "18S rRNA methyltransferase" mRNAs).
+pub(crate) fn is_refseq_mrna_accession(acc: &str) -> bool {
+    let trimmed = acc.trim();
+    let core = trimmed
+        .strip_prefix("lcl|")
+        .or_else(|| trimmed.strip_prefix("LCL|"))
+        .unwrap_or(trimmed);
+    let up = core.to_ascii_uppercase();
+    up.starts_with("NM_") || up.starts_with("XM_")
 }
 
 /// Per-locus alignment and quarantine QC summary emitted in `supermatrix-qc-diagnostics.json`.
@@ -6048,6 +6060,9 @@ pub fn execute_declarative_study(
                     &genus_slot_count,
                 ) {
                     if s.len() >= ldef.min_bp {
+                        if !ldef.is_protein_coding && is_refseq_mrna_accession(&loc_acc) {
+                            continue;
+                        }
                         if ldef.strict_max_bp && s.len() > ldef.max_bp {
                             continue;
                         }
@@ -8019,5 +8034,16 @@ mod tests {
         assert!(is_single_chromosome_nuccore_acc("NC_000913.3"));
         assert!(is_single_chromosome_nuccore_acc("CP012345.1"));
         assert!(is_single_chromosome_nuccore_acc("NZ_CP099999.1"));
+    }
+
+    #[test]
+    fn refseq_mrna_filter_blocks_nm_xm_from_rrna_partitions() {
+        assert!(is_refseq_mrna_accession("XM_022842184.2"));
+        assert!(is_refseq_mrna_accession("NM_001001.1"));
+        assert!(is_refseq_mrna_accession("lcl|xm_064622944.1"));
+        assert!(!is_refseq_mrna_accession("XR_005717821.2"));
+        assert!(!is_refseq_mrna_accession("NR_003286.4"));
+        assert!(!is_refseq_mrna_accession("AY620940.1"));
+        assert!(!is_refseq_mrna_accession("KR907247.1"));
     }
 }

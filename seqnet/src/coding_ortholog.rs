@@ -775,6 +775,227 @@ pub fn audit_aligned_codon_rows(
     (kept, quarantined)
 }
 
+/// Post-MSA codon alignment row integrity check with surgical masking of isolated
+/// hypervariable loop windows (`<= 25%` of evaluated 20-codon windows) when the remaining
+/// unmasked coding sequence retains `>= 80` residues and `>= min_row_coverage`.
+/// Keeps `audit_aligned_codon_rows` unchanged for callers requiring strict row rejection.
+pub fn audit_and_mask_aligned_codon_rows(
+    rows: &mut [(String, String, String)],
+    min_row_coverage: f64,
+    min_consensus_aa_identity: f64,
+    min_consensus_dayhoff6_sim: f64,
+) -> (Vec<usize>, Vec<OrthologQuarantineHit>) {
+    if rows.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let cols = rows.iter().map(|(_, aa, _)| aa.len()).max().unwrap_or(0);
+    if cols == 0 {
+        return (Vec::new(), Vec::new());
+    }
+
+    let mut consensus: Vec<u8> = vec![b'-'; cols];
+    for c in 0..cols {
+        let mut counts = [0u16; 26];
+        let mut best_aa = b'-';
+        let mut best_cnt = 0u16;
+        for (_, aa, _) in rows.iter() {
+            if let Some(&b) = aa.as_bytes().get(c) {
+                let bu = b.to_ascii_uppercase();
+                if bu.is_ascii_uppercase() && bu != b'X' {
+                    let idx = (bu - b'A') as usize;
+                    counts[idx] = counts[idx].saturating_add(1);
+                    if counts[idx] > best_cnt {
+                        best_cnt = counts[idx];
+                        best_aa = bu;
+                    }
+                }
+            }
+        }
+        consensus[c] = best_aa;
+    }
+
+    let consensus_d6: Vec<u8> = consensus
+        .iter()
+        .map(|&ch| DAYHOFF6_LUT[ch as usize])
+        .collect();
+
+    let row_evals: Vec<Result<(usize, Option<Vec<bool>>), OrthologQuarantineHit>> = rows
+        .par_iter()
+        .enumerate()
+        .map(|(ri, (id, aa, _nt))| {
+            let ab = aa.as_bytes();
+            let mut non_gap = 0usize;
+            let mut compared = 0usize;
+            let mut aa_matches = 0usize;
+            let mut d6_matches = 0usize;
+            for c in 0..cols {
+                let r_ch = ab.get(c).copied().unwrap_or(b'-').to_ascii_uppercase();
+                if r_ch != b'-' && r_ch != b'?' {
+                    non_gap += 1;
+                    let cons_ch = consensus[c];
+                    if cons_ch != b'-' && r_ch != b'X' {
+                        compared += 1;
+                        if r_ch == cons_ch {
+                            aa_matches += 1;
+                        }
+                        let rc = DAYHOFF6_LUT[r_ch as usize];
+                        let cc = consensus_d6[c];
+                        if rc < 6 && rc == cc {
+                            d6_matches += 1;
+                        }
+                    }
+                }
+            }
+            let cov = non_gap as f64 / cols as f64;
+            if cov < min_row_coverage {
+                return Err(OrthologQuarantineHit {
+                    id: id.clone(),
+                    accession: id.clone(),
+                    organism: String::new(),
+                    reason: "LOW_ALIGNMENT_CORE_COVERAGE".to_string(),
+                    detail: format!("coverage {:.3} < {:.3}", cov, min_row_coverage),
+                });
+            }
+            let aa_id = if compared > 0 {
+                aa_matches as f64 / compared as f64
+            } else {
+                0.0
+            };
+            let d6_sim = if compared > 0 {
+                d6_matches as f64 / compared as f64
+            } else {
+                0.0
+            };
+            if compared >= 20
+                && (aa_id < min_consensus_aa_identity || d6_sim < min_consensus_dayhoff6_sim)
+            {
+                return Err(OrthologQuarantineHit {
+                    id: id.clone(),
+                    accession: id.clone(),
+                    organism: String::new(),
+                    reason: "NON_HOMOLOGOUS_ALIGNED_ROW".to_string(),
+                    detail: format!(
+                        "AA id {:.3} (min {:.3}) or Dayhoff6 sim {:.3} (min {:.3})",
+                        aa_id, min_consensus_aa_identity, d6_sim, min_consensus_dayhoff6_sim
+                    ),
+                });
+            }
+
+            let mut mask_out: Option<Vec<bool>> = None;
+            if cols >= 32 {
+                let win = 20usize;
+                let margin = (cols / 10).min(8);
+                let hi = cols.saturating_sub(win + margin).max(margin);
+                let req_d6 = (min_consensus_dayhoff6_sim * 0.55).clamp(0.22, 0.35);
+                let mut eval_windows = 0usize;
+                let mut failed_windows = 0usize;
+                let mut first_fail: Option<(usize, f64, f64)> = None;
+                let mut mask_cols = vec![false; cols];
+                for s0 in (margin..=hi).step_by(5) {
+                    if s0 + win > cols {
+                        break;
+                    }
+                    let mut w_cmp = 0usize;
+                    let mut w_id = 0usize;
+                    let mut w_d6 = 0usize;
+                    for c in s0..(s0 + win) {
+                        let r_ch = ab.get(c).copied().unwrap_or(b'-').to_ascii_uppercase();
+                        let cons_ch = consensus[c];
+                        if r_ch != b'-' && r_ch != b'?' && r_ch != b'X' && cons_ch != b'-' {
+                            w_cmp += 1;
+                            if r_ch == cons_ch {
+                                w_id += 1;
+                            }
+                            let rc = DAYHOFF6_LUT[r_ch as usize];
+                            let cc = consensus_d6[c];
+                            if rc < 6 && rc == cc {
+                                w_d6 += 1;
+                            }
+                        }
+                    }
+                    if w_cmp >= 15 {
+                        eval_windows += 1;
+                        let loc_id = w_id as f64 / w_cmp as f64;
+                        let loc_d6 = w_d6 as f64 / w_cmp as f64;
+                        if loc_id < 0.12 && loc_d6 < req_d6 {
+                            failed_windows += 1;
+                            if first_fail.is_none() {
+                                first_fail = Some((s0 + 1, loc_id, loc_d6));
+                            }
+                            let end = (s0 + win).min(cols);
+                            for mc in &mut mask_cols[s0..end] {
+                                *mc = true;
+                            }
+                        }
+                    }
+                }
+                if failed_windows > 0 {
+                    let unmasked_non_gap = (0..cols)
+                        .filter(|&c| {
+                            if mask_cols[c] {
+                                return false;
+                            }
+                            let r_ch = ab.get(c).copied().unwrap_or(b'-').to_ascii_uppercase();
+                            r_ch != b'-' && r_ch != b'?'
+                        })
+                        .count();
+                    let can_mask = eval_windows >= 5
+                        && failed_windows * 4 <= eval_windows
+                        && unmasked_non_gap >= 80
+                        && (unmasked_non_gap as f64 / cols as f64) >= min_row_coverage;
+                    if can_mask {
+                        mask_out = Some(mask_cols);
+                    } else if let Some((col1, lid, ld6)) = first_fail {
+                        return Err(OrthologQuarantineHit {
+                            id: id.clone(),
+                            accession: id.clone(),
+                            organism: String::new(),
+                            reason: "LOCAL_WINDOW_MISALIGNMENT_OR_CHIMERA".to_string(),
+                            detail: format!(
+                                "20-codon window at aa {} failed local score (AA id {:.2}, Dayhoff6 {:.2})",
+                                col1, lid, ld6
+                            ),
+                        });
+                    }
+                }
+            }
+            Ok((ri, mask_out))
+        })
+        .collect();
+
+    let mut kept = Vec::with_capacity(rows.len());
+    let mut quarantined = Vec::new();
+    for res in row_evals {
+        match res {
+            Ok((ri, maybe_mask)) => {
+                if let Some(mask_cols) = maybe_mask {
+                    let (_, aa, nt) = &mut rows[ri];
+                    // SAFETY: replacing ASCII bytes with ASCII '-' only.
+                    let aa_bytes = unsafe { aa.as_bytes_mut() };
+                    let nt_bytes = unsafe { nt.as_bytes_mut() };
+                    for (c, &should_mask) in mask_cols.iter().enumerate() {
+                        if should_mask {
+                            if let Some(b) = aa_bytes.get_mut(c) {
+                                *b = b'-';
+                            }
+                            let s3 = c * 3;
+                            if s3 + 3 <= nt_bytes.len() {
+                                nt_bytes[s3] = b'-';
+                                nt_bytes[s3 + 1] = b'-';
+                                nt_bytes[s3 + 2] = b'-';
+                            }
+                        }
+                    }
+                }
+                kept.push(ri);
+            }
+            Err(hit) => quarantined.push(hit),
+        }
+    }
+
+    (kept, quarantined)
+}
+
 fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 32);
     for &b in s.as_bytes() {
@@ -1218,5 +1439,40 @@ mod tests {
         for i in 0..216 {
             assert!((got[i] - expected[i]).abs() < 1e-6, "bin {i} mismatch");
         }
+    }
+
+    #[test]
+    fn test_audit_and_mask_aligned_codon_rows_masks_isolated_loop_and_quarantines_chimera() {
+        let base_unit = "MKETGPIPQPKTFGPLGNLPLIDKDKPTLSLIKLAEEQGPIFQIHTPAGTTIVVSGHEL";
+        let cons: String = base_unit.repeat(4); // 236 aa
+        assert!(cons.len() >= 200);
+        // Row with one isolated 20-codon hypervariable loop (aa 93..113) -> masked & kept
+        let mut loop_aa = cons.clone().into_bytes();
+        let bad_loop = b"WWWWWWWWWWWWWWWWWWWW";
+        loop_aa[93..113].copy_from_slice(bad_loop);
+        let loop_aa_str = String::from_utf8(loop_aa).unwrap();
+        // Row with a 50% chimeric tract (aa 40..160) -> quarantined
+        let mut chimera_aa = cons.clone().into_bytes();
+        for b in &mut chimera_aa[40..160] {
+            *b = b'W';
+        }
+        let chimera_aa_str = String::from_utf8(chimera_aa).unwrap();
+
+        let mut rows = vec![
+            ("REF_1".into(), cons.clone(), aa_to_codons(&cons, false)),
+            ("REF_2".into(), cons.clone(), aa_to_codons(&cons, false)),
+            ("REF_3".into(), cons.clone(), aa_to_codons(&cons, false)),
+            ("LOOP_OK".into(), loop_aa_str.clone(), aa_to_codons(&loop_aa_str, false)),
+            ("CHIM_BAD".into(), chimera_aa_str.clone(), aa_to_codons(&chimera_aa_str, false)),
+        ];
+        let (kept, q) = audit_and_mask_aligned_codon_rows(&mut rows, 0.45, 0.35, 0.50);
+        assert_eq!(kept, vec![0, 1, 2, 3]);
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].id, "CHIM_BAD");
+        assert_eq!(q[0].reason, "LOCAL_WINDOW_MISALIGNMENT_OR_CHIMERA");
+        // Verify isolated loop was masked to '-' / '---' while conserved flanks stayed intact
+        assert!(rows[3].1[93..113].bytes().all(|b| b == b'-'));
+        assert!(rows[3].2[93 * 3..113 * 3].bytes().all(|b| b == b'-'));
+        assert_eq!(&rows[3].1[0..40], &cons[0..40]);
     }
 }

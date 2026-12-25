@@ -18,4 +18,10 @@ node build-tools/run-study.js --promote-release <new-version>
 
 | Date | Study / Preprint | Severity | Area | Summary & Reproduction | Target Release |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| _YYYY-MM-DD_ | _e.g., PREPRINT-45_ | _low / med / high_ | _e.g., run_script / figure_pdb_profiles_ | _Describe missing JSON field or engine bug._ | _v0.4.1_ |
+| 2026-12-25 | Lab-Admin Qualification (`IQ-2`) | low | `Cargo.toml` / CLI binary | `bio-suite-supervisor.exe` imports `comdlg32.dll` (standard Windows OS GUI dialog library) even in headless CLI mode because GUI & CLI share one binary (`55.9 MB`). No third-party runtime DLLs exist; optional future split could ship a smaller CLI-only binary. | v0.5.0 |
+
+## Resolved Items
+
+| Date | Study / Preprint | Area | Fix Summary | Resolved In |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-25 | Lab-Admin Qualification (`OQ-6C`) | `gene_clock_incongruence.rs` | Extracted `extract_gated_locus_sequences` to evaluate valid-base coverage against full `locus_width = e0 - s0` (dropping truncated rows `< 50%` such as 120-bp `F_T038`) and right-pad ragged sequences passing `>= 50%` with `'-'` to exact width `locus_width`; added unit test `test_extract_gated_locus_sequences_drops_truncated_and_pads_ragged`. | v0.4.1 |

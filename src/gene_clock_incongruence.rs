@@ -767,6 +767,43 @@ fn functional_class_for_locus(name: &str) -> &'static str {
     }
 }
 
+fn extract_gated_locus_sequences(
+    supermatrix_recs: &[(String, String)],
+    allowed: &BTreeSet<String>,
+    s0: usize,
+    e0: usize,
+) -> (Vec<String>, Vec<String>) {
+    let locus_width = e0.saturating_sub(s0);
+    if locus_width == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let mut labels = Vec::new();
+    let mut seqs = Vec::new();
+    for (hdr, seq) in supermatrix_recs {
+        let key = normalize_tip_key(hdr);
+        if !allowed.contains(&key) || seq.len() <= s0 {
+            continue;
+        }
+        let end = e0.min(seq.len());
+        let slice = &seq[s0..end];
+        let valid = slice
+            .bytes()
+            .filter(|b| matches!(b, b'A' | b'C' | b'G' | b'T' | b'R' | b'Y'))
+            .count();
+        if (valid as f64 / locus_width as f64) < 0.50 {
+            continue;
+        }
+        let mut uniform = String::with_capacity(locus_width);
+        uniform.push_str(slice);
+        for _ in slice.len()..locus_width {
+            uniform.push('-');
+        }
+        labels.push(key);
+        seqs.push(uniform);
+    }
+    (labels, seqs)
+}
+
 fn run_single_gene_analysis(
     locus_summary: &crate::partitioned_modeltest::PerLocusModelTestSummary,
     supermatrix_recs: &[(String, String)],
@@ -783,29 +820,7 @@ fn run_single_gene_analysis(
     let e0 = locus_summary.end_col_1based;
     let allowed: BTreeSet<String> = species_tips.iter().map(|s| normalize_tip_key(s)).collect();
 
-    let mut labels = Vec::new();
-    let mut seqs = Vec::new();
-    for (hdr, seq) in supermatrix_recs {
-        let key = normalize_tip_key(hdr);
-        if !allowed.contains(&key) {
-            continue;
-        }
-        let end = e0.min(seq.len());
-        let start = s0.min(end);
-        let slice = &seq[start..end];
-        if slice.is_empty() {
-            continue;
-        }
-        let valid = slice
-            .bytes()
-            .filter(|b| matches!(b, b'A' | b'C' | b'G' | b'T' | b'R' | b'Y'))
-            .count();
-        if (valid as f64 / slice.len() as f64) < 0.50 {
-            continue;
-        }
-        labels.push(key);
-        seqs.push(slice.to_string());
-    }
+    let (labels, seqs) = extract_gated_locus_sequences(supermatrix_recs, &allowed, s0, e0);
     if labels.len() < 8 {
         return Err(format!(
             "Locus '{}' has only {} usable gated taxa (< 8)",
@@ -1863,5 +1878,25 @@ mod tests {
         // dist(B) = 0.05 + 0.02 + 0.01 = 0.08; dist(E) = 0.05 + 0.03 + 0.01 + 0.02 = 0.11; dist(G) = 0.05 + 0.03 + 0.01 + 0.04 = 0.13
         assert!((s1.3 - (0.12 / 0.08)).abs() < 1e-9);
         assert!((s1.4 - (0.11 / 0.13)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_extract_gated_locus_sequences_drops_truncated_and_pads_ragged() {
+        let allowed: BTreeSet<String> = ["A_T001", "B_T002", "C_T003"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let recs = vec![
+            ("A_T001|Full".to_string(), "A".repeat(2223)),
+            ("B_T002|Truncated120".to_string(), "C".repeat(120)),
+            ("C_T003|Ragged1800".to_string(), "G".repeat(1800)),
+        ];
+        let (labels, seqs) = extract_gated_locus_sequences(&recs, &allowed, 0, 2223);
+        assert_eq!(labels, vec!["A_T001".to_string(), "C_T003".to_string()]);
+        assert_eq!(seqs.len(), 2);
+        assert_eq!(seqs[0].len(), 2223);
+        assert_eq!(seqs[1].len(), 2223);
+        assert!(seqs[1][..1800].bytes().all(|b| b == b'G'));
+        assert!(seqs[1][1800..].bytes().all(|b| b == b'-'));
     }
 }

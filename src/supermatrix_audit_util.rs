@@ -3861,7 +3861,11 @@ pub(crate) fn supermatrix_entrez_get_retry(url: &str) -> Option<String> {
         if let Ok(resp) = ureq::get(&full_url)
             .set(
                 "User-Agent",
-                "crvscience-bio-suite-supervisor/0.4.0 (+https://crvscience.com/labs; GPL-3.0)",
+                concat!(
+                    "crvscience-bio-suite-supervisor/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (+https://crvscience.com/labs; GPL-3.0)"
+                ),
             )
             .timeout(std::time::Duration::from_secs(18))
             .call()

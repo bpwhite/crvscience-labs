@@ -3599,6 +3599,8 @@ USAGE:
   bio-suite-supervisor <SUBCOMMAND> [OPTIONS]
 
 SUBCOMMANDS:
+  init             Scaffold a starter study folder (study.json, run_script.json, QUICKSTART.md)
+  run-script       Execute a declarative zero-recompile JSON recipe (recommended)
   run              Execute a full autonomous study run (default)
   audit            Offline pre-flight audit of --study-config JSON and/or existing --run-id outputs
   figures          Re-render locked figures and staged manuscript bundle from an existing run
@@ -4075,6 +4077,30 @@ fn parse_supervisor_cli_args(args: &[String]) -> Result<ParsedSupervisorCli, Str
 }
 
 pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result<(), String> {
+    // Zero-argument onboarding: show single-binary Quickstart instead of starting a default study.
+    if args.len() <= 1 {
+        crate::specimen_provenance_util::print_quickstart_banner();
+        return Ok(());
+    }
+    // Starter scaffolding: `bio-suite-supervisor init <target-dir>`
+    if args.get(1).map(String::as_str) == Some("init") {
+        let Some(target) = args.get(2).filter(|s| !s.starts_with("--")) else {
+            return Err("Usage: bio-suite-supervisor init <target-directory>".to_string());
+        };
+        let target_dir = PathBuf::from(target);
+        let created = crate::specimen_provenance_util::scaffold_starter_project(&target_dir)?;
+        println!(
+            "Created starter project in '{}':",
+            target_dir.display()
+        );
+        for p in &created {
+            println!("  - {}", p.display());
+        }
+        println!("\nNext steps:");
+        println!("  1. bio-suite-supervisor run-script {}/run_script.json", target);
+        println!("  2. Edit study.json (see {}/QUICKSTART.md for FASTA/Newick & provenance rules).", target);
+        return Ok(());
+    }
     // Fast-path declarative JSON Run-Script dispatcher:
     // `bio-suite-supervisor run-script <recipe.json> [--runs-dir <dir>] [--json]`
     if let Some(pos) = args

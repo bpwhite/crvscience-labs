@@ -1838,16 +1838,20 @@ fn render_bemisia_fig1_chronogram(
         ));
     }
 
+    let mut placed_tick_xs: Vec<f64> = Vec::new();
     for &tick in &theme.fig1_ticks {
         let tx = x_ma(tick as f64);
         svg.push_str(&format!(
             r##"<line x1="{:.1}" y1="44" x2="{:.1}" y2="1176" stroke="#cbd5e1" stroke-width="0.8" stroke-dasharray="2,4"/>"##,
             tx, tx
         ));
-        svg.push_str(&format!(
-            r##"<text x="{:.1}" y="1196" text-anchor="middle" font-size="10.5" font-weight="700" fill="#334155">{} Ma</text>"##,
-            tx, tick
-        ));
+        if placed_tick_xs.iter().all(|&px| (tx - px).abs() >= 36.0) {
+            placed_tick_xs.push(tx);
+            svg.push_str(&format!(
+                r##"<text x="{:.1}" y="1196" text-anchor="middle" font-size="10.5" font-weight="700" fill="#334155">{} Ma</text>"##,
+                tx, tick
+            ));
+        }
     }
     svg.push_str(r##"<text x="404" y="1222" text-anchor="middle" font-size="11.5" font-weight="800" fill="#0f172a">Divergence Time (Ma BP; Native TimeTreeLSD2 Relaxed Clock + Two-Sided 95% HPD Credible Intervals)</text>"##);
 
@@ -1967,7 +1971,7 @@ fn render_bemisia_fig1_chronogram(
             let org = org_map.get(&n.label).map(|s| s.as_str()).unwrap_or("");
             let org_short = truncate_word_clean(org, 42);
             svg.push_str(&format!(
-                r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="600" fill="#0f172a">{} <tspan font-style="italic" fill="#334155">{}</tspan></text>"##,
+                r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="700" fill="#0f172a">{} <tspan font-style="italic" font-weight="500" fill="#334155">{}</tspan></text>"##,
                 nx + 7.0,
                 ny + 3.2,
                 tip_font_size,
@@ -2067,6 +2071,12 @@ fn render_bemisia_fig1_chronogram(
                 fb.fill_rect(x_lo as i32, ny as i32 - 3, 2, 7, rgb);
                 fb.fill_rect(x_hi as i32, ny as i32 - 3, 2, 7, rgb);
                 fb.fill_rect(nx as i32 - 2, ny as i32 - 2, 4, 4, rgb);
+                if n.ufboot >= 50.0 {
+                    svg.push_str(&format!(
+                        r##"<text x="{:.2}" y="{:.2}" text-anchor="end" font-size="7.1" font-weight="700" fill="#475569">{:.0}</text>"##,
+                        nx - 4.0, ny - 4.2, n.ufboot
+                    ));
+                }
                 return;
             }
         }
@@ -2292,10 +2302,17 @@ fn render_bemisia_fig1_chronogram(
             card_y + 32.0,
             xml_esc(&truncate_word_clean(card.line1, 84))
         ));
+        let clean_sig = card
+            .line2
+            .trim()
+            .strip_prefix("Functional Signature:")
+            .or_else(|| card.line2.trim().strip_prefix("functional signature:"))
+            .map(str::trim)
+            .unwrap_or_else(|| card.line2.trim());
         svg.push_str(&format!(
             r##"<text x="1080" y="{:.1}" font-size="8.4" font-weight="600" fill="#475569">Functional Signature: {}</text>"##,
             card_y + 46.0,
-            xml_esc(&truncate_word_clean(card.line2, 92))
+            xml_esc(&truncate_word_clean(clean_sig, 92))
         ));
         fb.fill_rect(1068, card_y as i32, 530, card_h as i32, (248, 250, 252));
         fb.draw_text(
@@ -2357,8 +2374,8 @@ fn render_bemisia_fig2_circular_phylogram(
     let (w, h) = (1480usize, 1040usize);
     let (cx, cy) = (740.0_f64, 504.0_f64);
     let r_inner = 48.0_f64;
-    let r_max_tree = 390.0_f64;
-    let r_label = 405.0_f64;
+    let r_max_tree = 344.0_f64;
+    let r_label = 354.0_f64;
     let r_arc = 456.0_f64; // 2 * 456 = 912 >= 87.7% of H = 1040!
 
     let max_tip_r = finite_or(max_patristic_in_tree(root), 0.05).max(0.05);
@@ -2480,7 +2497,7 @@ fn render_bemisia_fig2_circular_phylogram(
         });
     }
 
-    let pw = 246.0_f64;
+    let pw = 288.0_f64;
     let ph = 32.0_f64;
     let mut pill_coords: Vec<(f64, f64)> = vec![(0.0, 0.0); active_pills.len()];
     let mut right_idxs: Vec<usize> = Vec::new();
@@ -2512,7 +2529,7 @@ fn render_bemisia_fig2_circular_phylogram(
     for (&ai, &py) in right_idxs.iter().zip(placed_r_ys.iter()) {
         let dy = (py + ph * 0.5) - cy;
         let x_circ = (474.0_f64.powi(2) - dy * dy).max(0.0).sqrt();
-        let px = (cx + x_circ + 36.0).clamp(760.0, 1218.0);
+        let px = (cx + x_circ + 24.0).clamp(760.0, 1480.0 - pw - 12.0);
         pill_coords[ai] = (px, py);
     }
     let desired_l_ys: Vec<f64> = left_idxs
@@ -2523,7 +2540,7 @@ fn render_bemisia_fig2_circular_phylogram(
     for (&ai, &py) in left_idxs.iter().zip(placed_l_ys.iter()) {
         let dy = (py + ph * 0.5) - cy;
         let x_circ = (474.0_f64.powi(2) - dy * dy).max(0.0).sqrt();
-        let px = (cx - x_circ - 36.0 - pw).clamp(16.0, 720.0 - pw);
+        let px = (cx - x_circ - 24.0 - pw).clamp(12.0, 720.0 - pw);
         pill_coords[ai] = (px, py);
     }
 
@@ -2540,8 +2557,14 @@ fn render_bemisia_fig2_circular_phylogram(
             r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="6" fill="#ffffff" stroke="{}" stroke-width="1.6"/>"##,
             px, py, pw, ph, col
         ));
-        let pill_txt = truncate_word_clean(&act.dyn_lbl, 34);
-        let pill_fs = if pill_txt.chars().count() > 26 { 9.0 } else { 10.2 };
+        let mut pill_txt = truncate_word_clean(&act.dyn_lbl, 44);
+        while pill_txt.ends_with('&') || pill_txt.ends_with(',') || pill_txt.ends_with('(') || pill_txt.ends_with(' ') {
+            pill_txt.pop();
+        }
+        if pill_txt.matches('(').count() > pill_txt.matches(')').count() {
+            pill_txt.push(')');
+        }
+        let pill_fs = if pill_txt.chars().count() > 32 { 8.8 } else { 9.8 };
         svg.push_str(&format!(
             r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="800" fill="{}">{} {}</text>"##,
             px + 10.0,
@@ -2571,6 +2594,26 @@ fn render_bemisia_fig2_circular_phylogram(
         8.7_f64
     };
 
+    // Build tip-code -> abbreviated italicized binomial lookup from manifest sequences
+    let mut tip_binom_map: HashMap<String, String> = HashMap::new();
+    for seq in &manifest.sequences {
+        let org = seq.organism.trim();
+        let parts: Vec<&str> = org.split_whitespace().collect();
+        let abbr = if parts.len() >= 2 {
+            let g_ch = parts[0].chars().next().unwrap_or('?');
+            let sp = if parts[1].chars().count() > 11 {
+                format!("{}.", parts[1].chars().take(10).collect::<String>())
+            } else {
+                parts[1].to_string()
+            };
+            format!("{}. {}", g_ch, sp)
+        } else {
+            truncate_word_clean(org, 13)
+        };
+        tip_binom_map.insert(seq.tip_code.clone(), abbr.clone());
+        tip_binom_map.insert(seq.tip_code.replace(':', "_"), abbr);
+    }
+
     // Recursive unified root-to-tip circular arc + radial spoke renderer
     fn draw_circ_rec(
         n: &EmpiricalBifNode,
@@ -2579,6 +2622,7 @@ fn render_bemisia_fig2_circular_phylogram(
         r_of: &dyn Fn(f64) -> f64,
         r_label: f64,
         tip_fs: f64,
+        tip_binom_map: &HashMap<String, String>,
         svg: &mut String,
         fb: &mut SoftwareFrameBuffer,
     ) {
@@ -2616,11 +2660,22 @@ fn render_bemisia_fig2_circular_phylogram(
             } else {
                 (deg, "start")
             };
-            svg.push_str(&format!(
-                r##"<text x="{:.1}" y="{:.1}" text-anchor="{}" transform="rotate({:.2} {:.1} {:.1})" font-size="{:.1}" font-weight="700" fill="#0f172a">{}</text>"##,
-                lx, ly + 3.0, anchor, rot, lx, ly, tip_fs, xml_esc(&n.label)
-            ));
-            fb.fill_rect(nx as i32 - 2, ny as i32 - 2, 4, 4, rgb);
+            let binom = tip_binom_map
+                .get(&n.label)
+                .or_else(|| tip_binom_map.get(&n.label.replace(':', "_")));
+            if let Some(ab) = binom {
+                svg.push_str(&format!(
+                    r##"<text x="{:.1}" y="{:.1}" text-anchor="{}" transform="rotate({:.2} {:.1} {:.1})" font-size="{:.1}" font-weight="700" fill="#0f172a">{} <tspan font-style="italic" font-weight="600" fill="#334155">{}</tspan></text>"##,
+                    lx, ly + 3.0, anchor, rot, lx, ly, (tip_fs - 0.8).max(6.2), xml_esc(&n.label), xml_esc(ab)
+                ));
+            } else {
+                svg.push_str(&format!(
+                    r##"<text x="{:.1}" y="{:.1}" text-anchor="{}" transform="rotate({:.2} {:.1} {:.1})" font-size="{:.1}" font-weight="700" fill="#0f172a">{}</text>"##,
+                    lx, ly + 3.0, anchor, rot, lx, ly, tip_fs, xml_esc(&n.label)
+                ));
+            }
+            fb.draw_line(nx as i32, ny as i32, lx as i32, ly as i32, 1, (148, 163, 184));
+            fb.fill_rect(nx as i32 - 3, ny as i32 - 3, 6, 6, rgb);
         } else {
             let a_min = n
                 .children
@@ -2640,6 +2695,19 @@ fn render_bemisia_fig2_circular_phylogram(
                     r##"<path d="M {:.2},{:.2} A {:.2},{:.2} 0 {},1 {:.2},{:.2}" fill="none" stroke="{}" stroke-width="1.7"/>"##,
                     ax0, ay0, rn, rn, large, ax1, ay1, col
                 ));
+                let segs = ((a_max - a_min).abs() * rn / 8.0).ceil().clamp(6.0, 48.0) as usize;
+                for si in 0..segs {
+                    let t0 = a_min + (a_max - a_min) * (si as f64 / segs as f64);
+                    let t1 = a_min + (a_max - a_min) * ((si + 1) as f64 / segs as f64);
+                    fb.draw_line(
+                        (cx + rn * t0.cos()) as i32,
+                        (cy + rn * t0.sin()) as i32,
+                        (cx + rn * t1.cos()) as i32,
+                        (cy + rn * t1.sin()) as i32,
+                        2,
+                        rgb,
+                    );
+                }
             }
             if n.ufboot >= 95.0 {
                 svg.push_str(&format!(
@@ -2653,15 +2721,17 @@ fn render_bemisia_fig2_circular_phylogram(
                 let (sx0, sy0) = (cx + rn * c_ang.cos(), cy + rn * c_ang.sin());
                 let (sx1, sy1) = (cx + rc * c_ang.cos(), cy + rc * c_ang.sin());
                 let ccol = sector_hex(&ch.sector);
+                let crgb = sector_rgb(&ch.sector);
                 svg.push_str(&format!(
                     r##"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.7"/>"##,
                     sx0, sy0, sx1, sy1, ccol
                 ));
-                draw_circ_rec(ch, cx, cy, r_of, r_label, tip_fs, svg, fb);
+                fb.draw_line(sx0 as i32, sy0 as i32, sx1 as i32, sy1 as i32, 2, crgb);
+                draw_circ_rec(ch, cx, cy, r_of, r_label, tip_fs, tip_binom_map, svg, fb);
             }
         }
     }
-    draw_circ_rec(root, cx, cy, &r_of, r_label, circ_tip_fs, &mut svg, &mut fb);
+    draw_circ_rec(root, cx, cy, &r_of, r_label, circ_tip_fs, &tip_binom_map, &mut svg, &mut fb);
 
     // Visual double-slash `//` outgroup stem break on Sector [A] when displaying compressed long outgroups
     if theme.fig2_web_svg.starts_with("china-australia-pests") {
@@ -3192,13 +3262,15 @@ fn render_bemisia_fig3_quartet_msc(
                 .get(&n.tip_code)
                 .map(|(o, _)| o.as_str())
                 .unwrap_or("Unassigned taxon");
-            let disp_lbl = format!("{} {}", n.tip_code, truncate_word_clean(org, 36));
+            let org_short = truncate_word_clean(org, 36);
+            let disp_lbl = format!("{} {}", n.tip_code, org_short);
             svg.push_str(&format!(
-                r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="700" fill="#0f172a">{}</text>"##,
+                r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="700" fill="#0f172a">{} <tspan font-style="italic" font-weight="500" fill="#334155">{}</tspan></text>"##,
                 label_x,
                 ny + 3.0,
                 tip_fs,
-                xml_esc(&disp_lbl)
+                xml_esc(&n.tip_code),
+                xml_esc(&org_short)
             ));
             fb.draw_text(label_x as i32, ny as i32 - 3, &disp_lbl, rgb, 1, Some(310));
         } else {
@@ -3458,8 +3530,8 @@ fn render_bemisia_fig3_quartet_msc(
     ));
     let y_ils = map_qy(0.3333);
     svg.push_str(&format!(
-        r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#94a3b8" stroke-width="1.0" stroke-dasharray="2,3"/><text x="{:.1}" y="{:.1}" font-size="7.8" font-weight="700" fill="#64748b">Panmictic ILS Floor (q = 1/3)</text>"##,
-        sx0, y_ils, sx1, y_ils, sx0 + 8.0, y_ils - 4.0
+        r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#94a3b8" stroke-width="1.0" stroke-dasharray="2,3"/><text x="{:.1}" y="{:.1}" text-anchor="end" font-size="7.8" font-weight="700" fill="#64748b">Panmictic ILS Floor (q = 1/3)</text>"##,
+        sx0, y_ils, sx1, y_ils, sx1 - 8.0, y_ils - 4.0
     ));
 
     // Plot genuine bipartition-matched `(q1_ry3, q1_comparison)` points per regime

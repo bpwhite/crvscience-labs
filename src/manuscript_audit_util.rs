@@ -3185,6 +3185,7 @@ mod tests {
             max_rate_fold_spread: 1.0,
             mean_nrf_vs_species_tree: 1.5,
             sector_labels: Vec::new(),
+            tip_display_names: std::collections::BTreeMap::new(),
         };
         std::fs::write(
             trees_dir.join("per_gene_clock_incongruence.json"),

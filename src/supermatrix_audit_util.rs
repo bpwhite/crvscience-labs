@@ -3343,8 +3343,15 @@ impl DeclarativeStudyConfig {
     pub fn load(path: &Path) -> Result<Self, String> {
         let raw = fs::read_to_string(path)
             .map_err(|e| format!("Failed reading study config {}: {}", path.display(), e))?;
-        serde_json::from_str(raw.trim_start_matches('\u{feff}'))
-            .map_err(|e| format!("Failed parsing study config {}: {}", path.display(), e))
+        let trimmed = raw.trim_start_matches('\u{feff}');
+        crate::specimen_provenance_util::lint_raw_study_json_keys(trimmed)?;
+        serde_json::from_str(trimmed).map_err(|e| {
+            crate::specimen_provenance_util::format_friendly_json_parse_error(
+                path,
+                trimmed,
+                &e.to_string(),
+            )
+        })
     }
 }
 

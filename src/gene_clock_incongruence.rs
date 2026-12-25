@@ -98,6 +98,24 @@ pub struct PerGeneClockIncongruenceReport {
     pub mean_nrf_vs_species_tree: f64,
     #[serde(default)]
     pub sector_labels: Vec<(String, String)>,
+    #[serde(default)]
+    pub tip_display_names: BTreeMap<String, String>,
+}
+
+fn abbreviate_binomial_gc(species: &str) -> String {
+    let parts: Vec<&str> = species.split_whitespace().collect();
+    if parts.len() >= 2 {
+        if let Some(ch) = parts[0].chars().next() {
+            let sp = parts[1];
+            let sp_short: String = if sp.chars().count() > 12 {
+                sp.chars().take(11).collect::<String>() + "."
+            } else {
+                sp.to_string()
+            };
+            return format!("{}. {}", ch, sp_short);
+        }
+    }
+    species.chars().take(14).collect()
 }
 
 fn format_sector_legend_label(code: &str, raw_name: &str) -> String {
@@ -822,10 +840,18 @@ fn run_single_gene_analysis(
 
     let (labels, seqs) = extract_gated_locus_sequences(supermatrix_recs, &allowed, s0, e0);
     if labels.len() < 8 {
+        let sample_nwk: Vec<String> = species_tips.iter().take(4).cloned().collect();
+        let sample_fa: Vec<String> = supermatrix_recs
+            .iter()
+            .take(4)
+            .map(|(h, _)| normalize_tip_key(h))
+            .collect();
         return Err(format!(
-            "Locus '{}' has only {} usable gated taxa (< 8)",
+            "Locus '{}' has only {} usable gated taxa (< 8). Hint: check that Newick leaf labels match FASTA header prefixes before '|'. Sample Newick tips: [{}]; sample FASTA IDs: [{}].",
             locus_summary.locus_name,
-            labels.len()
+            labels.len(),
+            sample_nwk.join(", "),
+            sample_fa.join(", ")
         ));
     }
 
@@ -1055,6 +1081,11 @@ pub fn run_per_gene_clock_incongruence(
     // Resolve requested loci (or auto-pick top 5 >= 1,000 bp)
     let mut selected = Vec::new();
     if !requested_loci.is_empty() {
+        let available: Vec<String> = pm
+            .per_locus_models
+            .iter()
+            .map(|l| l.locus_name.clone())
+            .collect();
         for req in requested_loci {
             let r_up = req.trim().to_ascii_uppercase();
             if let Some(found) = pm.per_locus_models.iter().find(|l| {
@@ -1070,6 +1101,12 @@ pub fn run_per_gene_clock_incongruence(
                 } else {
                     selected.push(found.clone());
                 }
+            } else {
+                return Err(format!(
+                    "Requested locus '{}' in per_gene_clocks did not match any locus in this study. Available loci: [{}]",
+                    req,
+                    available.join(", ")
+                ));
             }
         }
     } else {
@@ -1189,6 +1226,20 @@ pub fn run_per_gene_clock_incongruence(
             .collect()
     };
 
+    let mut tip_display_names = BTreeMap::new();
+    for sl in &cfg.species_slots {
+        let k = normalize_tip_key(&sl.tip_code);
+        if !sl.species.trim().is_empty() {
+            tip_display_names.insert(k, abbreviate_binomial_gc(sl.species.trim()));
+        }
+    }
+    for (hdr, _) in &recs {
+        let k = normalize_tip_key(hdr);
+        if let Some(sp) = hdr.split('|').nth(1).map(str::trim).filter(|s| !s.is_empty()) {
+            tip_display_names.entry(k).or_insert_with(|| abbreviate_binomial_gc(sp));
+        }
+    }
+
     let report_out = PerGeneClockIncongruenceReport {
         study_slug: cfg.study_slug.clone(),
         fig_prefix: cfg.fig_prefix.clone(),
@@ -1204,6 +1255,7 @@ pub fn run_per_gene_clock_incongruence(
         },
         mean_nrf_vs_species_tree: (mean_nrf * 10000.0).round() / 10000.0,
         sector_labels,
+        tip_display_names,
     };
 
     let json_path = run_dir.join("trees").join("per_gene_clock_incongruence.json");
@@ -1295,7 +1347,7 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
 
         // Tree plotting viewport
         let tx0 = px + 18.0;
-        let tx1 = px + cell_w - 66.0;
+        let tx1 = px + cell_w - 108.0;
         let ty0 = py + 58.0;
         let ty1 = py + cell_h - 32.0;
 
@@ -1312,6 +1364,7 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
             tx1 - (clamped / panel_max_ma) * (tx1 - tx0)
         };
 
+        let mut placed_tick_xs: Vec<f64> = Vec::new();
         for &tk in &[90.0f64, 66.0, 36.0, 15.0, 0.0] {
             if tk > panel_max_ma {
                 continue;
@@ -1321,10 +1374,13 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
                 "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"#e2e8f0\" stroke-width=\"0.9\" stroke-dasharray=\"2,3\"/>\n",
                 xk, ty0, xk, ty1
             ));
-            svg.push_str(&format!(
-                "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"8.8\" font-weight=\"700\" fill=\"#475569\">{:.0} Ma</text>\n",
-                xk, ty1 + 13.0, tk
-            ));
+            if placed_tick_xs.iter().all(|&px_t| (xk - px_t).abs() >= 28.0) {
+                placed_tick_xs.push(xk);
+                svg.push_str(&format!(
+                    "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"8.5\" font-weight=\"700\" fill=\"#475569\">{:.0} Ma</text>\n",
+                    xk, ty1 + 13.0, tk
+                ));
+            }
         }
         // Highlight K-Pg (66 Ma) & Eocene-Oligocene (33.9 Ma) subtle label
         let x_eo = map_x(33.9);
@@ -1361,6 +1417,7 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
                 nodes: &[SimpleTreeNode],
                 y_coord: &[f64],
                 map_x: &dyn Fn(f64) -> f64,
+                tip_names: &BTreeMap<String, String>,
                 svg: &mut String,
             ) {
                 let x_p = map_x(nodes[nid].age_ma);
@@ -1383,7 +1440,7 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
                             "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"{}\" stroke-width=\"1.45\" stroke-linecap=\"butt\"/>\n",
                             x_p, y_coord[c], x_c, y_coord[c], c_col
                         ));
-                        draw_rec(c, nodes, y_coord, map_x, svg);
+                        draw_rec(c, nodes, y_coord, map_x, tip_names, svg);
                     }
                     // Two-sided 95% HPD bar on internal node
                     let x_lo = map_x(nodes[nid].ci_max_ma);
@@ -1400,22 +1457,32 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
                         "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"2.3\" fill=\"{}\"/>\n",
                         x_p, y_coord[nid], tip_col
                     ));
-                    // Compact tip code on the right
+                    let norm_k = normalize_tip_key(&nodes[nid].label);
                     let short = nodes[nid]
                         .label
                         .replace('_', ":")
                         .chars()
                         .take(6)
                         .collect::<String>();
-                    svg.push_str(&format!(
-                        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"7.2\" font-weight=\"600\" fill=\"#334155\">{}</text>\n",
-                        x_p + 4.5,
-                        y_coord[nid] + 2.4,
-                        xml_escape(&short)
-                    ));
+                    if let Some(binom) = tip_names.get(&norm_k) {
+                        svg.push_str(&format!(
+                            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"6.6\" font-weight=\"700\" fill=\"#0f172a\">{} <tspan font-style=\"italic\" font-weight=\"500\" fill=\"#334155\">{}</tspan></text>\n",
+                            x_p + 4.5,
+                            y_coord[nid] + 2.3,
+                            xml_escape(&short),
+                            xml_escape(binom)
+                        ));
+                    } else {
+                        svg.push_str(&format!(
+                            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"7.2\" font-weight=\"600\" fill=\"#334155\">{}</text>\n",
+                            x_p + 4.5,
+                            y_coord[nid] + 2.4,
+                            xml_escape(&short)
+                        ));
+                    }
                 }
             }
-            draw_rec(root, &nodes, &y_coord, &map_x, &mut svg);
+            draw_rec(root, &nodes, &y_coord, &map_x, &report.tip_display_names, &mut svg);
         }
 
         // Bottom caption strip inside panel
@@ -1846,6 +1913,7 @@ mod tests {
                 ("[A]".to_string(), "Mollusca Outgroups (n=6)".to_string()),
                 ("[B]".to_string(), "Nautiloidea (n=3)".to_string()),
             ],
+            tip_display_names: BTreeMap::new(),
         };
         let svg = render_per_gene_clocks_svg(&rep, 95.0);
         assert!(svg.starts_with("<svg ") && svg.trim_end().ends_with("</svg>"));

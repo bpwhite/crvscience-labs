@@ -162,6 +162,29 @@ fn run_splice_isoform_qc_stage(
     let mut loci_with_alerts = 0usize;
     let mut total_alerts = 0usize;
 
+    if !stage.loci.is_empty() {
+        let available: Vec<String> = pm
+            .per_locus_models
+            .iter()
+            .map(|l| l.locus_name.clone())
+            .collect();
+        for req in &stage.loci {
+            let r = req.trim().to_ascii_uppercase();
+            let exists = pm.per_locus_models.iter().any(|l| {
+                let lu = l.locus_name.to_ascii_uppercase();
+                let short = lu.split('/').next().unwrap_or(&lu);
+                short == r || lu.contains(&r)
+            });
+            if !exists {
+                return Err(format!(
+                    "Requested locus '{}' in splice_isoform_qc did not match any locus in this study. Available loci: [{}]",
+                    req,
+                    available.join(", ")
+                ));
+            }
+        }
+    }
+
     for loc in &pm.per_locus_models {
         if !stage.loci.is_empty() {
             let lu = loc.locus_name.to_ascii_uppercase();
@@ -275,8 +298,15 @@ pub fn execute_run_script(
 ) -> Result<RunScriptExecutionSummary, String> {
     let raw = fs::read_to_string(script_path)
         .map_err(|e| format!("Failed reading run script {}: {}", script_path.display(), e))?;
-    let script: PipelineRunScript = serde_json::from_str(raw.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("Failed parsing run script {}: {}", script_path.display(), e))?;
+    let trimmed = raw.trim_start_matches('\u{feff}');
+    crate::specimen_provenance_util::lint_raw_recipe_json_keys(trimmed)?;
+    let script: PipelineRunScript = serde_json::from_str(trimmed).map_err(|e| {
+        crate::specimen_provenance_util::format_friendly_json_parse_error(
+            script_path,
+            trimmed,
+            &e.to_string(),
+        )
+    })?;
 
     let ws_root = resolve_crv_workspace_root();
     let script_dir = script_path.parent().unwrap_or_else(|| Path::new("."));
@@ -334,6 +364,9 @@ pub fn execute_run_script(
                 msg
             }
             "splice_isoform_qc" => run_splice_isoform_qc_stage(&cfg, &run_dir, st)?,
+            "specimen_provenance" => {
+                crate::specimen_provenance_util::run_specimen_provenance_stage(&cfg, &run_dir)?
+            }
             "audit_run" => {
                 let man_path = run_dir.join("run-manifest.json");
                 let rep_path = run_dir.join("multi-compartment-report.json");
@@ -423,7 +456,7 @@ pub fn execute_run_script(
             }
             other => {
                 return Err(format!(
-                    "Unknown run-script stage op '{}'. Valid ops: audit_config, full_study, splice_isoform_qc, redate, refam, reskyline, per_gene_clocks, render_figures_and_manuscript, audit_run.",
+                    "Unknown run-script stage op '{}'. Valid ops: audit_config, full_study, splice_isoform_qc, specimen_provenance, redate, refam, reskyline, per_gene_clocks, render_figures_and_manuscript, audit_run.",
                     other
                 ));
             }

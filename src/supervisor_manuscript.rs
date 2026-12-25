@@ -3402,7 +3402,21 @@ pub fn export_declarative_manuscript_and_staged_bundle(
             })
             .unwrap_or_default();
 
-        let raw_html = format!(
+    let s1b_html = {
+        let prov_path = run_dir.join("trees").join("supermatrix_specimen_provenance.json");
+        fs::read_to_string(&prov_path)
+            .ok()
+            .and_then(|t| {
+                serde_json::from_str::<
+                    crate::specimen_provenance_util::SupermatrixSpecimenProvenanceReport,
+                >(&t)
+                .ok()
+            })
+            .map(|r| crate::specimen_provenance_util::render_supp_table_s1b_html(&r))
+            .unwrap_or_default()
+    };
+
+    let raw_html = format!(
 r#"<section class="labs-study-section">
   <h2>1. {s1_title}</h2>
 {s1_ps}</section>
@@ -3457,7 +3471,7 @@ r#"<section class="labs-study-section">
 <h2 id="supplemental-data" class="supplemental-section-heading">Supplemental Figures (S1-S4) &amp; Complete Record Ledgers (S1-S4)</h2>
 {supp_imgs}
 {s4_card}
-<div class="labs-copy-box labs-table-multipage" data-copy-mode="table"><div class="labs-copy-box-header"><span class="labs-copy-title">Supplemental Table S1. Complete Core Taxon Matrix ({n_tot} Species)</span></div><div class="labs-table-scroll"><table class="labs-data-table labs-compact-table"><thead><tr><th>Slot</th><th>Accession</th><th>Species</th><th>Family</th><th>Length</th><th>GC%</th><th>%ID</th><th>SHA-256</th><th>Verdict</th></tr></thead><tbody>{s1_rows}</tbody></table></div></div>
+<div class="labs-copy-box labs-table-multipage" data-copy-mode="table"><div class="labs-copy-box-header"><span class="labs-copy-title">Supplemental Table S1. Complete Core Taxon Matrix ({n_tot} Species)</span></div><div class="labs-table-scroll"><table class="labs-data-table labs-compact-table"><thead><tr><th>Slot</th><th>Accession</th><th>Species</th><th>Family</th><th>Length</th><th>GC%</th><th>%ID</th><th>SHA-256</th><th>Verdict</th></tr></thead><tbody>{s1_rows}</tbody></table></div></div>{s1b_html}
 <div class="labs-copy-box labs-table-multipage" data-copy-mode="table"><div class="labs-copy-box-header"><span class="labs-copy-title">Supplemental Table S2. Complete Functional CDS Orthologs ({tot_fam_recs} Records)</span></div><div class="labs-table-scroll"><table class="labs-data-table labs-compact-table"><thead><tr><th>Family</th><th>Accession</th><th>Organism</th><th>Protein Locus</th><th>Len</th><th>GC%</th><th>SHA-256</th></tr></thead><tbody>{s2_rows}</tbody></table></div></div>
 <div class="labs-copy-box labs-table-multipage" data-copy-mode="table"><div class="labs-copy-box-header"><span class="labs-copy-title">Supplemental Table S3. Complete 32-Chain RuNIE Combinatorial Sweep</span></div><div class="labs-table-scroll"><table class="labs-data-table labs-compact-table"><thead><tr><th>Chain</th><th>Regime</th><th>Model</th><th>Recoding</th><th>Cols</th><th>Patterns</th><th>ln L</th><th>AIC / BIC</th><th>RCFV</th><th>CPU Time</th></tr></thead><tbody>{s3_rows}</tbody></table></div></div>
 <div class="labs-copy-box labs-table-multipage" data-copy-mode="table"><div class="labs-copy-box-header"><span class="labs-copy-title">Supplemental Table S4. Complete {tot_pop_isos} Single-Species Coalescent Isolates</span></div><div class="labs-table-scroll"><table class="labs-data-table labs-compact-table"><thead><tr><th>Isolate</th><th>Accession</th><th>Organism</th><th>Locus</th><th>Locality</th><th>Host / Context</th><th>Year</th><th>Len</th></tr></thead><tbody>{s4_rows}</tbody></table></div></div>"#,

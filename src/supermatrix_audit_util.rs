@@ -3084,6 +3084,21 @@ pub struct DeclarativeLocusDef {
     pub min_aa_identity: Option<f64>,
     #[serde(default)]
     pub min_dayhoff6_sim: Option<f64>,
+    /// Optional explicit NCBI Protein Entrez query clause (overrides built-in gene match table).
+    #[serde(default)]
+    pub protein_entrez_query: Option<String>,
+    /// Optional display functional class for Figure 8 / Table 3E (overrides built-in heuristic).
+    #[serde(default)]
+    pub functional_class: Option<String>,
+}
+
+/// Declarative clade-pair clock-rate contrast evaluated by `gene_clock_incongruence`
+/// (e.g., `Odontoceti/Mysticeti` = `["D","E","F","G"]` vs `["B","C"]`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CladeRateContrastSpec {
+    pub label: String,
+    pub num_sectors: Vec<String>,
+    pub den_sectors: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeclarativeEntrezBatchQuery {
@@ -3306,6 +3321,8 @@ pub struct DeclarativeStudyConfig {
     pub haplotype_panels: Vec<HaplotypePanelSpec>,
     pub calibrated_nodes: Vec<CalibratedNodePrior>,
     pub abba_baba_contrasts: Vec<AbbaContrastSpec>,
+    #[serde(default)]
+    pub clade_rate_contrasts: Vec<CladeRateContrastSpec>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]

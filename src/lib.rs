@@ -70,6 +70,7 @@ pub mod rp16_supermatrix_calibration;
 pub mod runie;
 pub mod runie_blastx;
 pub mod runie_tools;
+pub mod run_script;
 pub mod splicing_crispr_calibration;
 pub mod super_blast;
 pub mod super_blast_calibration;
@@ -85,10 +86,14 @@ pub mod supervisor_china_aus_pests_manuscript;
 pub mod supervisor_figures;
 pub mod supervisor_gram_positive;
 pub mod supervisor_gram_positive_manuscript;
+#[cfg(feature = "legacy-studies")]
 pub mod supervisor_isoptera;
 pub mod supervisor_manuscript;
+#[cfg(feature = "legacy-studies")]
 pub mod supervisor_nematoda;
+#[cfg(feature = "legacy-studies")]
 pub mod supervisor_nudibranchs;
+#[cfg(feature = "legacy-studies")]
 pub mod supervisor_snails;
 pub mod supervisor_us_ag_pests;
 pub mod supervisor_us_ag_pests_manuscript;

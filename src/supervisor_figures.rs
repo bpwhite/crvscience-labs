@@ -825,6 +825,12 @@ pub struct FigureStudyTheme {
     pub supp_s3_title: String,
     pub supp_s3_source: String,
     pub supp_s3_stem: String,
+    /// Optional JSON-defined 3D PDB Panel D annotation profile (zero Rust recompiles for new PDBs).
+    #[serde(default)]
+    pub pdb_panel_profile: Option<figure_pdb_profiles::JsonPdbPanelProfile>,
+    /// Optional JSON-defined Supplemental Figure S1 motif profile (zero Rust recompiles for new genes).
+    #[serde(default)]
+    pub supp_s1_profile: Option<figure_pdb_profiles::JsonSuppS1Profile>,
 }
 
 fn count_tree_leaves(n: &EmpiricalBifNode) -> usize {
@@ -5362,10 +5368,11 @@ fn generate_bemisia_supplemental_alignview_snapshots(
             is_bacterial,
             is_universal_ae,
         );
+        let s1_motif_refs: Vec<&str> = s1_prof.motifs.iter().map(String::as_str).collect();
         let (s1, e1, m_s1, m_e1, hcol) = select_codon_motif_window(
             &ws,
             s1_gcode,
-            s1_prof.motifs,
+            &s1_motif_refs,
             22,
         );
         // Strip spurious auto-annotations or overlapping generic anchors around the focal motif

@@ -29,6 +29,7 @@ members = [".", "seqnet"]
 [features]
 default = []
 gpu = ["dep:wgpu", "dep:bytemuck", "dep:futures-lite"]
+legacy-studies = []
 
 [dependencies]
 bio-suite-seqnet = { path = "seqnet", default-features = false }
@@ -50,3 +51,10 @@ lto = "thin"
 codegen-units = 1
 incremental = true
 strip = false
+
+[profile.fast-release]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16
+incremental = true

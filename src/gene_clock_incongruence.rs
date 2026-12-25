@@ -74,6 +74,8 @@ pub struct PerGeneClockRecord {
     #[serde(default)]
     pub max_sector_rate_ratio: f64,
     #[serde(default)]
+    pub clade_contrast_ratios: Vec<(String, f64)>,
+    #[serde(default)]
     pub splice_isoform_alerts: Vec<String>,
     pub node_summaries: Vec<GeneNodeClockSummary>,
     pub age_rmsd_ma: f64,
@@ -112,6 +114,45 @@ fn format_sector_legend_label(code: &str, raw_name: &str) -> String {
     } else {
         format!("{} {}", code, short)
     }
+}
+
+fn compute_custom_clade_contrasts(
+    sector_r2t_means: &BTreeMap<String, f64>,
+    contrasts: &[crate::supermatrix_audit_util::CladeRateContrastSpec],
+) -> Vec<(String, f64)> {
+    let mean_sectors = |secs: &[String]| -> f64 {
+        let mut vals = Vec::new();
+        for s in secs {
+            let trimmed = s.trim();
+            let key = if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                trimmed.to_string()
+            } else {
+                format!("[{}]", trimmed)
+            };
+            if let Some(&v) = sector_r2t_means.get(&key) {
+                if v.is_finite() && v > 0.0 {
+                    vals.push(v);
+                }
+            }
+        }
+        if vals.is_empty() {
+            0.0
+        } else {
+            vals.iter().sum::<f64>() / vals.len() as f64
+        }
+    };
+    let mut out = Vec::new();
+    for c in contrasts {
+        let num = mean_sectors(&c.num_sectors);
+        let den = mean_sectors(&c.den_sectors);
+        let r = if num > 0.0 && den > 1e-9 {
+            ((num / den) * 1000.0).round() / 1000.0
+        } else {
+            1.0
+        };
+        out.push((c.label.clone(), r));
+    }
+    out
 }
 
 fn compute_sector_r2t_means_and_spread(ml_nwk: &str) -> (BTreeMap<String, f64>, f64) {
@@ -839,6 +880,8 @@ fn run_single_gene_analysis(
         compute_r2t_stats(&metrics.newick_tree);
     let (sector_r2t_means, max_sector_rate_ratio) =
         compute_sector_r2t_means_and_spread(&metrics.newick_tree);
+    let clade_contrast_ratios =
+        compute_custom_clade_contrasts(&sector_r2t_means, custom_contrasts);
 
     // Terminal 5'/3' splice-isoform QC screen across aligned coding sequences
     let aligned_pairs: Vec<(String, String)> = labels
@@ -893,7 +936,11 @@ fn run_single_gene_analysis(
 
     Ok(PerGeneClockRecord {
         locus_name: locus_summary.locus_name.clone(),
-        functional_class: functional_class_for_locus(&locus_summary.locus_name).to_string(),
+        functional_class: custom_functional_class
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .unwrap_or_else(|| functional_class_for_locus(&locus_summary.locus_name).to_string()),
         display_label,
         length_bp: locus_summary.length_bp,
         n_taxa,
@@ -919,6 +966,7 @@ fn run_single_gene_analysis(
         ziph_to_delph_rate_ratio: (ziph_delph * 1000.0).round() / 1000.0,
         sector_r2t_means,
         max_sector_rate_ratio,
+        clade_contrast_ratios,
         splice_isoform_alerts,
         node_summaries,
         age_rmsd_ma: (age_rmsd * 100.0).round() / 100.0,
@@ -1029,6 +1077,16 @@ pub fn run_per_gene_clock_incongruence(
             loc.length_bp,
             loc.winning_model_code
         );
+        let custom_fc = cfg
+            .locus_defs
+            .iter()
+            .find(|ld| {
+                let lu = loc.locus_name.to_ascii_uppercase();
+                let short = lu.split('/').next().unwrap_or(&lu);
+                ld.canonical.eq_ignore_ascii_case(short)
+                    || ld.display_name.eq_ignore_ascii_case(&loc.locus_name)
+            })
+            .and_then(|ld| ld.functional_class.as_deref());
         let rec = run_single_gene_analysis(
             loc,
             &recs,
@@ -1038,6 +1096,8 @@ pub fn run_per_gene_clock_incongruence(
             &cal_specs,
             b_replicates,
             cfg.manuscript_prose.seed_base.wrapping_add(800 + gi as u64 * 131),
+            custom_fc,
+            &cfg.clade_rate_contrasts,
         )?;
         eprintln!(
             "  -> {} | rate={:.4e} /Myr (r={:.3}) | nRF={:.3} (RF={}/{}) | mono={}/{} | RMSD={:.2} Ma",
@@ -1357,13 +1417,25 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         } else {
             "#b45309"
         };
+        let contrast_prefix = if !g.clade_contrast_ratios.is_empty() {
+            g.clade_contrast_ratios
+                .iter()
+                .take(2)
+                .map(|(lbl, val)| format!("{}={:.2}×", lbl, val))
+                .collect::<Vec<_>>()
+                .join(" • ")
+        } else {
+            format!(
+                "Odon/Myst={:.2}× • Ziph/Delph={:.2}×",
+                g.odont_to_myst_rate_ratio, g.ziph_to_delph_rate_ratio
+            )
+        };
         svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.1\" font-weight=\"600\" fill=\"{}\">Odon/Myst={:.2}× • Ziph/Delph={:.2}× • r2t CV={:.2} • {}{}</text>\n",
+            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.1\" font-weight=\"600\" fill=\"{}\">{} • r2t CV={:.2} • {}{}</text>\n",
             px + 12.0,
             py + cell_h - 6.0,
             footer_fill,
-            g.odont_to_myst_rate_ratio,
-            g.ziph_to_delph_rate_ratio,
+            xml_escape(&contrast_prefix),
             g.r2t_cv,
             xml_escape(&broken_txt),
             xml_escape(&isoform_tag)
@@ -1733,6 +1805,7 @@ mod tests {
                 ziph_to_delph_rate_ratio: 0.9,
                 sector_r2t_means: BTreeMap::new(),
                 max_sector_rate_ratio: 1.3,
+                clade_contrast_ratios: vec![("Octo/Deca".to_string(), 1.45)],
                 splice_isoform_alerts: vec!["T1 3'-terminal [100-130]: core 99.0% vs term 30.0% (20 diffs)".to_string()],
                 node_summaries: vec![GeneNodeClockSummary {
                     node_id: "Node I".to_string(),
@@ -1767,6 +1840,7 @@ mod tests {
         assert!(svg.contains("[B] Nautiloidea"), "Expected dynamic non-cetacean sector label");
         assert!(!svg.contains("Balaenidae"), "Should not contain hardcoded Cetacea legend");
         assert!(svg.contains("[ISOFORM:1]"), "Expected isoform warning tag in panel footer");
+        assert!(svg.contains("Octo/Deca=1.45×"), "Expected JSON-configured clade contrast in panel footer");
     }
 
     #[test]

@@ -7,6 +7,92 @@
 
 use super::{build_orthonormal_frame_3d, finite_or, truncate_word_clean, xml_esc, FigureStudyTheme};
 use crate::supervisor::{PdbHetAtom, SupervisedPdbStructure};
+use serde::{Deserialize, Serialize};
+
+/// JSON-serializable 3D PDB Panel D annotation profile embeddable in any declarative study JSON
+/// (`figure_theme.pdb_panel_profile`) so new crystal/cryo-EM structures require zero Rust edits.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JsonPdbPanelProfile {
+    #[serde(default)]
+    pub code_token: String,
+    pub upper_corners: [String; 4],
+    pub lower_header: String,
+    pub pocket_banner: String,
+    #[serde(default = "default_anc_lbl")]
+    pub metal_anchor_atom_lbl: String,
+    #[serde(default = "default_anc_lbl")]
+    pub non_metal_anchor_atom_lbl: String,
+    #[serde(default = "default_anc_colors")]
+    pub non_metal_anchor_colors: (String, String),
+    pub bond_prefix: String,
+    pub bond_suffix: String,
+    pub footer_bond_prefix: String,
+    pub lower_legend: String,
+    #[serde(default)]
+    pub default_tpl_name: String,
+    #[serde(default = "default_het_unit")]
+    pub het_unit: String,
+}
+
+fn default_anc_lbl() -> String {
+    "Anc".to_string()
+}
+fn default_anc_colors() -> (String, String) {
+    ("#d97706".to_string(), "#78350f".to_string())
+}
+fn default_het_unit() -> String {
+    "HET".to_string()
+}
+
+/// JSON-serializable Supplemental Figure S1 motif & annotation profile embeddable in any
+/// declarative study JSON (`figure_theme.supp_s1_profile`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JsonSuppS1Profile {
+    #[serde(default)]
+    pub motifs: Vec<String>,
+    #[serde(default = "default_true_flag")]
+    pub strip_heme_motifs: bool,
+    #[serde(default = "default_true_flag")]
+    pub strip_gxgxxg_motifs: bool,
+    #[serde(default)]
+    pub strip_his_motifs: bool,
+    pub feature_id: String,
+    pub feature_label: String,
+    pub feature_description: String,
+    pub status_window_suffix: String,
+}
+
+fn default_true_flag() -> bool {
+    true
+}
+
+impl From<&PdbPanelProfile> for JsonPdbPanelProfile {
+    fn from(p: &PdbPanelProfile) -> Self {
+        Self {
+            code_token: p.code_token.to_string(),
+            upper_corners: [
+                p.upper_corners[0].to_string(),
+                p.upper_corners[1].to_string(),
+                p.upper_corners[2].to_string(),
+                p.upper_corners[3].to_string(),
+            ],
+            lower_header: p.lower_header.to_string(),
+            pocket_banner: p.pocket_banner.to_string(),
+            metal_anchor_atom_lbl: p.metal_anchor_atom_lbl.to_string(),
+            non_metal_anchor_atom_lbl: p.non_metal_anchor_atom_lbl.to_string(),
+            non_metal_anchor_colors: (
+                p.non_metal_anchor_colors.0.to_string(),
+                p.non_metal_anchor_colors.1.to_string(),
+            ),
+            bond_prefix: p.bond_prefix.to_string(),
+            bond_suffix: p.bond_suffix.to_string(),
+            footer_bond_prefix: p.footer_bond_prefix.to_string(),
+            lower_legend: p.lower_legend.to_string(),
+            default_tpl_name: p.default_tpl_name.to_string(),
+            het_unit: p.het_unit.to_string(),
+        }
+    }
+}
 
 /// Declarative annotation profile for a curated non-heme PDB structural template in Figure 5 Panel D.
 #[derive(Debug, Clone, Copy)]
@@ -572,7 +658,13 @@ pub(crate) fn render_fig5_panel_d_svg(
         xml_esc(&theme.fig5_panel_d_upper_subtitle)
     ));
 
-    let (profile_opt, is_non_heme) = resolve_pdb_panel_profile(pdb);
+    let (profile_owned, is_non_heme) = if let Some(ref jp) = theme.pdb_panel_profile {
+        (Some(jp.clone()), true)
+    } else {
+        let (static_opt, nh) = resolve_pdb_panel_profile(pdb);
+        (static_opt.map(JsonPdbPanelProfile::from), nh)
+    };
+    let profile_opt = profile_owned.as_ref();
     let is_bacterial = theme.supp_s3_source.contains("Bacterial");
 
     let (cx0, cy0, cz0) = (
@@ -1069,7 +1161,7 @@ pub(crate) fn render_fig5_panel_d_svg(
                     if let Some(m_idx) = nearest_metal {
                         let m_xy = het_xy[m_idx];
                         let anchor_circ_lbl = profile_opt
-                            .map(|p| p.metal_anchor_atom_lbl)
+                            .map(|p| p.metal_anchor_atom_lbl.as_str())
                             .unwrap_or("Anc");
                         svg.push_str(&format!(
                             r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="3.2"/>"##,
@@ -1087,7 +1179,15 @@ pub(crate) fn render_fig5_panel_d_svg(
                         ));
                     } else {
                         let (atom_lbl, (a_fill, a_stroke)) = profile_opt
-                            .map(|p| (p.non_metal_anchor_atom_lbl, p.non_metal_anchor_colors))
+                            .map(|p| {
+                                (
+                                    p.non_metal_anchor_atom_lbl.as_str(),
+                                    (
+                                        p.non_metal_anchor_colors.0.as_str(),
+                                        p.non_metal_anchor_colors.1.as_str(),
+                                    ),
+                                )
+                            })
                             .unwrap_or(("Anc", ("#d97706", "#78350f")));
                         svg.push_str(&format!(
                             r##"<line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#d97706" stroke-width="2.6" stroke-dasharray="3,2"/>"##,
@@ -1424,8 +1524,8 @@ pub(crate) fn render_fig5_panel_d_svg(
                 .next()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .unwrap_or(prof.default_tpl_name),
-            prof.het_unit,
+                .unwrap_or(prof.default_tpl_name.as_str()),
+            prof.het_unit.as_str(),
         )
     } else if is_non_heme {
         (generic_short_code, generic_het_label.as_str())
@@ -1483,7 +1583,7 @@ pub(crate) fn render_fig5_panel_d_svg(
 /// Resolved Supplemental Figure S1 coding-ortholog motif & annotation specification.
 #[derive(Debug, Clone)]
 pub(crate) struct SuppS1Profile {
-    pub(crate) motifs: &'static [&'static str],
+    pub(crate) motifs: Vec<String>,
     pub(crate) strip_heme_motifs: bool,
     pub(crate) strip_gxgxxg_motifs: bool,
     pub(crate) strip_his_motifs: bool,
@@ -1491,6 +1591,10 @@ pub(crate) struct SuppS1Profile {
     pub(crate) feature_label: String,
     pub(crate) feature_description: String,
     pub(crate) status_window_suffix: String,
+}
+
+fn motifs_vec(xs: &[&str]) -> Vec<String> {
+    xs.iter().map(|s| (*s).to_string()).collect()
 }
 
 fn contains_token_upper(hay_upper: &str, token_upper: &str) -> bool {
@@ -1547,6 +1651,18 @@ pub(crate) fn resolve_supp_s1_profile(
     is_bacterial: bool,
     is_universal_ae: bool,
 ) -> SuppS1Profile {
+    if let Some(ref jp) = theme.supp_s1_profile {
+        return SuppS1Profile {
+            motifs: jp.motifs.clone(),
+            strip_heme_motifs: jp.strip_heme_motifs,
+            strip_gxgxxg_motifs: jp.strip_gxgxxg_motifs,
+            strip_his_motifs: jp.strip_his_motifs,
+            feature_id: jp.feature_id.clone(),
+            feature_label: jp.feature_label.clone(),
+            feature_description: jp.feature_description.clone(),
+            status_window_suffix: jp.status_window_suffix.clone(),
+        };
+    }
     let hay = format!(
         "{} {} {}",
         theme.supp_s1_title, theme.supp_s1_source, theme.supp_s1_fasta_name
@@ -1557,10 +1673,7 @@ pub(crate) fn resolve_supp_s1_profile(
 
     if is_bacterial && (has_pfx("CYP") || has_tok("P450") || has_tok("1BU7")) {
         return SuppS1Profile {
-            motifs: &[
-                "FGNGQRACIG", "GQRACIG", "GQRAC", "GNGQR", "QRACI", "ACIGQ", "FGNGQ", "GPRLC",
-                "FGDGP",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: false,
             strip_gxgxxg_motifs: false,
             strip_his_motifs: false,
@@ -1573,7 +1686,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_pfx("COL4") || has_tok("1LI1") {
         return SuppS1Profile {
-            motifs: &["HSQTT", "GYLLV", "SFLFV", "GPPGP", "GFPGP"],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: false,
@@ -1587,9 +1700,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("PIPT") || has_tok("PHO84") || has_tok("4J05") {
         return SuppS1Profile {
-            motifs: &[
-                "PESPR", "DRIGR", "DRLGR", "GRKPL", "YFFVA", "QFFGA", "AIGVN", "FAGIP", "GRK",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1603,9 +1714,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("ABO") || has_tok("1LZI") {
         return SuppS1Profile {
-            motifs: &[
-                "YYLGGF", "YYMGAF", "DVDF", "DVDM", "WHDES", "YYLG", "YYMG", "DVD", "WGG",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1619,9 +1728,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("RH1") || has_tok("OPSIN") || has_tok("1U19") {
         return SuppS1Profile {
-            motifs: &[
-                "NPIIY", "NPVIY", "NKPFR", "CWLPY", "DRYVV", "ERYVV", "AKTS", "FLLLI",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: false,
@@ -1635,7 +1742,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("7S9A") {
         return SuppS1Profile {
-            motifs: &["GISTG", "VLGDL", "FAMLAA", "PVFGL", "SLSV", "GYQVDG"],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1649,7 +1756,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("SLC26A5") || has_tok("PRESTIN") || has_tok("7LGU") {
         return SuppS1Profile {
-            motifs: &["GISTG", "VLGDL", "FAMLAA", "PVFGL", "SLSV", "GYQVDG"],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1663,9 +1770,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("OBP3") || has_tok("4Z39") {
         return SuppS1Profile {
-            motifs: &[
-                "CLMKCMI", "CMITKLG", "ACNASED", "FTTEQID", "KLGLLN", "CLMKC", "ACNAS",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1679,7 +1784,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("P2RX4") || has_tok("P2X4") || has_tok("4DW1") {
         return SuppS1Profile {
-            motifs: &["NFTILIK", "KGKIV", "TCEV", "NFRKY", "KYYEK", "RCRVL", "AFNFR"],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1693,7 +1798,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("TLR1") || has_tok("2Z7X") {
         return SuppS1Profile {
-            motifs: &["FPQSL", "FQQSL", "FQSL", "LSHN", "LDLS", "LNLS", "VLDL", "LSL"],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1707,7 +1812,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("CASR") || has_tok("5K5S") {
         return SuppS1Profile {
-            motifs: &["GPVS", "IGPS", "VIGP", "AAST", "SSTS", "SDVG", "EYSD", "DFLL"],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1721,9 +1826,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("OAS1") || has_tok("4IG8") {
         return SuppS1Profile {
-            motifs: &[
-                "DLDDP", "FLKGG", "GSKG", "PPAY", "KGGS", "DLDD", "DLD", "LKG", "PAY",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1737,9 +1840,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("GPR139") || has_tok("7VUG") {
         return SuppS1Profile {
-            motifs: &[
-                "DRYIAV", "WWPNIW", "TLWAPR", "NTAINFF", "ADILV", "DRYIA", "WAPRII", "AINFFL",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: false,
@@ -1754,10 +1855,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("CRT1") || has_tok("9YI4") || has_tok("8EIS") {
         return SuppS1Profile {
-            motifs: &[
-                "YTGWINM", "WINMWSF", "TYPFDEH", "CEIYLC", "CVALHTI", "IWTPPIK", "MCNSMD",
-                "YAFAPMY",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: false,
@@ -1775,7 +1873,7 @@ pub(crate) fn resolve_supp_s1_profile(
         || (is_universal_ae && !has_pfx("CYP") && !has_tok("P450"))
     {
         return SuppS1Profile {
-            motifs: &["GDGGTGKT", "GDGGT", "DGGTG", "GTGKT", "DTAGQE", "NKVD", "FNVWD"],
+            motifs: motifs_vec(&),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: false,
             strip_his_motifs: false,
@@ -1789,10 +1887,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_pfx("CYP") || has_tok("P450") || has_tok("1TQN") || has_tok("HEME") {
         return SuppS1Profile {
-            motifs: &[
-                "PFGDGPRNCIG", "FGDGPRNCIG", "GPRLC", "GPRNC", "GPRMC", "FGDGP", "GKRNC",
-                "GPRSC", "GPRIC", "GPRAC", "FGAGP", "FGEGP", "FSAGP", "FGGGP",
-            ],
+            motifs: motifs_vec(&),
             strip_heme_motifs: false,
             strip_gxgxxg_motifs: false,
             strip_his_motifs: false,
@@ -1812,7 +1907,7 @@ pub(crate) fn resolve_supp_s1_profile(
         format!("Conserved Core — {}", short_title)
     };
     SuppS1Profile {
-        motifs: &[],
+        motifs: motifs_vec(&),
         strip_heme_motifs: true,
         strip_gxgxxg_motifs: true,
         strip_his_motifs: true,

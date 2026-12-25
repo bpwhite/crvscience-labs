@@ -2403,7 +2403,15 @@ pub(crate) fn fetch_entrez_ref_proteins_for_loci(
 
     for ld in loci {
         let sym_up = ld.canonical.to_ascii_uppercase();
-        let gene_clause: String = match sym_up.as_str() {
+        let gene_clause: String = if let Some(custom_q) = ld
+            .protein_entrez_query
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            custom_q.to_string()
+        } else {
+            match sym_up.as_str() {
             "EF1A" => "(EF1a[Gene] OR \"EF-1a\"[Gene] OR \"elongation factor 1-alpha\"[All Fields] OR \"elongation factor 1 alpha\"[All Fields]) AND 350:550[SLEN] NOT \"1-gamma\"[Title] NOT \"1-delta\"[Title] NOT \"1-beta\"[Title] NOT \"release factor\"[Title]".into(),
             "EF2" => "(EF2[Gene] OR \"elongation factor 2\"[Title]) AND 700:1000[SLEN]".into(),
             "LWO" => "(LWO[Gene] OR \"long-wavelength opsin\"[All Fields] OR \"long-wavelength-sensitive opsin\"[All Fields] OR \"opsin-1\"[Title] OR (\"opsin\"[Title] AND 300:460[SLEN]))".into(),
@@ -2446,6 +2454,7 @@ pub(crate) fn fetch_entrez_ref_proteins_for_loci(
             "MB" => "(mb[Gene] OR \"myoglobin\"[Title]) AND 120:220[SLEN] NOT pseudogene[Title] NOT \"like\"[Title]".into(),
             "EPAS1" => "(epas1[Gene] OR \"endothelial PAS domain-containing protein 1\"[Title]) AND 700:1050[SLEN] NOT pseudogene[Title]".into(),
             _ => format!("({}[Gene] OR \"{}\"[Title])", ld.canonical, ld.display_name),
+            }
         };
 
         for filter in [" AND refseq[Filter]", ""] {

@@ -2288,6 +2288,10 @@ pub fn run_autonomous_supervisor(
     }
 
     if is_nematoda_study_target(spec.preset_name.as_deref(), &spec.run_id) {
+        #[cfg(not(feature = "legacy-studies"))]
+        return Err("Legacy study 'nematoda' is disabled in default builds. Rebuild with `--features legacy-studies` or migrate to a declarative JSON study config.".to_string());
+        #[cfg(feature = "legacy-studies")]
+        {
         let t0_nem = Instant::now();
         let run_dir = runs_root_dir.join(&spec.run_id);
         let (mut manifest, report) =
@@ -2327,9 +2331,14 @@ pub fn run_autonomous_supervisor(
             manifest_path.display()
         );
         return Ok(manifest);
+        }
     }
 
     if is_isoptera_study_target(spec.preset_name.as_deref(), &spec.run_id) {
+        #[cfg(not(feature = "legacy-studies"))]
+        return Err("Legacy study 'isoptera' is disabled in default builds. Rebuild with `--features legacy-studies` or migrate to a declarative JSON study config.".to_string());
+        #[cfg(feature = "legacy-studies")]
+        {
         let t0_iso = Instant::now();
         let run_dir = runs_root_dir.join(&spec.run_id);
         let (mut manifest, report) =
@@ -2369,9 +2378,14 @@ pub fn run_autonomous_supervisor(
             manifest_path.display()
         );
         return Ok(manifest);
+        }
     }
 
     if is_nudibranchs_study_target(spec.preset_name.as_deref(), &spec.run_id) {
+        #[cfg(not(feature = "legacy-studies"))]
+        return Err("Legacy study 'nudibranchs' is disabled in default builds. Rebuild with `--features legacy-studies` or migrate to a declarative JSON study config.".to_string());
+        #[cfg(feature = "legacy-studies")]
+        {
         let t0_nudis = Instant::now();
         let run_dir = runs_root_dir.join(&spec.run_id);
         let (mut manifest, report) =
@@ -2411,9 +2425,14 @@ pub fn run_autonomous_supervisor(
             manifest_path.display()
         );
         return Ok(manifest);
+        }
     }
 
     if is_snails_study_target(spec.preset_name.as_deref(), &spec.run_id) {
+        #[cfg(not(feature = "legacy-studies"))]
+        return Err("Legacy study 'snails' is disabled in default builds. Rebuild with `--features legacy-studies` or migrate to a declarative JSON study config.".to_string());
+        #[cfg(feature = "legacy-studies")]
+        {
         let t0_snails = Instant::now();
         let run_dir = runs_root_dir.join(&spec.run_id);
         let (mut manifest, report) =
@@ -2453,6 +2472,7 @@ pub fn run_autonomous_supervisor(
             manifest_path.display()
         );
         return Ok(manifest);
+        }
     }
 
     if is_basal_metazoa_study_target(spec.preset_name.as_deref(), &spec.run_id) {
@@ -5297,57 +5317,77 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                         &run_dir,
                     )?;
                 } else if is_nematoda_study_target(None, &m.run_id) {
-                    crate::supervisor_figures::generate_nematoda_locked_figures(
-                        &mut m,
-                        &rep,
-                        &run_dir,
-                        Some(labs_fig_dir.as_path()),
-                    )?;
-                    crate::supervisor_nematoda::export_nematoda_manuscript_and_staged_bundle(
-                        &rep,
-                        &m,
-                        &ws_root,
-                        &run_dir,
-                    )?;
+                    #[cfg(not(feature = "legacy-studies"))]
+                    return Err("Legacy study 'nematoda' figures require `--features legacy-studies`.".to_string());
+                    #[cfg(feature = "legacy-studies")]
+                    {
+                        crate::supervisor_figures::generate_nematoda_locked_figures(
+                            &mut m,
+                            &rep,
+                            &run_dir,
+                            Some(labs_fig_dir.as_path()),
+                        )?;
+                        crate::supervisor_nematoda::export_nematoda_manuscript_and_staged_bundle(
+                            &rep,
+                            &m,
+                            &ws_root,
+                            &run_dir,
+                        )?;
+                    }
                 } else if is_isoptera_study_target(None, &m.run_id) {
-                    crate::supervisor_figures::generate_isoptera_locked_figures(
-                        &mut m,
-                        &rep,
-                        &run_dir,
-                        Some(labs_fig_dir.as_path()),
-                    )?;
-                    crate::supervisor_isoptera::export_isoptera_manuscript_and_staged_bundle(
-                        &rep,
-                        &m,
-                        &ws_root,
-                        &run_dir,
-                    )?;
+                    #[cfg(not(feature = "legacy-studies"))]
+                    return Err("Legacy study 'isoptera' figures require `--features legacy-studies`.".to_string());
+                    #[cfg(feature = "legacy-studies")]
+                    {
+                        crate::supervisor_figures::generate_isoptera_locked_figures(
+                            &mut m,
+                            &rep,
+                            &run_dir,
+                            Some(labs_fig_dir.as_path()),
+                        )?;
+                        crate::supervisor_isoptera::export_isoptera_manuscript_and_staged_bundle(
+                            &rep,
+                            &m,
+                            &ws_root,
+                            &run_dir,
+                        )?;
+                    }
                 } else if is_nudibranchs_study_target(None, &m.run_id) {
-                    crate::supervisor_figures::generate_nudibranchs_locked_figures(
-                        &mut m,
-                        &rep,
-                        &run_dir,
-                        Some(labs_fig_dir.as_path()),
-                    )?;
-                    crate::supervisor_nudibranchs::export_nudibranchs_manuscript_and_staged_bundle(
-                        &rep,
-                        &m,
-                        &ws_root,
-                        &run_dir,
-                    )?;
+                    #[cfg(not(feature = "legacy-studies"))]
+                    return Err("Legacy study 'nudibranchs' figures require `--features legacy-studies`.".to_string());
+                    #[cfg(feature = "legacy-studies")]
+                    {
+                        crate::supervisor_figures::generate_nudibranchs_locked_figures(
+                            &mut m,
+                            &rep,
+                            &run_dir,
+                            Some(labs_fig_dir.as_path()),
+                        )?;
+                        crate::supervisor_nudibranchs::export_nudibranchs_manuscript_and_staged_bundle(
+                            &rep,
+                            &m,
+                            &ws_root,
+                            &run_dir,
+                        )?;
+                    }
                 } else if is_snails_study_target(None, &m.run_id) {
-                    crate::supervisor_figures::generate_snails_locked_figures(
-                        &mut m,
-                        &rep,
-                        &run_dir,
-                        Some(labs_fig_dir.as_path()),
-                    )?;
-                    crate::supervisor_snails::export_snails_manuscript_and_staged_bundle(
-                        &rep,
-                        &m,
-                        &ws_root,
-                        &run_dir,
-                    )?;
+                    #[cfg(not(feature = "legacy-studies"))]
+                    return Err("Legacy study 'snails' figures require `--features legacy-studies`.".to_string());
+                    #[cfg(feature = "legacy-studies")]
+                    {
+                        crate::supervisor_figures::generate_snails_locked_figures(
+                            &mut m,
+                            &rep,
+                            &run_dir,
+                            Some(labs_fig_dir.as_path()),
+                        )?;
+                        crate::supervisor_snails::export_snails_manuscript_and_staged_bundle(
+                            &rep,
+                            &m,
+                            &ws_root,
+                            &run_dir,
+                        )?;
+                    }
                 } else {
                     crate::supervisor_figures::generate_bemisia_locked_figures(
                         &mut m,

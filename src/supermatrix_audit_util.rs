@@ -4408,6 +4408,11 @@ fn persist_univ_ae_panel_cache(
     false
 }
 
+fn is_single_chromosome_nuccore_acc(acc: &str) -> bool {
+    let up = acc.trim().to_ascii_uppercase();
+    !up.is_empty() && !up.starts_with("GCF_") && !up.starts_with("GCA_")
+}
+
 fn fetch_universal_archaea_eukarya_panel(
     safe_k: &str,
     slot: &StudySlotSpec,
@@ -4551,7 +4556,11 @@ fn fetch_universal_archaea_eukarya_panel(
         }
     }
 
-    if let Some(ref g_acc) = slot.genome_accession {
+    if let Some(g_acc) = slot
+        .genome_accession
+        .as_ref()
+        .filter(|a| is_single_chromosome_nuccore_acc(a))
+    {
         let cds_url = format!("{}efetch.fcgi?db=nuccore&id={}&rettype=fasta_cds_na&retmode=text{}", EUTILS, url_encode_sm(g_acc), TOOL_EM);
         let cds_txt = fetch_cached_entrez(&cds_url, ">", &cache_dir.join(format!("cds_{}.fasta", g_acc)), &mut had_transient_error);
         let mut cur_hdr = String::new();
@@ -7982,5 +7991,16 @@ mod tests {
         assert_eq!((rt.total_slots, rt.gated_slots_passed, rt.gated_slots_excluded, rt.total_loci_configured, rt.total_loci_retained, rt.total_quarantined_hits), (2, 1, 1, 2, 1, 2));
         assert_eq!(rt.quarantine_reason_totals.get("INTERNAL_STOP_CODON"), Some(&1));
         assert_eq!(rt.quarantine_reason_totals.get("TRUNCATED_OR_EARLY_STOP"), Some(&1));
+    }
+
+    #[test]
+    fn single_chromosome_nuccore_filter_excludes_assembly_accessions() {
+        assert!(!is_single_chromosome_nuccore_acc("GCF_016920785.2"));
+        assert!(!is_single_chromosome_nuccore_acc("GCA_964199305.2"));
+        assert!(!is_single_chromosome_nuccore_acc("gcf_002443255.2"));
+        assert!(!is_single_chromosome_nuccore_acc(""));
+        assert!(is_single_chromosome_nuccore_acc("NC_000913.3"));
+        assert!(is_single_chromosome_nuccore_acc("CP012345.1"));
+        assert!(is_single_chromosome_nuccore_acc("NZ_CP099999.1"));
     }
 }

@@ -624,11 +624,57 @@ fn declarative_custom_locus_aliases(canonical: &str) -> &'static [&'static str] 
         "AK" => &["AK", "ARGK"],
         "GS2" => &["GS2", "GLNS", "GLUL"],
         "ACE1" => &["ACE1", "ACE-1", "ACE", "ACHE"],
+        "CALR" => &["CALR", "CRT", "CALRETICULIN"],
+        "FER1" => &["FER1", "FER", "FTH1", "FERRITIN"],
         "P2RX4" => &["P2RX4", "P2RX4A", "P2RX4B", "P2X4"],
         "SCN4AA" => &["SCN4AA", "SCN4AB", "SCN4A"],
         "RH1" => &["RH1", "RHO", "RHO1", "RHODOPSIN"],
         _ => &[],
     }
+}
+
+fn is_uninformative_loc_gene_symbol(g_up: &str) -> bool {
+    g_up.starts_with("LOC") && g_up.len() > 3 && g_up[3..].bytes().all(|b| b.is_ascii_digit())
+}
+
+fn extract_title_terms_from_entrez_query(query: &str) -> (Vec<String>, Vec<String>) {
+    let mut includes = Vec::new();
+    let mut excludes = Vec::new();
+    let marker = "[Title]";
+    let bytes = query.as_bytes();
+    let mut pos = 0usize;
+    while let Some(rel) = query[pos..].find(marker) {
+        let m_idx = pos + rel;
+        let term_end = m_idx;
+        let term_start = if term_end > 0 && bytes[term_end - 1] == b'"' {
+            query[..term_end - 1].rfind('"').map(|q| q + 1).unwrap_or(0)
+        } else {
+            query[..term_end]
+                .rfind(|c: char| c.is_whitespace() || c == '(' || c == ')')
+                .map(|i| i + 1)
+                .unwrap_or(0)
+        };
+        let raw_term = query[term_start..term_end]
+            .trim_matches('"')
+            .trim()
+            .to_ascii_lowercase();
+        let before_pos = if term_start > 0 && bytes[term_start - 1] == b'"' {
+            term_start - 1
+        } else {
+            term_start
+        };
+        let prefix = query[..before_pos].trim_end();
+        let is_not = prefix.ends_with("NOT") || prefix.ends_with("not");
+        if raw_term.len() >= 3 {
+            if is_not {
+                excludes.push(raw_term);
+            } else {
+                includes.push(raw_term);
+            }
+        }
+        pos = m_idx + marker.len();
+    }
+    (includes, excludes)
 }
 
 pub(crate) fn fetch_declarative_nuclear_gene_panel(
@@ -775,7 +821,7 @@ where
                 }
                 let sym_up = ld.canonical.to_ascii_uppercase();
                 let aliases = declarative_custom_locus_aliases(&ld.canonical);
-                if !g_up.is_empty() {
+                if !g_up.is_empty() && !is_uninformative_loc_gene_symbol(&g_up) {
                     if g_up == sym_up || aliases.iter().any(|&a| g_up == a) {
                         return Some(ld);
                     }
@@ -783,11 +829,25 @@ where
                 }
                 let sym_low = ld.canonical.to_ascii_lowercase();
                 let disp_low = ld.display_name.to_ascii_lowercase();
-                if (d_low.contains(&format!("({})", sym_low))
+                let (inc_titles, exc_titles) = ld
+                    .protein_entrez_query
+                    .as_deref()
+                    .map(extract_title_terms_from_entrez_query)
+                    .unwrap_or_default();
+                let has_exc = exc_titles.iter().any(|ex| {
+                    d_low.contains(ex) || (ex == "like" && (d_low.contains("-like") || d_low.contains(" like")))
+                }) || (sym_up == "ACE1"
+                    && (d_low.contains("acetylcholinesterase 2")
+                        || d_low.contains("acetylcholinesterase-2")));
+                if has_exc || d_low.contains("-like") || d_low.contains(" like") {
+                    continue;
+                }
+                let inc_hit = inc_titles.iter().any(|t| d_low.contains(t));
+                if inc_hit
+                    || d_low.contains(&format!("({})", sym_low))
                     || d_low.contains(&format!(" {} ", sym_low))
-                    || d_low.contains(&format!(" {} ", disp_low)))
-                    && !d_low.contains("-like")
-                    && !d_low.contains(" like")
+                    || d_low.contains(&format!(" {} ", disp_low))
+                    || (!prot.is_empty() && prot.to_ascii_lowercase().contains(&disp_low))
                 {
                     return Some(ld);
                 }
@@ -901,6 +961,15 @@ where
     let build_gene_terms = |loci: &[&DeclarativeLocusDef]| -> Vec<String> {
         let mut terms = Vec::with_capacity(loci.len() * 2);
         for &ld in loci {
+            if let Some(custom_q) = ld
+                .protein_entrez_query
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                terms.push(format!("({})", custom_q));
+                continue;
+            }
             let aliases = declarative_custom_locus_aliases(&ld.canonical);
             if aliases.is_empty() {
                 terms.push(format!("{}[Gene]", ld.canonical));
@@ -1067,7 +1136,7 @@ pub(crate) fn fetch_missing_slot_mitogenome(
         }
     }
     let q_ref = format!(
-        "{} AND mitochondrion[Filter] AND refseq[Filter] AND 15000:19500[SLEN]",
+        "{} AND mitochondrion[Filter] AND refseq[Filter] AND 13000:26000[SLEN]",
         org_clause
     );
     let mut best_hit: Option<(String, String, String, String)> = None;
@@ -1076,19 +1145,19 @@ pub(crate) fn fetch_missing_slot_mitogenome(
         (
             format!("slot_mito_gb_{}", safe_k),
             format!(
-                "{} AND mitochondrion[Filter] AND \"complete genome\"[Title] AND 15000:19500[SLEN]",
+                "{} AND mitochondrion[Filter] AND \"complete genome\"[Title] AND 13000:26000[SLEN]",
                 org_clause
             ),
         ),
     ] {
-        if let Ok(items) = discover_entrez_with_retry_shared(&ck, &q, 2, 15000, 19500, cache_dir) {
+        if let Ok(items) = discover_entrez_with_retry_shared(&ck, &q, 2, 13000, 26000, cache_dir) {
             for (sm, raw_s) in items {
                 let tl = sm.title.to_ascii_lowercase();
                 if tl.contains("chloroplast") || tl.contains("plastid") {
                     continue;
                 }
                 let c = clean_acgt_only(&raw_s);
-                if c.len() >= 14_000
+                if c.len() >= 12_500
                     && best_hit
                         .as_ref()
                         .is_none_or(|(_, _, _, prev_c)| c.len() > prev_c.len())
@@ -1524,6 +1593,66 @@ mod tests {
         )
         .expect("should honor attempted_v1");
         assert!(res.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn declarative_panel_honors_protein_entrez_query_and_loc_locus_tags() {
+        let dir = make_temp_dir("loc_tags_query");
+        let slot = sample_slot();
+        let mut calr = sample_custom_locus("CALR");
+        calr.display_name = "Calreticulin".to_string();
+        calr.protein_entrez_query =
+            Some("(calreticulin[Title] OR CALR[Gene]) AND 320:520[SLEN] NOT like[Title]".to_string());
+        let mut ace1 = sample_custom_locus("ACE1");
+        ace1.display_name = "AChE1".to_string();
+        ace1.protein_entrez_query = Some(
+            "(acetylcholinesterase[Title] OR ace1[Gene]) AND 500:780[SLEN] NOT \"acetylcholinesterase 2\"[Title]"
+                .to_string(),
+        );
+        let loci = vec![calr, ace1];
+
+        let mut seen_queries = Vec::new();
+        let calr_seq = "ATG".repeat(140);
+        let ace_seq = "GCT".repeat(200);
+        let fake_fa = format!(
+            ">lcl|XM_01 [gene=LOC120846343] [protein=calreticulin] [protein_id=XP_01]\n{}\n\
+             >lcl|XM_02 [gene=LOC999] [protein=calreticulin-like] [protein_id=XP_02]\n{}\n\
+             >lcl|XM_03 [gene=LOC8039141] [protein=acetylcholinesterase] [protein_id=XP_03]\n{}\n\
+             >lcl|XM_04 [gene=LOC8039142] [protein=acetylcholinesterase 2] [protein_id=XP_04]\n{}\n",
+            calr_seq, calr_seq, ace_seq, ace_seq
+        );
+        let mut get_url = |u: &str| {
+            if u.contains("esearch.fcgi") {
+                seen_queries.push(u.to_string());
+                Some(r#"{"esearchresult":{"count":"4","idlist":["1","2","3","4"]}}"#.to_string())
+            } else {
+                Some(fake_fa.clone())
+            }
+        };
+        let mut no_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            Ok(Vec::new())
+        };
+        let got = fetch_declarative_nuclear_gene_panel_with(
+            "t01",
+            &slot,
+            "\"Ixodes scapularis\"[Organism]",
+            &loci,
+            &dir,
+            &mut get_url,
+            &mut no_nuc,
+        )
+        .expect("should match LOC* RefSeq records via protein_entrez_query");
+        assert!(
+            seen_queries.iter().any(|q| q.contains("calreticulin") && q.contains("acetylcholinesterase")),
+            "expected protein_entrez_query terms in esearch URLs: {:?}",
+            seen_queries
+        );
+        assert_eq!(got.len(), 2, "got: {:?}", got);
+        let accs: HashMap<String, String> = got.into_iter().map(|(l, a, _)| (l, a)).collect();
+        assert_eq!(accs.get("CALR").map(String::as_str), Some("XP_01"));
+        assert_eq!(accs.get("ACE1").map(String::as_str), Some("XP_03"));
 
         let _ = fs::remove_dir_all(&dir);
     }

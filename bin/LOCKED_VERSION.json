@@ -1,11 +1,11 @@
 {
   "engine": "bio-suite-supervisor",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "profile": "fast-release",
   "binary_rel_path": "bin/bio-suite-supervisor.exe",
-  "sha256": "ad0aeec72561e940f9838dc67135323b4cda2451ecab7362ba10ddeea7e5420d",
-  "size_bytes": 58684212,
-  "git_commit": "dd444e5",
-  "locked_at_utc": "2026-12-25T19:33:51Z",
+  "sha256": "9f1939dd8ea25ef8bf43e34cc2c19e0d1e05516254a2e211eef96fb54ca04919",
+  "size_bytes": 58788005,
+  "git_commit": "e1a1bcb",
+  "locked_at_utc": "2026-12-25T22:35:54Z",
   "policy": "FROZEN_BINARY_JSON_ONLY — never recompile during studies; bump version only in Engine Release Mode"
 }

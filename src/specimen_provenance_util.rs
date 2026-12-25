@@ -912,7 +912,7 @@ pub fn run_specimen_provenance_stage(
 
     let why_it_matters_summary = if coalescent_risk_tier == "Elevated_ShallowSplitOrIntraspecific" {
         format!(
-            "ELEVATED RISK ({} composite OTU(s) with shallowest split {}): Concatenating unlinked loci from different individuals across shallow (< 2 Ma) or intraspecific divergences creates chimeric genotypes that do not exist in nature, which can distort terminal branch lengths, inflate apparent incongruence/RCFV, and bias ABBA-BABA D-statistics. Restrict shallow analyses to verified single-specimen datasets or cross-check with Quartet MSC (Figure 3) and per-gene clock trees (Figure 8).",
+            "ELEVATED RISK ({} composite OTU(s) with shallowest split {}): Concatenating unlinked loci from different individuals across shallow (< 2 Ma) or intraspecific divergences creates chimeric genotypes that do not exist in nature, which can distort terminal branch lengths, inflate apparent incongruence/RCFV, and bias ABBA-BABA D-statistics. Disclose all composite OTUs in Methods (Supplemental Table S1B) and restrict shallow analyses to verified single-specimen datasets or cross-check with Quartet MSC (Figure 3) and per-gene clock trees (Figure 8).",
             composite_total, min_age_txt
         )
     } else if composite_total > 0 {

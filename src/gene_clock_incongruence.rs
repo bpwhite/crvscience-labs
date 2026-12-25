@@ -121,9 +121,18 @@ fn abbreviate_binomial_gc(species: &str) -> String {
 fn format_sector_legend_label(code: &str, raw_name: &str) -> String {
     let base = raw_name.split(" (n=").next().unwrap_or(raw_name).trim();
     let short: String = if base.chars().count() > 22 {
-        let mut s: String = base.chars().take(21).collect();
-        s.push('…');
-        s
+        if let Some(before_paren) = base
+            .split(" (")
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != base && s.chars().count() <= 24)
+        {
+            before_paren.to_string()
+        } else {
+            let mut s: String = base.chars().take(21).collect();
+            s.push('…');
+            s
+        }
     } else {
         base.to_string()
     };

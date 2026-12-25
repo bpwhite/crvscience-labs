@@ -350,10 +350,24 @@ pub fn execute_run_script(
 
         let detail = match op.as_str() {
             "audit_config" => {
-                let res = audit_declarative_study_config_with_workspace(
-                    &cfg,
-                    Some(&ws_root.join("crvscience-labs")),
-                );
+                let study_dir = study_path.parent().unwrap_or_else(|| Path::new("."));
+                let audit_ws = if study_dir.join(&cfg.benchmark_design_path).is_file()
+                    || study_dir.join("benchmarks").is_dir()
+                {
+                    study_dir.to_path_buf()
+                } else if let Some(grand) = study_dir
+                    .parent()
+                    .and_then(|p| p.parent())
+                    .filter(|p| p.join("benchmarks").is_dir())
+                {
+                    grand.to_path_buf()
+                } else {
+                    ws_root.join("crvscience-labs")
+                };
+                let res = audit_declarative_study_config_with_workspace(&cfg, Some(&audit_ws));
+                for iss in &res.issues {
+                    eprintln!("  [{:?}][{}][{}] {}", iss.severity, iss.table_or_gate, iss.code, iss.message);
+                }
                 let msg = format!(
                     "passed={} errors={} warnings={}",
                     res.passed, res.error_count, res.warning_count

@@ -206,6 +206,7 @@ pub(crate) struct PerLocusSupermatrixBundle {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(feature = "legacy-studies"), allow(dead_code))]
 pub(crate) fn assemble_per_locus_supermatrix(
     study_slug: &str,
     study_label: &str,
@@ -1927,6 +1928,7 @@ pub(crate) fn run_standardized_12cohort_skylines(
     Ok((gui_skylines, popset_skylines, means, stage_popsets_mcmc_ms))
 }
 
+#[cfg_attr(not(feature = "legacy-studies"), allow(dead_code))]
 pub(crate) fn export_coi5p_haplotype_pair(
     cox_ref_core: &str,
     candidates_a: &[(String, String, String, String)],
@@ -2065,6 +2067,7 @@ pub(crate) fn load_stage3c_haplotype_pair_with_thresholds(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(feature = "legacy-studies"), allow(dead_code))]
 pub(crate) fn load_stage3c_haplotype_pair_from_dir(
     run_dir_opt: Option<&Path>,
     rel_a: &str,
@@ -2373,6 +2376,7 @@ Locus & Class & Span & Len & Taxa & RCFV & Winning Model & Rate $r_p$ & Locus $\
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(feature = "legacy-studies"), allow(dead_code))]
 pub(crate) fn render_supp_fig_s4_card_html(
     svg_inline: &str,
     svg_url_path: &str,
@@ -2408,6 +2412,7 @@ pub(crate) fn render_supp_fig_s4_card_html(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(feature = "legacy-studies"), allow(dead_code))]
 pub(crate) fn render_supp_fig_s4_card_html_with_gate(
     svg_inline: &str,
     svg_url_path: &str,
@@ -2525,6 +2530,7 @@ pub(crate) fn render_supp_fig_s4_card_html_for_domain(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(feature = "legacy-studies"), allow(dead_code))]
 pub(crate) fn render_stage3c_haplotype_section_html(
     rep_a: Option<&HaplotypeClusterCohortReport>,
     rep_b: Option<&HaplotypeClusterCohortReport>,
@@ -2866,6 +2872,7 @@ fn normalize_symbol_underscores_outside_tags(s: &str) -> String {
     out
 }
 
+#[cfg_attr(not(feature = "legacy-studies"), allow(dead_code))]
 pub(crate) fn make_sector_benchmark(id: &str, title: &str, taxon_group: &str) -> CladeBenchmark {
     serde_json::from_value(json!({
         "benchmark_id": id,

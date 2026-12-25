@@ -1,0 +1,33 @@
+{
+  "study_config": "benchmarks/studies/cetacea_prestin_preprint44.json",
+  "description": "Zero-recompile declarative JSON run script for PREPRINT-44 (pre-flight config audit, terminal splice-isoform QC scan, and post-run table/gate audit; toggle enabled=true on redate/per_gene_clocks to re-run individual stages without recompiling Rust).",
+  "stages": [
+    {
+      "op": "audit_config",
+      "enabled": true,
+      "strict_audit": true
+    },
+    {
+      "op": "splice_isoform_qc",
+      "enabled": true,
+      "mode": "report",
+      "min_divergent_sites": 10
+    },
+    {
+      "op": "per_gene_clocks",
+      "enabled": false,
+      "loci": ["SLC26A5", "TMC1", "EPAS1", "FOXP2", "COX1"],
+      "bootstrap_replicates": 100
+    },
+    {
+      "op": "redate",
+      "enabled": false,
+      "rebootstrap_genesite": false
+    },
+    {
+      "op": "audit_run",
+      "enabled": true,
+      "strict_audit": true
+    }
+  ]
+}

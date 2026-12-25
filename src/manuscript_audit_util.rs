@@ -1573,15 +1573,22 @@ pub fn audit_declarative_study_config_with_workspace(
             .reference_protein_species
             .as_deref()
             .is_some_and(|s| !s.trim().is_empty());
-        if !has_ref_sp || genome_accession_slots == 0 {
+        if !has_ref_sp {
             issues.push(ManuscriptTableAuditIssue {
                 code: "CFG_GENOME_CDS_CONFIG_INCOMPLETE".to_string(),
                 severity: AuditSeverity::Error,
                 table_or_gate: "StudyConfig / Genome CDS".to_string(),
                 message: format!(
-                    "enable_genome_cds_extraction=true requires non-empty reference_protein_species (present={}) and >= 1 species_slots genome_accession (found={}).",
+                    "enable_genome_cds_extraction=true requires non-empty reference_protein_species (present={}, pinned_genome_slots={}).",
                     has_ref_sp, genome_accession_slots
                 ),
+            });
+        } else if genome_accession_slots == 0 {
+            issues.push(ManuscriptTableAuditIssue {
+                code: "CFG_GENOME_CDS_DYNAMIC_DISCOVERY".to_string(),
+                severity: AuditSeverity::Warning,
+                table_or_gate: "StudyConfig / Genome CDS".to_string(),
+                message: "enable_genome_cds_extraction=true with 0 pinned species_slots genome_accession; assemblies will be resolved dynamically via NCBI Entrez db=assembly.".to_string(),
             });
         }
     }
@@ -3165,6 +3172,7 @@ mod tests {
                 ziph_to_delph_rate_ratio: 0.5,
                 sector_r2t_means: std::collections::BTreeMap::new(),
                 max_sector_rate_ratio: 1.2,
+                clade_contrast_ratios: Vec::new(),
                 splice_isoform_alerts: vec!["C_T016 3'-terminal [2131-2268]".to_string()],
                 node_summaries: Vec::new(),
                 age_rmsd_ma: 1.5,

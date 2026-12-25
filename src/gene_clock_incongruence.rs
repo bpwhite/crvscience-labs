@@ -776,6 +776,8 @@ fn run_single_gene_analysis(
     cal_specs: &[EmpiricalCalibrationSpec],
     b_replicates: usize,
     seed: u64,
+    custom_functional_class: Option<&str>,
+    custom_contrasts: &[crate::supermatrix_audit_util::CladeRateContrastSpec],
 ) -> Result<PerGeneClockRecord, String> {
     let s0 = locus_summary.start_col_1based.saturating_sub(1);
     let e0 = locus_summary.end_col_1based;

@@ -7735,4 +7735,73 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn test_json_pdb_and_supp_s1_profile_override_without_rust_edits() {
+        let mut theme = FigureStudyTheme::from(&BEMISIA_THEME);
+        theme.pdb_panel_profile = Some(figure_pdb_profiles::JsonPdbPanelProfile {
+            code_token: "9ZZZ".to_string(),
+            upper_corners: [
+                "● Custom 9ZZZ Helix Core".to_string(),
+                "● Custom 9ZZZ Lid Loop".to_string(),
+                "● Custom 9ZZZ Allosteric Pocket".to_string(),
+                "● Custom 9ZZZ Tyr99 Anchor".to_string(),
+            ],
+            lower_header: "Lower: Custom 9ZZZ Ligand & Tyr99 Anchor".to_string(),
+            pocket_banner: "Custom 9ZZZ Pocket Banner".to_string(),
+            metal_anchor_atom_lbl: "Anc".to_string(),
+            non_metal_anchor_atom_lbl: "Oη".to_string(),
+            non_metal_anchor_colors: ("#0d9488".to_string(), "#115e59".to_string()),
+            bond_prefix: "Tyr99".to_string(),
+            bond_suffix: "Oη–LIG".to_string(),
+            footer_bond_prefix: "Tyr99 Oη–LIG".to_string(),
+            lower_legend: "● Tyr99 Oη  ● Custom 9ZZZ Ligand".to_string(),
+            default_tpl_name: "9ZZZ_A".to_string(),
+            het_unit: "LIG".to_string(),
+        });
+        theme.supp_s1_profile = Some(figure_pdb_profiles::JsonSuppS1Profile {
+            motifs: vec!["CUSTOMMOTIF".to_string()],
+            strip_heme_motifs: true,
+            strip_gxgxxg_motifs: true,
+            strip_his_motifs: true,
+            feature_id: "CUSTOM-9ZZZ-CORE".to_string(),
+            feature_label: "Custom 9ZZZ JSON-Driven Core".to_string(),
+            feature_description: "Defined purely in study JSON with zero Rust edits".to_string(),
+            status_window_suffix: "Custom JSON Window".to_string(),
+        });
+
+        let s1 = figure_pdb_profiles::resolve_supp_s1_profile(&theme, false, false);
+        assert_eq!(s1.feature_id, "CUSTOM-9ZZZ-CORE");
+        assert_eq!(s1.motifs, vec!["CUSTOMMOTIF".to_string()]);
+
+        let pdb = crate::supervisor::SupervisedPdbStructure {
+            structure_id: "TEST_9ZZZ".to_string(),
+            target_protein: "TEST1".to_string(),
+            template_pdb_code: "9ZZZ_A (2.10 A)".to_string(),
+            organism: "Testus organismus".to_string(),
+            num_residues: 3,
+            kabsch_rmsd_angstrom: 0.42,
+            tm_score: 0.991,
+            pocket_center_xyz: (0.0, 0.0, 0.0),
+            pocket_radius_angstrom: 8.0,
+            pocket_volume_a3: 310.0,
+            docking_affinity_kcal_mol: -7.5,
+            catalytic_residues: Vec::new(),
+            pdb_file_rel_path: "pdb/test_9zzz.pdb".to_string(),
+            proximal_cys_sg: Some((1.0, 1.0, 0.0, 99, 3.10)),
+            atoms: vec![
+                crate::supervisor::PdbCaAtom { residue_seq: 1, residue_name_3: "ALA".into(), residue_aa_1: 'A', chain_id: 'A', x: 0.0, y: 0.0, z: 0.0, template_x: 0.0, template_y: 0.0, template_z: 0.0, per_residue_rmsd_angstrom: 0.2, b_factor_conservation: 0.9, secondary_structure: "HELIX".into() },
+                crate::supervisor::PdbCaAtom { residue_seq: 2, residue_name_3: "GLY".into(), residue_aa_1: 'G', chain_id: 'A', x: 3.8, y: 0.0, z: 0.0, template_x: 3.8, template_y: 0.0, template_z: 0.0, per_residue_rmsd_angstrom: 0.2, b_factor_conservation: 0.9, secondary_structure: "HELIX".into() },
+                crate::supervisor::PdbCaAtom { residue_seq: 3, residue_name_3: "TYR".into(), residue_aa_1: 'Y', chain_id: 'A', x: 7.6, y: 1.0, z: 0.0, template_x: 7.6, template_y: 1.0, template_z: 0.0, per_residue_rmsd_angstrom: 0.2, b_factor_conservation: 0.9, secondary_structure: "HELIX".into() },
+            ],
+            het_atoms: vec![
+                crate::supervisor::PdbHetAtom { res_name: "LIG".into(), atom_name: "O1".into(), element: "O".into(), x: 2.0, y: 1.5, z: 0.0 },
+            ],
+        };
+        let mut svg = String::new();
+        figure_pdb_profiles::render_fig5_panel_d_svg(&mut svg, &pdb, &theme);
+        assert!(svg.contains("Custom 9ZZZ Helix Core"), "Expected JSON PDB upper corner");
+        assert!(svg.contains("Custom 9ZZZ Pocket Banner"), "Expected JSON PDB pocket banner");
+        assert!(svg.contains("Tyr99"), "Expected JSON PDB anchor bond label");
+    }
 }

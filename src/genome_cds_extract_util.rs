@@ -2948,6 +2948,8 @@ pub fn run_extract_cds_cli(
                 min_aa: 60,
                 min_aa_identity: None,
                 min_dayhoff6_sim: None,
+                protein_entrez_query: None,
+                functional_class: None,
             })
             .collect();
         fetch_entrez_ref_proteins_for_loci(sp, &defs)

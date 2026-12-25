@@ -1151,6 +1151,8 @@ mod tests {
             min_aa: 80,
             min_aa_identity: None,
             min_dayhoff6_sim: None,
+            protein_entrez_query: None,
+            functional_class: None,
         }
     }
 

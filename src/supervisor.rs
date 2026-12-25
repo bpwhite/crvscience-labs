@@ -4075,6 +4075,55 @@ fn parse_supervisor_cli_args(args: &[String]) -> Result<ParsedSupervisorCli, Str
 }
 
 pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result<(), String> {
+    // Fast-path declarative JSON Run-Script dispatcher:
+    // `bio-suite-supervisor run-script <recipe.json> [--runs-dir <dir>] [--json]`
+    if let Some(pos) = args
+        .iter()
+        .position(|a| a == "run-script" || a == "run_script")
+    {
+        let mut script_path: Option<PathBuf> = None;
+        let mut runs_root = PathBuf::from("runs");
+        let mut json_out = false;
+        let mut i = pos + 1;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--runs-dir" | "--out-dir" => {
+                    if let Some(v) = args.get(i + 1) {
+                        runs_root = PathBuf::from(v);
+                        i += 2;
+                        continue;
+                    }
+                    return Err("Flag '--runs-dir' requires a path value.".to_string());
+                }
+                "--json" => {
+                    json_out = true;
+                }
+                other if !other.starts_with("--") && script_path.is_none() => {
+                    script_path = Some(PathBuf::from(other));
+                }
+                other => {
+                    return Err(format!("Unknown run-script argument '{}'.", other));
+                }
+            }
+            i += 1;
+        }
+        let sp = script_path.ok_or_else(|| {
+            "Usage: bio-suite-supervisor run-script <path/to/recipe.json> [--runs-dir <dir>] [--json]"
+                .to_string()
+        })?;
+        let summary = crate::run_script::execute_run_script(&sp, &runs_root, cache)?;
+        if json_out {
+            if let Ok(s) = serde_json::to_string_pretty(&summary) {
+                println!("{}", s);
+            }
+        } else {
+            eprintln!(
+                "[bio-suite-supervisor run-script] Completed '{}' (executed={}, skipped={}).",
+                summary.run_id, summary.stages_executed, summary.stages_skipped
+            );
+        }
+        return Ok(());
+    }
     let parsed = parse_supervisor_cli_args(args)?;
     match parsed.early_exit {
         Some(SupervisorEarlyExit::Help) => {

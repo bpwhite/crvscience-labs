@@ -1673,7 +1673,10 @@ pub(crate) fn resolve_supp_s1_profile(
 
     if is_bacterial && (has_pfx("CYP") || has_tok("P450") || has_tok("1BU7")) {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "FGNGQRACIG", "GQRACIG", "GQRAC", "GNGQR", "QRACI", "ACIGQ", "FGNGQ", "GPRLC",
+                "FGDGP",
+            ]),
             strip_heme_motifs: false,
             strip_gxgxxg_motifs: false,
             strip_his_motifs: false,
@@ -1686,7 +1689,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_pfx("COL4") || has_tok("1LI1") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&["HSQTT", "GYLLV", "SFLFV", "GPPGP", "GFPGP"]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: false,
@@ -1700,7 +1703,9 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("PIPT") || has_tok("PHO84") || has_tok("4J05") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "PESPR", "DRIGR", "DRLGR", "GRKPL", "YFFVA", "QFFGA", "AIGVN", "FAGIP", "GRK",
+            ]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1714,7 +1719,9 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("ABO") || has_tok("1LZI") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "YYLGGF", "YYMGAF", "DVDF", "DVDM", "WHDES", "YYLG", "YYMG", "DVD", "WGG",
+            ]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1728,7 +1735,9 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("RH1") || has_tok("OPSIN") || has_tok("1U19") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "NPIIY", "NPVIY", "NKPFR", "CWLPY", "DRYVV", "ERYVV", "AKTS", "FLLLI",
+            ]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: false,
@@ -1742,7 +1751,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("7S9A") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&["GISTG", "VLGDL", "FAMLAA", "PVFGL", "SLSV", "GYQVDG"]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1756,7 +1765,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("SLC26A5") || has_tok("PRESTIN") || has_tok("7LGU") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&["GISTG", "VLGDL", "FAMLAA", "PVFGL", "SLSV", "GYQVDG"]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1770,7 +1779,9 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("OBP3") || has_tok("4Z39") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "CLMKCMI", "CMITKLG", "ACNASED", "FTTEQID", "KLGLLN", "CLMKC", "ACNAS",
+            ]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1784,7 +1795,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("P2RX4") || has_tok("P2X4") || has_tok("4DW1") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&["NFTILIK", "KGKIV", "TCEV", "NFRKY", "KYYEK", "RCRVL", "AFNFR"]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1798,7 +1809,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("TLR1") || has_tok("2Z7X") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&["FPQSL", "FQQSL", "FQSL", "LSHN", "LDLS", "LNLS", "VLDL", "LSL"]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1812,7 +1823,7 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("CASR") || has_tok("5K5S") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&["GPVS", "IGPS", "VIGP", "AAST", "SSTS", "SDVG", "EYSD", "DFLL"]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1826,7 +1837,9 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("OAS1") || has_tok("4IG8") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "DLDDP", "FLKGG", "GSKG", "PPAY", "KGGS", "DLDD", "DLD", "LKG", "PAY",
+            ]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: true,
@@ -1840,7 +1853,9 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("GPR139") || has_tok("7VUG") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "DRYIAV", "WWPNIW", "TLWAPR", "NTAINFF", "ADILV", "DRYIA", "WAPRII", "AINFFL",
+            ]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: false,
@@ -1855,7 +1870,10 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_tok("CRT1") || has_tok("9YI4") || has_tok("8EIS") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "YTGWINM", "WINMWSF", "TYPFDEH", "CEIYLC", "CVALHTI", "IWTPPIK", "MCNSMD",
+                "YAFAPMY",
+            ]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: true,
             strip_his_motifs: false,
@@ -1873,7 +1891,7 @@ pub(crate) fn resolve_supp_s1_profile(
         || (is_universal_ae && !has_pfx("CYP") && !has_tok("P450"))
     {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&["GDGGTGKT", "GDGGT", "DGGTG", "GTGKT", "DTAGQE", "NKVD", "FNVWD"]),
             strip_heme_motifs: true,
             strip_gxgxxg_motifs: false,
             strip_his_motifs: false,
@@ -1887,7 +1905,10 @@ pub(crate) fn resolve_supp_s1_profile(
     }
     if has_pfx("CYP") || has_tok("P450") || has_tok("1TQN") || has_tok("HEME") {
         return SuppS1Profile {
-            motifs: motifs_vec(&),
+            motifs: motifs_vec(&[
+                "PFGDGPRNCIG", "FGDGPRNCIG", "GPRLC", "GPRNC", "GPRMC", "FGDGP", "GKRNC",
+                "GPRSC", "GPRIC", "GPRAC", "FGAGP", "FGEGP", "FSAGP", "FGGGP",
+            ]),
             strip_heme_motifs: false,
             strip_gxgxxg_motifs: false,
             strip_his_motifs: false,
@@ -1907,7 +1928,7 @@ pub(crate) fn resolve_supp_s1_profile(
         format!("Conserved Core — {}", short_title)
     };
     SuppS1Profile {
-        motifs: motifs_vec(&),
+        motifs: motifs_vec(&[]),
         strip_heme_motifs: true,
         strip_gxgxxg_motifs: true,
         strip_his_motifs: true,

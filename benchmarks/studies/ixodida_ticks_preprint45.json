@@ -7,7 +7,7 @@
   "validation_set_id": "VAL-SET-084-IXODIDA-RADIATION",
   "preprint_label": "PREPRINT-45",
   "preprint_version": "1.0.0",
-  "concept_doi": "",
+  "concept_doi": "10.5281/zenodo.25644969",
   "remediation_note": "",
   "telemetry_filename": "ixodida-ticks-telemetry.json",
   "companion_label": "Lab Discovery #160",

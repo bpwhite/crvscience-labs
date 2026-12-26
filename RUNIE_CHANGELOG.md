@@ -39,6 +39,16 @@ Across Studies `#87`, `#88–#90`, and `#91` (`VAL-SET-026`, `VAL-SET-027`, `VAL
 
 ## Chronological Log of `RuNIE` Changes, Solutions, Tool Modifications & Integrated Pipelines
 
+### [`v2.0.46`] — 2026-12-26 — `bio-suite-supervisor v0.5.2–v0.5.5` Auto-Patch Releases, `TaxonItalicLexicon` Auto-Italicization & `PREPRINT-45` Ixodida Radiation (`RN-2026-081`)
+
+- **Entry ID**: `RN-2026-081`
+- **Affected Modules**: `src/taxon_italic_util.rs`, `src/supervisor_manuscript.rs`, `src/supervisor_figures.rs`, `src/figure_pdb_profiles.rs`, `src/gene_clock_incongruence.rs`, `src/supermatrix_audit_util.rs`, `src/nuclear_panel_util.rs`, `src/mafft_native.rs`, `seqnet/src/coding_ortholog.rs`
+- **Summary**: Shipped four SemVer patch releases (`v0.5.2`–`v0.5.5`, locked via `bin/LOCKED_VERSION.json`) during the 64-taxon **Ixodida Ticks** study (`PREPRINT-45` / `VAL-SET-084-IXODIDA-RADIATION`, Master Concept Zenodo DOI [`10.5281/zenodo.25644969`](https://doi.org/10.5281/zenodo.25644969), v1.0.0 record `25644970`):
+  - `v0.5.2`: Guarded single-chromosome `nuccore` CDS fetch against `GCF_`/`GCA_` assemblies, honored `protein_entrez_query` + `LOC*` locus matching, and broadened invertebrate mitogenome range (`13000:26000[SLEN]`).
+  - `v0.5.3`: Fixed AT-rich mitochondrial `16S mt-rRNA` strand-polarity normalization (`mafft_native.rs`), added `PositivePanelCacheEnvelope` incremental `v2` caching, and added `skip_genome_cds` and `strict_max_bp` declarative JSON knobs.
+  - `v0.5.4`: Added `audit_and_mask_aligned_codon_rows` isolated loop-window masking (`<= 25%`) and `is_refseq_mrna_accession` guard blocking `NM_`/`XM_` protein-coding mRNAs from non-coding `univ_ssu`/`univ_lsu` rRNA partitions.
+  - `v0.5.5`: Added `taxon_italic_util.rs` (`TaxonItalicLexicon`) automatically italicizing full/abbreviated species binomials, standalone genera, and unknown genera before `spp.`/`sp.` (keeping `spp.`/`sp.`/`-like`, higher ranks, author initials, URLs, and accessions roman) across HTML (`<em>`), LaTeX (`\textit{}`), and SVG XML (`<tspan font-style="italic">`).
+
 ### [`v2.0.45`] — 2026-12-20 — Bare Home-Directory Username, Escaped-JSON & URL-Fragment Privacy Hardening, `seqnet` Quoted-URL Redaction Fix, Injection-Safe `NCBI_API_KEY`, Leading-Global-Flag `bio-suite` CLI & 6-Doc Sync (`RN-2026-080`)
 
 - **Entry ID**: `RN-2026-080`

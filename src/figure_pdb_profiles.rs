@@ -649,13 +649,23 @@ pub(crate) fn render_fig5_panel_d_svg(
     pdb: &SupervisedPdbStructure,
     theme: &FigureStudyTheme,
 ) {
+    let empty_lex = crate::taxon_italic_util::TaxonItalicLexicon::new();
+    render_fig5_panel_d_svg_with_lex(svg, pdb, theme, &empty_lex);
+}
+
+pub(crate) fn render_fig5_panel_d_svg_with_lex(
+    svg: &mut String,
+    pdb: &SupervisedPdbStructure,
+    theme: &FigureStudyTheme,
+    taxon_lex: &crate::taxon_italic_util::TaxonItalicLexicon,
+) {
     // --- Upper Sub-Viewport (`y = 526..806`): 3D Protein Ribbon Fold ---
     svg.push_str(
         r##"<rect x="1106" y="526" width="460" height="280" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.1"/>"##,
     );
     svg.push_str(&format!(
         r##"<text x="1118" y="544" font-size="9.4" font-weight="800" fill="#0f172a">{}</text>"##,
-        xml_esc(&theme.fig5_panel_d_upper_subtitle)
+        taxon_lex.italicize_svg_xml(&theme.fig5_panel_d_upper_subtitle)
     ));
 
     let (profile_owned, is_non_heme) = if let Some(ref jp) = theme.pdb_panel_profile {

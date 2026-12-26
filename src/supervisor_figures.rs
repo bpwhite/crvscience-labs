@@ -2277,6 +2277,14 @@ fn render_bemisia_fig1_chronogram(
         .map(|card| card.anchor_ym - card_h * 0.5)
         .collect();
     let placed_card_ys = layout_non_overlapping_1d(&desired_card_ys, card_h, 8.0, 24.0, 1120.0);
+    let fig1_taxon_lex = crate::taxon_italic_util::TaxonItalicLexicon::from_species_and_families(
+        manifest
+            .sequences
+            .iter()
+            .map(|s| s.organism.as_str())
+            .chain(theme.fig1_clade_cards.iter().map(|c| c.4.as_str())),
+        manifest.sequences.iter().map(|s| s.clade_group.as_str()),
+    );
     for (card, &card_y) in card_anchors.iter().zip(placed_card_ys.iter()) {
         let col = sector_hex(card.sec);
         let rgb = sector_rgb(card.sec);
@@ -2295,12 +2303,12 @@ fn render_bemisia_fig1_chronogram(
             card_y + 16.0,
             col,
             card.sec,
-            xml_esc(&truncate_word_clean(&card.dyn_hdr, 74))
+            fig1_taxon_lex.italicize_svg_xml(&truncate_word_clean(&card.dyn_hdr, 74))
         ));
         svg.push_str(&format!(
             r##"<text x="1080" y="{:.1}" font-size="9.5" fill="#334155">{}</text>"##,
             card_y + 32.0,
-            xml_esc(&truncate_word_clean(card.line1, 84))
+            fig1_taxon_lex.italicize_svg_xml(&truncate_word_clean(card.line1, 84))
         ));
         let clean_sig = card
             .line2
@@ -2312,7 +2320,7 @@ fn render_bemisia_fig1_chronogram(
         svg.push_str(&format!(
             r##"<text x="1080" y="{:.1}" font-size="8.4" font-weight="600" fill="#475569">Functional Signature: {}</text>"##,
             card_y + 46.0,
-            xml_esc(&truncate_word_clean(clean_sig, 92))
+            fig1_taxon_lex.italicize_svg_xml(&truncate_word_clean(clean_sig, 92))
         ));
         fb.fill_rect(1068, card_y as i32, 530, card_h as i32, (248, 250, 252));
         fb.draw_text(
@@ -2544,6 +2552,10 @@ fn render_bemisia_fig2_circular_phylogram(
         pill_coords[ai] = (px, py);
     }
 
+    let fig2_taxon_lex = crate::taxon_italic_util::TaxonItalicLexicon::from_species_and_families(
+        manifest.sequences.iter().map(|s| s.organism.as_str()),
+        manifest.sequences.iter().map(|s| s.clade_group.as_str()),
+    );
     for (ai, act) in active_pills.iter().enumerate() {
         let col = sector_hex(act.sec);
         let (mx, my) = (cx + (r_arc + 4.0) * act.amid.cos(), cy + (r_arc + 4.0) * act.amid.sin());
@@ -2572,7 +2584,7 @@ fn render_bemisia_fig2_circular_phylogram(
             pill_fs,
             col,
             act.sec,
-            xml_esc(&pill_txt)
+            fig2_taxon_lex.italicize_svg_xml(&pill_txt)
         ));
     }
 
@@ -3644,6 +3656,7 @@ fn render_bemisia_fig3_quartet_msc(
     svg.push_str(r##"<line x1="932" y1="1042" x2="1488" y2="1042" stroke="#cbd5e1" stroke-width="1.1"/>"##);
     let zero_x = 1140.0_f64;
 
+    let fig3_taxon_lex = crate::taxon_italic_util::TaxonItalicLexicon::from_manifest_and_study(manifest, study);
     for (ai, ab) in study.abba_baba_tests.iter().take(4).enumerate() {
         let ay = 1060.0 + (ai as f64) * 68.0;
         svg.push_str(&format!(
@@ -3670,7 +3683,7 @@ fn render_bemisia_fig3_quartet_msc(
         svg.push_str(&format!(
             r##"<text x="932" y="{:.1}" font-size="9.0" font-weight="800" fill="#0f172a">{}</text>"##,
             ay,
-            xml_esc(&abba_hdr)
+            fig3_taxon_lex.italicize_svg_xml(&abba_hdr)
         ));
         svg.push_str(&format!(
             r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="15" rx="3" fill="{}"/>"##,
@@ -3692,7 +3705,7 @@ fn render_bemisia_fig3_quartet_msc(
         svg.push_str(&format!(
             r##"<text x="932" y="{:.1}" font-size="8.0" fill="#475569">{}</text>"##,
             ay + 34.0,
-            xml_esc(&truncate_word_clean(&ab.biological_interpretation, 78))
+            fig3_taxon_lex.italicize_svg_xml(&truncate_word_clean(&ab.biological_interpretation, 78))
         ));
     }
 
@@ -3781,6 +3794,7 @@ pub(crate) fn render_bemisia_skyline_6panel(
             ),
             78,
         );
+        let sky_taxon_lex = crate::taxon_italic_util::TaxonItalicLexicon::from_skyline_cohorts(cohorts);
         let hdr_fs = if hdr_txt.chars().count() > 62 { 9.0 } else { 10.5 };
         svg.push_str(&format!(
             r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}" font-weight="800" fill="{}">{}</text>"##,
@@ -3788,7 +3802,7 @@ pub(crate) fn render_bemisia_skyline_6panel(
             py + 18.0,
             hdr_fs,
             pcol,
-            xml_esc(&hdr_txt)
+            sky_taxon_lex.italicize_svg_xml(&hdr_txt)
         ));
         let region_short = truncate_word_clean(&c.region_label, 48);
         let ess_safe = finite_or(c.ess, 0.0).max(0.0);
@@ -3797,7 +3811,7 @@ pub(crate) fn render_bemisia_skyline_6panel(
             r##"<text x="{:.1}" y="{:.1}" font-size="9.2" fill="#475569">{} | N={} | L={} bp | ESS={:.0}, R-hat={:.4}</text>"##,
             px + 12.0,
             py + 35.0,
-            xml_esc(&region_short),
+            sky_taxon_lex.italicize_svg_xml(&region_short),
             c.num_isolates,
             c.aligned_cols_bp,
             ess_safe,
@@ -4359,7 +4373,8 @@ fn render_bemisia_fig5_selection_and_sweep(
     );
 
     if let Some(pdb) = manifest.pdb_structures.first() {
-        figure_pdb_profiles::render_fig5_panel_d_svg(&mut svg, pdb, theme);
+        let fig5_taxon_lex = crate::taxon_italic_util::TaxonItalicLexicon::from_manifest_and_study(manifest, study);
+        figure_pdb_profiles::render_fig5_panel_d_svg_with_lex(&mut svg, pdb, theme, &fig5_taxon_lex);
     }
 
     svg.push_str("</svg>\n");
@@ -4983,22 +4998,24 @@ fn render_bemisia_fig6_runie_pipeline_architecture(
         bx_b += bw + 10;
     }
 
+    let fig6_taxon_lex = crate::taxon_italic_util::TaxonItalicLexicon::from_manifest_and_study(manifest, study);
+    let fig6_its_xml = fig6_taxon_lex.italicize_svg_xml(&theme.fig6_its_label);
     let (axis_a_txt, axis_b_txt, recs_tot_lbl) = if is_bacterial {
         (
             format!("Axis A Chromosomal Housekeeping Skylines (Cohorts R1–R6, N = {}): Reconstructs single-species gyrB, rpoB, recA &amp; groEL coalescent histories across Bacillota and Actinomycetota.", pop_axis_a_n),
-            format!("Axis B Multi-Locus Contrast (Cohorts L1–L6, N = {}): Contrasts fast housekeeping rpoB/recA evolution against deeply buffered Katoh E-INS-i {}.", pop_axis_b_n, xml_esc(&theme.fig6_its_label)),
+            format!("Axis B Multi-Locus Contrast (Cohorts L1–L6, N = {}): Contrasts fast housekeeping rpoB/recA evolution against deeply buffered Katoh E-INS-i {}.", pop_axis_b_n, fig6_its_xml),
             format!("End-to-End Multi-Compartment Execution: {} active verified bacterial NCBI records (+ {} quarantined) completed in {:.2} s total wall-clock time.", study.total_records_on_disk, study.quarantined_records_on_disk, tot_s),
         )
     } else if is_universal_ae {
         (
             format!("Axis A Single-Species Nuclear/Archaeal Skylines (Cohorts R1–R6, N = {}): Reconstructs intraspecific EF1A, RPB2, RAD51 &amp; HSP70 coalescent histories across model eukaryotes and archaea.", pop_axis_a_n),
-            format!("Axis B Multi-Locus Compartment Contrast (Cohorts L1–L6, N = {}): Contrasts coding EF1A/RPB2 (4Ne) against slowly evolving Katoh E-INS-i {}.", pop_axis_b_n, xml_esc(&theme.fig6_its_label)),
+            format!("Axis B Multi-Locus Compartment Contrast (Cohorts L1–L6, N = {}): Contrasts coding EF1A/RPB2 (4Ne) against slowly evolving Katoh E-INS-i {}.", pop_axis_b_n, fig6_its_xml),
             format!("End-to-End Multi-Compartment Execution: {} active verified Archaea &amp; Eukaryota NCBI records (+ {} quarantined) completed in {:.2} s total wall-clock time.", study.total_records_on_disk, study.quarantined_records_on_disk, tot_s),
         )
     } else {
         (
             format!("Axis A Cross-Regional COX1 Skylines (Cohorts R1–R6, N = {}): Separates Pleistocene refugial stability from historical founder bottlenecks and modern agro-ecological expansions.", pop_axis_a_n),
-            format!("Axis B Multi-Locus Compartment Contrast (Cohorts L1–L6, N = {}): Contrasts neutral maternal COX1 (1Ne) and Katoh E-INS-i nuclear {} (4Ne) against coding sweeps.", pop_axis_b_n, xml_esc(&theme.fig6_its_label)),
+            format!("Axis B Multi-Locus Compartment Contrast (Cohorts L1–L6, N = {}): Contrasts neutral maternal COX1 (1Ne) and Katoh E-INS-i nuclear {} (4Ne) against coding sweeps.", pop_axis_b_n, fig6_its_xml),
             format!("End-to-End Multi-Compartment Execution: {} active verified NCBI records (+ {} quarantined anomalies) completed in {:.2} s total wall-clock time.", study.total_records_on_disk, study.quarantined_records_on_disk, tot_s),
         )
     };

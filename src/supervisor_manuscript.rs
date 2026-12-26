@@ -2683,8 +2683,9 @@ pub fn export_declarative_manuscript_and_staged_bundle(
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .unwrap_or(auto_abstract_text);
+    let taxon_lex = crate::taxon_italic_util::TaxonItalicLexicon::from_study(cfg, report, manifest);
     let abstract_text = strip_inline_html_for_plain(&abstract_raw);
-    let abstract_html_formatted = format_prose_html_with_citations(&abstract_raw, 0);
+    let abstract_html_formatted = taxon_lex.italicize_html(&format_prose_html_with_citations(&abstract_raw, 0));
 
     let exec_lead = cfg
         .manuscript_prose
@@ -2875,7 +2876,7 @@ pub fn export_declarative_manuscript_and_staged_bundle(
                 "<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td><strong>{:.2}</strong> [{:.2}-{:.2}]</td><td>{:.1}%</td><td>{:.3} / {:.3} / {:.3}</td><td>{:.4} ({:.2} CU)</td><td>{}</td></tr>",
                 html_esc(&cn.node_id),
                 html_esc(&cn.sector_code),
-                html_esc(&cn.clade_name),
+                format_prose_html_with_citations(&cn.clade_name, 0),
                 cn.age_ma,
                 cn.ci_min_ma,
                 cn.ci_max_ma,
@@ -2885,7 +2886,7 @@ pub fn export_declarative_manuscript_and_staged_bundle(
                 cn.quartet_q3,
                 cn.quartet_lpp,
                 cn.coalescent_units_cu,
-                html_esc(&cn.key_enzymes_or_loci),
+                format_prose_html_with_citations(&cn.key_enzymes_or_loci, 0),
             ));
         }
         let mut bench_rows = String::new();
@@ -2933,7 +2934,7 @@ pub fn export_declarative_manuscript_and_staged_bundle(
                 ab.baba_shared_p1_p3_sites,
                 ab.patterson_d_stat,
                 ab.z_score,
-                html_esc(&ab.biological_interpretation),
+                format_prose_html_with_citations(&ab.biological_interpretation, 0),
             ));
         }
         let table3a = render_canonical_table_3a_html(
@@ -3206,18 +3207,21 @@ pub fn export_declarative_manuscript_and_staged_bundle(
         }
 
         let supp_imgs = format!(
-            r#"<figure id="fig-s1" class="labs-figure-card"><div class="labs-copy-box-header"><span class="labs-copy-title">{s1t}</span></div><div style="background:#ffffff;border-left:1px solid #cbd5e1;border-right:1px solid #cbd5e1;padding:6pt;text-align:center;"><img class="labs-supp-screenshot-img" src="/labs/figures/{s1s}.png" alt="{s1t}" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;" /></div><figcaption>{s1src}</figcaption></figure>
-<figure id="fig-s2" class="labs-figure-card"><div class="labs-copy-box-header"><span class="labs-copy-title">{s2t}</span></div><div style="background:#ffffff;border-left:1px solid #cbd5e1;border-right:1px solid #cbd5e1;padding:6pt;text-align:center;"><img class="labs-supp-screenshot-img" src="/labs/figures/{s2s}.png" alt="{s2t}" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;" /></div><figcaption>{s2src}</figcaption></figure>
-<figure id="fig-s3" class="labs-figure-card"><div class="labs-copy-box-header"><span class="labs-copy-title">{s3t}</span></div><div style="background:#ffffff;border-left:1px solid #cbd5e1;border-right:1px solid #cbd5e1;padding:6pt;text-align:center;"><img class="labs-supp-screenshot-img" src="/labs/figures/{s3s}.png" alt="{s3t}" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;" /></div><figcaption>{s3src}</figcaption></figure>"#,
-            s1t = html_esc(&th.supp_s1_title),
+            r#"<figure id="fig-s1" class="labs-figure-card"><div class="labs-copy-box-header"><span class="labs-copy-title">{s1t}</span></div><div style="background:#ffffff;border-left:1px solid #cbd5e1;border-right:1px solid #cbd5e1;padding:6pt;text-align:center;"><img class="labs-supp-screenshot-img" src="/labs/figures/{s1s}.png" alt="{s1alt}" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;" /></div><figcaption>{s1src}</figcaption></figure>
+<figure id="fig-s2" class="labs-figure-card"><div class="labs-copy-box-header"><span class="labs-copy-title">{s2t}</span></div><div style="background:#ffffff;border-left:1px solid #cbd5e1;border-right:1px solid #cbd5e1;padding:6pt;text-align:center;"><img class="labs-supp-screenshot-img" src="/labs/figures/{s2s}.png" alt="{s2alt}" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;" /></div><figcaption>{s2src}</figcaption></figure>
+<figure id="fig-s3" class="labs-figure-card"><div class="labs-copy-box-header"><span class="labs-copy-title">{s3t}</span></div><div style="background:#ffffff;border-left:1px solid #cbd5e1;border-right:1px solid #cbd5e1;padding:6pt;text-align:center;"><img class="labs-supp-screenshot-img" src="/labs/figures/{s3s}.png" alt="{s3alt}" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;" /></div><figcaption>{s3src}</figcaption></figure>"#,
+            s1t = format_prose_html_with_citations(&th.supp_s1_title, 0),
+            s1alt = html_esc(&strip_inline_html_for_plain(&th.supp_s1_title)),
             s1s = html_esc(&th.supp_s1_stem),
-            s1src = html_esc(&th.supp_s1_source),
-            s2t = html_esc(&th.supp_s2_title),
+            s1src = format_prose_html_with_citations(&th.supp_s1_source, 0),
+            s2t = format_prose_html_with_citations(&th.supp_s2_title, 0),
+            s2alt = html_esc(&strip_inline_html_for_plain(&th.supp_s2_title)),
             s2s = html_esc(&th.supp_s2_stem),
-            s2src = html_esc(&th.supp_s2_source),
-            s3t = html_esc(&th.supp_s3_title),
+            s2src = format_prose_html_with_citations(&th.supp_s2_source, 0),
+            s3t = format_prose_html_with_citations(&th.supp_s3_title, 0),
+            s3alt = html_esc(&strip_inline_html_for_plain(&th.supp_s3_title)),
             s3s = html_esc(&th.supp_s3_stem),
-            s3src = html_esc(&th.supp_s3_source),
+            s3src = format_prose_html_with_citations(&th.supp_s3_source, 0),
         );
 
         let refs_block = if include_refs {
@@ -3226,7 +3230,7 @@ pub fn export_declarative_manuscript_and_staged_bundle(
                 items.push_str(&format!(
                     "<li id=\"ref-{n}\"><span class=\"ref-num\">[{n}]</span> {txt} <a href=\"{url}\" target=\"_blank\" rel=\"nofollow noopener noreferrer\">{url}</a></li>\n",
                     n = idx + 1,
-                    txt = html_esc(&r.text),
+                    txt = format_prose_html_with_citations(&r.text, 0),
                     url = html_esc(&r.url),
                 ));
             }
@@ -3479,35 +3483,35 @@ r#"<section class="labs-study-section">
             s1_ps = s1_ps,
             s2_title = html_esc(strip_leading_section_num(&mp.section2_title)),
             s2_ps = s2_ps,
-            f1t = html_esc(&th.fig1_title),
+            f1t = format_prose_html_with_citations(&th.fig1_title, 0),
             f1 = fig1_svg,
-            f1c = html_esc(&th.fig1_caption),
-            f2t = html_esc(&th.fig2_title),
+            f1c = format_prose_html_with_citations(&th.fig1_caption, 0),
+            f2t = format_prose_html_with_citations(&th.fig2_title, 0),
             f2 = fig2_svg,
-            f2c = html_esc(&th.fig2_caption),
+            f2c = format_prose_html_with_citations(&th.fig2_caption, 0),
             s3_title = html_esc(strip_leading_section_num(&mp.section3_title)),
             s3_ps = s3_ps,
             n_tot = n_total_slots,
-            f3t = html_esc(&th.fig3_title),
+            f3t = format_prose_html_with_citations(&th.fig3_title, 0),
             f3 = fig3_svg,
-            f3c = html_esc(&th.fig3_caption),
-            f6t = html_esc(&th.fig6_title),
+            f3c = format_prose_html_with_citations(&th.fig3_caption, 0),
+            f6t = format_prose_html_with_citations(&th.fig6_title, 0),
             f6 = fig6_svg,
-            f6c = html_esc(&th.fig6_caption),
+            f6c = format_prose_html_with_citations(&th.fig6_caption, 0),
             s4_title = html_esc(strip_leading_section_num(&mp.section4_title)),
             s4_ps = s4_ps,
-            f5t = html_esc(&th.fig5_title),
+            f5t = format_prose_html_with_citations(&th.fig5_title, 0),
             f5 = fig5_svg,
-            f5c = html_esc(&th.fig5_caption),
+            f5c = format_prose_html_with_citations(&th.fig5_caption, 0),
             s5_title = html_esc(strip_leading_section_num(&mp.section5_title)),
             s5_ps = s5_ps,
             tot_pop_isos = tot_pop_isos,
-            f4at = html_esc(&th.fig4a_title),
+            f4at = format_prose_html_with_citations(&th.fig4a_title, 0),
             f4a = fig4a_svg,
-            f4ac = html_esc(&th.fig4a_caption),
-            f4bt = html_esc(&th.fig4b_title),
+            f4ac = format_prose_html_with_citations(&th.fig4a_caption, 0),
+            f4bt = format_prose_html_with_citations(&th.fig4b_title, 0),
             f4b = fig4b_svg,
-            f4bc = html_esc(&th.fig4b_caption),
+            f4bc = format_prose_html_with_citations(&th.fig4b_caption, 0),
             hap_section = hap_section,
             s6_intro_html = s6_intro_html,
             lb_rows = lb_rows,
@@ -3547,7 +3551,7 @@ r#"<section class="labs-study-section">
             s3_rows = supp_s3_rows,
             s4_rows = supp_s4_rows,
         );
-        normalize_manuscript_prose(&sanitize_no_scratch_extensions(&raw_html))
+        taxon_lex.italicize_html(&normalize_manuscript_prose(&sanitize_no_scratch_extensions(&raw_html)))
     };
 
     let body_for_drafts = render_body(false);
@@ -3661,7 +3665,7 @@ r#"<!DOCTYPE html>
 <head>
   <meta charset="utf-8">
   <meta name="disable-wiki-links" content="true">
-  <title>{title}</title>
+  <title>{title_plain}</title>
   <style>
     @page {{ size: 8.5in 11in; margin: 0.55in 0.6in; }}
     * {{ box-sizing: border-box; }}
@@ -3714,7 +3718,8 @@ r#"<!DOCTYPE html>
   {body}
 </body>
 </html>"#,
-        title = html_esc(&cfg.title),
+        title_plain = html_esc(&strip_inline_html_for_plain(&cfg.title)),
+        title = taxon_lex.italicize_html(&format_prose_html_with_citations(&cfg.title, 0)),
         pub_date = html_esc(&utc_date_label),
         preprint_label = html_esc(&cfg.preprint_label),
         preprint_ver = html_esc(&cfg.preprint_version),
@@ -3760,7 +3765,7 @@ r#"<!DOCTYPE html>
         bbl.push_str(&format!(
             "\\bibitem{{ref{}}} {} \\url{{{}}}\n\n",
             idx + 1,
-            tex_esc(&r.text),
+            taxon_lex.italicize_tex(&format_prose_tex_with_citations(&r.text, 0)),
             r.url
         ));
     }
@@ -3772,7 +3777,7 @@ r#"<!DOCTYPE html>
         let src = if !ps.is_empty() { ps } else { fallback };
         src.iter()
             .filter(|p| !p.trim().is_empty())
-            .map(|p| format_prose_tex_with_citations(p, max_ref_tex))
+            .map(|p| taxon_lex.italicize_tex(&format_prose_tex_with_citations(p, max_ref_tex)))
             .collect::<Vec<_>>()
             .join("\n\n")
     };
@@ -3865,11 +3870,11 @@ r#"<!DOCTYPE html>
 \\input{{main.bbl}}
 \\end{{document}}
 ",
-        title_tex = tex_esc(&cfg.title),
+        title_tex = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&cfg.title, 0)),
         pub_date_tex = tex_esc(&utc_date_label),
         preprint_label = tex_esc(&cfg.preprint_label),
         preprint_ver = tex_esc(&cfg.preprint_version),
-        abs_tex = format_prose_tex_with_citations(&abstract_raw, 0),
+        abs_tex = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&abstract_raw, 0)),
         s1_t = tex_esc(strip_leading_section_num(&mp_tex.section1_title)),
         s1_tex = join_tex_paras(&mp_tex.section1_paragraphs, &s1_fb),
         s2_t = tex_esc(strip_leading_section_num(&mp_tex.section2_title)),
@@ -3898,7 +3903,7 @@ r#"<!DOCTYPE html>
                 format!(
                     "\n\\section{{{}}}\n{}\n",
                     tex_esc(strip_leading_section_num(c_title)),
-                    format_prose_tex_with_citations(p, 0)
+                    taxon_lex.italicize_tex(&format_prose_tex_with_citations(p, 0))
                 )
             })
             .unwrap_or_default(),
@@ -3906,25 +3911,25 @@ r#"<!DOCTYPE html>
         table3e_tex = table3e_tex,
         fig8_tex = fig8_tex,
         f1_pdf = th.fig1_web_svg.replace(".svg", ".pdf"),
-        f1_cap = tex_esc(&th.fig1_caption),
+        f1_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.fig1_caption, 0)),
         f2_pdf = th.fig2_web_svg.replace(".svg", ".pdf"),
-        f2_cap = tex_esc(&th.fig2_caption),
+        f2_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.fig2_caption, 0)),
         f3_pdf = th.fig3_web_svg.replace(".svg", ".pdf"),
-        f3_cap = tex_esc(&th.fig3_caption),
+        f3_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.fig3_caption, 0)),
         f4a_pdf = th.fig4a_web_svg.replace(".svg", ".pdf"),
-        f4a_cap = tex_esc(&th.fig4a_caption),
+        f4a_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.fig4a_caption, 0)),
         f4b_pdf = th.fig4b_web_svg.replace(".svg", ".pdf"),
-        f4b_cap = tex_esc(&th.fig4b_caption),
+        f4b_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.fig4b_caption, 0)),
         f5_pdf = th.fig5_web_svg.replace(".svg", ".pdf"),
-        f5_cap = tex_esc(&th.fig5_caption),
+        f5_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.fig5_caption, 0)),
         f6_pdf = th.fig6_web_svg.replace(".svg", ".pdf"),
-        f6_cap = tex_esc(&th.fig6_caption),
+        f6_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.fig6_caption, 0)),
         s1_png = format!("{}.png", th.supp_s1_stem),
-        s1_cap = tex_esc(&th.supp_s1_title),
+        s1_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.supp_s1_title, 0)),
         s2_png = format!("{}.png", th.supp_s2_stem),
-        s2_cap = tex_esc(&th.supp_s2_title),
+        s2_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.supp_s2_title, 0)),
         s3_png = format!("{}.png", th.supp_s3_stem),
-        s3_cap = tex_esc(&th.supp_s3_title),
+        s3_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.supp_s3_title, 0)),
     );
     for dir in [&arxiv_dir, &run_ms_dir] {
         fs::write(dir.join("main.tex"), sanitize_no_scratch_extensions(&main_tex))

@@ -1729,6 +1729,10 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
             .map(|(k, name)| (format_sector_legend_label(k, name), color_for(k)))
             .collect()
     };
+    let legend_taxon_lex = crate::taxon_italic_util::TaxonItalicLexicon::from_species_and_families(
+        report.tip_display_names.values().map(String::as_str),
+        std::iter::empty::<&str>(),
+    );
     let step = (w - 2.0 * pad_x - 36.0) / legend_items.len().max(1) as f64;
     for (li, (txt, col)) in legend_items.iter().enumerate() {
         let lx = pad_x + 22.0 + li as f64 * step;
@@ -1738,7 +1742,7 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         ));
         svg.push_str(&format!(
             "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"10.0\" font-weight=\"700\" fill=\"#0f172a\">{}</text>\n",
-            lx + 9.0, ly + 3.5, xml_escape(txt)
+            lx + 9.0, ly + 3.5, legend_taxon_lex.italicize_svg_xml(txt)
         ));
     }
 

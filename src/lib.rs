@@ -60,6 +60,7 @@ pub mod privacy;
 pub mod seqnet_runie;
 pub mod specimen_provenance_util;
 pub mod splice_isoform_util;
+pub mod taxon_italic_util;
 pub mod pipelines;
 pub mod pocket_dock;
 pub mod popgen_calibration;

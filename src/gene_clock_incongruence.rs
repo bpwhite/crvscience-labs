@@ -86,12 +86,73 @@ pub struct PerGeneClockRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StandaloneSectorQuerySpec {
+    pub cache_key: String,
+    pub sector_prefix: String,
+    #[serde(default = "default_sector_target_n")]
+    pub target_n: usize,
+    pub min_bp: usize,
+    pub max_bp: usize,
+    pub query: String,
+}
+
+fn default_sector_target_n() -> usize {
+    10
+}
+
+fn default_min_gene_clock_bp() -> usize {
+    1000
+}
+
+fn default_true_gc() -> bool {
+    true
+}
+
+fn default_gen_code_1() -> u8 {
+    1
+}
+
+/// Declarative specification for one independent, non-chimeric single-gene dataset
+/// (1 NCBI accession = 1 tip; zero concatenation across specimens).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StandaloneGenePanelSpec {
+    pub locus_name: String,
+    pub display_label: String,
+    pub functional_class: String,
+    #[serde(default = "default_true_gc")]
+    pub is_protein_coding: bool,
+    #[serde(default)]
+    pub is_nuclear: bool,
+    #[serde(default = "default_gen_code_1")]
+    pub genetic_code_table: u8,
+    pub min_bp: usize,
+    pub max_bp: usize,
+    #[serde(default = "default_target_otus_64")]
+    pub target_otus: usize,
+    /// Optional explicit `(sector_letter, species_binomial, accession)` single-specimen records.
+    #[serde(default)]
+    pub pinned_sector_accessions: Vec<(String, String, String)>,
+    #[serde(default)]
+    pub queries: Vec<StandaloneSectorQuerySpec>,
+}
+
+fn default_target_otus_64() -> usize {
+    64
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PerGeneClockIncongruenceReport {
     pub study_slug: String,
     pub fig_prefix: String,
     pub species_tree_n_taxa: usize,
     pub species_tree_n_loci: usize,
     pub bootstrap_replicates: usize,
+    #[serde(default = "default_min_gene_clock_bp")]
+    pub min_gene_clock_bp: usize,
+    #[serde(default)]
+    pub standalone_single_gene_mode: bool,
+    #[serde(default)]
+    pub composite_otus_count: usize,
     pub genes: Vec<PerGeneClockRecord>,
     pub pairwise_nrf_matrix: Vec<Vec<f64>>,
     pub max_rate_fold_spread: f64,
@@ -1030,7 +1091,8 @@ fn run_single_gene_analysis(
 }
 
 /// Runs individual ML tree + relaxed-clock inference across the requested loci (default: top 5
-/// `>= 1,000 bp` nuclear/mitochondrial markers), saves `trees/per_gene_clock_incongruence.json`,
+/// `>= min_gene_clock_bp` nuclear/mitochondrial markers, or all independent non-chimeric
+/// `standalone_gene_panels` when configured), saves `trees/per_gene_clock_incongruence.json`,
 /// and writes `figures/<fig_prefix>-fig8-per-gene-clocks.svg`.
 pub fn run_per_gene_clock_incongruence(
     cfg: &DeclarativeStudyConfig,
@@ -1041,6 +1103,23 @@ pub fn run_per_gene_clock_incongruence(
     requested_loci: &[String],
     b_replicates: usize,
 ) -> Result<PerGeneClockIncongruenceReport, String> {
+    let min_clock_bp: usize = std::env::var("CRV_MIN_GENE_CLOCK_BP")
+        .ok()
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .or(cfg.min_gene_clock_bp)
+        .unwrap_or(1000);
+
+    if !cfg.standalone_gene_panels.is_empty() {
+        return run_standalone_single_gene_suite(
+            cfg,
+            manifest,
+            run_dir,
+            labs_fig_dir,
+            b_replicates,
+            min_clock_bp,
+        );
+    }
+
     let pm_path = run_dir.join("trees").join("partitioned_modeltest_summary.json");
     let pm_txt = fs::read_to_string(&pm_path)
         .map_err(|e| format!("Failed to read {}: {}", pm_path.display(), e))?;
@@ -1087,7 +1166,7 @@ pub fn run_per_gene_clock_incongruence(
         })
         .collect();
 
-    // Resolve requested loci (or auto-pick top 5 >= 1,000 bp)
+    // Resolve requested loci (or auto-pick top 5 >= min_clock_bp)
     let mut selected = Vec::new();
     if !requested_loci.is_empty() {
         let available: Vec<String> = pm
@@ -1102,10 +1181,10 @@ pub fn run_per_gene_clock_incongruence(
                 let short = lu.split('/').next().unwrap_or(&lu);
                 short == r_up || lu.contains(&r_up)
             }) {
-                if found.length_bp < 1000 {
+                if found.length_bp < min_clock_bp {
                     eprintln!(
-                        "[gene-clocks] Skipping '{}' ({} bp < 1,000 bp clock floor).",
-                        found.locus_name, found.length_bp
+                        "[gene-clocks] Skipping '{}' ({} bp < {} bp clock floor).",
+                        found.locus_name, found.length_bp, min_clock_bp
                     );
                 } else {
                     selected.push(found.clone());
@@ -1119,7 +1198,7 @@ pub fn run_per_gene_clock_incongruence(
             }
         }
     } else {
-        for l in pm.per_locus_models.iter().filter(|l| l.length_bp >= 1000) {
+        for l in pm.per_locus_models.iter().filter(|l| l.length_bp >= min_clock_bp) {
             selected.push(l.clone());
             if selected.len() >= 5 {
                 break;
@@ -1127,7 +1206,10 @@ pub fn run_per_gene_clock_incongruence(
         }
     }
     if selected.is_empty() {
-        return Err("No valid loci >= 1,000 bp matched for per-gene clock analysis.".to_string());
+        return Err(format!(
+            "No valid loci >= {} bp matched for per-gene clock analysis.",
+            min_clock_bp
+        ));
     }
 
     let mut genes = Vec::new();
@@ -1255,6 +1337,9 @@ pub fn run_per_gene_clock_incongruence(
         species_tree_n_taxa: species_tips.len(),
         species_tree_n_loci: pm.n_partitions,
         bootstrap_replicates: b_replicates.max(50),
+        min_gene_clock_bp: min_clock_bp,
+        standalone_single_gene_mode: false,
+        composite_otus_count: 0,
         genes,
         pairwise_nrf_matrix: pairwise,
         max_rate_fold_spread: if min_rate.is_finite() && min_rate > 0.0 {
@@ -1290,12 +1375,740 @@ pub fn run_per_gene_clock_incongruence(
     Ok(report_out)
 }
 
+/// Replaces Newick leaf labels using `tip_to_key` (e.g. specimen ID -> canonical species slot)
+/// so independent non-chimeric gene trees can be compared or fed into Quartet MSC by species.
+fn relabel_newick_leaves(nwk: &str, tip_to_key: &BTreeMap<String, String>) -> String {
+    let mut out = String::with_capacity(nwk.len() + 64);
+    let b = nwk.as_bytes();
+    let mut i = 0usize;
+    let mut after_colon = false;
+    while i < b.len() {
+        let ch = b[i];
+        if ch == b'[' {
+            while i < b.len() && b[i] != b']' {
+                out.push(b[i] as char);
+                i += 1;
+            }
+            if i < b.len() {
+                out.push(']');
+                i += 1;
+            }
+            continue;
+        }
+        if ch == b':' {
+            after_colon = true;
+            out.push(':');
+            i += 1;
+            continue;
+        }
+        if matches!(ch, b'(' | b')' | b',' | b';') {
+            after_colon = false;
+            out.push(ch as char);
+            i += 1;
+            continue;
+        }
+        if !after_colon && !ch.is_ascii_whitespace() {
+            let start = i;
+            while i < b.len() && !matches!(b[i], b'(' | b')' | b',' | b':' | b';' | b'[') {
+                i += 1;
+            }
+            let tok = std::str::from_utf8(&b[start..i]).unwrap_or("").trim();
+            if let Some(mapped) = tip_to_key.get(&normalize_tip_key(tok)) {
+                out.push_str(mapped);
+            } else {
+                out.push_str(tok);
+            }
+        } else {
+            out.push(ch as char);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Computes species-collapsed normalized Robinson-Foulds distance between two trees whose leaf
+/// labels represent independent specimens (`tip_a -> species`, `tip_b -> species`).
+/// Picks one deterministic representative tip per shared canonical species binomial on each tree.
+pub fn compute_species_collapsed_rf(
+    nwk_a: &str,
+    tips_a: &[String],
+    species_a: &BTreeMap<String, String>,
+    nwk_b: &str,
+    tips_b: &[String],
+    species_b: &BTreeMap<String, String>,
+) -> (usize, usize, f64, usize) {
+    let mut rep_a: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, t) in tips_a.iter().enumerate() {
+        if let Some(sp) = species_a.get(&normalize_tip_key(t)) {
+            let sp_k = sp.trim().to_ascii_lowercase();
+            rep_a.entry(sp_k).or_insert(i);
+        }
+    }
+    let mut rep_b: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, t) in tips_b.iter().enumerate() {
+        if let Some(sp) = species_b.get(&normalize_tip_key(t)) {
+            let sp_k = sp.trim().to_ascii_lowercase();
+            rep_b.entry(sp_k).or_insert(i);
+        }
+    }
+    let mut map_a = Vec::new();
+    let mut map_b = Vec::new();
+    for (sp, &ia) in &rep_a {
+        if let Some(&ib) = rep_b.get(sp) {
+            map_a.push(ia);
+            map_b.push(ib);
+        }
+    }
+    let n_shared = map_a.len();
+    if n_shared < 4 {
+        return (0, 0, 0.0, 0);
+    }
+    let sa_raw = extract_canonical_splits_from_newick(nwk_a, tips_a);
+    let sb_raw = extract_canonical_splits_from_newick(nwk_b, tips_b);
+    let sa = project_splits_to_subset(&sa_raw, &map_a);
+    let sb = project_splits_to_subset(&sb_raw, &map_b);
+    let shared = sa.intersection(&sb).count();
+    let max_rf = 2 * (n_shared - 3);
+    let rf = sa.len() + sb.len() - 2 * shared;
+    let nrf = if max_rf > 0 { rf as f64 / max_rf as f64 } else { 0.0 };
+    (rf, max_rf, nrf, shared)
+}
+
+fn canonical_binomial_prefix(org: &str) -> String {
+    let toks: Vec<&str> = org
+        .split('(')
+        .next()
+        .unwrap_or(org)
+        .split_whitespace()
+        .collect();
+    if toks.len() >= 2 {
+        format!("{} {}", toks[0], toks[1])
+    } else {
+        org.trim().to_string()
+    }
+}
+
+fn parse_org_from_header(hdr: &str) -> String {
+    let body = hdr.trim_start_matches('>').split_once(' ').map(|x| x.1).unwrap_or(hdr);
+    let clean = body
+        .replace("PREDICTED:", "")
+        .replace("UNVERIFIED:", "");
+    let toks: Vec<&str> = clean.split_whitespace().collect();
+    if toks.len() >= 2 {
+        let g = toks[0].trim_matches(|c: char| !c.is_ascii_alphabetic());
+        let s = toks[1].trim_matches(|c: char| !c.is_ascii_alphabetic());
+        if g.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+            && s.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        {
+            return format!("{} {}", g, s);
+        }
+    }
+    "Unknown taxon".to_string()
+}
+
+/// Executes an independent, non-chimeric single-gene phylogenomic & relaxed-clock suite across
+/// `cfg.standalone_gene_panels` (1 NCBI accession = 1 tip; zero sequence concatenation across
+/// specimens). Updates `Table 3D` (`trees/partitioned_modeltest_summary.json`), `Figure 8`
+/// (`Panels A–F` + `Panel G` Dashboard), and species-level Quartet MSC (`multi-compartment-report.json`).
+fn run_standalone_single_gene_suite(
+    cfg: &DeclarativeStudyConfig,
+    manifest: &SupervisorRunManifest,
+    run_dir: &Path,
+    labs_fig_dir: Option<&Path>,
+    b_replicates: usize,
+    min_clock_bp: usize,
+) -> Result<PerGeneClockIncongruenceReport, String> {
+    use crate::fetch::FastaRecord;
+    use crate::mafft_native::{align_sequences_mafft_native_with_config, MafftNativeConfig, MafftNativeStrategy};
+    use crate::partitioned_modeltest::{infer_partitioned_supermatrix_ml_with_bootstrap, PartitionLocusInput};
+    use crate::supermatrix_audit_util::{clean_acgt_only, discover_entrez_with_retry_shared};
+    use crate::supervisor_study::batch_fetch_ncbi_accessions;
+
+    let ws_root = crate::supervisor::resolve_crv_workspace_root();
+    let cache_dir = ws_root.join("crvscience-labs").join("cache").join(&cfg.cache_subdir);
+    let _ = fs::create_dir_all(&cache_dir);
+    let aln_dir = run_dir.join("alignments");
+    let _ = fs::create_dir_all(&aln_dir);
+
+    let ref_nwk_path = run_dir
+        .join("trees")
+        .join(format!("{}_partitioned_ry3_ml.nwk", cfg.study_slug));
+    let ref_nwk = fs::read_to_string(&ref_nwk_path)
+        .map_err(|e| format!("Failed reading reference tree {}: {}", ref_nwk_path.display(), e))?;
+    let (ref_nodes, _) = parse_annotated_rooted_newick(&ref_nwk);
+    let ref_tips: Vec<String> = ref_nodes
+        .iter()
+        .filter(|n| n.children.is_empty() && !n.label.is_empty())
+        .map(|n| normalize_tip_key(&n.label))
+        .collect();
+    let mut ref_tip_species: BTreeMap<String, String> = BTreeMap::new();
+    let mut species_to_canon_slot: BTreeMap<String, String> = BTreeMap::new();
+    for sl in &cfg.species_slots {
+        let tk = normalize_tip_key(&sl.tip_code);
+        let sp = canonical_binomial_prefix(&sl.species);
+        ref_tip_species.insert(tk.clone(), sp.clone());
+        species_to_canon_slot.entry(sp.to_ascii_lowercase()).or_insert(tk);
+    }
+
+    let species_node_ages: BTreeMap<String, f64> = manifest
+        .calibrated_nodes
+        .iter()
+        .map(|cn| (cn.node_id.clone(), cn.age_ma))
+        .collect();
+
+    let mut genes: Vec<PerGeneClockRecord> = Vec::new();
+    let mut gene_species_maps: Vec<BTreeMap<String, String>> = Vec::new();
+    let mut table3d_models: Vec<crate::partitioned_modeltest::PerLocusModelTestSummary> = Vec::new();
+    let mut tip_display_names: BTreeMap<String, String> = BTreeMap::new();
+    for sl in &cfg.species_slots {
+        tip_display_names.insert(normalize_tip_key(&sl.tip_code), abbreviate_binomial_gc(&sl.species));
+    }
+    let mut msc_species_gene_trees: Vec<String> = Vec::new();
+    let b_reps = b_replicates.max(100);
+
+    for (pi, panel) in cfg.standalone_gene_panels.iter().enumerate() {
+        eprintln!(
+            "[standalone-gene] ({}/{}) Fetching & auditing non-chimeric '{}' ({}..{} bp, code {})...",
+            pi + 1,
+            cfg.standalone_gene_panels.len(),
+            panel.locus_name,
+            panel.min_bp,
+            panel.max_bp,
+            panel.genetic_code_table
+        );
+        let mut seen_base_acc: BTreeSet<String> = BTreeSet::new();
+        // (sector_char, species, acc, cleaned_seq)
+        let mut raw_rows: Vec<(char, String, String, String)> = Vec::new();
+
+        if !panel.pinned_sector_accessions.is_empty() {
+            let accs: Vec<String> = panel.pinned_sector_accessions.iter().map(|t| t.2.clone()).collect();
+            let fetched = batch_fetch_ncbi_accessions(&accs, &cache_dir).unwrap_or_default();
+            for (sec_s, sp_lbl, acc) in &panel.pinned_sector_accessions {
+                let base = acc.split('.').next().unwrap_or(acc).to_ascii_uppercase();
+                if !seen_base_acc.insert(base) {
+                    continue;
+                }
+                if let Some((_hdr, seq_raw)) = fetched.get(acc) {
+                    let c = clean_acgt_only(seq_raw);
+                    if c.len() >= panel.min_bp.min(250) {
+                        let clipped = if c.len() > panel.max_bp {
+                            c[..panel.max_bp].to_string()
+                        } else {
+                            c
+                        };
+                        let sec_ch = sec_s.trim().chars().next().unwrap_or('A').to_ascii_uppercase();
+                        raw_rows.push((sec_ch, canonical_binomial_prefix(sp_lbl), acc.clone(), clipped));
+                    }
+                }
+            }
+        }
+
+        for sq in &panel.queries {
+            if raw_rows.len() >= panel.target_otus {
+                break;
+            }
+            let items = discover_entrez_with_retry_shared(
+                &sq.cache_key,
+                &sq.query,
+                sq.target_n.saturating_mul(2).max(8),
+                sq.min_bp,
+                sq.max_bp,
+                &cache_dir,
+            )
+            .unwrap_or_default();
+            let sec_ch = sq.sector_prefix.trim().chars().next().unwrap_or('A').to_ascii_uppercase();
+            let mut added = 0usize;
+            for (sm, seq_raw) in items {
+                if added >= sq.target_n || raw_rows.len() >= panel.target_otus {
+                    break;
+                }
+                let base = sm.accession.split('.').next().unwrap_or(&sm.accession).to_ascii_uppercase();
+                if base.is_empty() || !seen_base_acc.insert(base) {
+                    continue;
+                }
+                let c = clean_acgt_only(&seq_raw);
+                if c.len() < panel.min_bp.min(250) {
+                    continue;
+                }
+                let clipped = if c.len() > panel.max_bp {
+                    c[..panel.max_bp].to_string()
+                } else {
+                    c
+                };
+                let sp = if !sm.organism.trim().is_empty() && sm.organism != "Organism" {
+                    canonical_binomial_prefix(&sm.organism)
+                } else {
+                    parse_org_from_header(&sm.title)
+                };
+                if sp.contains(" sp.") || sp.contains(" spp.") {
+                    continue;
+                }
+                raw_rows.push((sec_ch, sp, sm.accession.clone(), clipped));
+                added += 1;
+            }
+        }
+
+        if raw_rows.len() < 8 {
+            return Err(format!(
+                "Standalone single-gene panel '{}' collected only {} verified non-chimeric records (< 8).",
+                panel.locus_name,
+                raw_rows.len()
+            ));
+        }
+
+        // Sort deterministically by sector then species then accession
+        raw_rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
+
+        // Native Super-BLAST homology check + revcomp rescue on raw records
+        let centroid_seq = raw_rows
+            .iter()
+            .max_by_key(|r| r.3.len())
+            .map(|r| r.3.clone())
+            .unwrap_or_default();
+        let blast_in: Vec<(String, String)> = raw_rows
+            .iter()
+            .enumerate()
+            .map(|(idx, (sc, _, _, seq))| (format!("{}_S{:03}", sc, idx + 1), seq.clone()))
+            .collect();
+        let val_res = crate::super_blast::validate_sequences_for_msa(
+            "CENTROID",
+            &centroid_seq,
+            &blast_in,
+            58.0,
+            40.0,
+        );
+        let mut kept_records: Vec<FastaRecord> = Vec::new();
+        let mut sp_map_this: BTreeMap<String, String> = BTreeMap::new();
+        let mut seen_seq_hash: BTreeSet<String> = BTreeSet::new();
+        let mut collapsed_clones = 0usize;
+        for (idx, ((sc, sp, acc, seq), vr)) in raw_rows.into_iter().zip(val_res.into_iter()).enumerate() {
+            let final_seq = if vr.reverse_complement_rescued {
+                crate::supermatrix_audit_util::reverse_complement_acgt(&seq)
+            } else {
+                seq
+            };
+            if !vr.incorporate_into_msa && kept_records.len() >= 10 {
+                continue;
+            }
+            if !seen_seq_hash.insert(final_seq.clone()) {
+                collapsed_clones += 1;
+                continue;
+            }
+            let tip_id = format!("{}_S{:03}", sc, idx + 1);
+            sp_map_this.insert(tip_id.clone(), sp.clone());
+            tip_display_names.insert(tip_id.clone(), abbreviate_binomial_gc(&sp));
+            kept_records.push(FastaRecord {
+                id: tip_id,
+                accession: acc.clone(),
+                taxon: sp.clone(),
+                common_name: String::new(),
+                family: format!("Sector_{}", sc),
+                gene: panel.display_label.clone(),
+                description: format!("{}|{}|specimen_acc={}", sp, panel.display_label, acc),
+                sequence: final_seq,
+                cached_from_disk: true,
+            });
+        }
+        if kept_records.len() < 8 {
+            return Err(format!(
+                "Standalone single-gene panel '{}' dropped to {} unique OTUs after BLAST* QC (< 8).",
+                panel.locus_name,
+                kept_records.len()
+            ));
+        }
+        eprintln!(
+            "  [BLAST* OTU] '{}': {} unique non-chimeric OTUs kept ({} exact duplicates collapsed)",
+            panel.display_label,
+            kept_records.len(),
+            collapsed_clones
+        );
+
+        // Align full-length single-gene panel via native MAFFT-mimetic engine
+        let mcfg = MafftNativeConfig {
+            strategy: if panel.is_protein_coding {
+                MafftNativeStrategy::FftNsI
+            } else {
+                MafftNativeStrategy::EInsI
+            },
+            ..Default::default()
+        };
+        let (_strat, aligned_vec, _tel) = align_sequences_mafft_native_with_config(&kept_records, &mcfg);
+        let raw_width = aligned_vec.first().map(|a| a.aligned_seq.len()).unwrap_or(0);
+        if raw_width < 200 {
+            return Err(format!("Alignment for '{}' too short ({} cols).", panel.locus_name, raw_width));
+        }
+        // Trim only severe edge/gap columns (< 45% occupancy) so alignment stays homologous
+        let n_k = aligned_vec.len();
+        let keep_cols: Vec<usize> = (0..raw_width)
+            .filter(|&c| {
+                let valid = aligned_vec
+                    .iter()
+                    .filter(|r| matches!(r.aligned_seq.as_bytes().get(c).copied(), Some(b'A' | b'C' | b'G' | b'T')))
+                    .count();
+                (valid as f64 / n_k as f64) >= 0.45
+            })
+            .collect();
+        let aln_len = keep_cols.len().max(1);
+        let mut labels: Vec<String> = Vec::with_capacity(n_k);
+        let mut seqs: Vec<String> = Vec::with_capacity(n_k);
+        let safe_slug = panel
+            .locus_name
+            .to_ascii_lowercase()
+            .replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let mut fa_out = String::with_capacity(n_k * (aln_len + 64));
+        for (rec, aln) in kept_records.iter().zip(aligned_vec.iter()) {
+            let bytes = aln.aligned_seq.as_bytes();
+            let mut s = String::with_capacity(aln_len);
+            for &c in &keep_cols {
+                s.push(bytes.get(c).copied().unwrap_or(b'-') as char);
+            }
+            fa_out.push_str(&format!(">{}|{}|{}\n{}\n", rec.id, rec.taxon, rec.accession, s));
+            labels.push(rec.id.clone());
+            seqs.push(s);
+        }
+        let _ = fs::write(aln_dir.join(format!("single_gene_{}.fasta", safe_slug)), fa_out);
+
+        // ModelTest + UFBoot2 ML via shared partitioned_modeltest helper (1 independent locus)
+        let part_in = vec![PartitionLocusInput {
+            locus_name: panel.locus_name.clone(),
+            locus_class: if panel.is_nuclear {
+                if panel.is_protein_coding { "Nuclear CDS (Single-Gene)" } else { "Nuclear rRNA (Single-Gene)" }
+            } else if panel.is_protein_coding {
+                "Mito PCG (Single-Gene)"
+            } else {
+                "Mito rRNA (Single-Gene)"
+            }
+            .to_string(),
+            protein_coding: panel.is_protein_coding,
+            is_nuclear: panel.is_nuclear,
+            start_col_1based: 1,
+            end_col_1based: aln_len,
+        }];
+        let pm_res = infer_partitioned_supermatrix_ml_with_bootstrap(
+            &seqs,
+            &labels,
+            &part_in,
+            b_reps,
+            cfg.manuscript_prose.seed_base.wrapping_add(1200 + pi as u64 * 173),
+        )?;
+        let loc_sum = pm_res
+            .per_locus_models
+            .first()
+            .cloned()
+            .ok_or_else(|| format!("ModelTest returned empty summary for '{}'", panel.locus_name))?;
+        table3d_models.push(loc_sum.clone());
+
+        // Map sector calibrations onto this gene's unique single-specimen tip IDs
+        let mut tips_by_sec: BTreeMap<char, Vec<String>> = BTreeMap::new();
+        for lbl in &labels {
+            let sc = lbl.chars().next().unwrap_or('A');
+            tips_by_sec.entry(sc).or_default().push(lbl.clone());
+        }
+        let filtered_cals: Vec<EmpiricalCalibrationSpec> = cfg
+            .calibrated_nodes
+            .iter()
+            .map(|cn| {
+                let mut wanted_secs: BTreeSet<char> = BTreeSet::new();
+                for tp in &cn.tip_prefixes {
+                    if let Some(ch) = tp.trim().chars().next() {
+                        wanted_secs.insert(ch.to_ascii_uppercase());
+                    }
+                }
+                let mut matched_tips: Vec<String> = Vec::new();
+                for sc in wanted_secs {
+                    if let Some(ts) = tips_by_sec.get(&sc) {
+                        matched_tips.extend(ts.iter().cloned());
+                    }
+                }
+                EmpiricalCalibrationSpec {
+                    node_id: cn.node_id.clone(),
+                    clade_name: cn.clade_name.clone(),
+                    sector_code: cn.sector_code.clone(),
+                    tip_prefixes: matched_tips,
+                    fossil_or_biogeo_anchor: cn.fossil_or_biogeo_anchor.clone(),
+                    ci_min_ma: cn.ci_min_ma,
+                    ci_max_ma: cn.ci_max_ma,
+                    trophic_guild: cn.trophic_guild.clone(),
+                    key_enzymes_or_loci: cn.key_enzymes_or_loci.clone(),
+                    ecosystem_role: cn.ecosystem_role.clone(),
+                }
+            })
+            .collect();
+
+        let n_taxa = labels.len();
+        let full_mask: u64 = if n_taxa >= 64 { u64::MAX } else { (1u64 << n_taxa) - 1 };
+        let dummy_msc = CoalescentEngineRunResult {
+            engine_name: "standalone-single-gene".to_string(),
+            engine_mode: "Native".to_string(),
+            taxa_count: n_taxa,
+            gene_tree_count: 1,
+            total_quartets_evaluated: 0,
+            satisfied_quartet_score: 0,
+            normalized_quartet_score: 0.0,
+            mean_local_posterior_pp1: 0.0,
+            mean_branch_length_cu: 0.0,
+            wall_clock_ms: 0.0,
+            species_tree_newick: String::new(),
+            focal_branches: Vec::new(),
+        };
+        let lsd = solve_empirical_lsd2_from_ml_tree(
+            &pm_res.partitioned_metrics.newick_tree,
+            &labels,
+            full_mask,
+            &pm_res.partitioned_bootstrap.split_support_pct_by_mask,
+            &dummy_msc,
+            &filtered_cals,
+            aln_len,
+            cfg.manuscript_prose.seed_base.wrapping_add(1500 + pi as u64 * 97),
+        )?;
+
+        let (r2t_mean, r2t_cv, cet_out, odont_myst, ziph_delph) =
+            compute_r2t_stats(&pm_res.partitioned_metrics.newick_tree);
+        let (sector_r2t_means, max_sector_rate_ratio) =
+            compute_sector_r2t_means_and_spread(&pm_res.partitioned_metrics.newick_tree);
+        let clade_contrast_ratios =
+            compute_custom_clade_contrasts(&sector_r2t_means, &cfg.clade_rate_contrasts);
+
+        let aligned_pairs: Vec<(String, String)> = labels.iter().cloned().zip(seqs.iter().cloned()).collect();
+        let splice_isoform_alerts = if panel.is_protein_coding {
+            crate::splice_isoform_util::detect_terminal_splice_isoforms(
+                &aligned_pairs,
+                &crate::splice_isoform_util::SpliceIsoformQcConfig::default(),
+            )
+            .summary_strings()
+        } else {
+            Vec::new()
+        };
+
+        let (rf, max_rf, nrf, shared) = compute_species_collapsed_rf(
+            &pm_res.partitioned_metrics.newick_tree,
+            &labels,
+            &sp_map_this,
+            &ref_nwk,
+            &ref_tips,
+            &ref_tip_species,
+        );
+        let gene_splits = extract_canonical_splits_from_newick(&pm_res.partitioned_metrics.newick_tree, &labels);
+        let (mono_pass, mono_tot, broken_clades) = check_sector_monophyly(&gene_splits, &labels);
+
+        let mut node_summaries = Vec::new();
+        let mut sq_err = 0.0f64;
+        let mut max_abs = 0.0f64;
+        let mut n_cmp = 0usize;
+        for cn in &lsd.calibrated_nodes {
+            let sup_age = species_node_ages.get(&cn.node_id).copied().unwrap_or(cn.age_ma);
+            let res = cn.age_ma - sup_age;
+            if cn.age_ma > 0.0 && sup_age > 0.0 {
+                sq_err += res * res;
+                max_abs = max_abs.max(res.abs());
+                n_cmp += 1;
+            }
+            node_summaries.push(GeneNodeClockSummary {
+                node_id: cn.node_id.clone(),
+                age_ma: (cn.age_ma * 100.0).round() / 100.0,
+                ci_min_ma: (cn.ci_min_ma * 100.0).round() / 100.0,
+                ci_max_ma: (cn.ci_max_ma * 100.0).round() / 100.0,
+                supermatrix_age_ma: (sup_age * 100.0).round() / 100.0,
+                residual_ma: (res * 100.0).round() / 100.0,
+                ufboot_pct: (cn.ufboot_pct * 10.0).round() / 10.0,
+            });
+        }
+        let age_rmsd = if n_cmp > 0 { (sq_err / n_cmp as f64).sqrt() } else { 0.0 };
+
+        // Map one representative per canonical species slot for non-chimeric Quartet MSC synthesis
+        let mut sp_to_rep_map: BTreeMap<String, String> = BTreeMap::new();
+        let mut used_canon: BTreeSet<String> = BTreeSet::new();
+        for (lbl, sp) in &sp_map_this {
+            if let Some(canon) = species_to_canon_slot.get(&sp.to_ascii_lowercase()) {
+                if used_canon.insert(canon.clone()) {
+                    sp_to_rep_map.insert(lbl.clone(), canon.clone());
+                }
+            }
+        }
+        if sp_to_rep_map.len() >= 4 {
+            msc_species_gene_trees.push(relabel_newick_leaves(&pm_res.partitioned_metrics.newick_tree, &sp_to_rep_map));
+        }
+
+        eprintln!(
+            "  -> {} | N={} L={}bp {} | rate={:.4e} /Myr | sp-nRF={:.3} ({}/{}) | mono={}/{} | UFBoot={:.1}% | RMSD={:.2} Ma",
+            panel.display_label,
+            n_taxa,
+            aln_len,
+            loc_sum.winning_model_code,
+            lsd.clock_rate_subs_per_myr,
+            nrf,
+            rf,
+            max_rf,
+            mono_pass,
+            mono_tot,
+            pm_res.partitioned_bootstrap.mean_split_support_pct,
+            age_rmsd
+        );
+
+        genes.push(PerGeneClockRecord {
+            locus_name: panel.locus_name.clone(),
+            display_label: panel.display_label.clone(),
+            functional_class: panel.functional_class.clone(),
+            length_bp: aln_len,
+            n_taxa,
+            winning_model: loc_sum.winning_model_code,
+            partition_rate_r: 1.0,
+            rcfv: loc_sum.rcfv_locus,
+            mean_ufboot_pct: (pm_res.partitioned_bootstrap.mean_split_support_pct * 10.0).round() / 10.0,
+            total_tree_length: (pm_res.partitioned_metrics.total_tree_length * 10000.0).round() / 10000.0,
+            rf_distance: rf,
+            max_rf,
+            normalized_rf: (nrf * 10000.0).round() / 10000.0,
+            shared_splits: shared,
+            monophyly_passed_count: mono_pass,
+            monophyly_total_count: mono_tot,
+            broken_clades,
+            clock_rate_subs_per_myr: lsd.clock_rate_subs_per_myr,
+            rate_fold_vs_slowest: 1.0,
+            lsd2_objective_q: lsd.lsd2_objective_q,
+            r2t_mean_subst: (r2t_mean * 10000.0).round() / 10000.0,
+            r2t_cv: (r2t_cv * 1000.0).round() / 1000.0,
+            cet_to_out_rate_ratio: (cet_out * 1000.0).round() / 1000.0,
+            odont_to_myst_rate_ratio: (odont_myst * 1000.0).round() / 1000.0,
+            ziph_to_delph_rate_ratio: (ziph_delph * 1000.0).round() / 1000.0,
+            sector_r2t_means,
+            max_sector_rate_ratio,
+            clade_contrast_ratios,
+            splice_isoform_alerts,
+            node_summaries,
+            age_rmsd_ma: (age_rmsd * 100.0).round() / 100.0,
+            max_abs_age_residual_ma: (max_abs * 100.0).round() / 100.0,
+            ml_newick: pm_res.partitioned_metrics.newick_tree,
+            timetree_newick: lsd.timetree_newick,
+            tip_labels: labels,
+        });
+        gene_species_maps.push(sp_map_this);
+    }
+
+    let min_rate = genes
+        .iter()
+        .map(|g| g.clock_rate_subs_per_myr)
+        .filter(|r| *r > 0.0)
+        .fold(f64::INFINITY, f64::min);
+    let max_rate = genes.iter().map(|g| g.clock_rate_subs_per_myr).fold(0.0f64, f64::max);
+    let denom = if min_rate.is_finite() && min_rate > 0.0 { min_rate } else { 1.0 };
+    for g in &mut genes {
+        g.rate_fold_vs_slowest = ((g.clock_rate_subs_per_myr / denom) * 100.0).round() / 100.0;
+    }
+
+    let ng = genes.len();
+    let mut pairwise = vec![vec![0.0f64; ng]; ng];
+    for i in 0..ng {
+        for j in (i + 1)..ng {
+            let (_rf, _mrf, nrf, _sh) = compute_species_collapsed_rf(
+                &genes[i].ml_newick,
+                &genes[i].tip_labels,
+                &gene_species_maps[i],
+                &genes[j].ml_newick,
+                &genes[j].tip_labels,
+                &gene_species_maps[j],
+            );
+            let r = (nrf * 10000.0).round() / 10000.0;
+            pairwise[i][j] = r;
+            pairwise[j][i] = r;
+        }
+    }
+
+    let mean_nrf = if ng > 0 {
+        genes.iter().map(|g| g.normalized_rf).sum::<f64>() / ng as f64
+    } else {
+        0.0
+    };
+    let sector_labels: Vec<(String, String)> = cfg
+        .figure_theme
+        .fig2_sec_ranges
+        .iter()
+        .map(|r| (r.0.clone(), r.3.clone()))
+        .collect();
+
+    // Write standalone-mode marker & update Table 3D JSON with all 6 independent single-gene BIC results
+    let _ = fs::write(run_dir.join("trees/standalone_gene_mode.flag"), "standalone_single_gene_non_chimeric=true\n");
+    let pm_path = run_dir.join("trees/partitioned_modeltest_summary.json");
+    if let Ok(pm_raw) = fs::read_to_string(&pm_path) {
+        if let Ok(mut pm_obj) = serde_json::from_str::<PartitionedSupermatrixMlResult>(&pm_raw) {
+            let tot_cols: usize = table3d_models.iter().map(|m| m.length_bp).sum();
+            let sum_lnl: f64 = table3d_models.iter().map(|m| m.locus_ln_l).sum();
+            let sum_bic: f64 = table3d_models.iter().map(|m| m.locus_bic).sum();
+            pm_obj.per_locus_models = table3d_models;
+            pm_obj.n_partitions = pm_obj.per_locus_models.len();
+            pm_obj.total_sites = tot_cols;
+            pm_obj.partitioned_ln_l = sum_lnl;
+            pm_obj.partitioned_bic = sum_bic;
+            pm_obj.unpartitioned_best_model = "Standalone Single-Gene Suite (0 Composite OTUs)".to_string();
+            let _ = fs::write(&pm_path, serde_json::to_string_pretty(&pm_obj).unwrap_or_default());
+        }
+    }
+
+    // Re-solve Quartet MSC across the 6 independent species-mapped single-gene ML trees (zero concatenation!)
+    if msc_species_gene_trees.len() >= 3 {
+        if let Ok((msc_res, _, _)) = crate::coalescent::run_native_quartet_coalescent(
+            &format!("{}_standalone6", cfg.study_slug),
+            &msc_species_gene_trees,
+        ) {
+            let rep_path = run_dir.join("multi-compartment-report.json");
+            if let Ok(rep_raw) = fs::read_to_string(&rep_path) {
+                if let Ok(mut rep_obj) = serde_json::from_str::<MultiCompartmentStudyReport>(&rep_raw) {
+                    eprintln!(
+                        "[standalone-gene] Species-level Quartet MSC across {} independent single-gene trees: {} taxa, Q={:.4}, mean LPP={:.4}",
+                        msc_res.gene_tree_count,
+                        msc_res.taxa_count,
+                        msc_res.normalized_quartet_score,
+                        msc_res.mean_local_posterior_pp1
+                    );
+                    rep_obj.msc_regime1_ry3 = msc_res;
+                    let _ = fs::write(&rep_path, serde_json::to_string_pretty(&rep_obj).unwrap_or_default());
+                }
+            }
+        }
+    }
+
+    let report_out = PerGeneClockIncongruenceReport {
+        study_slug: cfg.study_slug.clone(),
+        fig_prefix: cfg.fig_prefix.clone(),
+        species_tree_n_taxa: ref_tips.len(),
+        species_tree_n_loci: ng,
+        bootstrap_replicates: b_reps,
+        min_gene_clock_bp: min_clock_bp,
+        standalone_single_gene_mode: true,
+        composite_otus_count: 0,
+        genes,
+        pairwise_nrf_matrix: pairwise,
+        max_rate_fold_spread: if min_rate.is_finite() && min_rate > 0.0 {
+            ((max_rate / min_rate) * 100.0).round() / 100.0
+        } else {
+            1.0
+        },
+        mean_nrf_vs_species_tree: (mean_nrf * 10000.0).round() / 10000.0,
+        sector_labels,
+        tip_display_names,
+    };
+    let json_path = run_dir.join("trees").join("per_gene_clock_incongruence.json");
+    fs::write(&json_path, serde_json::to_string_pretty(&report_out).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let svg = render_per_gene_clocks_svg(&report_out, cfg.figure_theme.fig1_max_ma.max(55.0));
+    let svg_name = format!("{}-fig8-per-gene-clocks.svg", cfg.fig_prefix);
+    let fig_dir = run_dir.join("figures");
+    fs::create_dir_all(&fig_dir).map_err(|e| e.to_string())?;
+    fs::write(fig_dir.join(&svg_name), &svg).map_err(|e| e.to_string())?;
+    if let Some(ld) = labs_fig_dir {
+        let _ = fs::create_dir_all(ld);
+        let _ = fs::write(ld.join(&svg_name), &svg);
+    }
+    Ok(report_out)
+}
+
 /// Renders the 2x3 publication-light `Figure 8` SVG: Panels A-E individual gene relaxed-clock
 /// chronograms (`max_ma -> 0 Ma` with two-sided 95% HPD bars) + Panel F synthesis dashboard.
 pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_ma: f64) -> String {
+    let is_six = report.genes.len() >= 6;
     let w = 1600.0f64;
-    let h = 1180.0f64;
-    let mut svg = String::with_capacity(64 * 1024);
+    let h = if is_six { 1680.0f64 } else { 1180.0f64 };
+    let mut svg = String::with_capacity(80 * 1024);
     svg.push_str(&format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {:.0} {:.0}\" width=\"100%\" height=\"100%\" style=\"background:#ffffff;font-family:'Inter','Segoe UI',system-ui,sans-serif;\">\n",
         w, h
@@ -1306,15 +2119,20 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
     let gap_x = 18.0;
     let gap_y = 20.0;
     let cell_w = (w - 2.0 * pad_x - 2.0 * gap_x) / 3.0;
-    let cell_h = (h - 2.0 * pad_y - gap_y - 46.0) / 2.0;
+    let cell_h = if is_six {
+        535.0
+    } else {
+        (h - 2.0 * pad_y - gap_y - 46.0) / 2.0
+    };
     let safe_max_ma = if max_ma.is_finite() && max_ma > 10.0 {
         max_ma
     } else {
         95.0
     };
 
-    // Panels A-E: 5 individual relaxed-clock gene trees
-    for (idx, g) in report.genes.iter().take(5).enumerate() {
+    // Panels A-E (5-gene mode) or Panels A-F (6-gene mode: 3 Mito + 3 Nuclear)
+    let tree_panel_cap = if is_six { 6 } else { 5 };
+    for (idx, g) in report.genes.iter().take(tree_panel_cap).enumerate() {
         let col = (idx % 3) as f64;
         let row = (idx / 3) as f64;
         let px = pad_x + col * (cell_w + gap_x);
@@ -1535,49 +2353,61 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         ));
     }
 
-    // Panel F: Clock-Rate vs Topological Incongruence & Node-Age Residual (ΔMa) Heatmap
-    let fx = pad_x + 2.0 * (cell_w + gap_x);
-    let fy = pad_y + (cell_h + gap_y);
+    // Synthesis Dashboard Panel: Panel F (5-gene right cell) or full-width Panel G (6-gene bottom row)
+    let (fx, fy, fw, fh, dash_ltr) = if is_six {
+        let top_y = pad_y + 2.0 * (cell_h + gap_y);
+        (pad_x, top_y, w - 2.0 * pad_x, h - top_y - 54.0, 'G')
+    } else {
+        (pad_x + 2.0 * (cell_w + gap_x), pad_y + (cell_h + gap_y), cell_w, cell_h, 'F')
+    };
+    let cmp_lbl = if report.standalone_single_gene_mode {
+        format!("Primary {} Tree", report.genes.first().map(|g| g.display_label.as_str()).unwrap_or("Ref"))
+    } else {
+        format!("{}-Locus Tree", report.species_tree_n_loci)
+    };
     svg.push_str(&format!(
         "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"8\" fill=\"#f8fafc\" stroke=\"#cbd5e1\" stroke-width=\"1.2\"/>\n",
-        fx, fy, cell_w, cell_h
+        fx, fy, fw, fh
     ));
     svg.push_str(&format!(
         "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"42\" rx=\"8\" fill=\"#1e3a8a\"/>\n",
-        fx, fy, cell_w
+        fx, fy, fw
     ));
     svg.push_str(&format!(
         "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"10\" fill=\"#1e3a8a\"/>\n",
-        fx, fy + 32.0, cell_w
+        fx, fy + 32.0, fw
     ));
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"12.5\" font-weight=\"800\" fill=\"#ffffff\">Panel F | Rate Heterogeneity &amp; Age Residuals</text>\n",
+        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"12.5\" font-weight=\"800\" fill=\"#ffffff\">Panel {} | Rate Heterogeneity, Topological nRF &amp; Node-Age Residuals</text>\n",
         fx + 12.0,
-        fy + 18.0
+        fy + 18.0,
+        dash_ltr
     ));
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.5\" font-weight=\"600\" fill=\"#dbeafe\">Max Rate Spread: {:.1}×  •  Mean nRF vs. {}-Locus Tree: {:.3}</text>\n",
+        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.5\" font-weight=\"600\" fill=\"#dbeafe\">Max Rate Spread: {:.1}×  •  Mean nRF vs. {}: {:.3}{}</text>\n",
         fx + 12.0,
         fy + 34.0,
         report.max_rate_fold_spread,
-        report.species_tree_n_loci,
-        report.mean_nrf_vs_species_tree
+        xml_escape(&cmp_lbl),
+        report.mean_nrf_vs_species_tree,
+        if report.standalone_single_gene_mode { "  •  0 Composite / Chimeric OTUs" } else { "" }
     ));
 
-    // Top sub-chart: Clock Rate (bars, teal/blue) & nRF (bars, amber/crimson)
-    let bx = fx + 82.0;
-    let bar_max_w = cell_w - 165.0;
+    // Top / Left sub-chart: Clock Rate (bars, blue) & nRF (bars, amber/crimson)
+    let bx = fx + 88.0;
+    let bar_max_w = if is_six { fw * 0.45 - 175.0 } else { fw - 165.0 };
     let max_rate = report
         .genes
         .iter()
         .map(|g| g.clock_rate_subs_per_myr)
         .fold(1e-6f64, f64::max);
-    let mut cy = fy + 64.0;
+    let mut cy = fy + 74.0;
+    let bar_step = if is_six { 52.0 } else { 31.0 };
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.5\" font-weight=\"800\" fill=\"#0f172a\">Clock Rate (×10⁻³ subs/site/Myr) &amp; Topological nRF</text>\n",
-        fx + 12.0, cy - 8.0
+        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.8\" font-weight=\"800\" fill=\"#0f172a\">Clock Rate (×10⁻³ subs/site/Myr) &amp; Topological nRF</text>\n",
+        fx + 14.0, cy - 10.0
     ));
-    for g in report.genes.iter().take(5) {
+    for g in report.genes.iter().take(tree_panel_cap) {
         let rw = ((g.clock_rate_subs_per_myr / max_rate) * bar_max_w).max(2.0);
         let nw = (g.normalized_rf.clamp(0.0, 1.0) * bar_max_w).max(2.0);
         svg.push_str(&format!(
@@ -1585,12 +2415,12 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
             bx - 8.0, cy + 12.0, xml_escape(&g.display_label)
         ));
         svg.push_str(&format!(
-            "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"10\" rx=\"2\" fill=\"#0284c7\"/>\n",
+            "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"11\" rx=\"2\" fill=\"#0284c7\"/>\n",
             bx, cy + 1.0, rw
         ));
         svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.2\" font-weight=\"700\" fill=\"#0369a1\">{:.2} ({:.1}×)</text>\n",
-            bx + rw + 5.0, cy + 9.5, g.clock_rate_subs_per_myr * 1000.0, g.rate_fold_vs_slowest
+            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.4\" font-weight=\"700\" fill=\"#0369a1\">{:.2} ({:.1}×) | N={}, L={} bp</text>\n",
+            bx + rw + 6.0, cy + 10.0, g.clock_rate_subs_per_myr * 1000.0, g.rate_fold_vs_slowest, g.n_taxa, g.length_bp
         ));
         let nrf_col = if g.normalized_rf >= 0.35 {
             "#dc2626"
@@ -1600,34 +2430,36 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
             "#16a34a"
         };
         svg.push_str(&format!(
-            "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"9\" rx=\"2\" fill=\"{}\"/>\n",
-            bx, cy + 13.0, nw, nrf_col
+            "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"10\" rx=\"2\" fill=\"{}\"/>\n",
+            bx, cy + 15.0, nw, nrf_col
         ));
         svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.0\" font-weight=\"700\" fill=\"{}\">nRF={:.2}</text>\n",
-            bx + nw + 5.0, cy + 20.5, nrf_col, g.normalized_rf
+            "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.2\" font-weight=\"700\" fill=\"{}\">nRF={:.2} | Mono {}/{} | UFBoot {:.1}%</text>\n",
+            bx + nw + 6.0, cy + 23.0, nrf_col, g.normalized_rf, g.monophyly_passed_count, g.monophyly_total_count, g.mean_ufboot_pct
         ));
-        cy += 31.0;
+        cy += bar_step;
     }
 
-    // Bottom sub-chart: Node-Age Residual Heatmap (ΔMa = t_gene - t_supermatrix)
-    let hy = cy + 24.0;
+    // Bottom / Right sub-chart: Node-Age Residual Heatmap (ΔMa = t_gene - t_ref)
+    let (hm_title_x, hy, hm_x, hm_w, cell_mh) = if is_six {
+        let rx = fx + fw * 0.50;
+        (rx, fy + 74.0, rx + 72.0, fw * 0.48 - 76.0, 42.0)
+    } else {
+        (fx + 12.0, cy + 24.0, fx + 72.0, fw - 86.0, 26.0)
+    };
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.5\" font-weight=\"800\" fill=\"#0f172a\">Node-Age Residual ΔMa (Gene − {}-Locus Chronogram)</text>\n",
-        fx + 12.0, hy - 8.0, report.species_tree_n_loci
+        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"9.8\" font-weight=\"800\" fill=\"#0f172a\">Node-Age Residual ΔMa (Gene − {})</text>\n",
+        hm_title_x, hy - 10.0, xml_escape(&cmp_lbl)
     ));
-    let hm_x = fx + 72.0;
-    let hm_w = cell_w - 86.0;
-    let n_genes = report.genes.len().max(1).min(5);
+    let n_genes = report.genes.len().max(1).min(tree_panel_cap);
     let cell_mw = hm_w / n_genes as f64;
-    let cell_mh = 26.0;
 
     // Column headers
-    for (gi, g) in report.genes.iter().take(5).enumerate() {
+    for (gi, g) in report.genes.iter().take(tree_panel_cap).enumerate() {
         svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"8.4\" font-weight=\"800\" fill=\"#0f172a\">{}</text>\n",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"8.8\" font-weight=\"800\" fill=\"#0f172a\">{}</text>\n",
             hm_x + (gi as f64 + 0.5) * cell_mw,
-            hy + 8.0,
+            hy + 10.0,
             xml_escape(&g.display_label)
         ));
     }
@@ -1636,12 +2468,12 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         "Node I", "Node II", "Node III", "Node IV", "Node V", "Node VI", "Node VII", "Node VIII",
     ];
     for (ni, nid) in node_ids.iter().enumerate() {
-        let ry = hy + 14.0 + ni as f64 * cell_mh;
+        let ry = hy + 16.0 + ni as f64 * cell_mh;
         svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" font-size=\"8.4\" font-weight=\"700\" fill=\"#334155\">{}</text>\n",
-            hm_x - 6.0, ry + 16.5, nid
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" font-size=\"8.6\" font-weight=\"700\" fill=\"#334155\">{}</text>\n",
+            hm_x - 6.0, ry + cell_mh * 0.62, nid
         ));
-        for (gi, g) in report.genes.iter().take(5).enumerate() {
+        for (gi, g) in report.genes.iter().take(tree_panel_cap).enumerate() {
             let cx = hm_x + gi as f64 * cell_mw;
             let res = g
                 .node_summaries
@@ -1672,19 +2504,32 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
                 cx, ry, cell_mw, cell_mh, bg
             ));
             svg.push_str(&format!(
-                "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"8.2\" font-weight=\"700\" fill=\"{}\">{:+.1}</text>\n",
+                "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"8.6\" font-weight=\"700\" fill=\"{}\">{:+.1}</text>\n",
                 cx + cell_mw * 0.5,
-                ry + 16.5,
+                ry + cell_mh * 0.62,
                 fg,
                 res
             ));
         }
     }
+    let foot_note = if report.standalone_single_gene_mode {
+        format!(
+            "Red = older than {} (+Ma)  •  Blue = younger (−Ma)  •  Single-locus clock mode (≥{} bp; 0 composite OTUs)",
+            xml_escape(&cmp_lbl),
+            report.min_gene_clock_bp
+        )
+    } else {
+        format!(
+            "Red = older than {} (+Ma)  •  Blue = younger (−Ma)  •  Loci &lt;{} bp omitted",
+            xml_escape(&cmp_lbl),
+            report.min_gene_clock_bp
+        )
+    };
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"7.9\" font-weight=\"600\" fill=\"#475569\">Red = older than {}-locus tree (+Ma)  •  Blue = younger (−Ma)  •  Loci &lt;1,000 bp omitted</text>\n",
-        fx + 12.0,
-        fy + cell_h - 6.0,
-        report.species_tree_n_loci
+        "<text x=\"{:.1}\" y=\"{:.1}\" font-size=\"8.2\" font-weight=\"600\" fill=\"#475569\">{}</text>\n",
+        fx + 14.0,
+        fy + fh - 10.0,
+        foot_note
     ));
 
     // Bottom sector color legend bar across full canvas
@@ -1755,9 +2600,31 @@ pub fn render_per_gene_clocks_html_block(
     report: &PerGeneClockIncongruenceReport,
     svg_content: &str,
 ) -> (String, String) {
+    let is_six = report.genes.len() >= 6;
+    let panel_span = if is_six { "Panels A-F" } else { "Panels A-E" };
+    let dash_ltr = if is_six { "Panel G" } else { "Panel F" };
+    let mode_note = if report.standalone_single_gene_mode {
+        format!(
+            "single-locus non-chimeric mode (&ge; {} bp; 0 composite OTUs)",
+            report.min_gene_clock_bp
+        )
+    } else {
+        format!("&ge; {} bp", report.min_gene_clock_bp)
+    };
+    let footer_note = if report.standalone_single_gene_mode {
+        format!(
+            "Per-Gene ML (B={} RELL) + Native TimeTreeLSD2 Relaxed Clock &bull; Single-locus clock mode (&ge;{} bp; 0 composite OTUs)",
+            report.bootstrap_replicates, report.min_gene_clock_bp
+        )
+    } else {
+        format!(
+            "Per-Gene ML (B={} RELL) + Native TimeTreeLSD2 Relaxed Clock &bull; Loci &lt;{} bp omitted",
+            report.bootstrap_replicates, report.min_gene_clock_bp
+        )
+    };
     let fig_html = format!(
-        "<figure id=\"fig-8\" class=\"labs-figure-card labs-figure-card--print-full\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">Figure 8. Individual Gene Relaxed-Clock Chronograms (Panels A-E) &amp; Rate/Topology Incongruence Dashboard (Panel F)</span></div><div class=\"labs-inline-svg-figure\">{}</div><figcaption>Individual ML trees dated under identical autocorrelated relaxed-clock fossil priors (Nodes I-VIII; two-sided 95% HPD bands) across {} focal genes (&ge; 1,000 bp), revealing {:.1}&times; clock-rate variation and mean normalized Robinson-Foulds distance nRF = {:.3} against the {}-locus partitioned species tree.</figcaption></figure>",
-        svg_content, report.genes.len(), report.max_rate_fold_spread, report.mean_nrf_vs_species_tree, report.species_tree_n_loci
+        "<figure id=\"fig-8\" class=\"labs-figure-card labs-figure-card--print-full\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">Figure 8. Individual Gene Relaxed-Clock Chronograms ({}) &amp; Rate/Topology Incongruence Dashboard ({})</span></div><div class=\"labs-inline-svg-figure\">{}</div><figcaption>Individual ML trees dated under identical autocorrelated relaxed-clock fossil priors (Nodes I-VIII; two-sided 95% HPD bands) across {} focal genes ({}), revealing {:.1}&times; clock-rate variation and mean normalized Robinson-Foulds distance nRF = {:.3}.</figcaption></figure>",
+        panel_span, dash_ltr, svg_content, report.genes.len(), mode_note, report.max_rate_fold_spread, report.mean_nrf_vs_species_tree
     );
 
     let mut rows = String::new();
@@ -1796,9 +2663,17 @@ pub fn render_per_gene_clocks_html_block(
             g.max_abs_age_residual_ma
         ));
     }
+    let table_title = if report.standalone_single_gene_mode {
+        "Table 3E. Standalone Single-Gene Clock-Rate, Root-to-Tip Heterogeneity &amp; Species-Level Topological Incongruence (0 Composite OTUs)".to_string()
+    } else {
+        format!(
+            "Table 3E. Individual Gene Clock-Rate, Root-to-Tip Heterogeneity &amp; Topological Incongruence vs. {}-Locus Species Tree",
+            report.species_tree_n_loci
+        )
+    };
     let table_html = format!(
-        "<div class=\"labs-copy-box\" data-copy-mode=\"table\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">Table 3E. Individual Gene Clock-Rate, Root-to-Tip Heterogeneity &amp; Topological Incongruence vs. {}-Locus Species Tree</span></div><div class=\"labs-table-scroll\"><table class=\"labs-data-table labs-compact-table\"><thead><tr><th>Gene</th><th>Functional Class</th><th>Len</th><th>N</th><th>Model</th><th>Part. r</th><th>Clock Rate (/Myr)</th><th>r2t CV</th><th>Od/My &bull; Zi/De</th><th>Monophyly (Broken)</th><th>nRF (RF/Max)</th><th>RMSD / Max |&Delta;Ma|</th></tr></thead><tbody>{}</tbody></table></div><div class=\"labs-box-tool-footer\">Per-Gene ML (B={} RELL) + Native TimeTreeLSD2 Relaxed Clock &bull; Loci &lt;1,000 bp omitted</div></div>",
-        report.species_tree_n_loci, rows, report.bootstrap_replicates
+        "<div class=\"labs-copy-box\" data-copy-mode=\"table\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">{}</span></div><div class=\"labs-table-scroll\"><table class=\"labs-data-table labs-compact-table\"><thead><tr><th>Gene</th><th>Functional Class</th><th>Len</th><th>N</th><th>Model</th><th>Part. r</th><th>Clock Rate (/Myr)</th><th>r2t CV</th><th>Od/My &bull; Zi/De</th><th>Monophyly (Broken)</th><th>nRF (RF/Max)</th><th>RMSD / Max |&Delta;Ma|</th></tr></thead><tbody>{}</tbody></table></div><div class=\"labs-box-tool-footer\">{}</div></div>",
+        table_title, rows, footer_note
     );
     (fig_html, table_html)
 }
@@ -1808,9 +2683,16 @@ pub fn render_per_gene_clocks_latex_block(
     report: &PerGeneClockIncongruenceReport,
     pdf_filename: &str,
 ) -> (String, String) {
+    let is_six = report.genes.len() >= 6;
     let fig_tex = format!(
-        "\\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.95\\textwidth]{{figures/{}}}\\caption{{Individual gene relaxed-clock chronograms (Panels A--E) and rate/topology incongruence dashboard (Panel F) across {} focal loci (max rate spread {:.1}$\\times$, mean nRF = {:.3} vs. the {}-locus partitioned species tree).}}\\end{{figure}}",
-        pdf_filename, report.genes.len(), report.max_rate_fold_spread, report.mean_nrf_vs_species_tree, report.species_tree_n_loci
+        "\\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.95\\textwidth]{{figures/{}}}\\caption{{Individual gene relaxed-clock chronograms ({}) and rate/topology incongruence dashboard ({}) across {} focal loci (max rate spread {:.1}$\\times$, mean nRF = {:.3}{}).}}\\end{{figure}}",
+        pdf_filename,
+        if is_six { "Panels A--F" } else { "Panels A--E" },
+        if is_six { "Panel G" } else { "Panel F" },
+        report.genes.len(),
+        report.max_rate_fold_spread,
+        report.mean_nrf_vs_species_tree,
+        if report.standalone_single_gene_mode { "; 0 composite OTUs" } else { "" }
     );
     let mut rows = String::new();
     for g in &report.genes {
@@ -1874,6 +2756,9 @@ mod tests {
             species_tree_n_taxa: 4,
             species_tree_n_loci: 5,
             bootstrap_replicates: 100,
+            min_gene_clock_bp: 1000,
+            standalone_single_gene_mode: false,
+            composite_otus_count: 0,
             genes: vec![PerGeneClockRecord {
                 locus_name: "SLC26A5".to_string(),
                 display_label: "SLC26A5".to_string(),
@@ -1979,5 +2864,86 @@ mod tests {
         assert_eq!(seqs[1].len(), 2223);
         assert!(seqs[1][..1800].bytes().all(|b| b == b'G'));
         assert!(seqs[1][1800..].bytes().all(|b| b == b'-'));
+    }
+
+    #[test]
+    fn test_six_gene_per_gene_clocks_svg_and_species_collapsed_rf() {
+        let base_g = |lbl: &str, nwk: &str| PerGeneClockRecord {
+            locus_name: lbl.to_string(),
+            display_label: lbl.to_string(),
+            functional_class: "Test".to_string(),
+            length_bp: 640,
+            n_taxa: 4,
+            winning_model: "GTR+F+G4".to_string(),
+            partition_rate_r: 1.0,
+            rcfv: 0.01,
+            mean_ufboot_pct: 88.0,
+            total_tree_length: 0.4,
+            rf_distance: 0,
+            max_rf: 2,
+            normalized_rf: 0.0,
+            shared_splits: 1,
+            monophyly_passed_count: 2,
+            monophyly_total_count: 2,
+            broken_clades: Vec::new(),
+            clock_rate_subs_per_myr: 0.002,
+            rate_fold_vs_slowest: 1.0,
+            lsd2_objective_q: 0.1,
+            r2t_mean_subst: 0.1,
+            r2t_cv: 0.1,
+            cet_to_out_rate_ratio: 1.0,
+            odont_to_myst_rate_ratio: 1.0,
+            ziph_to_delph_rate_ratio: 1.0,
+            sector_r2t_means: BTreeMap::new(),
+            max_sector_rate_ratio: 1.0,
+            clade_contrast_ratios: Vec::new(),
+            splice_isoform_alerts: Vec::new(),
+            node_summaries: Vec::new(),
+            age_rmsd_ma: 0.5,
+            max_abs_age_residual_ma: 1.0,
+            ml_newick: nwk.to_string(),
+            timetree_newick: "((A_S001:50.0,B_S002:50.0)[&age_ma=50.0,ci95={45.0,55.0}]:0.0,(C_S003:20.0,D_S004:20.0)[&age_ma=20.0,ci95={15.0,25.0}]:30.0)[&age_ma=50.0,ci95={45.0,55.0}];".to_string(),
+            tip_labels: vec!["A_S001".into(), "B_S002".into(), "C_S003".into(), "D_S004".into()],
+        };
+        let n1 = "((A_S001:0.1,B_S002:0.1):0.1,(C_S003:0.1,D_S004:0.1):0.1);";
+        let rep = PerGeneClockIncongruenceReport {
+            study_slug: "six-gene-test".to_string(),
+            fig_prefix: "six-test".to_string(),
+            species_tree_n_taxa: 4,
+            species_tree_n_loci: 6,
+            bootstrap_replicates: 100,
+            min_gene_clock_bp: 350,
+            standalone_single_gene_mode: true,
+            composite_otus_count: 0,
+            genes: ["COX1", "ND2", "16S", "RHO", "MYH6", "18S"].iter().map(|l| base_g(l, n1)).collect(),
+            pairwise_nrf_matrix: vec![vec![0.0; 6]; 6],
+            max_rate_fold_spread: 1.0,
+            mean_nrf_vs_species_tree: 0.0,
+            sector_labels: vec![("[A]".into(), "Outgroups".into())],
+            tip_display_names: BTreeMap::new(),
+        };
+        let svg = render_per_gene_clocks_svg(&rep, 60.0);
+        assert!(svg.contains("viewBox=\"0 0 1600 1680\""), "6-gene SVG must use 3-row 1600x1680 canvas");
+        assert!(svg.contains("Panel F | 18S"));
+        assert!(svg.contains("Panel G | Rate Heterogeneity"));
+        assert!(svg.contains("0 Composite / Chimeric OTUs"));
+        assert!(svg.contains("≥350 bp"));
+
+        // Species-collapsed RF must match across distinct specimen tip IDs!
+        let ta = vec!["A_S001".into(), "B_S002".into(), "C_S003".into(), "D_S004".into()];
+        let tb = vec!["X_T010".into(), "Y_T020".into(), "Z_T030".into(), "W_T040".into()];
+        let nb_same = "((X_T010:0.1,Y_T020:0.1):0.1,(Z_T030:0.1,W_T040:0.1):0.1);";
+        let nb_swap = "((X_T010:0.1,Z_T030:0.1):0.1,(Y_T020:0.1,W_T040:0.1):0.1);";
+        let sa: BTreeMap<String, String> = [
+            ("A_S001", "Sp alpha"), ("B_S002", "Sp beta"), ("C_S003", "Sp gamma"), ("D_S004", "Sp delta"),
+        ].into_iter().map(|(k, v)| (k.into(), v.into())).collect();
+        let sb: BTreeMap<String, String> = [
+            ("X_T010", "Sp alpha"), ("Y_T020", "Sp beta"), ("Z_T030", "Sp gamma"), ("W_T040", "Sp delta"),
+        ].into_iter().map(|(k, v)| (k.into(), v.into())).collect();
+        let (rf0, max0, nrf0, _) = compute_species_collapsed_rf(n1, &ta, &sa, nb_same, &tb, &sb);
+        assert_eq!((rf0, max0), (0, 2));
+        assert!(nrf0.abs() < 1e-9);
+        let (rf1, _, nrf1, _) = compute_species_collapsed_rf(n1, &ta, &sa, nb_swap, &tb, &sb);
+        assert!(rf1 == 2 && (nrf1 - 1.0).abs() < 1e-9);
     }
 }

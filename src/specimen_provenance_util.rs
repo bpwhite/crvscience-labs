@@ -527,6 +527,7 @@ pub fn lint_raw_recipe_json_keys(raw: &str) -> Result<(), String> {
         "min_divergent_sites",
         "rebootstrap_genesite",
         "nuclear_clock_branches",
+        "min_gene_clock_bp",
         "strict_audit",
     ];
     let stage_aliases: &[(&str, &str)] = &[
@@ -598,6 +599,9 @@ pub fn lint_raw_study_json_keys(raw: &str) -> Result<(), String> {
         ("abbaBabaContrasts", "abba_baba_contrasts"),
         ("supermatrixFastaName", "supermatrix_fasta_name"),
         ("benchmarkDesignPath", "benchmark_design_path"),
+        ("forbidCompositeOtus", "forbid_composite_otus"),
+        ("minGeneClockBp", "min_gene_clock_bp"),
+        ("standaloneGenePanels", "standalone_gene_panels"),
     ];
     if let Some(obj) = val.as_object() {
         for k in obj.keys() {

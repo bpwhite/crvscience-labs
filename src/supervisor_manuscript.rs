@@ -2449,8 +2449,9 @@ pub fn export_declarative_manuscript_and_staged_bundle(
             title: "Figure 8. Individual Gene Relaxed-Clock Chronograms & Incongruence Dashboard"
                 .to_string(),
             caption_summary: format!(
-                "{} genes >= 1,000 bp; {:.1}x clock-rate spread; mean nRF={:.3} vs. species tree",
+                "{} genes >= {} bp; {:.1}x clock-rate spread; mean nRF={:.3} vs. species tree",
                 gc.genes.len(),
+                gc.min_gene_clock_bp,
                 gc.max_rate_fold_spread,
                 gc.mean_nrf_vs_species_tree
             ),
@@ -2458,7 +2459,7 @@ pub fn export_declarative_manuscript_and_staged_bundle(
             png_rel_path: format!("figures/{}", gc_png_name),
             pdf_rel_path: format!("figures/{}", gc_pdf_name),
             width_px: 1600,
-            height_px: 1180,
+            height_px: if gc.genes.len() >= 6 { 1680 } else { 1180 },
         });
         let (f8h, t3eh) = crate::gene_clock_incongruence::render_per_gene_clocks_html_block(gc, &svg_text);
         let (f8t, t3et) = crate::gene_clock_incongruence::render_per_gene_clocks_latex_block(gc, &gc_pdf_name);

@@ -129,6 +129,7 @@ impl From<&StaticFigureTheme> for FigureStudyTheme {
             supp_s3_stem: s.supp_s3_stem.to_string(),
             pdb_panel_profile: None,
             supp_s1_profile: None,
+            supp_s2_feature_label: None,
         }
     }
 }

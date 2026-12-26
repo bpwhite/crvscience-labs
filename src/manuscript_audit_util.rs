@@ -780,17 +780,22 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
 
     // 5. Table 3D: Per-locus partitioned ModelTest, span geometry, additivity, rate normalization & UFBoot2 self-consistency
     let mut partitioned_loci_checked = 0usize;
+    let standalone_gene_mode = partitioned_opt
+        .map(|p| p.unpartitioned_best_model.contains("Standalone"))
+        .unwrap_or(false);
     if let Some(pr) = partitioned_opt {
         partitioned_loci_checked = pr.per_locus_models.len();
-        if pr.n_partitions < 2 || pr.per_locus_models.len() != pr.n_partitions {
+        let min_parts = if standalone_gene_mode { 1 } else { 2 };
+        if pr.n_partitions < min_parts || pr.per_locus_models.len() != pr.n_partitions {
             issues.push(ManuscriptTableAuditIssue {
                 code: "T3D_PARTITION_COUNT_MISMATCH".to_string(),
                 severity: AuditSeverity::Error,
                 table_or_gate: "Table 3D".to_string(),
                 message: format!(
-                    "Partitioned ModelTest reports n_partitions={} with {} per-locus summaries (expected >= 2 and exact match).",
+                    "Partitioned ModelTest reports n_partitions={} with {} per-locus summaries (expected >= {} and exact match).",
                     pr.n_partitions,
-                    pr.per_locus_models.len()
+                    pr.per_locus_models.len(),
+                    min_parts
                 ),
             });
         }
@@ -831,21 +836,25 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 weighted_rate_den += lm.length_bp;
                 locus_lnl_sum += lm.locus_ln_l;
             }
-            let span_ok = lm.start_col_1based >= 1
-                && lm.end_col_1based >= lm.start_col_1based
-                && (lm.end_col_1based - lm.start_col_1based + 1) == lm.length_bp
-                && (report.supermatrix_aligned_cols == 0
-                    || lm.end_col_1based <= report.supermatrix_aligned_cols);
-            if !span_ok {
-                invalid_spans += 1;
-            } else {
-                spans.push((lm.start_col_1based, lm.end_col_1based));
+            if !standalone_gene_mode {
+                let span_ok = lm.start_col_1based >= 1
+                    && lm.end_col_1based >= lm.start_col_1based
+                    && (lm.end_col_1based - lm.start_col_1based + 1) == lm.length_bp
+                    && (report.supermatrix_aligned_cols == 0
+                        || lm.end_col_1based <= report.supermatrix_aligned_cols);
+                if !span_ok {
+                    invalid_spans += 1;
+                } else {
+                    spans.push((lm.start_col_1based, lm.end_col_1based));
+                }
             }
         }
-        spans.sort_unstable();
-        for w in spans.windows(2) {
-            if w[1].0 <= w[0].1 {
-                invalid_spans += 1;
+        if !standalone_gene_mode {
+            spans.sort_unstable();
+            for w in spans.windows(2) {
+                if w[1].0 <= w[0].1 {
+                    invalid_spans += 1;
+                }
             }
         }
         if invalid_loci > 0 {
@@ -870,7 +879,7 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 ),
             });
         }
-        if all_loci_finite && !pr.per_locus_models.is_empty() && pr.partitioned_ln_l.is_finite() {
+        if !standalone_gene_mode && all_loci_finite && !pr.per_locus_models.is_empty() && pr.partitioned_ln_l.is_finite() {
             let tol = (1e-4 * pr.partitioned_ln_l.abs()).max(0.5);
             if (locus_lnl_sum - pr.partitioned_ln_l).abs() > tol {
                 issues.push(ManuscriptTableAuditIssue {
@@ -884,23 +893,25 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                 });
             }
         }
-        if let Some(best_t3a) = manifest.runie_9col_comparison_table.first() {
-            if best_t3a.marginal_ln_l.is_finite()
-                && pr.partitioned_ln_l.is_finite()
-                && (best_t3a.marginal_ln_l - pr.partitioned_ln_l).abs() > 0.5
-            {
-                issues.push(ManuscriptTableAuditIssue {
-                    code: "T3A_T3D_LNL_MISMATCH".to_string(),
-                    severity: AuditSeverity::Warning,
-                    table_or_gate: "Table 3A / Table 3D Sync".to_string(),
-                    message: format!(
-                        "Table 3A rank-1 ln L ({:.2}) diverges from Table 3D partitioned_ln_l ({:.2}).",
-                        best_t3a.marginal_ln_l, pr.partitioned_ln_l
-                    ),
-                });
+        if !standalone_gene_mode {
+            if let Some(best_t3a) = manifest.runie_9col_comparison_table.first() {
+                if best_t3a.marginal_ln_l.is_finite()
+                    && pr.partitioned_ln_l.is_finite()
+                    && (best_t3a.marginal_ln_l - pr.partitioned_ln_l).abs() > 0.5
+                {
+                    issues.push(ManuscriptTableAuditIssue {
+                        code: "T3A_T3D_LNL_MISMATCH".to_string(),
+                        severity: AuditSeverity::Warning,
+                        table_or_gate: "Table 3A / Table 3D Sync".to_string(),
+                        message: format!(
+                            "Table 3A rank-1 ln L ({:.2}) diverges from Table 3D partitioned_ln_l ({:.2}).",
+                            best_t3a.marginal_ln_l, pr.partitioned_ln_l
+                        ),
+                    });
+                }
             }
         }
-        if weighted_rate_den > 0 {
+        if !standalone_gene_mode && weighted_rate_den > 0 {
             let mean_rate = weighted_rate_num / (weighted_rate_den as f64);
             if (mean_rate - 1.0).abs() > 0.02 {
                 issues.push(ManuscriptTableAuditIssue {
@@ -3144,6 +3155,9 @@ mod tests {
             species_tree_n_taxa: 4,
             species_tree_n_loci: 5,
             bootstrap_replicates: 100,
+            min_gene_clock_bp: 1000,
+            standalone_single_gene_mode: false,
+            composite_otus_count: 0,
             genes: vec![crate::gene_clock_incongruence::PerGeneClockRecord {
                 locus_name: "TMC1".to_string(),
                 display_label: "TMC1".to_string(),

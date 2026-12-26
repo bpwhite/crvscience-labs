@@ -831,6 +831,9 @@ pub struct FigureStudyTheme {
     /// Optional JSON-defined Supplemental Figure S1 motif profile (zero Rust recompiles for new genes).
     #[serde(default)]
     pub supp_s1_profile: Option<figure_pdb_profiles::JsonSuppS1Profile>,
+    /// Optional JSON-defined Supplemental Figure S2 sidebar feature label override.
+    #[serde(default)]
+    pub supp_s2_feature_label: Option<String>,
 }
 
 fn count_tree_leaves(n: &EmpiricalBifNode) -> usize {
@@ -5544,7 +5547,9 @@ fn generate_bemisia_supplemental_alignview_snapshots(
                     "ITS1-5.8S".to_string()
                 },
                 feature_type: "Conserved_Block".to_string(),
-                label: if is_bacterial {
+                label: if let Some(custom) = theme.supp_s2_feature_label.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    custom.to_string()
+                } else if is_bacterial {
                     "Bacterial 16S rRNA Variable/Stem Junction".to_string()
                 } else if is_universal_ae {
                     "Eukaryotic 18S rRNA Stem & Expansion Segment Boundary".to_string()

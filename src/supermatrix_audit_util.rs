@@ -3323,6 +3323,16 @@ pub struct DeclarativeStudyConfig {
     pub keep_raw_genomes: bool,
     #[serde(default)]
     pub intraspecies_blast_otu_audit: bool,
+    /// When true, forbids cross-filling loci across different conspecific specimens or assemblies
+    /// (enforcing 0 composite/chimeric OTUs) and permits single-locus primary reference trees.
+    #[serde(default)]
+    pub forbid_composite_otus: bool,
+    /// Optional override for the per-gene molecular-clock length floor (default: 1000 bp).
+    #[serde(default)]
+    pub min_gene_clock_bp: Option<usize>,
+    /// Optional independent non-chimeric single-gene datasets analyzed in `per_gene_clocks`.
+    #[serde(default)]
+    pub standalone_gene_panels: Vec<crate::gene_clock_incongruence::StandaloneGenePanelSpec>,
     pub locus_defs: Vec<DeclarativeLocusDef>,
     pub species_slots: Vec<StudySlotSpec>,
     pub functional_families: Vec<DeclarativeFunctionalFamilySpec>,
@@ -5464,23 +5474,33 @@ pub fn execute_declarative_study(
                         let extra_k = slot_opt.map(|s| norm_species_key(&s.species));
                         reg_mito(acc.clone(), org_label, hdr.clone(), c, extra_k, tip_k);
                     } else if c.len() >= 250 {
-                        if let Some(loc_tag) = classify_short_euk_locus_title(hdr) {
+                        let inferred_tag = classify_short_euk_locus_title(hdr)
+                            .or_else(|| {
+                                if cfg.forbid_composite_otus && cfg.locus_defs.len() == 1 {
+                                    Some(cfg.locus_defs[0].canonical.as_str())
+                                } else {
+                                    None
+                                }
+                            });
+                        if let Some(loc_tag) = inferred_tag {
                             if let Some(slot) = slot_opt {
                                 by_sp_loc.insert(
                                     (format!("__tip__:{}", slot.tip_code), loc_tag.to_string()),
                                     (acc.clone(), c.clone()),
                                 );
                             }
-                            if !org_k.is_empty() && org_k != "organism" {
+                            if !cfg.forbid_composite_otus && !org_k.is_empty() && org_k != "organism" {
                                 by_sp_loc
                                     .entry((org_k.clone(), loc_tag.to_string()))
                                     .or_insert_with(|| (acc.clone(), c.clone()));
                             }
-                            if let Some(slot) = slot_opt {
-                                let slot_k = norm_species_key(&slot.species);
-                                by_sp_loc
-                                    .entry((slot_k, loc_tag.to_string()))
-                                    .or_insert_with(|| (acc.clone(), c));
+                            if !cfg.forbid_composite_otus {
+                                if let Some(slot) = slot_opt {
+                                    let slot_k = norm_species_key(&slot.species);
+                                    by_sp_loc
+                                        .entry((slot_k, loc_tag.to_string()))
+                                        .or_insert_with(|| (acc.clone(), c));
+                                }
                             }
                         }
                     }
@@ -5498,7 +5518,15 @@ pub fn execute_declarative_study(
             format!("({})", parts.join(" OR "))
         }
     };
+    if cfg.forbid_composite_otus {
+        for slot in &cfg.species_slots {
+            let guard_k = format!("__cryptic_multi__:{}", slot.tip_code);
+            by_sp_loc.insert((guard_k.clone(), String::new()), (String::new(), String::new()));
+            mito_by_sp_low.insert(guard_k, (String::new(), String::new()));
+        }
+    }
     let mut fetched_missing_mitos: Vec<(&StudySlotSpec, String, String, String, String)> = Vec::new();
+    if !cfg.forbid_composite_otus {
     for slot in &cfg.species_slots {
         if resolve_slot_mito(slot, &mito_by_sp_low, &mito_by_genus_low, &genus_slot_count).is_none() {
             let safe_k = slot.tip_code.replace(':', "_").to_ascii_lowercase();
@@ -5511,6 +5539,7 @@ pub fn execute_declarative_study(
                 fetched_missing_mitos.push((slot, acc, org, title, c));
             }
         }
+    }
     }
     for (slot, acc, org, title, c) in fetched_missing_mitos {
         let org_label = if !org.is_empty() { org } else { slot.species.clone() };
@@ -5537,6 +5566,7 @@ pub fn execute_declarative_study(
     }
 
     let loc_order: Vec<&str> = cfg.locus_defs.iter().map(|l| l.canonical.as_str()).collect();
+    if !cfg.forbid_composite_otus {
     for slot in &cfg.species_slots {
         let sp_k = norm_species_key(&slot.species);
         let genus_low = sp_k.split_whitespace().next().unwrap_or("").to_string();
@@ -5659,8 +5689,9 @@ pub fn execute_declarative_study(
             }
         }
     }
+    }
 
-    if !cfg.is_prokaryote && cfg.enable_genome_cds_extraction {
+    if !cfg.is_prokaryote && cfg.enable_genome_cds_extraction && !cfg.forbid_composite_otus {
         let gcds_loci: Vec<DeclarativeLocusDef> = cfg
             .locus_defs
             .iter()
@@ -6322,11 +6353,12 @@ pub fn execute_declarative_study(
             }
         }
     }
-    if kept_partitions.len() < 2 {
+    if kept_partitions.len() < if cfg.forbid_composite_otus { 1 } else { 2 } {
         return Err(format!(
-            "Study '{}' retained only {} locus partitions (<2)",
+            "Study '{}' retained only {} locus partitions (<{})",
             cfg.study_slug,
-            kept_partitions.len()
+            kept_partitions.len(),
+            if cfg.forbid_composite_otus { 1 } else { 2 }
         ));
     }
 
@@ -6639,6 +6671,11 @@ pub fn execute_declarative_study(
         cfg.coverage_gate_floor_ratio.unwrap_or(0.55),
         cfg.coverage_gate_min_otus_per_sector.unwrap_or(4),
     );
+    let dyn_gate_min_loci = if cfg.forbid_composite_otus && kept_partitions.len() == 1 {
+        1
+    } else {
+        dyn_gate.min_loci
+    };
     let mut slot_completeness_rows: Vec<SupermatrixSlotCompleteness> =
         Vec::with_capacity(prepared_rows.len());
     for row in prepared_rows {
@@ -6647,7 +6684,7 @@ pub fn execute_declarative_study(
             supermatrix_cols_bp,
             row.loci_present,
             dyn_gate.min_coverage_ratio,
-            dyn_gate.min_loci,
+            dyn_gate_min_loci,
         );
         let coverage_pct = if supermatrix_cols_bp > 0 {
             round4((row.valid_bases as f64) * 100.0 / (supermatrix_cols_bp as f64))
@@ -6861,7 +6898,7 @@ pub fn execute_declarative_study(
         raw0_pairs,
         n_phy,
         coverage_gate_ratio: dyn_gate.min_coverage_ratio,
-        coverage_gate_min_loci: dyn_gate.min_loci,
+        coverage_gate_min_loci: dyn_gate_min_loci,
         dynamic_coverage_gate: cfg.dynamic_coverage_gate,
         gated_otu_by_sector,
         aligned_fasta_rel_path: aligned_fasta_rel_path.clone(),

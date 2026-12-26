@@ -49,6 +49,9 @@ pub struct RunScriptStage {
     pub mode: Option<String>,
     #[serde(default)]
     pub min_divergent_sites: Option<usize>,
+    /// Optional override for the per-gene molecular-clock length floor (default: 1000 bp).
+    #[serde(default)]
+    pub min_gene_clock_bp: Option<usize>,
     #[serde(default)]
     pub rebootstrap_genesite: bool,
     #[serde(default)]
@@ -461,6 +464,13 @@ pub fn execute_run_script(
                         if let Some(b) = st.bootstrap_replicates {
                             cli_args.push("--bootstrap".to_string());
                             cli_args.push(b.to_string());
+                        }
+                        if let Some(mbp) = st.min_gene_clock_bp {
+                            std::env::set_var("CRV_MIN_GENE_CLOCK_BP", mbp.to_string());
+                        } else if let Some(mbp) = cfg.min_gene_clock_bp {
+                            std::env::set_var("CRV_MIN_GENE_CLOCK_BP", mbp.to_string());
+                        } else {
+                            std::env::remove_var("CRV_MIN_GENE_CLOCK_BP");
                         }
                     }
                     _ => {}

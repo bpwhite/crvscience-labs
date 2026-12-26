@@ -1220,12 +1220,29 @@ pub fn run_functional_families_stage4(
         };
         let paml_icode = ncbi_table_to_paml_icode(cfg.genetic_code_table);
         let t_tr = Instant::now();
+        let total_codons_pre = (cds_nt / 3).max(1);
+        let fam_sym_label = if fam.gene_symbol.trim().is_empty() {
+            fam.family_code.as_str()
+        } else {
+            fam.gene_symbol.trim()
+        };
+        let n_term_end = (total_codons_pre / 5).max(1);
+        let c_term_start = ((total_codons_pre * 4) / 5).max(n_term_end + 1);
+        let domain_fn = |site_1based: usize| -> String {
+            if site_1based <= n_term_end {
+                format!("{} N-Terminal Coding Region (Codon {})", fam_sym_label, site_1based)
+            } else if site_1based >= c_term_start {
+                format!("{} C-Terminal Coding Region (Codon {})", fam_sym_label, site_1based)
+            } else {
+                format!("{} Core Functional Domain (Codon {})", fam_sym_label, site_1based)
+            }
+        };
         let sel = run_native_codon_selection(
             &pairs,
             &ml_nwk,
             paml_icode,
             false,
-            &crate::codon_selection::annotate_abalone_lysin_domain,
+            &domain_fn,
         );
         let tr_ms = t_tr.elapsed().as_millis().max(1);
         let total_codons = (cds_nt / 3).max(1);

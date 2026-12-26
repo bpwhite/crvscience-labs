@@ -1375,8 +1375,167 @@ pub fn run_per_gene_clock_incongruence(
     Ok(report_out)
 }
 
+#[derive(Clone)]
+struct PruneNode {
+    label: String,
+    branch_len: Option<f64>,
+    children: Vec<PruneNode>,
+}
+
+fn parse_prune_node(s: &[u8], pos: &mut usize) -> Option<PruneNode> {
+    while *pos < s.len() && s[*pos].is_ascii_whitespace() {
+        *pos += 1;
+    }
+    if *pos >= s.len() {
+        return None;
+    }
+    let mut children = Vec::new();
+    if s[*pos] == b'(' {
+        *pos += 1;
+        loop {
+            if let Some(ch) = parse_prune_node(s, pos) {
+                children.push(ch);
+            }
+            while *pos < s.len() && s[*pos].is_ascii_whitespace() {
+                *pos += 1;
+            }
+            if *pos < s.len() && s[*pos] == b',' {
+                *pos += 1;
+                continue;
+            }
+            if *pos < s.len() && s[*pos] == b')' {
+                *pos += 1;
+            }
+            break;
+        }
+    }
+    let mut lbl = String::new();
+    let mut bl_str = String::new();
+    let mut in_bl = false;
+    while *pos < s.len() && !matches!(s[*pos], b',' | b')' | b';') {
+        if s[*pos] == b'[' {
+            while *pos < s.len() && s[*pos] != b']' {
+                *pos += 1;
+            }
+            if *pos < s.len() {
+                *pos += 1;
+            }
+            continue;
+        }
+        if s[*pos] == b':' {
+            in_bl = true;
+            *pos += 1;
+            continue;
+        }
+        let ch = s[*pos] as char;
+        if in_bl {
+            if !ch.is_ascii_whitespace() {
+                bl_str.push(ch);
+            }
+        } else {
+            lbl.push(ch);
+        }
+        *pos += 1;
+    }
+    let branch_len = if bl_str.is_empty() {
+        None
+    } else {
+        bl_str.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0)
+    };
+    Some(PruneNode {
+        label: lbl.trim().to_string(),
+        branch_len,
+        children,
+    })
+}
+
+fn prune_ast_node(
+    node: PruneNode,
+    keep_and_relabel: &BTreeMap<String, String>,
+    used: &mut BTreeSet<String>,
+) -> Option<PruneNode> {
+    if node.children.is_empty() {
+        let key = normalize_tip_key(&node.label);
+        let mapped = keep_and_relabel.get(&key)?;
+        if !used.insert(mapped.clone()) {
+            return None;
+        }
+        return Some(PruneNode {
+            label: mapped.clone(),
+            branch_len: node.branch_len,
+            children: Vec::new(),
+        });
+    }
+    let mut kept = Vec::with_capacity(node.children.len());
+    for ch in node.children {
+        if let Some(pk) = prune_ast_node(ch, keep_and_relabel, used) {
+            kept.push(pk);
+        }
+    }
+    if kept.is_empty() {
+        None
+    } else if kept.len() == 1 {
+        let mut only = kept.remove(0);
+        let sum_bl = match (only.branch_len, node.branch_len) {
+            (Some(a), Some(b)) => Some(a + b),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
+        only.branch_len = sum_bl;
+        Some(only)
+    } else {
+        Some(PruneNode {
+            label: String::new(),
+            branch_len: node.branch_len,
+            children: kept,
+        })
+    }
+}
+
+fn fmt_prune_node(node: &PruneNode, out: &mut String, include_bl: bool) {
+    if node.children.is_empty() {
+        out.push_str(&node.label);
+    } else {
+        out.push('(');
+        for (i, ch) in node.children.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            fmt_prune_node(ch, out, true);
+        }
+        out.push(')');
+    }
+    if include_bl {
+        if let Some(bl) = node.branch_len {
+            out.push_str(&format!(":{:.6}", bl));
+        }
+    }
+}
+
+/// Prunes a Newick tree to leaves present in `keep_and_relabel`, relabels surviving leaves to
+/// canonical species slots (deduplicated so each slot appears at most once), collapses unary
+/// internal nodes by summing branch lengths, and returns `Some(newick)` iff `>= 4` leaves survive.
+pub fn prune_and_relabel_newick_for_msc(
+    nwk: &str,
+    keep_and_relabel: &BTreeMap<String, String>,
+) -> Option<String> {
+    let mut pos = 0usize;
+    let root = parse_prune_node(nwk.trim().as_bytes(), &mut pos)?;
+    let mut used: BTreeSet<String> = BTreeSet::new();
+    let pruned = prune_ast_node(root, keep_and_relabel, &mut used)?;
+    if used.len() < 4 {
+        return None;
+    }
+    let mut out = String::with_capacity(nwk.len());
+    fmt_prune_node(&pruned, &mut out, false);
+    out.push(';');
+    Some(out)
+}
+
 /// Replaces Newick leaf labels using `tip_to_key` (e.g. specimen ID -> canonical species slot)
 /// so independent non-chimeric gene trees can be compared or fed into Quartet MSC by species.
+#[allow(dead_code)]
 fn relabel_newick_leaves(nwk: &str, tip_to_key: &BTreeMap<String, String>) -> String {
     let mut out = String::with_capacity(nwk.len() + 64);
     let b = nwk.as_bytes();
@@ -1915,18 +2074,27 @@ fn run_standalone_single_gene_suite(
         }
         let age_rmsd = if n_cmp > 0 { (sq_err / n_cmp as f64).sqrt() } else { 0.0 };
 
-        // Map one representative per canonical species slot for non-chimeric Quartet MSC synthesis
+        // Map one representative per canonical species slot and PRUNE unmapped leaves so the
+        // union across all 6 standalone gene trees stays strictly within the 64-slot MSC bitset.
         let mut sp_to_rep_map: BTreeMap<String, String> = BTreeMap::new();
         let mut used_canon: BTreeSet<String> = BTreeSet::new();
         for (lbl, sp) in &sp_map_this {
             if let Some(canon) = species_to_canon_slot.get(&sp.to_ascii_lowercase()) {
                 if used_canon.insert(canon.clone()) {
-                    sp_to_rep_map.insert(lbl.clone(), canon.clone());
+                    sp_to_rep_map.insert(normalize_tip_key(lbl), canon.clone());
                 }
             }
         }
-        if sp_to_rep_map.len() >= 4 {
-            msc_species_gene_trees.push(relabel_newick_leaves(&pm_res.partitioned_metrics.newick_tree, &sp_to_rep_map));
+        if let Some(pruned_nwk) = prune_and_relabel_newick_for_msc(
+            &pm_res.partitioned_metrics.newick_tree,
+            &sp_to_rep_map,
+        ) {
+            msc_species_gene_trees.push(pruned_nwk);
+        } else {
+            eprintln!(
+                "  [standalone-gene][WARN] '{}' had <4 species overlapping canonical reference slots for Quartet MSC.",
+                panel.display_label
+            );
         }
 
         eprintln!(
@@ -2026,19 +2194,16 @@ fn run_standalone_single_gene_suite(
         .map(|r| (r.0.clone(), r.3.clone()))
         .collect();
 
-    // Write standalone-mode marker & update Table 3D JSON with all 6 independent single-gene BIC results
+    // Write standalone-mode marker & update Table 3D JSON with all 6 independent single-gene BIC results.
+    // Preserve primary COX1 `partitioned_ln_l`/`partitioned_bic` so Table 3A & 3C stay apples-to-apples.
     let _ = fs::write(run_dir.join("trees/standalone_gene_mode.flag"), "standalone_single_gene_non_chimeric=true\n");
     let pm_path = run_dir.join("trees/partitioned_modeltest_summary.json");
     if let Ok(pm_raw) = fs::read_to_string(&pm_path) {
         if let Ok(mut pm_obj) = serde_json::from_str::<PartitionedSupermatrixMlResult>(&pm_raw) {
             let tot_cols: usize = table3d_models.iter().map(|m| m.length_bp).sum();
-            let sum_lnl: f64 = table3d_models.iter().map(|m| m.locus_ln_l).sum();
-            let sum_bic: f64 = table3d_models.iter().map(|m| m.locus_bic).sum();
             pm_obj.per_locus_models = table3d_models;
             pm_obj.n_partitions = pm_obj.per_locus_models.len();
             pm_obj.total_sites = tot_cols;
-            pm_obj.partitioned_ln_l = sum_lnl;
-            pm_obj.partitioned_bic = sum_bic;
             pm_obj.unpartitioned_best_model = "Standalone Single-Gene Suite (0 Composite OTUs)".to_string();
             let _ = fs::write(&pm_path, serde_json::to_string_pretty(&pm_obj).unwrap_or_default());
         }
@@ -2046,23 +2211,32 @@ fn run_standalone_single_gene_suite(
 
     // Re-solve Quartet MSC across the 6 independent species-mapped single-gene ML trees (zero concatenation!)
     if msc_species_gene_trees.len() >= 3 {
-        if let Ok((msc_res, _, _)) = crate::coalescent::run_native_quartet_coalescent(
+        match crate::coalescent::run_native_quartet_coalescent(
             &format!("{}_standalone6", cfg.study_slug),
             &msc_species_gene_trees,
         ) {
-            let rep_path = run_dir.join("multi-compartment-report.json");
-            if let Ok(rep_raw) = fs::read_to_string(&rep_path) {
-                if let Ok(mut rep_obj) = serde_json::from_str::<MultiCompartmentStudyReport>(&rep_raw) {
-                    eprintln!(
-                        "[standalone-gene] Species-level Quartet MSC across {} independent single-gene trees: {} taxa, Q={:.4}, mean LPP={:.4}",
-                        msc_res.gene_tree_count,
-                        msc_res.taxa_count,
-                        msc_res.normalized_quartet_score,
-                        msc_res.mean_local_posterior_pp1
-                    );
-                    rep_obj.msc_regime1_ry3 = msc_res;
-                    let _ = fs::write(&rep_path, serde_json::to_string_pretty(&rep_obj).unwrap_or_default());
+            Ok((msc_res, _, _)) => {
+                let rep_path = run_dir.join("multi-compartment-report.json");
+                if let Ok(rep_raw) = fs::read_to_string(&rep_path) {
+                    if let Ok(mut rep_obj) = serde_json::from_str::<MultiCompartmentStudyReport>(&rep_raw) {
+                        eprintln!(
+                            "[standalone-gene] Species-level Quartet MSC across {} independent single-gene trees: {} taxa, Q={:.4}, mean LPP={:.4}",
+                            msc_res.gene_tree_count,
+                            msc_res.taxa_count,
+                            msc_res.normalized_quartet_score,
+                            msc_res.mean_local_posterior_pp1
+                        );
+                        rep_obj.msc_regime1_ry3 = msc_res;
+                        let _ = fs::write(&rep_path, serde_json::to_string_pretty(&rep_obj).unwrap_or_default());
+                    }
                 }
+            }
+            Err(e) => {
+                eprintln!(
+                    "[standalone-gene][WARN] Species-level Quartet MSC failed across {} trees: {}",
+                    msc_species_gene_trees.len(),
+                    e
+                );
             }
         }
     }
@@ -2945,5 +3119,40 @@ mod tests {
         assert!(nrf0.abs() < 1e-9);
         let (rf1, _, nrf1, _) = compute_species_collapsed_rf(n1, &ta, &sa, nb_swap, &tb, &sb);
         assert!(rf1 == 2 && (nrf1 - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_prune_and_relabel_newick_for_64_slot_quartet_msc() {
+        // Tree has 2 unmapped extras (EXTRA1, EXTRA2) that must be pruned with unary branch sum
+        let raw = "(((A_S1:0.10,EXTRA1:0.90)99:0.05,B_S2:0.20)95:0.08,((C_S3:0.15,EXTRA2:0.80)90:0.04,D_S4:0.25)88:0.06);";
+        let map: BTreeMap<String, String> = [
+            ("A_S1", "A_T001"),
+            ("B_S2", "B_T002"),
+            ("C_S3", "C_T003"),
+            ("D_S4", "D_T004"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (normalize_tip_key(k), v.to_string()))
+        .collect();
+        let pruned = prune_and_relabel_newick_for_msc(raw, &map).expect("pruned >= 4 taxa");
+        assert!(!pruned.contains("EXTRA1") && !pruned.contains("EXTRA2"));
+        assert!(pruned.contains("A_T001:0.150000"), "unary collapse should sum 0.10 + 0.05: {}", pruned);
+        assert!(pruned.contains("C_T003:0.190000"), "unary collapse should sum 0.15 + 0.04: {}", pruned);
+
+        // 6 independent trees carrying distinct unmapped extras (raw union > 64) must prune to <= 64
+        // and pass run_native_quartet_coalescent cleanly.
+        let mut gtrees = Vec::new();
+        for g in 0..6 {
+            let extra = format!("X_EXTRA_{}", g);
+            let t = format!(
+                "(((A_S1:0.10,{}:0.50):0.05,B_S2:0.20):0.08,(C_S3:0.15,D_S4:0.25):0.06);",
+                extra
+            );
+            gtrees.push(prune_and_relabel_newick_for_msc(&t, &map).expect("pruned ok"));
+        }
+        let (msc, _, _) = crate::coalescent::run_native_quartet_coalescent("test_pruned_6", &gtrees)
+            .expect("MSC should succeed across 6 pruned trees");
+        assert_eq!(msc.gene_tree_count, 6);
+        assert_eq!(msc.taxa_count, 4);
     }
 }

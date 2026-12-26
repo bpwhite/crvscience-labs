@@ -934,7 +934,8 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
                     .to_string(),
             });
         }
-        if pr.partitioned_ln_l.is_finite()
+        if !standalone_gene_mode
+            && pr.partitioned_ln_l.is_finite()
             && pr.unpartitioned_ln_l.is_finite()
             && pr.partitioned_bic.is_finite()
             && pr.unpartitioned_bic.is_finite()
@@ -1225,28 +1226,29 @@ pub fn audit_manuscript_tables_and_gates_with_run_artifacts(
 
     // 9. Supermatrix coverage gate (`trees/supermatrix_coverage_summary.json`)
     if let Some(cov) = coverage_summary_opt {
+        let min_req_loci: u64 = if standalone_gene_mode { 1 } else { 2 };
         if let Some(min_loci) = cov.get("coverage_gate_min_loci").and_then(|v| v.as_u64()) {
-            if min_loci < 2 {
+            if min_loci < min_req_loci {
                 issues.push(ManuscriptTableAuditIssue {
                     code: "COV_GATE_MIN_LOCI".to_string(),
                     severity: AuditSeverity::Error,
                     table_or_gate: "Supermatrix Gate / Supp S4".to_string(),
                     message: format!(
-                        "supermatrix_coverage_summary.json reports coverage_gate_min_loci = {} (< 2 mandatory distinct loci).",
-                        min_loci
+                        "supermatrix_coverage_summary.json reports coverage_gate_min_loci = {} (< {} mandatory distinct loci).",
+                        min_loci, min_req_loci
                     ),
                 });
             }
         }
         if let Some(retained) = cov.get("loci_retained").and_then(|v| v.as_u64()) {
-            if retained < 2 {
+            if retained < min_req_loci {
                 issues.push(ManuscriptTableAuditIssue {
                     code: "COV_GATE_MIN_LOCI".to_string(),
                     severity: AuditSeverity::Error,
                     table_or_gate: "Supermatrix Gate / Supp S4".to_string(),
                     message: format!(
-                        "supermatrix_coverage_summary.json reports loci_retained = {} (< 2 mandatory distinct loci).",
-                        retained
+                        "supermatrix_coverage_summary.json reports loci_retained = {} (< {} mandatory distinct loci).",
+                        retained, min_req_loci
                     ),
                 });
             }
@@ -1605,14 +1607,20 @@ pub fn audit_declarative_study_config_with_workspace(
     }
 
     let mut seen_loci = std::collections::HashSet::with_capacity(cfg.locus_defs.len());
-    if cfg.locus_defs.len() < 2 {
+    let min_cfg_loci = if cfg.forbid_composite_otus || cfg.standalone_gene_panels.len() >= 2 {
+        1
+    } else {
+        2
+    };
+    if cfg.locus_defs.len() < min_cfg_loci {
         issues.push(ManuscriptTableAuditIssue {
             code: "CFG_INSUFFICIENT_LOCI".to_string(),
             severity: AuditSeverity::Error,
             table_or_gate: "StudyConfig".to_string(),
             message: format!(
-                "locus_defs declares {} locus/loci (minimum 2 required for partitioned supermatrix).",
-                cfg.locus_defs.len()
+                "locus_defs declares {} locus/loci (minimum {} required for study mode).",
+                cfg.locus_defs.len(),
+                min_cfg_loci
             ),
         });
     }

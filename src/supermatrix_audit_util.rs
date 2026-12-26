@@ -2277,8 +2277,15 @@ pub(crate) fn render_canonical_table_3d_html(
     fallback_loci_count: usize,
 ) -> String {
     let mut t3d_rows = String::new();
+    let is_standalone = part_opt
+        .map(|p| p.unpartitioned_best_model.contains("Standalone"))
+        .unwrap_or(false);
     let (n_part_loci, t3d_footer) = if let Some(pr) = part_opt {
+        let mut sum_lnl = 0.0_f64;
+        let mut sum_bic = 0.0_f64;
         for lm in &pr.per_locus_models {
+            sum_lnl += lm.locus_ln_l;
+            sum_bic += lm.locus_bic;
             t3d_rows.push_str(&format!(
                 "<tr><td><strong>{}</strong></td><td>{} ({})</td><td>{}–{} ({} bp)</td><td>{}</td><td>{} ({:.1}%)</td><td>{:.4}</td><td><strong>{}</strong></td><td>{} (+{:.1})</td><td><strong>{:.3}×</strong></td><td>{:.2} / {:.2} / {}</td><td>{} / {:.1}</td></tr>\n",
                 html_esc(&lm.locus_name),
@@ -2302,8 +2309,17 @@ pub(crate) fn render_canonical_table_3d_html(
                 lm.locus_bic,
             ));
         }
-        (
-            pr.n_partitions,
+        let footer = if is_standalone {
+            format!(
+                "Standalone non-chimeric single-gene ModelTest ({} independent loci, {} cumulative aligned columns across separate single-specimen trees; 0 composite OTUs): cumulative single-gene ln L = {} (cumulative BIC = {}); primary reference locus ln L = {} (BIC = {}).",
+                pr.n_partitions,
+                fmt_commas_usize(pr.total_sites),
+                fmt_lnl(sum_lnl),
+                fmt_lnl(sum_bic),
+                fmt_lnl(pr.partitioned_ln_l),
+                fmt_lnl(pr.partitioned_bic),
+            )
+        } else {
             format!(
                 "Edge-linked proportional partitioned ModelTest ({} loci, {} total sites, weighted mean rate = 1.000): Partitioned ln L = {} (BIC = {}, k = {}) vs. Unpartitioned {} ln L = {} (BIC = {}, k = {}); improvement Delta ln L = {:+.2} nats, Delta BIC = {:+.2}.",
                 pr.n_partitions,
@@ -2317,15 +2333,27 @@ pub(crate) fn render_canonical_table_3d_html(
                 pr.unpartitioned_free_params_k,
                 pr.delta_ln_l_partitioned_minus_unpartitioned,
                 pr.delta_bic_partitioned_minus_unpartitioned,
-            ),
-        )
+            )
+        };
+        (pr.n_partitions, footer)
     } else {
         t3d_rows.push_str("<tr><td colspan=\"11\">Pending per-locus partitioned ModelTest summary JSON.</td></tr>\n");
         (fallback_loci_count, "Pending per-locus partitioned ModelTest telemetry.".to_string())
     };
+    let t3d_title = if is_standalone {
+        format!(
+            "Table 3D. Standalone Single-Gene ModelTest Selection &amp; BIC Fit Across {} Non-Chimeric Loci (0 Composite OTUs)",
+            n_part_loci
+        )
+    } else {
+        format!(
+            "Table 3D. Per-Locus Partitioned ModelTest Selection, Edge-Linked Proportional Rate Multipliers &amp; BIC Fit Across {} Supermatrix Loci",
+            n_part_loci
+        )
+    };
     format!(
         r#"<div class="labs-copy-box labs-table-multipage" data-copy-mode="table" id="table-3d">
-  <div class="labs-copy-box-header"><span class="labs-copy-title">Table 3D. Per-Locus Partitioned ModelTest Selection, Edge-Linked Proportional Rate Multipliers &amp; BIC Fit Across {} Supermatrix Loci</span></div>
+  <div class="labs-copy-box-header"><span class="labs-copy-title">{}</span></div>
   <div class="labs-table-scroll"><table class="labs-data-table labs-compact-table">
     <thead>
       <tr><th>Locus</th><th>Class &amp; Alphabet</th><th>Span (L)</th><th>Taxa</th><th>Patterns (Inv%)</th><th>RCFV</th><th>Winning Model</th><th>Runner-Up (ΔBIC)</th><th>Rate <em>r</em><sub>p</sub></th><th><em>κ</em> / <em>p</em><sub>inv</sub> / +G4</th><th>Locus ln L / BIC</th></tr>
@@ -2335,7 +2363,7 @@ pub(crate) fn render_canonical_table_3d_html(
   </table></div>
   <div class="labs-box-tool-footer" role="note" aria-label="Computational Tool Attribution">{}</div>
 </div>"#,
-        n_part_loci, t3d_rows, t3d_footer
+        t3d_title, t3d_rows, t3d_footer
     )
 }
 
@@ -2361,17 +2389,30 @@ pub(crate) fn render_canonical_table_3d_tex(part_opt: Option<&PartitionedSuperma
             lm.locus_bic,
         ));
     }
+    let is_standalone = pr.unpartitioned_best_model.contains("Standalone");
+    let caption = if is_standalone {
+        let sum_lnl: f64 = pr.per_locus_models.iter().map(|m| m.locus_ln_l).sum();
+        let sum_bic: f64 = pr.per_locus_models.iter().map(|m| m.locus_bic).sum();
+        format!(
+            "Table 3D. Standalone single-gene ModelTest BIC selection across {} independent non-chimeric loci (0 composite OTUs; cumulative $\\ln L = {:.2}$, cumulative BIC $= {:.2}$; primary reference locus $\\ln L = {:.2}$).",
+            pr.n_partitions, sum_lnl, sum_bic, pr.partitioned_ln_l
+        )
+    } else {
+        format!(
+            "Table 3D. Per-locus BIC ModelTest selection and edge-linked proportional rates across {} supermatrix loci (Partitioned $\\ln L = {:.2}$ vs. Unpartitioned $\\ln L = {:.2}$, $\\Delta \\ln L = {:+.2}$ nats).",
+            pr.n_partitions,
+            pr.partitioned_ln_l,
+            pr.unpartitioned_ln_l,
+            pr.delta_ln_l_partitioned_minus_unpartitioned,
+        )
+    };
     format!(
         "\\begin{{table}}[htbp]\\centering\\small
-\\caption{{Table 3D. Per-locus BIC ModelTest selection and edge-linked proportional rates across {} supermatrix loci (Partitioned $\\ln L = {:.2}$ vs. Unpartitioned $\\ln L = {:.2}$, $\\Delta \\ln L = {:+.2}$ nats).}}
+\\caption{{{}}}
 \\begin{{tabular}}{{llllrllrrr}}\\toprule
 Locus & Class & Span & Len & Taxa & RCFV & Winning Model & Rate $r_p$ & Locus $\\ln L$ & BIC \\\\ \\midrule
 {}\\bottomrule\\end{{tabular}}\\end{{table}}",
-        pr.n_partitions,
-        pr.partitioned_ln_l,
-        pr.unpartitioned_ln_l,
-        pr.delta_ln_l_partitioned_minus_unpartitioned,
-        rows,
+        caption, rows,
     )
 }
 

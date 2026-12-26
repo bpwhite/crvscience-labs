@@ -1,0 +1,46 @@
+{
+  "study_config": "benchmarks/studies/bipolar_icefish_cod_preprint46.json",
+  "description": "Full empirical run recipe for PREPRINT-46 (Bipolar Polar Fishes: Antarctic Icefish Hemoglobin Loss vs. Arctic Cod Convergence, VAL-SET-085).",
+  "stages": [
+    {
+      "op": "audit_config",
+      "enabled": true,
+      "strict_audit": true
+    },
+    {
+      "op": "full_study",
+      "enabled": true
+    },
+    {
+      "op": "splice_isoform_qc",
+      "enabled": true,
+      "mode": "report",
+      "min_divergent_sites": 8
+    },
+    {
+      "op": "per_gene_clocks",
+      "enabled": true,
+      "loci": [
+        "EPAS1/HIF-2a",
+        "NOS1/nNOS",
+        "TUBA1A/Alpha-Tubulin",
+        "RAG1",
+        "CYTB"
+      ],
+      "bootstrap_replicates": 100
+    },
+    {
+      "op": "specimen_provenance",
+      "enabled": true
+    },
+    {
+      "op": "render_figures_and_manuscript",
+      "enabled": true
+    },
+    {
+      "op": "audit_run",
+      "enabled": true,
+      "strict_audit": false
+    }
+  ]
+}

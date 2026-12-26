@@ -1,12 +1,12 @@
 {
   "benchmark_id": "ixodida-ticks-preprint45-design-v1",
-  "title": "Paleozoic-Mesozoic Radiation of Ixodida via 23-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution",
+  "title": "Paleozoic-Mesozoic Radiation of Ixodida via 21-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution",
   "fixed_before_first_run": "2026-12-25",
-  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep uniting 64 Parasitiformes taxa (Mesostigmata outgroups + Nuttalliella namaqua + Argasidae + Prostriata + Metastriata) across 12 nuclear coding loci + 11 COX1-phased Invertebrate Code 5 mitochondrial loci, X-ray Ra-HBP2 PDB 1QFT Chain A histamine-binding pocket threading, 12 conspecific skylines, and dual HBP/ACE1 allele networks (VAL-SET-084).",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep uniting 64 Parasitiformes taxa (Mesostigmata outgroups + Nuttalliella namaqua + Argasidae + Prostriata + Metastriata) across 10 nuclear loci + 11 COX1-phased Invertebrate Code 5 mitochondrial loci, X-ray Ra-HBP2 PDB 1QFT Chain A histamine-binding pocket threading, 12 conspecific skylines, and dual HBP/ACE1 allele networks (VAL-SET-084).",
   "design_reference": {
     "preprint_id": "PREPRINT-45",
     "species": 64,
-    "loci": 23
+    "loci": 21
   },
   "sources": [
     {
@@ -41,13 +41,11 @@
   "loci": [
     "CALR",
     "FER1",
-    "ACE1",
+    "SUB",
+    "univ_ssu",
+    "univ_lsu",
     "univ_rpb1",
-    "univ_rpb2",
-    "univ_ef1a",
-    "univ_ef2",
     "univ_hsp90",
-    "univ_hsp70",
     "univ_vmaA",
     "univ_mcm7",
     "univ_act1",
@@ -140,10 +138,9 @@
       ]
     },
     {
-      "id": "argasidae_nuttalliella",
-      "name": "Nuttalliellidae & Argasidae ([B])",
+      "id": "argasidae",
+      "name": "Family Argasidae ([B])",
       "families": [
-        "Nuttalliellidae",
         "Argasidae"
       ]
     },

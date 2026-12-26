@@ -5,18 +5,19 @@
 ---
 
 <!-- AUTO-LABS-SUMMARY:START -->
-## Validated Preprints (`43`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`105` Total Reports)
+## Validated Preprints (`44`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`106` Total Reports)
 
-- **Total Lab Discovery Entries**: **105** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
-  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-43`, `v2.0.12`)**: **43** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
+- **Total Lab Discovery Entries**: **106** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
+  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-44`, `v2.0.12`)**: **44** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
   - **✅ Validated Head-to-Head Tool Calibrations**: **38** native-vs-external tool calibration benchmarks (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`)
   - **🔬 Pipeline & Model-Calibration Benchmarks**: **1** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
-  - **Curated Validation Dataset Registry**: **83** datasets (`VAL-SET-001` through `VAL-SET-083`)
+  - **Curated Validation Dataset Registry**: **84** datasets (`VAL-SET-001` through `VAL-SET-084`)
 
-#### ✅ 43 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-43`, `v2.0.12`)
+#### ✅ 44 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-44`, `v2.0.12`)
 
 | ID & Status | Preprint Monograph Title & Live Link | Master Concept Zenodo DOI | Signal Rating | Validation Set Provenance |
 | :--- | :--- | :--- | :--- | :--- |
+| **#160** `✅ Verified Preprint` | **[Paleozoic-Mesozoic Radiation of Ixodida via 21-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution](https://crvscience.com/labs/discoveries/ixodida-tick-salivary-phylogenomics)** | `Verified` | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-084-IXODIDA-RADIATION` |
 | **#159** `✅ Verified Preprint` | **[Evolution of Cetacean Prestin (SLC26A5) Echolocation Remodeling (PDB 7S9A), Deep-Diving Myoglobin Charge Convergence, and Unannotated Beaked-Whale Genomics](https://crvscience.com/labs/discoveries/cetacea-prestin-hypoxia-evolution)** | [`10.5281/zenodo.25544104`](https://doi.org/10.5281/zenodo.25544104) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-083-CETACEA-PRESTIN-HYPOXIA` |
 | **#158** `✅ Verified Preprint` | **[Evolution of Cephalopod Chemotactile Receptors, Cryptic Octopus sinensis Paralogs, and Steroid-Pocket Remodeling (PDB 9YI4)](https://crvscience.com/labs/discoveries/cephalopod-chemotactile-receptor-evolution)** | [`10.5281/zenodo.25526925`](https://doi.org/10.5281/zenodo.25526925) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-082-CEPHALOPOD-CHEMOTACTILE-CR` |
 | **#157** `✅ Verified Preprint` | **[Chondrichthyes Class A GPR139/GPR142 Olfactory Paralog Expansion, Cryo-EM PDB 7VUG Aromatic-Pocket Threading, and Gi/Gq Sensory Phylogenomics](https://crvscience.com/labs/discoveries/shark-gpr139-olfactory-expansion)** | [`10.5281/zenodo.25509942`](https://doi.org/10.5281/zenodo.25509942) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-081-SHARK-GPR139-OLFACTION` |
@@ -61,10 +62,11 @@
 | **#109** `✅ Verified Preprint` | **[Archosauria-to-Crown-Aves Divergence, K–Pg Neoaves Radiation, and Convergent Ratite Flight Loss Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/theropoda-crown-aves-timetree-kpg)** | [`10.5281/zenodo.23971260`](https://doi.org/10.5281/zenodo.23971260) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-042-THEROPODA-CROWN-AVES-TIMETREE-114RECORDS` |
 | **#108** `✅ Verified Preprint` | **[Phylogenomic Divergence, Hominoid Rate Slowdown, and Pleistocene Tip-Dating Across Primates Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/primate-evolution-timetree-chronogram)** | [`10.5281/zenodo.23971921`](https://doi.org/10.5281/zenodo.23971921) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-041-PRIMATE-EUARCHONTOGLIRES-TIMETREE-116RECORDS` |
 
-#### Latest 12 Lab Discovery Entries (`#148`–`#159`)
+#### Latest 12 Lab Discovery Entries (`#149`–`#160`)
 
 | # & Validation Status | Entry Title | Scope Tier | Beaker Signal | Date |
 | :--- | :--- | :--- | :--- | :--- |
+| **#160** `✅ Verified Preprint` | [Paleozoic-Mesozoic Radiation of Ixodida via 21-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution](https://crvscience.com/labs/discoveries/ixodida-tick-salivary-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 25, 2026 |
 | **#159** `✅ Verified Preprint` | [Evolution of Cetacean Prestin (SLC26A5) Echolocation Remodeling (PDB 7S9A), Deep-Diving Myoglobin Charge Convergence, and Unannotated Beaked-Whale Genomics](https://crvscience.com/labs/discoveries/cetacea-prestin-hypoxia-evolution) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 22, 2026 |
 | **#158** `✅ Verified Preprint` | [Evolution of Cephalopod Chemotactile Receptors, Cryptic Octopus sinensis Paralogs, and Steroid-Pocket Remodeling (PDB 9YI4)](https://crvscience.com/labs/discoveries/cephalopod-chemotactile-receptor-evolution) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 22, 2026 |
 | **#157** `✅ Verified Preprint` | [Chondrichthyes Class A GPR139/GPR142 Olfactory Paralog Expansion, Cryo-EM PDB 7VUG Aromatic-Pocket Threading, and Gi/Gq Sensory Phylogenomics](https://crvscience.com/labs/discoveries/shark-gpr139-olfactory-expansion) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 21, 2026 |
@@ -76,9 +78,8 @@
 | **#151** `✅ Verified Preprint` | [Origin of Chiroptera Across Boreoeutheria via 35-Locus Partitioned Phylogenomics, Prestin (PDB 7LGU) Anion Pocket Modeling, and Antiviral Innate Remodeling](https://crvscience.com/labs/discoveries/chiroptera-origin-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 30, 2026 |
 | **#150** `✅ Verified Preprint` | [Origin of Serpentes Across Toxicofera via Partitioned Squamate Phylogenomics, Visual Rhodopsin Pocket Modeling (PDB 1U19), and Thermosensory Remodeling](https://crvscience.com/labs/discoveries/serpentes-origin-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 28, 2026 |
 | **#149** `✅ Verified Preprint` | [Origins of Primate Blood Groups Across Order Primates via Partitioned Phylogenomics and ABO Glycosyltransferase Pocket Modeling](https://crvscience.com/labs/discoveries/primate-blood-types-evolution) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 28, 2026 |
-| **#148** `✅ Verified Preprint` | [Origins of Mycorrhizal Symbiosis Across the Fungal Kingdom via Partitioned Phylogenomics and Phosphate-Transporter Remodeling](https://crvscience.com/labs/discoveries/mycorrhizal-fungi-evolution-timetree) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Nov 27, 2026 |
 
-#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-083`)
+#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-084`)
 
 | Validation Set ID | Biological & Mathematical Domain | Benchmark Command | Dev / Reserve Split | Published Discovery Reports |
 | :--- | :--- | :--- | :--- | :--- |
@@ -165,4 +166,5 @@
 | `VAL-SET-081-SHARK-GPR139-OLFACTION` | Comparative Sensory Genomics, Marine Phylogenomics & Class A GPCR Evolution, Cryo-EM GPR139 (PDB 7VUG Chain R), DRF/NTxIY Paralog Remodeling, GPR142 Sister Ortholog, Gi/Gq Transducers (GNAI1, GNAO1A, GNAQ, PLCB1), Partitioned BIC ModelTest + RY3 Compositional Recoding, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA, & Conspecific Coalescent Skylines | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 25 partitioned nuclear + mitochondrial loci (RCFV = 0.0041 RY3 vs. 0.0359 unrecoded and 0.0708 0-Beaker control) | [`shark-gpr139-olfactory-expansion`](https://crvscience.com/labs/discoveries/shark-gpr139-olfactory-expansion) |
 | `VAL-SET-082-CEPHALOPOD-CHEMOTACTILE-CR` | Comparative Sensory Genomics, Marine Phylogenomics & Cys-Loop Receptor Evolution, Exon-Chaining Genome CDS Extraction (74 Nuclear CDS Across 23 Unannotated GCA Assemblies), Cryo-EM CRT1 (PDB 9YI4 Chain A) Steroid-Pocket Threading, RefSeq nAChR Re-Annotation Audit (222 Proteins), Partitioned BIC ModelTest + RY3 Compositional Recoding, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA, & Conspecific Coalescent Skylines | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Estimator-Matched Stratified Seo GENESITE UFBoot2 (B=500) across 15 partitioned nuclear + mitochondrial loci (RCFV = 0.0071 RY3 vs. 0.0858 unrecoded and 0.1296 0-Beaker control) | [`cephalopod-chemotactile-receptor-evolution`](https://crvscience.com/labs/discoveries/cephalopod-chemotactile-receptor-evolution) |
 | `VAL-SET-083-CETACEA-PRESTIN-HYPOXIA` | Comparative Marine-Mammal Genomics, Echolocation Biophysics & Deep-Diving Phylogenomics, Exon-Chaining Genome CDS Extraction (69 Nuclear CDS Across 11 Unannotated GCA Assemblies), Per-Gene Relaxed-Clock & Topological Incongruence (Figure 8 / Table 3E), TMC1 Dual 5'/3' Splice-Isoform QC, Cryo-EM Prestin (PDB 7S9A Chain A) Threading, Myoglobin Net-Charge & 4-Step Histidine Ladder (H=11..14), Partitioned BIC ModelTest + RY3, Relaxed-Clock Calibration, Quartet MSC & ABBA-BABA, Conspecific Coalescent Skylines, & Dual SLC26A5/MB Allele Networks | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Partitioned GENESITE UFBoot2 + Per-Gene Outgroup-Rooted Relaxed-Clock Incongruence (RCFV = 0.0018 RY3 vs. 0.0970 0-Beaker control) | [`cetacea-prestin-hypoxia-evolution`](https://crvscience.com/labs/discoveries/cetacea-prestin-hypoxia-evolution) |
+| `VAL-SET-084-IXODIDA-RADIATION` | Arthropod Vector Phylogenomics, Salivary Structural Biophysics & Hematophagy Evolution, Exon-Chaining Genome CDS Extraction (84 Active / 130 Total Cached Across 26 Assemblies), Per-Gene Relaxed-Clock & Topological Incongruence (Figure 8 / Table 3E), Argas persicus Terminal Splice-Isoform QC, X-Ray Ra-HBP2 (PDB 1QFT Chain A) Threading, NCBI Gnomon XR_ misc_RNA Audit, Partitioned BIC ModelTest + RY3, Relaxed-Clock Calibration, 64-Taxon Quartet MSC & ABBA-BABA, Conspecific Coalescent Skylines, & Dual HBP/ACE1 Allele Networks | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Partitioned GENESITE UFBoot2 + Per-Gene Outgroup-Rooted Relaxed-Clock Incongruence (RCFV = 0.0028 RY3 vs. 0.0391 0-Beaker control) | [`ixodida-tick-salivary-phylogenomics`](https://crvscience.com/labs/discoveries/ixodida-tick-salivary-phylogenomics) |
 <!-- AUTO-LABS-SUMMARY:END -->

@@ -24,7 +24,7 @@
     {
       "op": "per_gene_clocks",
       "enabled": true,
-      "loci": ["CALR", "ACE1", "univ_vmaA", "univ_ef2", "COI"],
+      "loci": ["Calreticulin", "HSP90B1", "ATP6V0A1", "RPB1/POLR2A", "CYTB"],
       "bootstrap_replicates": 100
     },
     {

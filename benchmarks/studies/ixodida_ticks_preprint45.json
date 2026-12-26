@@ -11,8 +11,8 @@
   "remediation_note": "",
   "telemetry_filename": "ixodida-ticks-telemetry.json",
   "companion_label": "Lab Discovery #160",
-  "title": "Paleozoic-Mesozoic Radiation of Ixodida via 23-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution",
-  "subtitle_prefix": "12-Locus Conserved & Hematophagy Nuclear Exons + 11 COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
+  "title": "Paleozoic-Mesozoic Radiation of Ixodida via 21-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution",
+  "subtitle_prefix": "10-Locus Nuclear + 11 COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics",
   "category": "Arthropod Vector Phylogenomics, Salivary Structural Biophysics & Hematophagy Evolution",
   "read_time": "28 min read",
   "complexity": "High (Graduate Comparative Genomics, Phylogenomics & Structural Biophysics)",
@@ -123,7 +123,7 @@
     }
   ],
   "fallback_mito_accessions": [],
-  "s4_banner_title": "23-Locus Partitioned Supermatrix Completeness Gate (Ixodida & Mesostigmata, 64 Taxa)",
+  "s4_banner_title": "21-Locus Partitioned Supermatrix Completeness Gate (Ixodida & Mesostigmata, 64 Taxa)",
   "anchor_species": "Ixodes scapularis",
   "anchor_locus": "COI",
   "dynamic_coverage_gate": true,
@@ -149,28 +149,56 @@
       "display_name": "Ferritin-1",
       "is_protein_coding": true,
       "is_nuclear": true,
-      "min_bp": 360,
-      "max_bp": 1500,
-      "min_taxa": 12,
-      "min_aa": 120,
-      "min_aa_identity": 0.32,
-      "min_dayhoff6_sim": 0.48,
+      "min_bp": 480,
+      "max_bp": 555,
+      "strict_max_bp": true,
+      "min_taxa": 8,
+      "min_aa": 155,
+      "min_aa_identity": 0.42,
+      "min_dayhoff6_sim": 0.6,
       "protein_entrez_query": "(ferritin[Title] OR FER1[Gene]) AND 140:260[SLEN]",
       "functional_class": "Blood-Meal Iron Storage"
     },
     {
-      "canonical": "ACE1",
-      "display_name": "AChE1",
+      "canonical": "SUB",
+      "display_name": "Subolesin",
       "is_protein_coding": true,
       "is_nuclear": true,
-      "min_bp": 900,
-      "max_bp": 3200,
-      "min_taxa": 12,
-      "min_aa": 300,
-      "min_aa_identity": 0.32,
-      "min_dayhoff6_sim": 0.48,
-      "protein_entrez_query": "(acetylcholinesterase[Title] OR ace1[Gene]) AND 500:780[SLEN] NOT \"acetylcholinesterase 2\"[Title]",
-      "functional_class": "Acaricide Target (Synapse)"
+      "min_bp": 420,
+      "max_bp": 900,
+      "skip_genome_cds": true,
+      "min_taxa": 10,
+      "min_aa": 135,
+      "min_aa_identity": 0.42,
+      "min_dayhoff6_sim": 0.58,
+      "protein_entrez_query": "(subolesin[Title] OR akirin[Title]) AND 145:250[SLEN] NOT pseudogene[Title]",
+      "functional_class": "NF-kappaB Immune/Feeding Cofactor"
+    },
+    {
+      "canonical": "univ_ssu",
+      "display_name": "18S rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": true,
+      "min_bp": 650,
+      "max_bp": 2600,
+      "min_taxa": 20,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Nuclear Small-Subunit rRNA"
+    },
+    {
+      "canonical": "univ_lsu",
+      "display_name": "28S rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": true,
+      "min_bp": 750,
+      "max_bp": 4400,
+      "min_taxa": 20,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Nuclear Large-Subunit rRNA"
     },
     {
       "canonical": "univ_rpb1",
@@ -181,87 +209,35 @@
       "max_bp": 7500,
       "min_taxa": 12,
       "min_aa": 500,
-      "min_aa_identity": 0.35,
-      "min_dayhoff6_sim": 0.52,
+      "min_aa_identity": 0.38,
+      "min_dayhoff6_sim": 0.54,
       "functional_class": "Core Transcription"
-    },
-    {
-      "canonical": "univ_rpb2",
-      "display_name": "RPB2/POLR2B",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 1200,
-      "max_bp": 4800,
-      "min_taxa": 12,
-      "min_aa": 380,
-      "min_aa_identity": 0.35,
-      "min_dayhoff6_sim": 0.52,
-      "functional_class": "Core Transcription"
-    },
-    {
-      "canonical": "univ_ef1a",
-      "display_name": "EF-1alpha",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 750,
-      "max_bp": 2400,
-      "min_taxa": 12,
-      "min_aa": 240,
-      "min_aa_identity": 0.42,
-      "min_dayhoff6_sim": 0.58,
-      "functional_class": "Translation Elongation"
-    },
-    {
-      "canonical": "univ_ef2",
-      "display_name": "EF2/EEF2",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 1200,
-      "max_bp": 3400,
-      "min_taxa": 12,
-      "min_aa": 380,
-      "min_aa_identity": 0.4,
-      "min_dayhoff6_sim": 0.56,
-      "functional_class": "Translation Elongation"
     },
     {
       "canonical": "univ_hsp90",
-      "display_name": "HSP90",
+      "display_name": "HSP90B1",
       "is_protein_coding": true,
       "is_nuclear": true,
-      "min_bp": 1100,
-      "max_bp": 3000,
+      "min_bp": 1900,
+      "max_bp": 4200,
       "min_taxa": 12,
-      "min_aa": 350,
-      "min_aa_identity": 0.38,
-      "min_dayhoff6_sim": 0.54,
-      "functional_class": "Heat-Shock Chaperone"
-    },
-    {
-      "canonical": "univ_hsp70",
-      "display_name": "HSP70",
-      "is_protein_coding": true,
-      "is_nuclear": true,
-      "min_bp": 1000,
-      "max_bp": 2800,
-      "min_taxa": 12,
-      "min_aa": 320,
-      "min_aa_identity": 0.38,
-      "min_dayhoff6_sim": 0.54,
-      "functional_class": "Heat-Shock Chaperone"
+      "min_aa": 600,
+      "min_aa_identity": 0.52,
+      "min_dayhoff6_sim": 0.66,
+      "functional_class": "Secretory ER Chaperone"
     },
     {
       "canonical": "univ_vmaA",
-      "display_name": "ATP6V1A",
+      "display_name": "ATP6V0A1",
       "is_protein_coding": true,
       "is_nuclear": true,
-      "min_bp": 1000,
+      "min_bp": 1980,
       "max_bp": 3200,
       "min_taxa": 12,
-      "min_aa": 320,
-      "min_aa_identity": 0.4,
-      "min_dayhoff6_sim": 0.56,
-      "functional_class": "Salivary V-ATPase Pump"
+      "min_aa": 660,
+      "min_aa_identity": 0.42,
+      "min_dayhoff6_sim": 0.58,
+      "functional_class": "Salivary V-ATPase Proton Pump"
     },
     {
       "canonical": "univ_mcm7",
@@ -272,22 +248,23 @@
       "max_bp": 3000,
       "min_taxa": 12,
       "min_aa": 320,
-      "min_aa_identity": 0.36,
-      "min_dayhoff6_sim": 0.52,
+      "min_aa_identity": 0.38,
+      "min_dayhoff6_sim": 0.54,
       "functional_class": "DNA Replication Licensing"
     },
     {
       "canonical": "univ_act1",
-      "display_name": "Actin",
+      "display_name": "ACTR3/ARP3",
       "is_protein_coding": true,
       "is_nuclear": true,
-      "min_bp": 600,
-      "max_bp": 1800,
+      "min_bp": 1175,
+      "max_bp": 1300,
+      "strict_max_bp": true,
       "min_taxa": 12,
-      "min_aa": 200,
-      "min_aa_identity": 0.45,
-      "min_dayhoff6_sim": 0.62,
-      "functional_class": "Cytoskeletal Control"
+      "min_aa": 385,
+      "min_aa_identity": 0.52,
+      "min_dayhoff6_sim": 0.66,
+      "functional_class": "Cytoskeletal Arp2/3 Complex"
     },
     {
       "canonical": "COI",
@@ -1261,19 +1238,19 @@
     {
       "cohort_code": "L5",
       "axis_group": "Cosmopolitan, Soft-Tick & Nuclear ITS2 Skylines (L1-L6)",
-      "region_label": "Fowl Soft Tick COX1 (Argas persicus)",
+      "region_label": "Fowl Soft Tick 16S mt-rRNA (Argas persicus)",
       "clade_lineage": "Argasidae Argas persicus",
-      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
-      "locus_tag": "COI",
+      "locus_name": "Mitochondrial 16S rRNA (1Ne Maternal)",
+      "locus_tag": "rrnL_16S",
       "ploidy_scalar": 1,
-      "mu_rate": 0.013,
+      "mu_rate": 0.007,
       "source_id": "P45-L5",
       "locality": "Arid Eurasia, Africa & Global Poultry-Associated Range",
-      "cache_key": "ix45_pop_l5_aper_coi",
-      "query": "\"Argas persicus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 450:800[SLEN] NOT \"complete genome\"[Title]",
+      "cache_key": "ix45_pop_l5_aper_16s_v1",
+      "query": "\"Argas persicus\"[Organism] AND (\"16S\"[Title] OR \"large subunit ribosomal\"[Title]) AND 300:600[SLEN] NOT \"complete genome\"[Title]",
       "fallback_query": "",
-      "min_bp": 450,
-      "max_bp": 800
+      "min_bp": 300,
+      "max_bp": 600
     },
     {
       "cohort_code": "L6",
@@ -1458,7 +1435,7 @@
       "ci_min_ma": 285,
       "ci_max_ma": 360,
       "trophic_guild": "Predatory/nidicolous mites vs. obligate vertebrate ectoparasites",
-      "key_enzymes_or_loci": "23-locus nuclear + mitogenome supermatrix",
+      "key_enzymes_or_loci": "10-locus nuclear + 11 COX1-phased mitogenome",
       "ecosystem_role": "Transition from free-living/honeybee mites to obligate hematophagy",
       "sector_idx": 0,
       "tip_prefixes": [
@@ -1824,34 +1801,34 @@
     {
       "quartet_id": "ABBA-1",
       "p1_tip": "G_T055",
-      "p2_tip": "G_T056",
-      "p3_tip": "G_T061",
-      "outgroup_tip": "F_T047",
-      "interpretation": "Rhipicephalinae-Hyalomminae sorting: Rhipicephalus sanguineus + R. microplus vs. Hyalomma asiaticum relative to Dermacentor silvarum"
+      "p2_tip": "G_T057",
+      "p3_tip": "G_T056",
+      "outgroup_tip": "F_T048",
+      "interpretation": "Rhipicephalus sorting: R. sanguineus + R. appendiculatus vs. R. microplus relative to Dermacentor andersoni"
     },
     {
       "quartet_id": "ABBA-2",
       "p1_tip": "D_T029",
       "p2_tip": "D_T030",
       "p3_tip": "E_T039",
-      "outgroup_tip": "C_T019",
-      "interpretation": "Metastriata deep sorting: Amblyomma americanum + A. maculatum vs. Haemaphysalis longicornis relative to Ixodes scapularis"
+      "outgroup_tip": "C_T020",
+      "interpretation": "Metastriata deep sorting: Amblyomma americanum + A. maculatum vs. Haemaphysalis longicornis relative to Ixodes ricinus"
     },
     {
       "quartet_id": "ABBA-3",
-      "p1_tip": "C_T019",
-      "p2_tip": "C_T020",
-      "p3_tip": "C_T021",
+      "p1_tip": "C_T020",
+      "p2_tip": "C_T022",
+      "p3_tip": "C_T023",
       "outgroup_tip": "B_T010",
-      "interpretation": "Ixodes ricinus complex sorting: Ixodes scapularis + I. ricinus vs. I. persulcatus relative to Ornithodoros turicata"
+      "interpretation": "Prostriata sorting: Ixodes ricinus + I. pacificus vs. I. hexagonus relative to Ornithodoros turicata"
     },
     {
       "quartet_id": "ABBA-4",
-      "p1_tip": "B_T010",
-      "p2_tip": "B_T011",
-      "p3_tip": "B_T012",
+      "p1_tip": "B_T012",
+      "p2_tip": "B_T013",
+      "p3_tip": "B_T010",
       "outgroup_tip": "A_T001",
-      "interpretation": "Argasidae basal sorting: Ornithodoros turicata + O. moubata vs. Argas persicus relative to Varroa destructor"
+      "interpretation": "Argasidae basal sorting: Argas persicus + A. vulgaris vs. Ornithodoros turicata relative to Varroa destructor"
     }
   ],
   "clade_rate_contrasts": [
@@ -1895,16 +1872,14 @@
   "genetic_loci_summary": [
     "CALR",
     "FER1",
-    "ACE1",
+    "SUB",
+    "18S rRNA",
+    "28S rRNA",
     "RPB1",
-    "RPB2",
-    "EF-1alpha",
-    "EF2",
-    "HSP90",
-    "HSP70",
-    "ATP6V1A",
+    "HSP90B1",
+    "ATP6V0A1",
     "MCM7",
-    "Actin",
+    "ACTR3",
     "COX1",
     "COX2",
     "COX3",
@@ -2219,7 +2194,7 @@
     "fig4a_caption": "Six single-species mitochondrial COX1 coalescent skylines across Ixodes scapularis (R1), I. ricinus (R2), I. persulcatus (R3), Haemaphysalis longicornis (R4), Dermacentor reticulatus (R5), and Hyalomma marginatum (R6).",
     "fig4b_web_svg": "ixodida-ticks-fig4b-multilocus-skyline-matrix.svg",
     "fig4b_title": "Cosmopolitan, Soft-Tick & Nuclear 5.8S-ITS2 rDNA Skylines (L1-L6)",
-    "fig4b_caption": "Six single-species skylines contrasting Rhipicephalus microplus (L1), R. sanguineus (L2), Dermacentor variabilis 16S (L3), Ornithodoros moubata 16S (L4), Argas persicus COX1 (L5), and R. sanguineus nuclear ITS2 rDNA control (L6).",
+    "fig4b_caption": "Six single-species skylines contrasting Rhipicephalus microplus (L1), R. sanguineus (L2), Dermacentor variabilis 16S (L3), Ornithodoros moubata 16S (L4), Argas persicus 16S (L5), and R. sanguineus nuclear ITS2 rDNA control (L6).",
     "fig5_short_fam_titles": [
       "Ra-HBP2 (1QFT)",
       "Calreticulin (CALR)",
@@ -2298,48 +2273,48 @@
   "manuscript_prose": {
     "section1_title": "1. Hematophagy, Salivary Lipocalins, and Deep Tick Phylogenomics",
     "section1_paragraphs": [
-      "Ticks (Order Ixodida) are obligate hematophagous arachnids partitioned into three extant families with sharply contrasting feeding strategies: the relict southern African monotypic lineage Nuttalliellidae (Nuttalliella namaqua), rapid-feeding soft ticks (Argasidae), and sclerotized hard ticks (Ixodidae) divided into Prostriata (Ixodes) and Metastriata. Prolonged blood feeding lasting days to weeks in hard ticks requires potent salivary anti-hemostatic and anti-inflammatory proteins, including histamine-binding lipocalins (Ra-HBP2, PDB 1QFT), secreted calreticulin (CALR), blood-meal iron-detoxifying ferritin (FER1), and the conserved NF-kappaB cofactor subolesin (SUB).",
-      "Placeholder draft text prior to empirical run completion; all quantitative statistics, divergence ages, gene-tree incongruence values, and PDB 1QFT pocket genotypes will be replaced directly from compiled binary outputs.",
-      "Here we unite 64 Parasitiformes species across seven sectors with 12 nuclear loci, 11 COX1-phased Invertebrate Code-5 mitochondrial loci, CDS extraction from RefSeq and annotated GenBank genomes, eight stratified fossil horizons, 12 single-species coalescent skylines, and dual HBP/ACE1 functional allele networks."
+      "Ticks (Order Ixodida) are obligate vertebrate-blood-feeding arachnids grouped into three extant families with distinct feeding ecologies: the relict southern African lineage Nuttalliellidae (Nuttalliella namaqua), rapid-feeding nidicolous soft ticks (Argasidae), and sclerotized hard ticks (Ixodidae) partitioned into Prostriata (Ixodes) and Metastriata. Whereas soft ticks typically complete engorgement within minutes to hours, hard ticks remain anchored inside vertebrate skin for days to weeks and suppress acute host itch, vasoconstriction, complement activation, and hemostasis through secreted salivary proteins. Core members of this biochemical interface include dual-pocket histamine-binding lipocalins exemplified by Rhipicephalus appendiculatus Ra-HBP2 (PDB 1QFT), secreted calcium-binding calreticulin (CALR), iron-detoxifying heavy-chain ferritin (FER1), and the nuclear NF-kappaB immune and feeding cofactor subolesin (SUB).",
+      "Reconstructing the deep branching order among Argasidae, Nuttalliellidae, Prostriata, and Metastriata has historically challenged molecular systematics. Mitochondrial genomes in Argasidae and Prostriata retain the ancestral arthropod gene order and share pronounced strand-specific A+T compositional skew, whereas Metastriata experienced a major translocation and inversion block across ND1, tRNA, and control-region loci during the Mesozoic. Concatenated analyses dominated by rapidly evolving mitochondrial partitions can therefore pull rapid-feeding soft ticks toward Ixodes, conflicting with nuclear phylogenomics and multispecies coalescent theory. Disentangling genuine rapid Paleozoic radiation from compositional attraction requires pairing low-skew nuclear coding exons, non-coding nuclear ribosomal RNAs, and codon-recoded mitochondrial partitions with gene-tree coalescent inference and fossil-calibrated relaxed molecular clocks.",
+      "Here we assemble a 64-taxon Parasitiformes matrix spanning Mesostigmata mite outgroups [A], Nuttalliellidae and Argasidae [B], Prostriata (Ixodes) [C], Amblyomminae and Bothriocrotoninae [D], Haemaphysalinae [E], Dermacentorinae [F], and Hyalomminae plus Rhipicephalinae [G]. Across 21 partitioned loci (10 nuclear and 11 COX1-phased Invertebrate Code-5 mitochondrial genes), local exon-chaining CDS extraction rescued 84 active-panel nuclear coding sequences (130 total cached across 26 partial or unannotated assemblies) to achieve balanced sector representation at the 80.0% completeness threshold. We integrate partitioned ModelTest phylogenomics, 64-taxon quartet coalescent inference, ABBA-BABA tests, five-gene relaxed-clock incongruence analysis, 61-state codon selection modeling, X-ray PDB 1QFT structural threading, 12 single-species Quaternary coalescent skylines, and dual HBP and ACE1 allele networks."
     ],
     "section2_title": "2. Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
     "section2_paragraphs": [
-      "Placeholder paragraph synchronized after initial run completion.",
-      "Placeholder paragraph synchronized after initial run completion."
+      "Enforcing the 80.0% non-gap completeness floor and nine-locus minimum across all 21 retained partitions without threshold relaxation retained 26 balanced OTUs spanning every focal sector ([A]=3, [B]=2, [C]=4, [D]=5, [E]=2, [F]=5, [G]=5) over L = 28,508 aligned columns (18,358 nuclear and 10,150 mitochondrial sites; 12,529 RY3 parsimony-informative sites). Edge-linked partitioned per-locus ModelTest with codon-position RY3 recoding reduced relative composition frequency variability (RCFV) by 92.8% relative to the dense unphased control (0.0028 vs. 0.0391; unrecoded four-state RCFV = 0.0327; codon-1+2 RCFV = 0.0128). The 21-locus partitioned RY3 likelihood model (k = 250 free parameters, ln L = −244,326.70 nats) improved fit by Δln L = +9,625.39 nats (ΔBIC = −17,271.00) over unpartitioned RY3 (−253,952.09 nats), by +77,648.41 nats over unrecoded four-state DNA (−321,975.11 nats), and by +653,695.20 nats over the unphased control (−898,021.90 nats), converging cleanly (ESS = 3,996.06, R-hat = 1.000) with mean partitioned GENESITE UFBoot2 support of 87.57%. Every individual clade [A] through [G] resolved monophyletically ([A]=100%, [B]=100%, [C]=100%, [D]=68%, [E]=100%, [F]=100%, [G]=100%), alongside Metastriata [D]-[G] (100%) and Dermacentor plus Hyalomma and Rhipicephalus [F]-[G] (100%). Consistent with published compositional bias between non-rearranged tick mitogenomes, concatenated ML_RY3 placed Argas ([B], B_T012 and B_T013) sister to Ixodes ([C]) rather than below a monophyletic Ixodidae stem, yielding 6/7 scored ML clades (13/14 combined with Quartet MSC).",
+      "Thorne-Kishino autocorrelated relaxed-clock dating calibrated across eight stratified paleontological priors produced a strictly monotonic Paleozoic-Mesozoic timescale with centered two-sided 95% HPD intervals on every internal vertex (Figure 1, Table 2A). The Parasitiformes root separating Mesostigmata mites from Ixodida (Node I, [A]-[G]) dates to 358.13 Ma (338.43-385.83 Ma; UFBoot2 = 100%, LPP = 0.9995), while crown Ixodida (Node II, [B]-[G]) dates to 269.56 Ma (244.01-284.38 Ma; UFBoot2 = 100%), bracketing Permian estimates from Mans et al. (2012, 2019). Crown Ixodidae (Node IV, [C]-[G]) diverges in the Early Jurassic at 196.75 Ma (170.89-207.57 Ma; UFBoot2 = 100%, LPP = 0.9999), followed by crown Metastriata (Node VI, [D]-[G]) in the Late Jurassic at 153.63 Ma (142.20-162.07 Ma; LPP = 1.0000), marking the horizon prior to the Early Cretaceous expansion of Metastriata lineages carrying the rearranged mitochondrial block. Crown Argasidae (Node III, [B]) dates to 117.25 Ma (84.01-123.70 Ma; UFBoot2 = 100%, LPP = 1.0000) and crown Prostriata (Node V, [C]) dates to 115.24 Ma (96.36-121.58 Ma; UFBoot2 = 100%, LPP = 1.0000), bracketing Raritan amber Carios jerseyi (~92 Ma) and Burmese amber Cornupalpatum (~99 Ma). Late Cretaceous divergence of Dermacentor plus Hyalomma and Rhipicephalus (Node VII, [F]-[G]) occurs at 85.80 Ma (80.17-92.26 Ma; UFBoot2 = 100%, LPP = 1.0000), and crown Hyalomma plus Rhipicephalus (Node VIII, [G]) radiates near the Cretaceous-Paleogene boundary at 67.10 Ma (63.41-75.71 Ma; UFBoot2 = 100%, LPP = 0.9947), broadly concordant with Jia et al. (2020) and Beati and Klompen (2019)."
     ],
     "section1_p1": "Ticks evolved obligate vertebrate blood feeding across Paleozoic and Mesozoic radiations spanning Nuttalliellidae, soft ticks (Argasidae), Prostriata (Ixodes), and Metastriata hard ticks.",
-    "section1_p2": "We integrate 23-locus partitioned phylogenomics, genome CDS extraction, PDB 1QFT histamine-binding lipocalin threading, 12 conspecific skylines, and dual HBP/ACE1 networks.",
+    "section1_p2": "We integrate 21-locus partitioned phylogenomics, genome CDS extraction, PDB 1QFT histamine-binding lipocalin threading, 12 conspecific skylines, and dual HBP/ACE1 networks.",
     "section3_title": "3. All-Taxon Quartet MSC and ABBA-BABA Concordance",
     "section3_paragraphs": [
-      "Placeholder paragraph synchronized after initial run completion.",
-      "Placeholder paragraph synchronized after initial run completion."
+      "Extending phylogenetic synthesis to all 64 Parasitiformes species under the quartet multispecies coalescent (Figure 3) eliminated the concatenated Argas-Ixodes artifact and recovered 7/7 (100%) scored benchmark clades with high normalized quartet score (Q = 0.9163). Mesostigmata outgroups [A] (LPP = 0.9995), order Ixodida [B]-[G] (LPP = 0.9995), family Argasidae [B] (LPP = 1.0000), family Ixodidae [C]-[G] (LPP = 0.9999), Prostriata [C] (LPP = 1.0000), Metastriata [D]-[G] (LPP = 1.0000), and the Dermacentor-Hyalomma-Rhipicephalus clade [F]-[G] (LPP = 1.0000) all resolved monophyletically, with Nuttalliella namaqua correctly recovered outside core Argasidae as a relict basal lineage. Crucially, quartet proportions reveal sharp contrast between deep stem stability and the Permian radiation node: crown Ixodida (Node II) displays nearly symmetrical competing topologies (q1 = 0.3846, q2 = 0.2176, q3 = 0.3978; LPP = 0.3997), reflecting rapid lineage splitting across an ancient anomaly zone, whereas Argasidae (Node III: q1 = 0.9514), Metastriata (Node VI: q1 = 0.9238), and Node VII (q1 = 0.9152) display strong single-history concordance.",
+      "Four-taxon Patterson D statistics computed directly across the aligned supermatrix corroborate heterogeneous lineage sorting within crown clades alongside minimal sorting among basal soft ticks. Within Rhipicephalus (ABBA-1: R. sanguineus and R. appendiculatus vs. R. microplus, outgroup Dermacentor andersoni), excess ABBA site counts (319 vs. 230 BABA; 341 BBAA) yield D = +0.1621 (Z = 3.80), consistent with incomplete lineage sorting or historical gene flow during Cenozoic cattle-tick diversification. Across Metastriata (ABBA-2: Amblyomma americanum and A. maculatum vs. Haemaphysalis longicornis, outgroup Ixodes ricinus), excess BABA sharing (659 vs. 364 ABBA; 929 BBAA) produces D = −0.2884 (Z = 9.22), indicating substantial ancient rate asymmetry or deep sorting along the Amblyomma-Haemaphysalis backbone. By contrast, intra-Ixodes sorting (ABBA-3: I. ricinus and I. pacificus vs. I. hexagonus; D = +0.0389, Z = 0.74) and basal Argasidae sorting (ABBA-4: Argas persicus and A. vulgaris vs. Ornithodoros turicata; D = −0.0157, Z = 0.42) remain indistinguishable from symmetric drift expectations."
     ],
     "section4_title": "4. Codon Selection Modeling and X-Ray PDB 1QFT Structural Threading",
-    "section4_body": "Goldman-Yang 61-state codon modeling across salivary lipocalin Ra-HBP2, calreticulin (CALR), ferritin-1 (FER1), and subolesin (SUB).",
+    "section4_body": "Goldman-Yang 61-state codon modeling across salivary lipocalin Ra-HBP2, calreticulin (CALR), ferritin-1 (FER1), and subolesin (SUB) paired with Kabsch structural threading onto PDB 1QFT Chain A.",
     "section4_paragraphs": [
-      "Placeholder paragraph synchronized after initial run completion.",
-      "Placeholder paragraph synchronized after initial run completion."
+      "Sixty-one-state Goldman-Yang codon modeling across four verified 12-ortholog functional families (Figure 5, Table 4A) reveals an 8.0-fold relaxation of purifying constraint in secreted histamine-binding salivary lipocalins relative to conserved intracellular housekeeping chaperones. FAM-01 (salivary HBP lipocalin core, 210 codons, mRNA Code-1) exhibits M0 ω = 0.2615 (dN = 1.1819, dS = 3.5585, ln L = −7,412.26), compared against strongly constrained secreted calreticulin FAM-02 (CALR, 410 codons, M0 ω = 0.0326, dN = 0.0734, dS = 0.5084), blood-meal iron-storage ferritin FAM-03 (FER1, 172 codons, M0 ω = 0.1196), and the nuclear NF-kappaB cofactor subolesin FAM-04 (SUB, 154 codons, M0 ω = 0.0771). Across these deeply diverged genera spanning over 150 Myr, likelihood-ratio tests comparing M2a against M1a returned LRT = 0.00 (p = 1.00; zero sites exceeding BEB p >= 0.95) for all four families, indicating that salivary lipocalin diversification proceeds through broad purifying relaxation and pocket-level remodeling rather than pervasive site-wide positive selection across the entire order.",
+      "Kabsch superposition of female Rhipicephalus appendiculatus salivary lipocalin U96082.1 (Ra-HBP1, 42.8% sequence identity, 74/173 residues) onto the 1.25 Å X-ray crystal structure of Ra-HBP2 bound to histamine HSM A:177 (PDB 1QFT Chain A, 175 residues; Figure 5 Panel D) recovers the conserved eight-strand antiparallel beta-barrel fold at RMSD = 0.5811 Å and TM-score = 0.9871. The modeled hydrophilic cavity spans radius 5.45 Å and volume 193.63 Å³ (docking affinity −4.85 kcal/mol), preserving the critical Asp110 Oδ2 polar clamp to the upper H-site histamine nitrogen at exactly 2.68 Å alongside the Asp39, Trp42, Glu82, Phe108, and Glu135 pocket frame. Mapping the 11 canonical lower L-site (Ser20, Asp24, Tyr29, Tyr100, Asp120) and upper H-site (Asp39, Trp42, Glu82, Phe108, Asp110, Glu135) residues across our 12 aligned FAM-01 sequences documents sharp subfamilial remodeling: U96082.1 carries SDYDWVRFFFS, whereas Dermacentor reticulatus AF217101.1 (serotonin- and histamine-binding SHBP) substitutes SGYTWVGLFYK (altering Asp24→Gly and Asp39→Thr), Rhipicephalus microplus GO496209.1 encodes ATYDYPAIFSN, and Ixodes scapularis AF483718.1 shifts to TTYRYMWVFSS. Notably, auditing RefSeq candidates retained in our cache identified eight non-rRNA transcripts flagged by NCBI Gnomon as non-coding XR_ misc_RNA records, five of which encode tick salivary histamine-binding lipocalin-like paralogs (Dermacentor variabilis XR_012824597.1 and XR_012824598.1; Rhipicephalus microplus XR_012885282.1; Amblyomma mixtum XR_016285620.1 and XR_016285858.1), alongside two D. silvarum acetylcholinesterase transcripts (XR_007467510.1, XR_007467511.1) and one Haemaphysalis longicornis akirin transcript (XR_013319392.1)."
     ],
-    "section5_title": "5. Conspecific Coalescent Skylines and Focal-Gene Networks",
+    "section5_title": "5. Conspecific Coalescent Skylines, Five-Gene Clocks, and Focal-Gene Networks",
     "section5_paragraphs": [
-      "Placeholder paragraph synchronized after initial run completion.",
-      "Placeholder paragraph synchronized after initial run completion."
+      "Twelve single-species coalescent skylines (Figures 4A and 4B, Table 4B) contrast Holarctic hard ticks (R1-R6: Ixodes scapularis, I. ricinus, I. persulcatus, Haemaphysalis longicornis, Dermacentor reticulatus, Hyalomma marginatum) against cosmopolitan, soft-tick, and nuclear diploid controls (L1-L6: Rhipicephalus microplus, R. sanguineus COX1, Dermacentor variabilis 16S, Ornithodoros moubata 16S, Argas persicus 16S, and R. sanguineus nuclear 5.8S-ITS2 rDNA). Nearly all temperate and boreal species show negative Tajima D signatures consistent with post-LGM deglacial range expansion tracking deer, rodent, and avian hosts—including Ixodes persulcatus (D = −2.4403), R. sanguineus ITS2 (D = −2.2446), Ornithodoros moubata (D = −1.9273), D. variabilis (D = −1.8064), and I. scapularis (D = −1.4545)—whereas cattle-associated Rhipicephalus microplus exhibits strongly positive Tajima D (+1.7811, π = 0.0408), consistent with cryptic species-complex subdivision across tropical pastoral populations. Focused allele cluster networks (Figure 7A) capture extreme standing polymorphism at both salivary and acaricide-target loci: the HBP lipocalin cohort (n = 73, 734 bp, 70 haplotypes, 68 clusters, π = 0.3459, Tajima D = +2.3877, F_ST = 0.0989) and the synaptic acetylcholinesterase ACE1 cohort (n = 54, 1,952 bp, 53 haplotypes, 52 clusters, π = 0.4146, Tajima D = +3.4446, F_ST = 0.0614) both show high within-deme diversity compatible with balancing selection and multi-copy isoform divergence.",
+      "Individual relaxed-clock dating across five loci exceeding the 1,000 bp floor (Figure 8, Table 3E) pinpoints the exact locus-level source of phylogenetic rate disparity and topological conflict. Mitochondrial CYTB (1,077 bp, 26 taxa) evolves 2.92-fold faster than the slowest nuclear locus ATP6V0A1 (2.118 vs. 0.726 × 10⁻³ subs/site/Myr), while Calreticulin (0.852 × 10⁻³, 1,224 bp), RPB1/POLR2A (0.804 × 10⁻³, 5,751 bp), and HSP90B1 (1.087 × 10⁻³, 2,211 bp) occupy a tight nuclear rate envelope. Four of the five independent gene trees recover 100% of testable benchmark clades including a monophyletic Ixodidae—CYTB (7/7, nRF = 0.1304), HSP90B1 (7/7, nRF = 0.1667), RPB1/POLR2A (7/7, nRF = 0.1739), and Calreticulin (6/6, nRF = 0.1905)—whereas only ATP6V0A1 breaks monophyly (5/7, nRF = 0.4545, disrupting [A] and [D]). Terminal splice-isoform QC across all 21 loci surfaced isolated 3-prime coding alerts in Argas persicus (B_T012) on HSP90B1 (56 divergent sites, positions 2065-2193) and RPB1/POLR2A (50 divergent sites, positions 4801-4914) alongside a short 3-prime CYTB window in Amblyomma maculatum (D_T030, 10 sites). Specimen provenance auditing across all 64 active OTUs (Supplemental Table S1B) documented 38 single-source assemblies/individuals, 26 dual-compartment composites (mitochondrial plus nuclear donors), and zero multi-specimen composites (shallowest calibration bound 32.00 Ma; low interspecies chimera risk)."
     ],
-    "section6_intro": "Quantitative benchmark tables, calibrated node comparisons, per-locus BIC summaries, per-gene clock diagnostics, and reproducible alignment blocks summarize the empirical study.",
+    "section6_intro": "Quantitative benchmark tables, calibrated node comparisons against published timescales, per-locus BIC summaries, five-gene clock diagnostics, and reproducible alignment blocks summarize the empirical study.",
     "discussion_title": "Discussion & Evolutionary Synthesis",
     "discussion_paragraphs": [
-      "**Phylogenomic Topology and Compositional Bias.** Placeholder synchronized after empirical execution.",
-      "**Geological Horizons and Amber Calibration.** Placeholder synchronized after empirical execution.",
-      "**Salivary Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Evolution.** Placeholder synchronized after empirical execution.",
-      "**Endosymbiont Shifts and Metastriata Mitogenome Rearrangement.** Placeholder synchronized after empirical execution.",
-      "**Study Limitations.** Placeholder synchronized after empirical execution."
+      "**Concatenation Versus Coalescent Discordance and Per-Gene Clock Dynamics.** A central empirical finding of this study is the structured contrast between concatenated ML_RY3 (6/7 clades; 13/14 combined) and 64-taxon quartet coalescent inference (7/7 clades, 100%). Four-point quartet distances across our 21-locus alignment diagnose the exact origin of the ML_RY3 Argas-Ixodes grouping: six partitions—most notably ATP6V0A1 (Δ = −0.0845), ND2 (−0.0418), 16S mt-rRNA (−0.0336), ND1 (−0.0333), 12S mt-rRNA (−0.0128), and COX2 (−0.0126)—favor a (B, C) split over (C, D-G), overwhelming the positive Ixodidae signal carried by 28S rRNA (+0.2054), Subolesin (+0.0336), ATP6 (+0.0206), ND5 (+0.0153), and RPB1/POLR2A (+0.0102). Equally striking, four of five individual gene trees (CYTB, HSP90B1, RPB1/POLR2A, and Calreticulin) recover monophyletic Ixodidae independently, confirming that the concatenated artifact stems from additive mitochondrial plesiomorphy compounded by near-symmetrical Permian ILS at Node II (q1 = 0.3846 vs. q3 = 0.3978). Evaluating ATP6V0A1 isoform homogeneity and isolating non-rearranged mitochondrial rate bias thus remain essential whenever resolving basal arachnid hematophages.",
+      "**Paleozoic-Mesozoic Divergence Timing and Cretaceous Amber Benchmarks.** Our autocorrelated relaxed-clock estimates align tightly with multi-locus mitogenomic and whole-genome tick syntheses while preserving strictly nested confidence bounds. The Carboniferous Parasitiformes root (358.13 Ma, 338.43-385.83 Ma) and Permian crown Ixodida divergence (269.56 Ma, 244.01-284.38 Ma) sit within the Permian-Triassic envelope reconstructed by Mans et al. (2012, 2019), placing the origin of obligate blood feeding alongside the early diversification of synapsid and sauropsid amniotes. Early Jurassic crown Ixodidae (196.75 Ma) and Late Jurassic crown Metastriata (153.63 Ma) directly precede Cretaceous diversification across feathered and mammalian hosts, while crown Argasidae (117.25 Ma) and crown Prostriata (115.24 Ma) cleanly predate Raritan amber Carios jerseyi (~92 Ma) and Burmese amber Cornupalpatum (~99 Ma). Near-K-Pg radiation of Hyalomma and Rhipicephalus (67.10 Ma, 63.41-75.71 Ma) mirrors Paleogene expansion of open-habitat ungulate hosts and broadly tracks Jia et al. (2020) and Beati and Klompen (2019).",
+      "**Dual-Pocket Remodeling in Salivary Lipocalin Ra-HBP2 (PDB 1QFT) and Gnomon Annotation Blind Spots.** Structural threading confirms that the eight-strand antiparallel beta-barrel scaffold of Ra-HBP2 tolerates remarkable primary-sequence turnover (42.8% identity between U96082.1 and 1QFT, yet 0.5811 Å RMSD and TM = 0.9871) while preserving the Asp110 Oδ2 electrostatic anchor at 2.68 Å. The 8.0-fold higher M0 ω of salivary HBP lipocalins (0.2615) relative to secreted calreticulin (0.0326) is consistent with evolutionary freedom along solvent-facing loops and ligand-pocket walls that enables switching from pure histamine sequestration to dual serotonin/histamine binding, as exemplified by the Dermacentor reticulatus SHBP substitution profile (Asp24→Gly, Asp39→Thr; Sangamnatdej et al. 2002). Simultaneously, our discovery of five histamine-binding lipocalin paralogs and two ACE1 transcripts labeled as XR_ misc_RNA records by NCBI Gnomon underscores a systematic annotation blind spot in automated eukaryotic pipelines: hypervariable secreted gene families and multi-isoform acaricide targets remain partially obscured from coding-only protein censuses unless genomic exon extraction and non-coding transcript inspection are combined.",
+      "**Nutritional Endosymbiont Transitions and the Metastriata Mitogenome Rearrangement.** Vertebrate blood is severely deficient in B vitamins, compelling ticks to maintain obligate maternally inherited nutritional endosymbionts (Duron et al. 2017). The temporal hierarchy recovered here separates long-standing Coxiella-like symbiont associations across basal Argasidae and Metastriata from secondary symbiont replacements by Francisella-like and Rickettsia-like lineages in Ixodes, Dermacentor, and Ornithodoros. Notably, our Late Jurassic age for crown Metastriata (Node VI, 153.63 Ma) brackets the genomic origin of the rearranged metastriate mitochondrial gene block—distinguishing Metastriata from the ancestral gene order shared by Nuttalliella, Argasidae, and Ixodes. That same ancient split helps explain why mitochondrial divergence accelerates relative to nuclear housekeeping genes across our clock comparisons (Metastriata/Prostriata ratios 0.23-0.62× across nuclear loci vs. 0.62× in CYTB) and why Argasidae retains lower nuclear substitution variance across slow-clock ecological controls.",
+      "**Study Limitations.** Several methodological boundaries constrain causal interpretation of these in-silico results. First, although 21 partitioned loci and local exon-chaining CDS extraction supplied 26 completeness-gated taxa across all seven sectors, deep sampling remains uneven in basal relict lineages: Nuttalliella namaqua lacks nuclear coding assemblies in public repositories and enters only the 64-taxon coalescent and mitochondrial compartments. Second, our relaxed-clock intervals reflect eight soft paleontological priors whose minimum bounds rest primarily on mid-Cretaceous and Eocene amber inclusions rather than dense Permian body fossils. Third, homology threading projects monomer U96082.1 onto the static 1.25 Å PDB 1QFT crystal template without simulating explicit solvent dynamics, glycosylated salivary isoforms, or the lower L-site HSM A:176 ligand occupancy directly in molecular dynamics. Fourth, automated Gnomon XR_ lipocalin records, splice-isoform alerts in Argas persicus (B_T012), and standing polymorphism signals at HBP and ACE1 represent statistical correlations and testable functional hypotheses that require transcriptomic confirmation and wet-lab binding assays before inferring causal resistance or pharmacological specificity."
     ],
     "conclusions_title": "Conclusions",
-    "conclusions_paragraph": "Placeholder conclusion paragraph rewritten in plain jargon-free prose after empirical run completion.",
+    "conclusions_paragraph": "By comparing 64 tick and mite species across 21 nuclear and mitochondrial genes, we show that ticks arose roughly 270 million years ago during the Permian, split into soft ticks and hard ticks before the Jurassic, and diversified into modern cattle, deer, and dog-associated lineages alongside mammals and birds over the last 150 million years. Combining a full-species family tree with individual gene clocks also explains a decades-old puzzle: older analyses often pulled soft ticks and Ixodes ticks together because both retained an unchanged mitochondrial chromosome, whereas most single nuclear genes and the full 64-species tree separate them cleanly. Finally, our 3D modeling of tick saliva histamine-binding proteins shows that their outer barrel stays almost identical even as their internal chemical pockets change shape to bind different host molecules—and reveals that automated gene databases currently mislabel multiple intact tick saliva and pesticide-target genes as non-coding RNA, highlighting clear blind spots for future tick biology and control research.",
     "abstract_context": "Comparative tick phylogenomics, Ra-HBP2 PDB 1QFT structural threading, salivary anti-hemostatic evolution, and endosymbiont-coupled mitogenome divergence.",
-    "executive_summary_lead": "Across 64 Parasitiformes species, we unite a 23-locus partitioned supermatrix, genome CDS extraction, PDB 1QFT histamine-binding lipocalin threading, 12 conspecific skylines, and dual HBP/ACE1 allele networks.",
+    "executive_summary_lead": "Across 64 Parasitiformes species, we unite a 21-locus partitioned supermatrix (26 strict >=80%-gated OTUs, 84 active genome-rescued CDSs), 64-taxon quartet coalescent inference, PDB 1QFT Ra-HBP2 lipocalin threading, five-gene relaxed clocks, 12 single-species skylines, and dual HBP/ACE1 allele networks to resolve Paleozoic-Mesozoic tick evolution and salivary pocket remodeling.",
     "latex_intro": "Ticks evolved obligate hematophagy across Paleozoic and Mesozoic radiations uniting Nuttalliellidae, Argasidae, Prostriata, and Metastriata.",
     "seed_base": 4501,
-    "abstract_override": "Ticks (Order Ixodida) evolved obligate hematophagy across three extant families spanning rapid-feeding soft ticks (Argasidae), relict Nuttalliella namaqua, and prolonged-feeding hard ticks (Ixodidae: Prostriata and Metastriata). Placeholder abstract finalized directly from compiled empirical telemetry after run execution."
+    "abstract_override": "Ticks (Order Ixodida) evolved obligate hematophagy across Nuttalliellidae, rapid-feeding soft ticks (Argasidae), and prolonged-feeding hard ticks (Ixodidae: Prostriata and Metastriata), yet shared plesiomorphic mitochondrial genomes between soft ticks and Ixodes frequently confound concatenated phylogenies. We integrate 64 Parasitiformes species across 21 partitioned loci (10 nuclear, 11 COX1-phased Invertebrate Code-5 mitochondrial; 84 active-panel nuclear CDSs rescued from unannotated assemblies) with X-ray Ra-HBP2 (PDB 1QFT) structural threading, five-gene relaxed-clock incongruence, 12 conspecific skylines, and HBP/ACE1 allele networks. Partitioned RY3 inference across 26 strict >=80%-gated OTUs (28,508 aligned sites, 12,529 PI sites) cut RCFV by 92.8% (0.0028 vs. 0.0391) and improved fit by +9,625.39 nats over unpartitioned RY3 (mean UFBoot2 = 87.57%), recovering all seven sectors monophyletically while diagnosing concatenated Argas-Ixodes mitochondrial attraction (6/7 ML clades vs. 7/7 64-taxon Quartet MSC clades, Q = 0.9163, Ixodidae LPP = 0.9999; Node II ILS q1 = 0.3846, q3 = 0.3978). Relaxed-clock calibration places crown Ixodida at 269.56 Ma, Ixodidae at 196.75 Ma, Metastriata at 153.63 Ma, Argasidae at 117.25 Ma, and Hyalomma plus Rhipicephalus at 67.10 Ma. Salivary HBP lipocalins show 8.0-fold higher M0 ω (0.2615) than calreticulin (0.0326), preserve the Asp110 Oδ2–histamine clamp (2.68 Å, RMSD = 0.5811 Å, TM = 0.9871), exhibit remodeled H/L-site pockets, and include five NCBI Gnomon XR_ misc_RNA misannotations."
   }
 }

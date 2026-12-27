@@ -1,0 +1,10 @@
+{
+  "study_config": "benchmarks/studies/cryonotothenioidea_preprint47.json",
+  "description": "Fast incremental refresh for PREPRINT-47 (6-gene standalone clocks + redate + figures/manuscript).",
+  "stages": [
+    { "op": "per_gene_clocks", "enabled": true, "bootstrap_replicates": 100, "min_gene_clock_bp": 350 },
+    { "op": "redate", "enabled": true },
+    { "op": "render_figures_and_manuscript", "enabled": true },
+    { "op": "audit_run", "enabled": true, "strict_audit": false }
+  ]
+}

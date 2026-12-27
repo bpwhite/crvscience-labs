@@ -33,6 +33,11 @@
       "key": "Camardella1992",
       "citation": "Camardella et al. (1992) J. Mol. Biol. 224: 449-460 (PDB 1HBH)",
       "doi": "10.1016/0022-2836(92)91007-C"
+    },
+    {
+      "key": "White2026_P47",
+      "citation": "White (2026) CRV Science Labs Preprint PREPRINT-47 (Cryonotothenioidea six-locus phylogenetics & PDB 6Q6P)",
+      "doi": "10.5281/zenodo.25673035"
     }
   ],
   "taxon_group": "Notothenioidei & Gadiformes",

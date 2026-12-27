@@ -1,0 +1,44 @@
+{
+  "study_config": "benchmarks/studies/cryonotothenioidea_preprint47.json",
+  "description": "Six-locus empirical run recipe for PREPRINT-47 (Cryonotothenioidea 3 Mito + 3 Nuclear, VAL-SET-086).",
+  "stages": [
+    {
+      "op": "audit_config",
+      "enabled": true,
+      "strict_audit": true
+    },
+    {
+      "op": "full_study",
+      "enabled": true
+    },
+    {
+      "op": "splice_isoform_qc",
+      "enabled": true,
+      "mode": "report",
+      "min_divergent_sites": 8
+    },
+    {
+      "op": "specimen_provenance",
+      "enabled": true
+    },
+    {
+      "op": "per_gene_clocks",
+      "enabled": true,
+      "bootstrap_replicates": 100,
+      "min_gene_clock_bp": 350
+    },
+    {
+      "op": "redate",
+      "enabled": true
+    },
+    {
+      "op": "render_figures_and_manuscript",
+      "enabled": true
+    },
+    {
+      "op": "audit_run",
+      "enabled": true,
+      "strict_audit": false
+    }
+  ]
+}

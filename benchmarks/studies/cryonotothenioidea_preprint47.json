@@ -1,0 +1,2383 @@
+{
+  "study_slug": "cryonotothenioidea-radiation-phylogenomics",
+  "fig_prefix": "cryonotothenioidea",
+  "run_id": "runie-native-cryonotothenioidea-47",
+  "preprint_slug": "cryonotothenioidea-radiation-preprint",
+  "discovery_slug": "cryonotothenioidea-radiation-phylogenomics",
+  "validation_set_id": "VAL-SET-086-CRYONOTOTHENIOIDEA-SINGLE-GENE",
+  "preprint_label": "PREPRINT-47",
+  "preprint_version": "1.0.0",
+  "concept_doi": "10.5281/zenodo.25673035",
+  "remediation_note": "",
+  "telemetry_filename": "cryonotothenioidea-telemetry.json",
+  "companion_label": "Lab Discovery #162",
+  "title": "Adaptive Radiation of Antarctic Cryonotothenioidea: Six-Locus Gene-Tree Discordance, Relaxed Molecular Clocks, Pelagic Buoyancy, and Hexacoordinate Cytoglobin-1 (PDB 6Q6P)",
+  "subtitle_prefix": "Comparative Mitochondrial (COX1, ND2, 16S mt-rRNA) and Nuclear (RHO, MYH6, 18S rRNA) Phylogenetics, Quartet Coalescence, and Sub-Zero Globin Biophysics",
+  "category": "Antarctic Ichthyology, Single-Gene Phylogenomics & Hexacoordinate Globin Biophysics",
+  "read_time": "26 min read",
+  "complexity": "High (Graduate Intraspecific Systematics, Molecular Clocks & Structural Biophysics)",
+  "taxonomic_scope": "Basal Notothenioidei [A] + Pelagic Buoyant Nototheniidae [B] + Shelf Nototheniinae [C] + Trematomus/Pagothenia [D] + Plunderfishes [E] + Bathydraconidae Dragonfishes [F] + White-Blooded Channichthyidae [G]",
+  "genetic_code_table": 2,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": false,
+  "enable_genome_cds_extraction": false,
+  "reference_protein_species": "Dissostichus mawsoni",
+  "keep_raw_genomes": false,
+  "intraspecies_blast_otu_audit": true,
+  "forbid_composite_otus": true,
+  "min_gene_clock_bp": 350,
+  "benchmark_design_path": "crvscience-labs/benchmarks/cryonotothenioidea_preprint47_design.json",
+  "cache_subdir": "cryonotothenioidea_val_086",
+  "seqnet_sqlite_name": "seqnet_cryonotothenioidea_086.sqlite",
+  "nexus_filename": "cryonotothenioidea_64cox1_single.nex",
+  "supermatrix_fasta_name": "cryonotothenioidea_64cox1_single.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [],
+  "fallback_mito_accessions": [
+    "QB376159.1",
+    "KF412850.1",
+    "MF991303.1",
+    "NC_081037.1",
+    "OP882677.1",
+    "NC_033386.1",
+    "LC138011.1",
+    "PQ742148.1",
+    "NC_018135.1",
+    "CM047297.1",
+    "JAOVFM010000447.1",
+    "AB723627.1",
+    "NC_015652.1",
+    "JF933905.1",
+    "PQ742113.1",
+    "NC_057662.1",
+    "PX233743.1",
+    "PX233742.1",
+    "NC_015653.1",
+    "OX449123.1",
+    "NC_050685.1",
+    "MN893242.1",
+    "PX233744.1",
+    "NC_070195.1",
+    "OP804623.1",
+    "NC_057670.1",
+    "NC_053364.1",
+    "MZ779012.1",
+    "MN841276.1",
+    "NC_030320.1",
+    "MZ779011.1",
+    "MT232659.1",
+    "NC_068275.1",
+    "OP432732.1",
+    "PP084641.1",
+    "NC_048965.1",
+    "NC_057674.1",
+    "NC_065826.1",
+    "OZ484426.1",
+    "PQ742108.1",
+    "NC_046024.1",
+    "NC_057667.1",
+    "MZ044771.1",
+    "MZ044765.1",
+    "JN640794.1",
+    "NC_057664.1",
+    "OK493740.1",
+    "NC_057668.1",
+    "NC_026578.1",
+    "LC773944.2",
+    "NC_057669.1",
+    "MT559888.1",
+    "NC_018340.1",
+    "GU217678.1",
+    "NC_063099.1",
+    "NC_057673.1",
+    "MT559893.1",
+    "NC_057671.1",
+    "NC_057672.1",
+    "NC_015654.1",
+    "JF933907.1",
+    "NC_039158.1",
+    "NC_029737.1",
+    "NC_039543.1"
+  ],
+  "s4_banner_title": "Cryonotothenioidea Mitochondrial COX1 Reference Alignment (64 Antarctic & Outgroup Specimens)",
+  "anchor_species": "Trematomus bernacchii",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": true,
+  "coverage_gate_floor_ratio": 0.75,
+  "coverage_gate_min_otus_per_sector": 2,
+  "locus_defs": [
+    {
+      "canonical": "COI",
+      "display_name": "COX1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1800,
+      "min_taxa": 32,
+      "min_aa": 140,
+      "min_aa_identity": 0.35,
+      "min_dayhoff6_sim": 0.5,
+      "functional_class": "Mitochondrial OXPHOS"
+    }
+  ],
+  "species_slots": [
+    {
+      "tip_code": "A:T001",
+      "sector_code": "[A] Basal Notothenioidei Outgroups",
+      "family": "Bovichtidae",
+      "species": "Cottoperca gobio",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T002",
+      "sector_code": "[A] Basal Notothenioidei Outgroups",
+      "family": "Bovichtidae",
+      "species": "Bovichtus diacanthus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T003",
+      "sector_code": "[A] Basal Notothenioidei Outgroups",
+      "family": "Bovichtidae",
+      "species": "Bovichtus variegatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T004",
+      "sector_code": "[A] Basal Notothenioidei Outgroups",
+      "family": "Pseudaphritidae",
+      "species": "Pseudaphritis urvillii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T005",
+      "sector_code": "[A] Basal Notothenioidei Outgroups",
+      "family": "Pseudaphritidae",
+      "species": "Pseudaphritis urvillii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T006",
+      "sector_code": "[A] Basal Notothenioidei Outgroups",
+      "family": "Eleginopsidae",
+      "species": "Eleginops maclovinus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T007",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Dissostichus mawsoni",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T008",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Dissostichus mawsoni",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T009",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Dissostichus eleginoides",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T010",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Dissostichus eleginoides",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T011",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Dissostichus eleginoides",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T012",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Dissostichus eleginoides",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T013",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Pleuragramma antarctica",
+      "synonyms": [
+        "Pleuragramma antarcticum"
+      ]
+    },
+    {
+      "tip_code": "B:T014",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Pleuragramma antarctica",
+      "synonyms": [
+        "Pleuragramma antarcticum"
+      ]
+    },
+    {
+      "tip_code": "B:T015",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Pleuragramma antarctica",
+      "synonyms": [
+        "Pleuragramma antarcticum"
+      ]
+    },
+    {
+      "tip_code": "B:T016",
+      "sector_code": "[B] Pelagic Buoyant Nototheniidae",
+      "family": "Nototheniidae",
+      "species": "Aethotaxis mitopteryx",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T017",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Notothenia coriiceps",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T018",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Notothenia coriiceps",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T019",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Notothenia coriiceps",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T020",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Notothenia rossii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T021",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Notothenia rossii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T022",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Notothenia rossii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T023",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Notothenia angustata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T024",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Gobionotothen gibberifrons",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T025",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Gobionotothen gibberifrons",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T026",
+      "sector_code": "[C] Shelf Nototheniinae",
+      "family": "Nototheniidae",
+      "species": "Lindbergichthys nudifrons",
+      "synonyms": [
+        "Lepidonotothen nudifrons"
+      ]
+    },
+    {
+      "tip_code": "D:T027",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus bernacchii",
+      "synonyms": [
+        "Pagothenia bernacchii"
+      ]
+    },
+    {
+      "tip_code": "D:T028",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus bernacchii",
+      "synonyms": [
+        "Pagothenia bernacchii"
+      ]
+    },
+    {
+      "tip_code": "D:T029",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus bernacchii",
+      "synonyms": [
+        "Pagothenia bernacchii"
+      ]
+    },
+    {
+      "tip_code": "D:T030",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Pagothenia borchgrevinki",
+      "synonyms": [
+        "Trematomus borchgrevinki"
+      ]
+    },
+    {
+      "tip_code": "D:T031",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Pagothenia borchgrevinki",
+      "synonyms": [
+        "Trematomus borchgrevinki"
+      ]
+    },
+    {
+      "tip_code": "D:T032",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Pagothenia borchgrevinki",
+      "synonyms": [
+        "Trematomus borchgrevinki"
+      ]
+    },
+    {
+      "tip_code": "D:T033",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus newnesi",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T034",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus newnesi",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T035",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus hansoni",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T036",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus loennbergii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T037",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus eulepidotus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T038",
+      "sector_code": "[D] Trematomus & Pagothenia",
+      "family": "Nototheniidae",
+      "species": "Trematomus nicolai",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T039",
+      "sector_code": "[E] Benthic Plunderfishes",
+      "family": "Harpagiferidae",
+      "species": "Harpagifer antarcticus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T040",
+      "sector_code": "[E] Benthic Plunderfishes",
+      "family": "Harpagiferidae",
+      "species": "Harpagifer antarcticus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T041",
+      "sector_code": "[E] Benthic Plunderfishes",
+      "family": "Artedidraconidae",
+      "species": "Pogonophryne albipinna",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T042",
+      "sector_code": "[E] Benthic Plunderfishes",
+      "family": "Artedidraconidae",
+      "species": "Dolloidraco longedorsalis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T043",
+      "sector_code": "[E] Benthic Plunderfishes",
+      "family": "Artedidraconidae",
+      "species": "Histiodraco velifer",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T044",
+      "sector_code": "[E] Benthic Plunderfishes",
+      "family": "Artedidraconidae",
+      "species": "Neodraco skottsbergi",
+      "synonyms": [
+        "Artedidraco skottsbergi"
+      ]
+    },
+    {
+      "tip_code": "F:T045",
+      "sector_code": "[F] Dragonfishes (Bathydraconidae)",
+      "family": "Bathydraconidae",
+      "species": "Bathydraco marri",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T046",
+      "sector_code": "[F] Dragonfishes (Bathydraconidae)",
+      "family": "Bathydraconidae",
+      "species": "Akarotaxis nudiceps",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T047",
+      "sector_code": "[F] Dragonfishes (Bathydraconidae)",
+      "family": "Bathydraconidae",
+      "species": "Vomeridens infuscipinnis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T048",
+      "sector_code": "[F] Dragonfishes (Bathydraconidae)",
+      "family": "Bathydraconidae",
+      "species": "Gerlachea australis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T049",
+      "sector_code": "[F] Dragonfishes (Bathydraconidae)",
+      "family": "Bathydraconidae",
+      "species": "Parachaenichthys charcoti",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T050",
+      "sector_code": "[F] Dragonfishes (Bathydraconidae)",
+      "family": "Bathydraconidae",
+      "species": "Cygnodraco mawsoni",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T051",
+      "sector_code": "[F] Dragonfishes (Bathydraconidae)",
+      "family": "Bathydraconidae",
+      "species": "Gymnodraco acuticeps",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T052",
+      "sector_code": "[F] Dragonfishes (Bathydraconidae)",
+      "family": "Bathydraconidae",
+      "species": "Gymnodraco acuticeps",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T053",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Champsocephalus gunnari",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T054",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Champsocephalus gunnari",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T055",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Champsocephalus esox",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T056",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Pseudochaenichthys georgianus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T057",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Pseudochaenichthys georgianus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T058",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Neopagetopsis ionah",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T059",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Pagetopsis macropterus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T060",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Chaenocephalus aceratus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T061",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Chaenocephalus aceratus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T062",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Chaenodraco wilsoni",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T063",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Chionodraco hamatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T064",
+      "sector_code": "[G] Icefishes (Channichthyidae)",
+      "family": "Channichthyidae",
+      "species": "Chionodraco rastrospinosus",
+      "synonyms": []
+    }
+  ],
+  "standalone_gene_panels": [
+    {
+      "locus_name": "COX1",
+      "display_label": "COX1",
+      "functional_class": "Mitochondrial OXPHOS (Code 2)",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "genetic_code_table": 2,
+      "min_bp": 500,
+      "max_bp": 1600,
+      "target_otus": 64,
+      "pinned_sector_accessions": [],
+      "queries": [
+        {
+          "cache_key": "cryo47_sg_cox1_a",
+          "sector_prefix": "A",
+          "target_n": 6,
+          "min_bp": 550,
+          "max_bp": 1560,
+          "query": "(Bovichtidae[Organism] OR Pseudaphritidae[Organism] OR Eleginopsidae[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 550:1560[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_cox1_b",
+          "sector_prefix": "B",
+          "target_n": 10,
+          "min_bp": 550,
+          "max_bp": 1560,
+          "query": "(\"Dissostichus\"[Organism] OR \"Pleuragramma\"[Organism] OR \"Aethotaxis\"[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 550:1560[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_cox1_c",
+          "sector_prefix": "C",
+          "target_n": 10,
+          "min_bp": 550,
+          "max_bp": 1560,
+          "query": "(\"Notothenia\"[Organism] OR \"Gobionotothen\"[Organism] OR \"Lindbergichthys\"[Organism] OR \"Lepidonotothen\"[Organism] OR \"Patagonotothen\"[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 550:1560[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_cox1_d",
+          "sector_prefix": "D",
+          "target_n": 12,
+          "min_bp": 550,
+          "max_bp": 1560,
+          "query": "(\"Trematomus\"[Organism] OR \"Pagothenia\"[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 550:1560[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_cox1_e",
+          "sector_prefix": "E",
+          "target_n": 6,
+          "min_bp": 550,
+          "max_bp": 1560,
+          "query": "(Harpagiferidae[Organism] OR Artedidraconidae[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 550:1560[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_cox1_f",
+          "sector_prefix": "F",
+          "target_n": 8,
+          "min_bp": 550,
+          "max_bp": 1560,
+          "query": "(Bathydraconidae[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 550:1560[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_cox1_g",
+          "sector_prefix": "G",
+          "target_n": 12,
+          "min_bp": 550,
+          "max_bp": 1560,
+          "query": "(Channichthyidae[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 550:1560[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "locus_name": "ND2",
+      "display_label": "ND2",
+      "functional_class": "Mitochondrial Complex I (Code 2)",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "genetic_code_table": 2,
+      "min_bp": 680,
+      "max_bp": 1150,
+      "target_otus": 64,
+      "pinned_sector_accessions": [],
+      "queries": [
+        {
+          "cache_key": "cryo47_sg_nd2_a",
+          "sector_prefix": "A",
+          "target_n": 6,
+          "min_bp": 720,
+          "max_bp": 1100,
+          "query": "(Bovichtidae[Organism] OR Pseudaphritidae[Organism] OR Eleginopsidae[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 720:1100[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_nd2_b",
+          "sector_prefix": "B",
+          "target_n": 10,
+          "min_bp": 720,
+          "max_bp": 1100,
+          "query": "(\"Dissostichus\"[Organism] OR \"Pleuragramma\"[Organism] OR \"Aethotaxis\"[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 720:1100[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_nd2_c",
+          "sector_prefix": "C",
+          "target_n": 10,
+          "min_bp": 720,
+          "max_bp": 1100,
+          "query": "(\"Notothenia\"[Organism] OR \"Gobionotothen\"[Organism] OR \"Lindbergichthys\"[Organism] OR \"Lepidonotothen\"[Organism] OR \"Patagonotothen\"[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 720:1100[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_nd2_d",
+          "sector_prefix": "D",
+          "target_n": 12,
+          "min_bp": 720,
+          "max_bp": 1100,
+          "query": "(\"Trematomus\"[Organism] OR \"Pagothenia\"[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 720:1100[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_nd2_e",
+          "sector_prefix": "E",
+          "target_n": 6,
+          "min_bp": 720,
+          "max_bp": 1100,
+          "query": "(Harpagiferidae[Organism] OR Artedidraconidae[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 720:1100[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_nd2_f",
+          "sector_prefix": "F",
+          "target_n": 8,
+          "min_bp": 720,
+          "max_bp": 1100,
+          "query": "(Bathydraconidae[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 720:1100[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_nd2_g",
+          "sector_prefix": "G",
+          "target_n": 12,
+          "min_bp": 720,
+          "max_bp": 1100,
+          "query": "(Channichthyidae[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 720:1100[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "locus_name": "16S mt-rRNA",
+      "display_label": "16S mt",
+      "functional_class": "Mitochondrial rRNA (Non-Coding)",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "genetic_code_table": 2,
+      "min_bp": 420,
+      "max_bp": 1750,
+      "target_otus": 64,
+      "pinned_sector_accessions": [],
+      "queries": [
+        {
+          "cache_key": "cryo47_sg_16s_a",
+          "sector_prefix": "A",
+          "target_n": 6,
+          "min_bp": 450,
+          "max_bp": 1750,
+          "query": "(Bovichtidae[Organism] OR Pseudaphritidae[Organism] OR Eleginopsidae[Organism]) AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 450:1750[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_16s_b",
+          "sector_prefix": "B",
+          "target_n": 10,
+          "min_bp": 450,
+          "max_bp": 1750,
+          "query": "(\"Dissostichus\"[Organism] OR \"Pleuragramma\"[Organism] OR \"Aethotaxis\"[Organism]) AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 450:1750[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_16s_c",
+          "sector_prefix": "C",
+          "target_n": 10,
+          "min_bp": 450,
+          "max_bp": 1750,
+          "query": "(\"Notothenia\"[Organism] OR \"Gobionotothen\"[Organism] OR \"Lindbergichthys\"[Organism] OR \"Lepidonotothen\"[Organism] OR \"Patagonotothen\"[Organism]) AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 450:1750[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_16s_d",
+          "sector_prefix": "D",
+          "target_n": 12,
+          "min_bp": 450,
+          "max_bp": 1750,
+          "query": "(\"Trematomus\"[Organism] OR \"Pagothenia\"[Organism]) AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 450:1750[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_16s_e",
+          "sector_prefix": "E",
+          "target_n": 6,
+          "min_bp": 450,
+          "max_bp": 1750,
+          "query": "(Harpagiferidae[Organism] OR Artedidraconidae[Organism]) AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 450:1750[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_16s_f",
+          "sector_prefix": "F",
+          "target_n": 8,
+          "min_bp": 450,
+          "max_bp": 1750,
+          "query": "(Bathydraconidae[Organism]) AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 450:1750[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_16s_g",
+          "sector_prefix": "G",
+          "target_n": 12,
+          "min_bp": 450,
+          "max_bp": 1750,
+          "query": "(Channichthyidae[Organism]) AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 450:1750[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "locus_name": "RHO",
+      "display_label": "RHO",
+      "functional_class": "Nuclear Dim-Light Opsin (Code 1)",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "genetic_code_table": 1,
+      "min_bp": 600,
+      "max_bp": 1150,
+      "target_otus": 60,
+      "pinned_sector_accessions": [],
+      "queries": [
+        {
+          "cache_key": "cryo47_sg_rho_a",
+          "sector_prefix": "A",
+          "target_n": 6,
+          "min_bp": 620,
+          "max_bp": 1150,
+          "query": "(Bovichtidae[Organism] OR Pseudaphritidae[Organism] OR Eleginopsidae[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 620:1150[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_rho_b",
+          "sector_prefix": "B",
+          "target_n": 8,
+          "min_bp": 620,
+          "max_bp": 1150,
+          "query": "(\"Dissostichus\"[Organism] OR \"Pleuragramma\"[Organism] OR \"Aethotaxis\"[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 620:1150[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_rho_c",
+          "sector_prefix": "C",
+          "target_n": 10,
+          "min_bp": 620,
+          "max_bp": 1150,
+          "query": "(\"Notothenia\"[Organism] OR \"Gobionotothen\"[Organism] OR \"Lindbergichthys\"[Organism] OR \"Lepidonotothen\"[Organism] OR \"Patagonotothen\"[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 620:1150[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_rho_d",
+          "sector_prefix": "D",
+          "target_n": 12,
+          "min_bp": 620,
+          "max_bp": 1150,
+          "query": "(\"Trematomus\"[Organism] OR \"Pagothenia\"[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 620:1150[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_rho_e",
+          "sector_prefix": "E",
+          "target_n": 6,
+          "min_bp": 620,
+          "max_bp": 1150,
+          "query": "(Harpagiferidae[Organism] OR Artedidraconidae[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 620:1150[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_rho_f",
+          "sector_prefix": "F",
+          "target_n": 8,
+          "min_bp": 620,
+          "max_bp": 1150,
+          "query": "(Bathydraconidae[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 620:1150[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_rho_g",
+          "sector_prefix": "G",
+          "target_n": 10,
+          "min_bp": 620,
+          "max_bp": 1150,
+          "query": "(Channichthyidae[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 620:1150[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "locus_name": "MYH6",
+      "display_label": "MYH6",
+      "functional_class": "Nuclear Cardiac Myosin (Code 1)",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "genetic_code_table": 1,
+      "min_bp": 580,
+      "max_bp": 950,
+      "target_otus": 60,
+      "pinned_sector_accessions": [],
+      "queries": [
+        {
+          "cache_key": "cryo47_sg_myh6_a",
+          "sector_prefix": "A",
+          "target_n": 6,
+          "min_bp": 600,
+          "max_bp": 950,
+          "query": "(Bovichtidae[Organism] OR Pseudaphritidae[Organism] OR Eleginopsidae[Organism]) AND (MYH6[Gene] OR \"myosin heavy chain 6\"[Title]) AND 600:950[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_myh6_b",
+          "sector_prefix": "B",
+          "target_n": 8,
+          "min_bp": 600,
+          "max_bp": 950,
+          "query": "(\"Dissostichus\"[Organism] OR \"Pleuragramma\"[Organism] OR \"Aethotaxis\"[Organism]) AND (MYH6[Gene] OR \"myosin heavy chain 6\"[Title]) AND 600:950[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_myh6_c",
+          "sector_prefix": "C",
+          "target_n": 10,
+          "min_bp": 600,
+          "max_bp": 950,
+          "query": "(\"Notothenia\"[Organism] OR \"Gobionotothen\"[Organism] OR \"Lindbergichthys\"[Organism] OR \"Lepidonotothen\"[Organism] OR \"Patagonotothen\"[Organism]) AND (MYH6[Gene] OR \"myosin heavy chain 6\"[Title]) AND 600:950[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_myh6_d",
+          "sector_prefix": "D",
+          "target_n": 12,
+          "min_bp": 600,
+          "max_bp": 950,
+          "query": "(\"Trematomus\"[Organism] OR \"Pagothenia\"[Organism]) AND (MYH6[Gene] OR \"myosin heavy chain 6\"[Title]) AND 600:950[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_myh6_e",
+          "sector_prefix": "E",
+          "target_n": 6,
+          "min_bp": 600,
+          "max_bp": 950,
+          "query": "(Harpagiferidae[Organism] OR Artedidraconidae[Organism]) AND (MYH6[Gene] OR \"myosin heavy chain 6\"[Title]) AND 600:950[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_myh6_f",
+          "sector_prefix": "F",
+          "target_n": 8,
+          "min_bp": 600,
+          "max_bp": 950,
+          "query": "(Bathydraconidae[Organism]) AND (MYH6[Gene] OR \"myosin heavy chain 6\"[Title]) AND 600:950[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_sg_myh6_g",
+          "sector_prefix": "G",
+          "target_n": 10,
+          "min_bp": 600,
+          "max_bp": 950,
+          "query": "(Channichthyidae[Organism]) AND (MYH6[Gene] OR \"myosin heavy chain 6\"[Title]) AND 600:950[SLEN] NOT \"complete genome\"[Title] NOT UNVERIFIED[Title] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "locus_name": "18S rRNA",
+      "display_label": "18S rRNA",
+      "functional_class": "Nuclear SSU rRNA (Non-Coding)",
+      "is_protein_coding": false,
+      "is_nuclear": true,
+      "genetic_code_table": 1,
+      "min_bp": 1100,
+      "max_bp": 2000,
+      "target_otus": 20,
+      "pinned_sector_accessions": [
+        [
+          "A",
+          "Cottoperca gobio",
+          "XR_003832029.1"
+        ],
+        [
+          "A",
+          "Pseudaphritis urvillii",
+          "FJ710881.1"
+        ],
+        [
+          "B",
+          "Dissostichus mawsoni",
+          "AF518188.1"
+        ],
+        [
+          "C",
+          "Notothenia rossii",
+          "AF518193.1"
+        ],
+        [
+          "C",
+          "Notothenia coriiceps",
+          "AF518192.1"
+        ],
+        [
+          "C",
+          "Lindbergichthys nudifrons",
+          "AF518191.1"
+        ],
+        [
+          "D",
+          "Trematomus bernacchii",
+          "KU841449.1"
+        ],
+        [
+          "D",
+          "Trematomus newnesi",
+          "AF518202.1"
+        ],
+        [
+          "D",
+          "Trematomus scotti",
+          "AF518203.1"
+        ],
+        [
+          "D",
+          "Patagonotothen brevicauda",
+          "AF518194.1"
+        ],
+        [
+          "E",
+          "Harpagifer antarcticus",
+          "AF518190.1"
+        ],
+        [
+          "E",
+          "Artedidraco shackletoni",
+          "AF518185.1"
+        ],
+        [
+          "F",
+          "Gymnodraco acuticeps",
+          "XR_004567119.1"
+        ],
+        [
+          "F",
+          "Gymnodraco acuticeps",
+          "XR_004570944.1"
+        ],
+        [
+          "G",
+          "Pseudochaenichthys georgianus",
+          "XR_004551328.1"
+        ],
+        [
+          "G",
+          "Pseudochaenichthys georgianus",
+          "XR_004551323.1"
+        ],
+        [
+          "G",
+          "Champsocephalus gunnari",
+          "AF518186.1"
+        ],
+        [
+          "G",
+          "Champsocephalus esox",
+          "AF518187.1"
+        ]
+      ],
+      "queries": []
+    }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Antarctic Fish Cytoglobin-1 (CYGB1 / PDB 6Q6P)",
+      "physiological_role": "Hexacoordinate bis-histidyl hemoprotein retained across both red-blooded and hemoglobin-less Cryonotothenioidea; implicated in vascular NO/ROS buffering at sub-zero temperatures",
+      "gene_symbol": "CYGB1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Notothenioidei[Organism] OR Perciformes[Organism] OR Cottoidei[Organism]) AND (\"cytoglobin-1\"[Title] OR \"cytoglobin 1\"[Title] OR CYGB1[Gene] OR cytoglobin[Title]) AND 450:2500[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT \"cytoglobin-2\"[Title] NOT CYGB2[Gene]",
+        "(Eupercaria[Organism]) AND (\"cytoglobin-1\"[Title] OR \"cytoglobin 1\"[Title] OR CYGB1[Gene]) AND 450:2500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "cryo47_fam01_cygb1_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 420,
+        "max_bp": 2500,
+        "max_domain_bp": 750,
+        "min_aa_len": 130,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Dissostichus",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.5,
+        "min_consensus_aa_identity": 0.35,
+        "min_consensus_dayhoff6_sim": 0.5
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Type I Fibrillar Collagen Alpha-1b (COL1A1B — Buoyancy)",
+      "physiological_role": "Major structural bone-matrix collagen underpinning secondary skeletal demineralization and lipid-based neutral buoyancy in pelagic Cryonotothenioidea lacking swim bladders",
+      "gene_symbol": "COL1A1B",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Notothenioidei[Organism]) AND (col1a1b[Gene] OR \"collagen, type I, alpha 1b\"[Title] OR \"collagen type I alpha 1b\"[Title]) AND 1200:6500[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT col1a1a[Gene] NOT \"alpha 1a\"[Title] NOT col1a2[Gene] NOT \"alpha 2\"[Title]",
+        "(Cottoidei[Organism] OR Perciformes[Organism]) AND (col1a1b[Gene] OR \"collagen, type I, alpha 1b\"[Title] OR \"collagen type I alpha 1b\"[Title]) AND 2000:6500[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT col1a1a[Gene] NOT \"alpha 1a\"[Title] NOT col1a2[Gene] NOT \"alpha 2\"[Title]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "cryo47_fam02_col1a1b_v2",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1200,
+        "max_bp": 6500,
+        "max_domain_bp": 1800,
+        "min_aa_len": 380,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.5,
+        "min_consensus_aa_identity": 0.4,
+        "min_consensus_dayhoff6_sim": 0.55
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Psychrophilic Lactate Dehydrogenase A (LDHA — cf. PDB 2V65)",
+      "physiological_role": "Core glycolytic oxidoreductase showing cold-adapted catalytic flexibility and elevated kcat in sub-zero Antarctic fish muscle (structural reference Champsocephalus gunnari PDB 2V65)",
+      "gene_symbol": "LDHA",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Notothenioidei[Organism] OR Cottoidei[Organism]) AND (\"L-lactate dehydrogenase A\"[Title] OR \"lactate dehydrogenase A\"[Title] OR LDHA[Gene] OR ldhaa[Gene]) AND 850:2600[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT \"like\"[Title]",
+        "(Eupercaria[Organism]) AND (LDHA[Gene] OR \"L-lactate dehydrogenase A\"[Title]) AND 900:2600[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "cryo47_fam03_ldha_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 850,
+        "max_bp": 2600,
+        "max_domain_bp": 1200,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.25,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.55,
+        "min_consensus_dayhoff6_sim": 0.7
+      },
+      "msa_min_occ": 0.6
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Constitutive Heat-Shock 70 Chaperone (HSPA8 / HSP70)",
+      "physiological_role": "Protein-folding ATPase chaperone reflecting constitutive cold-adapted expression and attenuated inducible heat-shock response (HSR) in stenothermal Antarctic Cryonotothenioidea",
+      "gene_symbol": "HSPA8",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Notothenioidei[Organism]) AND (\"heat shock cognate 71\"[Title] OR \"heat shock 70 kDa\"[Title] OR HSPA8[Gene] OR hspa8[Gene] OR \"HSP70\"[Title]) AND 1500:3500[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "cryo47_fam04_hspa8_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 1400,
+        "max_bp": 3500,
+        "max_domain_bp": 2100,
+        "min_aa_len": 460,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": null,
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.25,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.55,
+        "min_consensus_dayhoff6_sim": 0.7
+      },
+      "msa_min_occ": 0.6
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "6Q6P",
+    "chain_id": "A",
+    "het_resname": "HEM",
+    "het_resseq": 201,
+    "metal_resname": null,
+    "anchor_resname": "HIS",
+    "anchor_atom_name": "NE2",
+    "cys_site": 113,
+    "pdb_filename": "dm_cygb1_6q6p.pdb",
+    "gene_symbol": "CYGB1",
+    "template_label": "6Q6P Chain A (3.00 A Dissostichus mawsoni Cytoglobin-1 + HEM A:201)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "His{cys} / 6Q6P His113 (Proximal F8 Nε2 to Heme-Fe A:201 = {fe_sg} A)",
+      "His81 (Distal E7 Bis-Histidyl Iron Ligand, 2.08 A to Heme-Fe)",
+      "Arg84 / Lys116 (Heme Propionate Salt-Bridge Stabilization)",
+      "Phe60 / Leu97 / Val109 (Hydrophobic Hexacoordinate Pocket)",
+      "Retained Across Red- & White-Blooded Cryonotothenioidea"
+    ],
+    "srs1_range": [
+      20,
+      48
+    ],
+    "fg_lid_range": [
+      50,
+      76
+    ],
+    "i_helix_range": [
+      77,
+      104
+    ],
+    "cys_loop_range": [
+      105,
+      134
+    ],
+    "l_helix_range": [
+      135,
+      170
+    ]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Cryonotothenioidea Mitochondrial Skylines (R1-R6)",
+      "region_label": "Patagonian Toothfish COX1 (Dissostichus eleginoides)",
+      "clade_lineage": "Pelagic Nototheniidae Dissostichus eleginoides",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P47-R1",
+      "locality": "Sub-Antarctic Shelves, Patagonia & Southern Ocean Seamounts",
+      "cache_key": "cryo47_pop_r1_dele_coi",
+      "query": "\"Dissostichus eleginoides\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 480:760[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 480,
+      "max_bp": 760
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Cryonotothenioidea Mitochondrial Skylines (R1-R6)",
+      "region_label": "Antarctic Silverfish CR (Pleuragramma antarctica)",
+      "clade_lineage": "Pelagic Nototheniidae Pleuragramma antarctica",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P47-R2",
+      "locality": "Circum-Antarctic High-Latitude Pack-Ice Shelves",
+      "cache_key": "cryo47_pop_r2_pant_cr",
+      "query": "(\"Pleuragramma antarctica\"[Organism] OR \"Pleuragramma antarcticum\"[Organism]) AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 280:1100[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 280,
+      "max_bp": 1100
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Cryonotothenioidea Mitochondrial Skylines (R1-R6)",
+      "region_label": "Marbled Rockcod COX1 (Notothenia rossii)",
+      "clade_lineage": "Shelf Nototheniinae Notothenia rossii",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P47-R3",
+      "locality": "South Georgia, Scotia Arc & Kerguelen Plateau",
+      "cache_key": "cryo47_pop_r3_nros_coi",
+      "query": "\"Notothenia rossii\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 480:760[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 480,
+      "max_bp": 760
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Cryonotothenioidea Mitochondrial Skylines (R1-R6)",
+      "region_label": "Emerald Rockcod COX1 (Trematomus bernacchii)",
+      "clade_lineage": "Sea-Ice Nototheniidae Trematomus bernacchii",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P47-R4",
+      "locality": "Ross Sea, McMurdo Sound & East Antarctic Coast",
+      "cache_key": "cryo47_pop_r4_tber_coi",
+      "query": "(\"Trematomus bernacchii\"[Organism] OR \"Pagothenia bernacchii\"[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 480:760[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 480,
+      "max_bp": 760
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Cryonotothenioidea Mitochondrial Skylines (R1-R6)",
+      "region_label": "Mackerel Icefish COX1 (Champsocephalus gunnari)",
+      "clade_lineage": "Channichthyidae Champsocephalus gunnari",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P47-R5",
+      "locality": "Scotia Sea, South Georgia & Kerguelen Shelf",
+      "cache_key": "cryo47_pop_r5_cgun_coi",
+      "query": "\"Champsocephalus gunnari\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 480:760[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 480,
+      "max_bp": 760
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Cryonotothenioidea Mitochondrial Skylines (R1-R6)",
+      "region_label": "Blackfin Icefish COX1 (Chaenocephalus aceratus)",
+      "clade_lineage": "Channichthyidae Chaenocephalus aceratus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.008,
+      "source_id": "P47-R6",
+      "locality": "Antarctic Peninsula & South Shetland Shelf",
+      "cache_key": "cryo47_pop_r6_cace_coi",
+      "query": "\"Chaenocephalus aceratus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 480:760[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 480,
+      "max_bp": 760
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Multi-Locus Mito rRNA/ND2/CYTB & Nuclear RPS7 Skylines (L1-L6)",
+      "region_label": "Patagonian Toothfish 16S (Dissostichus eleginoides)",
+      "clade_lineage": "Pelagic Nototheniidae Dissostichus eleginoides",
+      "locus_name": "Mitochondrial 16S rRNA (1Ne Maternal)",
+      "locus_tag": "16S",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.005,
+      "source_id": "P47-L1",
+      "locality": "Southern Ocean Seamounts & Patagonian Shelf",
+      "cache_key": "cryo47_pop_l1_dele_16s",
+      "query": "\"Dissostichus eleginoides\"[Organism] AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 350:1750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1750
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Multi-Locus Mito rRNA/ND2/CYTB & Nuclear RPS7 Skylines (L1-L6)",
+      "region_label": "Antarctic Toothfish 16S (Dissostichus mawsoni)",
+      "clade_lineage": "Pelagic Nototheniidae Dissostichus mawsoni",
+      "locus_name": "Mitochondrial 16S rRNA (1Ne Maternal)",
+      "locus_tag": "16S",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.005,
+      "source_id": "P47-L2",
+      "locality": "Ross Sea, Amundsen Sea & High-Latitude Slope",
+      "cache_key": "cryo47_pop_l2_dmaw_16s",
+      "query": "\"Dissostichus mawsoni\"[Organism] AND (\"16S ribosomal RNA\"[Title] OR \"16S rRNA\"[Title] OR \"large subunit ribosomal RNA\"[Title]) AND (mitochondrion[Filter] OR mitochondrial[Title]) AND 350:1750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1750
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Multi-Locus Mito rRNA/ND2/CYTB & Nuclear RPS7 Skylines (L1-L6)",
+      "region_label": "Painted Notothen ND2 (Lepidonotothen larseni)",
+      "clade_lineage": "Shelf Nototheniinae Lepidonotothen larseni",
+      "locus_name": "Mitochondrial ND2 (1Ne Maternal)",
+      "locus_tag": "ND2",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.009,
+      "source_id": "P47-L3",
+      "locality": "Scotia Arc, South Georgia & Antarctic Peninsula",
+      "cache_key": "cryo47_pop_l3_llar_nd2",
+      "query": "(\"Lepidonotothen larseni\"[Organism] OR \"Nototheniops larseni\"[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 700:1150[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 700,
+      "max_bp": 1150
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Multi-Locus Mito rRNA/ND2/CYTB & Nuclear RPS7 Skylines (L1-L6)",
+      "region_label": "Longfingered Icefish ND2 (Pagetodes antarcticus)",
+      "clade_lineage": "Channichthyidae Pagetodes antarcticus",
+      "locus_name": "Mitochondrial ND2 (1Ne Maternal)",
+      "locus_tag": "ND2",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.009,
+      "source_id": "P47-L4",
+      "locality": "Weddell Sea, Ross Sea & East Antarctic Continental Slope",
+      "cache_key": "cryo47_pop_l4_pant_nd2",
+      "query": "(\"Pagetodes antarcticus\"[Organism] OR \"Cryodraco antarcticus\"[Organism]) AND (ND2[Title] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 700:1150[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 700,
+      "max_bp": 1150
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Multi-Locus Mito rRNA/ND2/CYTB & Nuclear RPS7 Skylines (L1-L6)",
+      "region_label": "Blunt Scalyhead CYTB (Trematomus eulepidotus)",
+      "clade_lineage": "Sea-Ice Nototheniidae Trematomus eulepidotus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.009,
+      "source_id": "P47-L5",
+      "locality": "Circum-Antarctic Shelf & Weddell/Ross Sectors",
+      "cache_key": "cryo47_pop_l5_teul_cytb",
+      "query": "\"Trematomus eulepidotus\"[Organism] AND (CYTB[Title] OR \"cytochrome b\"[Title]) AND 500:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Multi-Locus Mito rRNA/ND2/CYTB & Nuclear RPS7 Skylines (L1-L6)",
+      "region_label": "Blunt Scalyhead Nuclear RPS7 (Trematomus eulepidotus)",
+      "clade_lineage": "Sea-Ice Nototheniidae Trematomus eulepidotus",
+      "locus_name": "Nuclear RPS7 Intron-1 (4Ne Diploid Control)",
+      "locus_tag": "RPS7",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.004,
+      "source_id": "P47-L6",
+      "locality": "Circum-Antarctic Shelf & Weddell/Ross Sectors",
+      "cache_key": "cryo47_pop_l6_teul_rps7",
+      "query": "\"Trematomus eulepidotus\"[Organism] AND (\"ribosomal protein S7\"[Title] OR RPS7[Gene]) AND 400:1100[SLEN] NOT refseq[Filter] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 400,
+      "max_bp": 1100
+    }
+  ],
+  "skyline_epochs": [
+    {
+      "label": "Epoch 1: Mid-Pleistocene Ice-Sheet Cycles",
+      "age_max_ka": 400,
+      "age_min_ka": 180,
+      "period_label": "400-180 ka (MIS 11-6)",
+      "ecological_context": "Grounded Antarctic ice-sheet advances scouring continental shelves"
+    },
+    {
+      "label": "Epoch 2: Eemian Interglacial Highstand",
+      "age_max_ka": 180,
+      "age_min_ka": 80,
+      "period_label": "180-80 ka (MIS 6-5)",
+      "ecological_context": "Temporary shelf expansion for demersal and pelagic lineages"
+    },
+    {
+      "label": "Epoch 3: Last Glacial Maximum Refugia",
+      "age_max_ka": 80,
+      "age_min_ka": 22,
+      "period_label": "80-22 ka (MIS 4-2)",
+      "ecological_context": "Slope refugia and polynya persistence around Antarctica"
+    },
+    {
+      "label": "Epoch 4: Post-LGM Shelf Recolonization",
+      "age_max_ka": 22,
+      "age_min_ka": 8,
+      "period_label": "22-8 ka (Deglacial)",
+      "ecological_context": "Ice retreat opening high-latitude fjords and benthic banks"
+    },
+    {
+      "label": "Epoch 5: Holocene Circumpolar Regime",
+      "age_max_ka": 8,
+      "age_min_ka": 2,
+      "period_label": "8-2 ka (Holocene)",
+      "ecological_context": "Modern ACC thermal fronts stabilizing stenothermal stocks"
+    },
+    {
+      "label": "Epoch 6: Recent Historic Horizon",
+      "age_max_ka": 2,
+      "age_min_ka": 0,
+      "period_label": "2 ka-Present",
+      "ecological_context": "Contemporary fisheries & warming Antarctic Peninsula waters"
+    }
+  ],
+  "supp_s2_cohort_code": "L6",
+  "haplotype_panels": [
+    {
+      "panel_id": "Cryonotothenioidea Dim-Light Rhodopsin (RHO) Allele Network",
+      "fasta_filename": "cohort_cryo47_rho_network.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "RHO",
+      "label_suffix": "",
+      "min_occ": 0.45,
+      "nucleotide_core_mode": true,
+      "max_records": 85,
+      "max_step_threshold": 8,
+      "queries": [
+        {
+          "cache_key": "cryo47_hap_rho_pel",
+          "group_label": "Pelagic Nototheniidae",
+          "target_n": 16,
+          "min_bp": 600,
+          "max_bp": 1200,
+          "query": "(\"Dissostichus\"[Organism] OR \"Pleuragramma\"[Organism] OR \"Aethotaxis\"[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 600:1200[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_hap_rho_tre",
+          "group_label": "Trematomus & Pagothenia",
+          "target_n": 26,
+          "min_bp": 600,
+          "max_bp": 1200,
+          "query": "(\"Trematomus\"[Organism] OR \"Pagothenia\"[Organism]) AND (rhodopsin[Title] OR RHO[Gene]) AND 600:1200[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_hap_rho_shl",
+          "group_label": "Shelf Nototheniinae & Plunder.",
+          "target_n": 18,
+          "min_bp": 600,
+          "max_bp": 1200,
+          "query": "((\"Notothenia\"[Organism] OR \"Gobionotothen\"[Organism] OR \"Lindbergichthys\"[Organism] OR \"Lepidonotothen\"[Organism] OR \"Patagonotothen\"[Organism]) OR (Harpagiferidae[Organism] OR Artedidraconidae[Organism])) AND (rhodopsin[Title] OR RHO[Gene]) AND 600:1200[SLEN] NOT chromosome[Title]"
+        },
+        {
+          "cache_key": "cryo47_hap_rho_drg",
+          "group_label": "Dragonfish & Icefish",
+          "target_n": 25,
+          "min_bp": 600,
+          "max_bp": 1200,
+          "query": "((Bathydraconidae[Organism]) OR (Channichthyidae[Organism])) AND (rhodopsin[Title] OR RHO[Gene]) AND 600:1200[SLEN] NOT chromosome[Title]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Cryonotothenioidea Nuclear RPS7 Intron-1 Polymorphism Network",
+      "fasta_filename": "cohort_cryo47_rps7_network.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "RPS7",
+      "label_suffix": "",
+      "min_occ": 0.45,
+      "nucleotide_core_mode": true,
+      "max_records": 85,
+      "max_step_threshold": 8,
+      "queries": [
+        {
+          "cache_key": "cryo47_hap_rps7_tre",
+          "group_label": "Trematomus & Pagothenia",
+          "target_n": 26,
+          "min_bp": 420,
+          "max_bp": 1100,
+          "query": "(\"Trematomus\"[Organism] OR \"Pagothenia\"[Organism]) AND (\"ribosomal protein S7\"[Title] OR RPS7[Gene]) AND 420:1100[SLEN] NOT refseq[Filter]"
+        },
+        {
+          "cache_key": "cryo47_hap_rps7_pel",
+          "group_label": "Pelagic Nototheniidae",
+          "target_n": 15,
+          "min_bp": 420,
+          "max_bp": 1100,
+          "query": "(\"Dissostichus\"[Organism] OR \"Pleuragramma\"[Organism] OR \"Aethotaxis\"[Organism]) AND (\"ribosomal protein S7\"[Title] OR RPS7[Gene]) AND 420:1100[SLEN] NOT refseq[Filter]"
+        },
+        {
+          "cache_key": "cryo47_hap_rps7_shl",
+          "group_label": "Shelf Nototheniinae",
+          "target_n": 20,
+          "min_bp": 420,
+          "max_bp": 1100,
+          "query": "(\"Notothenia\"[Organism] OR \"Gobionotothen\"[Organism] OR \"Lindbergichthys\"[Organism] OR \"Lepidonotothen\"[Organism] OR \"Patagonotothen\"[Organism]) AND (\"ribosomal protein S7\"[Title] OR RPS7[Gene]) AND 420:1100[SLEN] NOT refseq[Filter]"
+        },
+        {
+          "cache_key": "cryo47_hap_rps7_ice",
+          "group_label": "Dragonfish & Icefish",
+          "target_n": 24,
+          "min_bp": 420,
+          "max_bp": 1100,
+          "query": "((Bathydraconidae[Organism]) OR (Channichthyidae[Organism])) AND (\"ribosomal protein S7\"[Title] OR RPS7[Gene]) AND 420:1100[SLEN] NOT refseq[Filter]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Crown Notothenioidei ([A]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Paleocene-Eocene Notothenioidei (42-66 Ma; Near et al. 2012; Bista et al. 2023)",
+      "target_age_ma": 52,
+      "ci_min_ma": 42,
+      "ci_max_ma": 66,
+      "trophic_guild": "Temperate sub-Antarctic ancestors to polar Antarctic flock",
+      "key_enzymes_or_loci": "CYGB1 (PDB 6Q6P) + Ancestral PRSS1",
+      "ecosystem_role": "Origin prior to Drake Passage opening",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001",
+        "A_T002",
+        "A_T003",
+        "A_T004",
+        "A_T005",
+        "A_T006",
+        "B_T007",
+        "B_T008",
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "D_T037",
+        "D_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Basal Non-Antarctic Outgroups ([A])",
+      "sector_code": "[A]",
+      "fossil_or_biogeo_anchor": "Eocene Bovichtidae-Pseudaphritidae-Eleginopsidae (32-58 Ma; Near et al. 2012)",
+      "target_age_ma": 44,
+      "ci_min_ma": 32,
+      "ci_max_ma": 58,
+      "trophic_guild": "Temperate South American & Australasian outgroups",
+      "key_enzymes_or_loci": "Intact Hb + non-AFGP baseline",
+      "ecosystem_role": "Pre-glacial evolutionary polarity reference",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001",
+        "A_T002",
+        "A_T003",
+        "A_T004",
+        "A_T005",
+        "A_T006"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Crown Cryonotothenioidea ([B]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Oligocene-Miocene Antarctic cooling & AFGP (16-28 Ma; Near et al. 2012)",
+      "target_age_ma": 21.5,
+      "ci_min_ma": 16,
+      "ci_max_ma": 28,
+      "trophic_guild": "Antarctic AFGP-bearing adaptive radiation",
+      "key_enzymes_or_loci": "PRSS1->AFGP + CYGB1 + LDHA",
+      "ecosystem_role": "Ecological release across Southern Ocean shelves",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T007",
+        "B_T008",
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "D_T037",
+        "D_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Secondary-Pelagic Nototheniidae ([B])",
+      "sector_code": "[B]",
+      "fossil_or_biogeo_anchor": "Miocene toothfish & silverfish pelagic clade (9-19 Ma; Dornburg et al. 2017)",
+      "target_age_ma": 13.5,
+      "ci_min_ma": 9,
+      "ci_max_ma": 19,
+      "trophic_guild": "Lipid-buoyant pelagic apex predators & forage fishes",
+      "key_enzymes_or_loci": "COL1A1B skeletal reduction + lipid depots",
+      "ecosystem_role": "Colonization of Antarctic water-column niches without swim bladder",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T007",
+        "B_T008",
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Sea-Ice Trematomus & Pagothenia ([D])",
+      "sector_code": "[D]",
+      "fossil_or_biogeo_anchor": "Late Miocene Trematominae radiation (6-14 Ma; Bista et al. 2023)",
+      "target_age_ma": 9.5,
+      "ci_min_ma": 6,
+      "ci_max_ma": 14,
+      "trophic_guild": "Cryopelagic & benthic sea-ice rockcods",
+      "key_enzymes_or_loci": "RHO sub-ice opsin + HSPA8 loss of inducible HSR",
+      "ecosystem_role": "Dominant biomass of high-latitude McMurdo & Ross Sea shelves",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "D_T037",
+        "D_T038"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Crown Plunderfishes ([E])",
+      "sector_code": "[E]",
+      "fossil_or_biogeo_anchor": "Miocene benthic plunderfish crown (6.5-15 Ma; Near et al. 2018)",
+      "target_age_ma": 10.5,
+      "ci_min_ma": 6.5,
+      "ci_max_ma": 15,
+      "trophic_guild": "Benthic ambush predators retaining functional Hb",
+      "key_enzymes_or_loci": "RPS7 / MYH6 / benthic skeletal morphology",
+      "ecosystem_role": "High-latitude benthic niche partitioning",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Dragonfishes + Icefishes ([F]-[G])",
+      "sector_code": "[F]-[G]",
+      "fossil_or_biogeo_anchor": "Late Miocene Bathydraconidae-Channichthyidae (6.5-14 Ma; Near et al. 2012)",
+      "target_age_ma": 9.8,
+      "ci_min_ma": 6.5,
+      "ci_max_ma": 14,
+      "trophic_guild": "Red-blooded dragonfish grade vs. white-blooded icefishes",
+      "key_enzymes_or_loci": "Retained CYGB1 (PDB 6Q6P) bracketing Hb loss",
+      "ecosystem_role": "Critical node testing dragonfish paraphyly across markers",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Channichthyidae Icefishes ([G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Late Miocene icefish radiation (4.5-10 Ma; Bista et al. 2023)",
+      "target_age_ma": 6.8,
+      "ci_min_ma": 4.5,
+      "ci_max_ma": 10,
+      "trophic_guild": "White-blooded zero-hemoglobin adult vertebrates",
+      "key_enzymes_or_loci": "Zero Hb + retained CYGB1 + cold LDHA (PDB 2V65)",
+      "ecosystem_role": "Unique vertebrate hematologic remodeling under sub-zero O2 saturation",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "D_T027",
+      "p2_tip": "D_T030",
+      "p3_tip": "D_T033",
+      "outgroup_tip": "A_T006",
+      "interpretation": "Sea-ice sorting: Trematomus bernacchii + Pagothenia borchgrevinki vs. T. newnesi relative to Eleginops maclovinus"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "B_T007",
+      "p2_tip": "B_T009",
+      "p3_tip": "B_T013",
+      "outgroup_tip": "A_T006",
+      "interpretation": "Pelagic buoyancy sorting: Dissostichus mawsoni + D. eleginoides vs. Pleuragramma antarctica"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "G_T053",
+      "p2_tip": "G_T055",
+      "p3_tip": "G_T060",
+      "outgroup_tip": "F_T051",
+      "interpretation": "Basal icefish sorting: Champsocephalus gunnari + C. esox vs. Chaenocephalus aceratus"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "C_T017",
+      "p2_tip": "C_T020",
+      "p3_tip": "C_T024",
+      "outgroup_tip": "A_T006",
+      "interpretation": "Shelf Nototheniinae sorting: Notothenia coriiceps + N. rossii vs. Gobionotothen gibberifrons"
+    }
+  ],
+  "clade_rate_contrasts": [
+    {
+      "label": "Pelagic/Benthic",
+      "num_sectors": [
+        "B"
+      ],
+      "den_sectors": [
+        "C",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "label": "Icefish/RedCryo",
+      "num_sectors": [
+        "G"
+      ],
+      "den_sectors": [
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ]
+    }
+  ],
+  "tags": [
+    "Cryonotothenioidea",
+    "Single-Gene Trees",
+    "Gene-Tree Discordance",
+    "Cytoglobin-1",
+    "PDB 6Q6P",
+    "Pelagic Buoyancy",
+    "Bathydraconidae",
+    "Relaxed Clocks",
+    "RuNIE"
+  ],
+  "genetic_loci_summary": [
+    "COX1",
+    "ND2",
+    "16S mt-rRNA",
+    "RHO",
+    "MYH6",
+    "18S rRNA",
+    "CYGB1",
+    "COL1A1B",
+    "LDHA",
+    "HSPA8",
+    "RPS7"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Giordano, D., et al. (2019). Crystal structure of Antarctic fish cytoglobin-1 from Dissostichus mawsoni (PDB 6Q6P). RCSB Protein Data Bank. DOI: 10.2210/pdb6Q6P/pdb",
+      "url": "https://doi.org/10.2210/pdb6Q6P/pdb"
+    },
+    {
+      "text": "Near, T. J., Dornburg, A., Kuhn, K. L., Eastman, J. T., Pennington, J. N., Patarnello, T., Zane, L., Fernández, D. A., & Jones, C. D. (2012). Ancient climate change, antifreeze, and the evolutionary diversification of Antarctic fishes. Proceedings of the National Academy of Sciences, 109(9), 3434-3439. DOI: 10.1073/pnas.1115169109",
+      "url": "https://doi.org/10.1073/pnas.1115169109"
+    },
+    {
+      "text": "Bista, I., Wood, J. M. D., Desvignes, T., et al. (2023). Genomics of cold adaptations in the Antarctic notothenioid fish radiation. Nature Communications, 14, 3412. DOI: 10.1038/s41467-023-38567-6",
+      "url": "https://doi.org/10.1038/s41467-023-38567-6"
+    },
+    {
+      "text": "Dornburg, A., Federman, S., Lamb, A. D., Jones, C. D., & Near, T. J. (2017). Cradles and museums of Antarctic teleost biodiversity. Nature Ecology & Evolution, 1, 1379-1384. DOI: 10.1038/s41559-017-0239-y",
+      "url": "https://doi.org/10.1038/s41559-017-0239-y"
+    },
+    {
+      "text": "Coquille, S., et al. (2009). Apo lactate dehydrogenase from the psychrophile Champsocephalus gunnari (PDB 2V65). RCSB Protein Data Bank. DOI: 10.2210/pdb2V65/pdb",
+      "url": "https://doi.org/10.2210/pdb2V65/pdb"
+    },
+    {
+      "text": "Eastman, J. T. (2020). The buoyancy of Antarctic notothenioid fishes: a review. Polar Biology, 43, 899-915. DOI: 10.1007/s00300-020-02694-1",
+      "url": "https://doi.org/10.1007/s00300-020-02694-1"
+    },
+    {
+      "text": "Near, T. J., MacGuigan, D. J., Parker, E., Struthers, C. D., Jones, C. D., & Dornburg, A. (2018). Phylogenetic analysis of Antarctic notothenioids illuminates the utility of RADseq for resolving Cenozoic adaptive radiations. Molecular Phylogenetics and Evolution, 129, 268-279. DOI: 10.1016/j.ympev.2018.09.001",
+      "url": "https://doi.org/10.1016/j.ympev.2018.09.001"
+    },
+    {
+      "text": "Bilyk, K. T., & DeVries, A. L. (2011). Heat tolerance and its plasticity in Antarctic fishes. Comparative Biochemistry and Physiology Part A, 158(4), 382-390. DOI: 10.1016/j.cbpa.2010.12.010",
+      "url": "https://doi.org/10.1016/j.cbpa.2010.12.010"
+    },
+    {
+      "text": "Chen, W.-J., Bonillo, C., & Lecointre, G. (2003). Repeatability of clades as a criterion of reliability: a case study for molecular phylogeny of Acanthomorpha (Teleostei) with larger number of taxa. Molecular Phylogenetics and Evolution, 26(2), 262-288. DOI: 10.1016/S1055-7903(02)00371-8",
+      "url": "https://doi.org/10.1016/S1055-7903(02)00371-8"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian coalescent inference of past population dynamics from molecular sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "White, B. P. (2026). Bipolar Polar Fish Convergence: Antarctic Icefish Hemoglobin Loss (PDB 1HBH), PRSS1-to-AFGP vs. De Novo Cod Antifreeze, and Sub-Zero Phylogenomics. CRV Science Labs Preprint / Zenodo (PREPRINT-46; VAL-SET-085-BIPOLAR-ICEFISH-COD). DOI: 10.5281/zenodo.25673026",
+      "url": "https://doi.org/10.5281/zenodo.25673026"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [
+      44,
+      13.5,
+      11.5,
+      9.5,
+      10.5,
+      9,
+      6.8
+    ],
+    "backbone_node_ages": [
+      52,
+      21.5,
+      16.5,
+      14,
+      12,
+      9.8
+    ],
+    "fig1_max_ma": 72,
+    "fig1_eras": [
+      [
+        "Paleocene",
+        72,
+        56,
+        "#f1f5f9"
+      ],
+      [
+        "Eocene",
+        56,
+        33.9,
+        "#f8fafc"
+      ],
+      [
+        "Oligocene",
+        33.9,
+        23.03,
+        "#f1f5f9"
+      ],
+      [
+        "Miocene",
+        23.03,
+        5.33,
+        "#f8fafc"
+      ],
+      [
+        "Plio-Quat.",
+        5.33,
+        0,
+        "#f1f5f9"
+      ]
+    ],
+    "fig1_ticks": [
+      65,
+      50,
+      35,
+      20,
+      10,
+      0
+    ],
+    "fig1_node_y_slots": [
+      3,
+      10,
+      18,
+      28,
+      39,
+      46,
+      55,
+      60
+    ],
+    "fig1_clade_cards": [
+      [
+        "[A]",
+        0,
+        5,
+        "Basal Notothenioidei (n=6)",
+        "Cottoperca gobio, Pseudaphritis urvillii, Eleginops maclovinus",
+        "Pre-Glacial Non-Antarctic Outgroups"
+      ],
+      [
+        "[B]",
+        6,
+        15,
+        "Pelagic Nototheniidae (n=10)",
+        "Dissostichus mawsoni, D. eleginoides, Pleuragramma antarctica",
+        "Lipid Buoyancy & COL1A1B Demineralization"
+      ],
+      [
+        "[C]",
+        16,
+        25,
+        "Shelf Nototheniinae (n=10)",
+        "Notothenia coriiceps, N. rossii, Gobionotothen gibberifrons",
+        "Sub-Antarctic & Shelf Demersal Guilds"
+      ],
+      [
+        "[D]",
+        26,
+        37,
+        "Trematomus & Pagothenia (n=12)",
+        "Trematomus bernacchii, Pagothenia borchgrevinki, T. newnesi",
+        "Sea-Ice Radiation & Attenuated HSR"
+      ],
+      [
+        "[E]",
+        38,
+        43,
+        "Plunderfishes (n=6)",
+        "Harpagifer antarcticus, Pogonophryne albipinna, Dolloidraco longedorsalis",
+        "Benthic Ambush Predators (Intact Hb)"
+      ],
+      [
+        "[F]",
+        44,
+        51,
+        "Dragonfishes (n=8)",
+        "Gymnodraco acuticeps, Bathydraco marri, Parachaenichthys charcoti",
+        "Red-Blooded Bathydraconidae Grade"
+      ],
+      [
+        "[G]",
+        52,
+        63,
+        "Icefishes: Channichthyidae (n=12)",
+        "Champsocephalus gunnari, Chaenocephalus aceratus, Chionodraco hamatus",
+        "White-Blooded Zero-Hb + Retained CYGB1"
+      ]
+    ],
+    "fig1_web_svg": "cryonotothenioidea-fig1-vertical-chronogram.svg",
+    "fig1_title": "COX1 Relaxed-Clock Reference Chronogram of Cryonotothenioidea (Nodes I-VIII)",
+    "fig1_caption": "Vertical autocorrelated relaxed-clock chronogram inferred from 64 COX1/mitogenome accessions across basal Notothenioidei and all five Antarctic Cryonotothenioidea families.",
+    "fig2_sec_ranges": [
+      [
+        "[A]",
+        0,
+        5,
+        "Basal Outgroups (n=6)",
+        ""
+      ],
+      [
+        "[B]",
+        6,
+        15,
+        "Pelagic Nototheniidae (n=10)",
+        ""
+      ],
+      [
+        "[C]",
+        16,
+        25,
+        "Shelf Nototheniinae (n=10)",
+        ""
+      ],
+      [
+        "[D]",
+        26,
+        37,
+        "Trematomus/Pagothenia (n=12)",
+        ""
+      ],
+      [
+        "[E]",
+        38,
+        43,
+        "Plunderfishes (n=6)",
+        ""
+      ],
+      [
+        "[F]",
+        44,
+        51,
+        "Dragonfishes (n=8)",
+        ""
+      ],
+      [
+        "[G]",
+        52,
+        63,
+        "Channichthyidae (n=12)",
+        ""
+      ]
+    ],
+    "fig2_web_svg": "cryonotothenioidea-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic COX1 Phylogram of Cryonotothenioidea (64 Specimens)",
+    "fig2_caption": "Empirical substitution-rate circular phylogram on the 64-specimen COX1 reference alignment across seven Notothenioidei taxonomic sectors.",
+    "fig3_sec_tip_anchors": [
+      [
+        "Node I",
+        "A:T001",
+        0
+      ],
+      [
+        "Node II",
+        "A:T006",
+        1
+      ],
+      [
+        "Node III",
+        "B:T007",
+        2
+      ],
+      [
+        "Node IV",
+        "B:T009",
+        3
+      ],
+      [
+        "Node V",
+        "D:T027",
+        4
+      ],
+      [
+        "Node VI",
+        "E:T039",
+        5
+      ],
+      [
+        "Node VII",
+        "F:T045",
+        6
+      ],
+      [
+        "Node VIII",
+        "G:T053",
+        7
+      ]
+    ],
+    "fig3_abba_arc_tips": [
+      "D_T027",
+      "D_T033"
+    ],
+    "fig3_web_svg": "cryonotothenioidea-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "36-Species Quartet Coalescent Tree Across Six Mitochondrial and Nuclear Gene Trees",
+    "fig3_caption": "Quartet multispecies coalescent synthesis integrating three mitochondrial (COX1, ND2, 16S mt-rRNA) and three nuclear (RHO, MYH6, 18S rRNA) independent gene trees.",
+    "fig4a_web_svg": "cryonotothenioidea-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Cryonotothenioidea Mitochondrial Coalescent Skylines (R1-R6)",
+    "fig4a_caption": "Six single-species Southern Ocean mitochondrial skylines spanning pelagic toothfish/silverfish (R1-R2), shelf/sea-ice rockcods (R3-R4), and white-blooded icefishes (R5-R6).",
+    "fig4b_web_svg": "cryonotothenioidea-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Multi-Locus Mitochondrial (16S/ND2/CYTB) & Nuclear RPS7 Skylines (L1-L6)",
+    "fig4b_caption": "Six single-species skylines contrasting toothfish 16S (L1-L2), shelf/icefish ND2 (L3-L4), Trematomus eulepidotus CYTB (L5), and diploid nuclear RPS7 Intron-1 control (L6).",
+    "fig5_short_fam_titles": [
+      "CYGB1 (6Q6P)",
+      "COL1A1B Buoyancy",
+      "LDHA (cf. 2V65)",
+      "HSPA8 / HSP70"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: CYGB1 (6Q6P)",
+      "FAM-02: COL1A1B",
+      "FAM-03: LDHA",
+      "FAM-04: HSPA8"
+    ],
+    "fig5_panel_d_header": "Panel D | Antarctic Fish Cytoglobin-1 (PDB 6Q6P) Bis-Histidyl Heme",
+    "fig5_panel_d_upper_subtitle": "Upper: Dissostichus mawsoni CYGB1 Threaded onto 3.00 A X-Ray PDB 6Q6P Chain A",
+    "fig5_web_svg": "cryonotothenioidea-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "CYGB1/COL1A1B/LDHA/HSPA8 Motif Alignments, Codon Selection & PDB 6Q6P Threading",
+    "fig5_caption": "Translated Nuclear Code-1 amino-acid motif alignments paired with Goldman-Yang dN/dS estimates and 3D threading onto Dissostichus mawsoni Cytoglobin-1 PDB 6Q6P Chain A bound to HEM A:201.",
+    "fig6_web_svg": "cryonotothenioidea-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Architectures & Single-Gene / Skyline Model Comparison",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting the 4 ranked inference regimes across Pipeline A (COX1 reference & 6-gene suite) and Pipeline B (12 conspecific skylines).",
+    "fig6_clade_label": "Cryonotothenioidea (6 Gene Trees)",
+    "fig6_p450_label": "CYGB1 (6Q6P) / COL1A1B / LDHA / HSPA8",
+    "fig6_its_label": "T. eulepidotus RPS7 Intron-1",
+    "supp_s1_fasta_name": "supp_s1_cygb1_cds.fasta",
+    "supp_s1_title": "FAM-01 Antarctic Fish Cytoglobin-1 (CYGB1 / PDB 6Q6P) Coding Alignment",
+    "supp_s1_source": "VAL-SET-086-CRYONOTOTHENIOIDEA-SINGLE-GENE (FAM-01 CYGB1)",
+    "supp_s1_stem": "cryonotothenioidea-supp-s1-cygb1-alignview",
+    "supp_s2_title": "Cohort L6 Trematomus eulepidotus Nuclear RPS7 Intron-1 Genomic Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-086-CRYONOTOTHENIOIDEA-SINGLE-GENE (Cohort L6 RPS7 Nuclear)",
+    "supp_s2_stem": "cryonotothenioidea-supp-s2-rps7-einsi-alignview",
+    "supp_s2_feature_label": "RPS7 Intron-1 / Nuclear Control Boundary",
+    "supp_s3_title": "Cryonotothenioidea Mitochondrial COX1 (Vertebrate Code 2) Reference Alignment",
+    "supp_s3_source": "VAL-SET-086-CRYONOTOTHENIOIDEA-SINGLE-GENE (Mitochondrial COX1 Code 2)",
+    "supp_s3_stem": "cryonotothenioidea-supp-s3-cox1-alignview",
+    "pdb_panel_profile": {
+      "code_token": "6Q6P",
+      "upper_corners": [
+        "● Hexacoordinate Globin Fold",
+        "● Bis-Histidyl Iron Coordination",
+        "● Distal E7 His81 (2.08 A to Fe)",
+        "● Proximal F8 His113 (2.17 A to Fe)"
+      ],
+      "lower_header": "Lower: Bound Heme b (HEM A:201) & Bis-Histidyl His113/His81-Fe Coordination",
+      "pocket_banner": "Heme Pocket: Phe60 / His81 / Arg84 / Leu97 / Val109 / His113",
+      "metal_anchor_atom_lbl": "Ne2",
+      "non_metal_anchor_atom_lbl": "Ne2",
+      "non_metal_anchor_colors": [
+        "#0284c7",
+        "#1e3a8a"
+      ],
+      "bond_prefix": "His113",
+      "bond_suffix": "Ne2-Fe",
+      "footer_bond_prefix": "His113 Ne2-Fe",
+      "lower_legend": "● Heme b (HEM A:201)  ● Proximal His113 Ne2-Fe  ● Distal His81 / Pocket",
+      "default_tpl_name": "6Q6P Chain A",
+      "het_unit": "HEM"
+    },
+    "supp_s1_profile": {
+      "motifs": [
+        "F60",
+        "H81",
+        "R84",
+        "L97",
+        "V109",
+        "H113"
+      ],
+      "strip_heme_motifs": false,
+      "strip_gxgxxg_motifs": true,
+      "strip_his_motifs": false,
+      "feature_id": "CYGB1-HEME",
+      "feature_label": "6Q6P Heme-Pocket",
+      "feature_description": "Hexacoordinate bis-histidyl distal E7 His81 (2.08 A) and proximal F8 His113 (2.17 A) heme iron ligands mapped on PDB 6Q6P Chain A.",
+      "status_window_suffix": "CYGB1 Globin Core"
+    }
+  },
+  "manuscript_prose": {
+    "section1_title": "1. Adaptive Radiation, Buoyancy Remodeling, and Globin Evolution in Cryonotothenioidea",
+    "section1_paragraphs": [
+      "Antarctic *Cryonotothenioidea* dominate the fish fauna of the Southern Ocean continental shelves, comprising a classic Cenozoic adaptive radiation shaped by Oligocene–Miocene cooling, Drake Passage opening, and sub-zero seawater near −1.9 °C. Following the co-option of pancreatic trypsinogen exons into antifreeze glycoproteins (AFGPs), these swim-bladder-less perciforms diversified from benthic ancestors into pelagic lipid-buoyant apex predators (*Dissostichus*) and forage fishes (*Pleuragramma*), sea-ice rockcods (*Trematomus* and *Pagothenia*), benthic plunderfishes (*Harpagiferidae* and *Artedidraconidae*), dragonfishes (*Bathydraconidae*), and white-blooded icefishes (*Channichthyidae*). While adult icefishes represent the only known vertebrates lacking circulating hemoglobin and red blood cells, both red-blooded and hemoglobin-less *Cryonotothenioidea* retain the intracellular hemoprotein cytoglobin-1 (CYGB1), anchored structurally by the 3.00 Å X-ray crystal structure from *Dissostichus mawsoni* (PDB 6Q6P Chain A).",
+      "Reconstructing a young polar adaptive radiation benefits directly from locus-by-locus phylogenetic and molecular-clock analysis rather than relying solely on pooled averages across genomes. Fast-evolving, maternally inherited haploid mitochondrial genes (*COX1*, *ND2*, and *16S mt-rRNA*; effective population size 1N<sub>e</sub>) accumulate substitutions rapidly across Pliocene–Pleistocene splits, whereas slower biparental diploid nuclear loci (*RHO*, *MYH6*, and *18S rRNA*; 4N<sub>e</sub>) trace deeper stems with distinct coalescent sorting histories and strong functional constraints. Analyzing each locus independently exposes gene-tree discordance, lineage-specific evolutionary rate shifts, and ribosomal resolution limits directly, before reconciling shared species relationships under quartet multispecies coalescence.",
+      "Here we evaluate six independent mitochondrial and nuclear loci across *Cryonotothenioidea* and basal non-Antarctic *Notothenioidei* outgroups ([A]–[G], 523 verified public NCBI records; 458,681 raw bp, zero quarantined anomalies in the reference panel). We anchor a 64-specimen *COX1* reference chronogram (specimen accession provenance documented in Supplemental Table S1B) alongside separate maximum-likelihood and relaxed-clock reconstructions for *COX1*, *ND2*, *16S mt-rRNA*, *RHO*, *MYH6*, and *18S rRNA* without concatenating sequences across loci. We integrate species-mapped quartet coalescent inference across the six gene trees, 61-state Goldman–Yang codon modeling across *CYGB1*, single-ohnolog *COL1A1B*, *LDHA*, and *HSPA8*, Kabsch superposition onto PDB 6Q6P Chain A, 12 single-species coalescent skylines (417 isolates, including diploid nuclear *RPS7* intron-1), and dual *RHO* and *RPS7* polymorphism networks."
+    ],
+    "section2_title": "2. Primary Single-Specimen COX1 Reference Chronogram and Phylogram",
+    "section2_paragraphs": [
+      "Aligning the 64 *COX1* reference accessions across all seven sectors ([A] = 6, [B] = 10, [C] = 10, [D] = 12, [E] = 6, [F] = 8, [G] = 12) yielded 480 aligned columns containing 141 distinct RY3 site patterns and 105 parsimony-informative sites. Native BLAST-based homology auditing retained 64 of 64 specimens with zero strand inversions (mean pairwise nucleotide identity 86.05%, range 75.06%–100.00%, mean K2P distance 0.1583 across 2,016 pairs; 24 zero-SNP conspecific clones retained as independent specimens to track intraspecific variation). RY3 recoding lowered relative composition frequency variability (RCFV) by 96.6%, from 0.2278 in the unphased negative control and 0.0583 in unrecoded four-state DNA down to 0.0078 (Table 3A). Reference-locus likelihood inference under partitioned RY3 (ln L = −2,079.16 nats, BIC = 4,967.08, k = 131, Posterior Z = +31.80, mean UFBoot2 = 74.8%) closely matched unpartitioned GTR+F+G4 RY3 (−2,079.47 nats, Δln L = −0.31 nats) while outperforming unrecoded GTR+F+I+G4 (−4,731.68 nats, Δln L = −2,652.52 nats) and the unphased control (−11,393.14 nats, Δln L = −9,313.98 nats).",
+      "Autocorrelated relaxed-clock calibration anchored to eight soft fossil and biogeographic priors (Figures 1–2 and Table 2A) places crown *Notothenioidei* (Node I, [A]–[G]) at 48.02 Ma (95% HPD 40.87–56.62 Ma; UFBoot 99.6%), basal non-Antarctic outgroups (Node II, [A]: *Cottoperca*, *Bovichtus*, *Pseudaphritis*, *Eleginops*) at 39.98 Ma (33.97–47.26 Ma; UFBoot 99.6%), and crown *Cryonotothenioidea* (Node III, [B]–[G]) at 25.92 Ma (22.45–30.35 Ma; UFBoot 99.6%), broadly concordant with published multilocus and genomic timescales (Near et al. 2012; Bista et al. 2023). Secondary-pelagic *Nototheniidae* (Node IV, [B]: *Dissostichus*, *Pleuragramma*, *Aethotaxis*) date to 14.16 Ma (11.26–17.66 Ma; UFBoot 87.4%), sea-ice *Trematomus* and *Pagothenia* (Node V, [D]) to 8.95 Ma (6.73–12.76 Ma; UFBoot 83.6%), and crown plunderfishes (Node VI, [E]) to 7.11 Ma (5.10–10.34 Ma; UFBoot 94.4%). The *Bathydraconidae*–*Channichthyidae* complex (Node VII, [F]–[G]) dates to 8.12 Ma (6.43–11.08 Ma; UFBoot 78.8%) while crown white-blooded icefishes (Node VIII, [G]) radiate at 5.50 Ma (4.12–7.37 Ma; UFBoot 99.2%), recovering 4 of 5 scored clades with *Bathydraconidae* dragonfishes resolved as a paraphyletic grade (Jaccard = 0.375) rather than a strict clade. Benchmarking these single-locus dates against a 21-locus assembly-rescued bipolar supermatrix (34,030 aligned columns; White 2026 [15]) exposes complementary strengths and tensions: crown *Notothenioidei* agrees within Eocene bounds (48.02 Ma here vs. 52.64 Ma in [15]), whereas single-locus *COX1* pulls crown *Cryonotothenioidea* 7.58 Myr older (25.92 Ma vs. 18.34 Ma; 13.87–20.24 Ma in [15]) due to mitochondrial third-codon saturation—a bias corroborated internally by our slower nuclear single-gene clocks (*RHO* 19.71 Ma, *18S rRNA* 22.21 Ma, *MYH6* 22.34 Ma). Conversely, retaining 8 *Bathydraconidae* and 12 *Channichthyidae* tips here preserves icefish ML monophyly (UFBoot 99.2%) and avoids the *Pseudochaenichthys georgianus*–*Gymnodraco acuticeps* concatenated attraction that placed crown *Channichthyidae* deeper (9.86 Ma) in White (2026 [15])."
+    ],
+    "section1_p1": "Six-locus mitochondrial and nuclear phylogenetics, relaxed molecular clocks, and cytoglobin-1 (PDB 6Q6P) evolution in Antarctic *Cryonotothenioidea*.",
+    "section1_p2": "Independent gene trees across *COX1*, *ND2*, *16S mt-rRNA*, *RHO*, *MYH6*, and *18S rRNA* are synthesized via species-mapped quartet coalescence.",
+    "section3_title": "3. Species-Level Quartet MSC Across Six Independent Gene Trees",
+    "section3_paragraphs": [
+      "Mapping each of the six independently inferred gene trees onto shared canonical species slots yielded a 36-species quartet multispecies coalescent tree evaluating 169,947 quartets (139,077 satisfied; normalized score Q = 0.8184, mean LPP = 0.7548; Figure 3 and Table 2B). Deep and crown reference splits received strong multilocus support: crown *Notothenioidei* (Node I: q1/q2/q3 = 1.000/0.000/0.000, LPP = 0.9837, 1.30 CU), basal outgroups (Node II: 1.000/0.000/0.000, LPP = 0.9837, 1.30 CU), crown *Cryonotothenioidea* (Node III: 1.000/0.000/0.000, LPP = 0.9524, 1.10 CU), *Trematomus* and *Pagothenia* (Node V: q1 = 0.871, LPP = 0.9843, 1.64 CU), and crown white-blooded icefishes *Channichthyidae* (Node VIII: 1.000/0.000/0.000, LPP = 0.9945, 1.47 CU). By contrast, secondary-pelagic *Nototheniidae* (Node IV: q1/q2/q3 = 0.612/0.162/0.226, LPP = 0.7351, 0.54 CU) and plunderfishes (Node VI: q1 = 0.760, LPP = 0.5321, 1.02 CU; Jaccard = 0.667) showed moderate discordance across gene trees, while the *Bathydraconidae*–*Channichthyidae* stem (Node VII) dropped into a near-polytomy tie (q1/q2/q3 = 0.394/0.182/0.424, LPP = 0.3719, 0.10 CU; Jaccard = 0.800), highlighting persistent dragonfish paraphyly across both mitochondrial and nuclear loci. Compared against the 64-taxon 23-gene quartet species tree of White (2026 [15]; Q = 0.8409, mean LPP = 0.8610; 14/14 *Channichthyidae* at LPP = 1.0000, 1.20 CU), broader nuclear gene sampling strengthens backbone resolution, whereas dense eight-species *Bathydraconidae* sampling here resolves the Node VII dragonfish grade directly.",
+      "Four-taxon Patterson’s D tests computed on the single-specimen *COX1* reference alignment yielded low statistical power owing to sparse single-locus informative sites (2–12 discordant sites per quartet; all |Z| ≤ 1.00). Specifically, sea-ice *Trematomus bernacchii* and *Pagothenia borchgrevinki* versus *T. newnesi* (ABBA-1) returned D = −0.1667 (Z = 0.5774; BBAA = 10, ABBA = 5, BABA = 7), pelagic *Dissostichus mawsoni* and *D. eleginoides* versus *Pleuragramma antarctica* (ABBA-2) returned D = +0.3333 (Z = 0.5774; 21/2/1), basal icefishes *Champsocephalus gunnari* and *C. esox* versus *Chaenocephalus aceratus* (ABBA-3) returned D = +1.0000 (Z = 1.0000; 24/1/0), and shelf *Notothenia coriiceps* and *N. rossii* versus *Gobionotothen gibberifrons* (ABBA-4) returned D = +0.3333 (Z = 0.5774; 13/2/1). None crosses conventional introgression significance thresholds (|Z| ≥ 3.0), illustrating why single-barcode D tests cannot separate historical hybridization from finite-site noise—a limitation directly confirmed when expanding the same guilds to 34,030 aligned nuclear and mitochondrial columns in White (2026 [15]), where *Trematomus bernacchii* + *Pagothenia borchgrevinki* versus *Trematomus hansoni* rises to D = +0.3240 (Z = 8.65 across 713 discordant sites) and crown icefishes (*Chionodraco hamatus* + *Chionodraco myersi* vs. *Chaenodraco wilsoni*) reach D = +0.4948 (Z = 13.78), while basal *Champsocephalus* versus *Chaenocephalus aceratus* stays concordant without excess allele sharing (D = −0.1667, Z = 1.00 across 36 discordant sites)."
+    ],
+    "section4_title": "4. Codon Selection Modeling and Cytoglobin-1 (PDB 6Q6P) Structural Threading",
+    "section4_body": "Goldman–Yang 61-state codon modeling across CYGB1, single-ohnolog COL1A1B, LDHA, and HSPA8 paired with Kabsch threading onto Dissostichus mawsoni Cytoglobin-1 PDB 6Q6P Chain A.",
+    "section4_paragraphs": [
+      "Single-species-deduplicated 61-state Goldman–Yang codon analyses across 42 verified coding orthologs (Figure 5 and Table 4A) contrasted strong purifying constraint across intracellular oxygen-handling, glycolytic, and chaperone loci against elevated substitution ratios in fibrillar bone-matrix collagen. Constitutive heat-shock chaperone *HSPA8* (FAM-04: 7 *Notothenioidei* orthologs, 650 codons) exhibited the tightest constraint (M0 ω = 0.0297; M1a p0 = 98.25% at ω0 = 0.0199, p1 = 1.75%; M2a LRT = 0.00), followed by psychrophilic lactate dehydrogenase *LDHA* (FAM-03: 12 orthologs, 332 codons; M0 ω = 0.0836; M1a p0 = 88.00% at ω0 = 0.0153, p1 = 12.00%; M2a LRT = 0.00; cf. *Champsocephalus gunnari* PDB 2V65) and retained cytoglobin-1 *CYGB1* (FAM-01: 11 orthologs spanning both red-blooded *Dissostichus mawsoni*/*Trematomus bernacchii* and white-blooded *Chaenocephalus aceratus*/*Chionodraco hamatus*, 179 codons; M0 ω = 0.1530; M1a p0 = 88.30% at ω0 = 0.1024, p1 = 11.70%; M2a LRT = 0.00). Restricting FAM-02 strictly to the single teleost 3R ohnolog *COL1A1B* (12 orthologs including 6 *Notothenioidei*, excluding *col1a1a* and *col1a2*; 800 aligned codons) yielded an elevated global ratio (M0 ω = 0.7038; M1a p0 = 59.70% at ω0 = 0.0012, p1 = 40.30%; M2a LRT = 268.21, 38 BEB sites at p ≥ 0.95). Although consistent with reduced skeletal mineralization constraints in buoyancy-remodeled lineages, repetitive Gly-X-Y triple-helix motifs across 800 fibrillar collagen codons can inflate apparent site-model dN/dS through repeat-register variance, so these sites should be treated strictly as candidates requiring domain-partitioned follow-up validation.",
+      "Kabsch superposition threaded *Dissostichus mawsoni* *CYGB1* (KR732975.1, 156 residues) directly onto the 3.00 Å X-ray crystal structure of Antarctic fish cytoglobin-1 (PDB 6Q6P Chain A bound to heme b, HEM A:201) at 98.7% sequence identity (154 of 156 aligned residues; RMSD = 0.5893 Å, TM-score = 0.9899). Unlike pentacoordinate *Trematomus bernacchii* deoxyhemoglobin (PDB 1HBH Chain A, proximal His88 Nε2–Fe = 2.26 Å, open distal E7 His59 = 4.14 Å, M0 ω = 0.2564, paired with relaxed cardiac *MB* ω = 0.3341 prior to repeated *Channichthyidae* losses; White 2026 [15]), *CYGB1* preserves an endogenous bis-histidyl hexacoordinate geometry: proximal F8 His113 Nε2–Fe measures 2.17 Å and distal E7 His81 Nε2–Fe measures 2.08 Å directly across the heme plane, anchored by Arg84/Lys116 propionate salt bridges within an 855.1 Å³ hydrophobic pocket bordered by Phe60, Leu97, and Val109 (predicted heme affinity −11.20 kcal/mol). Retention of this conserved hexacoordinate scaffold under purifying selection (ω = 0.1530) in hemoglobin-less and myoglobin-poor *Channichthyidae* icefishes is compatible with non-respiratory vascular nitric-oxide scavenging and reactive-oxygen-species buffering at sub-zero temperatures."
+    ],
+    "section5_title": "5. Six-Locus Relaxed Clocks, Conspecific Skylines, and RHO/RPS7 Networks",
+    "section5_paragraphs": [
+      "Extending independent maximum-likelihood and relaxed-clock inference to all six mitochondrial and nuclear loci (6,439 cumulative aligned columns across separate locus trees; Figure 8 Panels A–G, Table 3D, and Table 3E) uncovered a 106.9-fold absolute substitution-rate spread separating rapidly evolving mitochondrial *ND2* (N = 64, 1,047 bp, GTR+F+G4, 9.942 × 10⁻³ subs/site/Myr, UFBoot 90.9%, sp-nRF = 0.370, 5/7 monophyletic sectors) from slowly evolving nuclear *18S rRNA* (N = 16, 1,580 bp, K80+G4, 0.093 × 10⁻³ subs/site/Myr, UFBoot 75.4%, sp-nRF = 0.667, 4/6 sectors, RCFV = 0.0058). Intermediate rates followed a clear mitochondrial-to-nuclear gradient: *COX1* (N = 64, 652 bp, K80+G4, 5.638 × 10⁻³ subs/site/Myr, 60.6× vs. *18S*, sp-nRF = 0.231, 5/7 sectors), *16S mt-rRNA* (N = 63, 1,691 bp, TIM2+F+I+G4, 2.155 × 10⁻³ subs/site/Myr, 23.2×, sp-nRF = 0.581, 3/7 sectors), *RHO* (N = 55, 749 bp, GTR+F+R2, 1.096 × 10⁻³ subs/site/Myr, 11.8×, sp-nRF = 0.655, 3/7 sectors; bimodal +R2 FreeRate ratio r2/r1 = 28.3× flagging heterogeneous codon or site-rate classes), and *MYH6* (N = 59, 720 bp, GTR+F+G4, 0.583 × 10⁻³ subs/site/Myr, 6.3×, sp-nRF = 0.724, mean UFBoot 47.9%, 3/7 sectors). Mean species-collapsed topological discordance reached nRF = 0.5380 (pairwise range 0.4054–0.8095; highest between *RHO* and *MYH6*). Within lineage rate contrasts, nuclear *MYH6* exhibited a 5.08-fold *Icefish/RedCryo* root-to-tip ratio—markedly higher than *COX1* (0.19×), *ND2* (0.68×), *16S mt-rRNA* (0.99×), *RHO* (1.20×), and *18S rRNA* (0.68×)—suggesting cardiac-myosin rate divergence in hypertrophic white-blooded icefish hearts alongside an overall *18S rRNA* congeneric resolution floor.",
+      "All 12 single-species coalescent skylines achieved balanced conspecific sampling (N = 30–36 per cohort, 417 isolates total; Figures 4A–4B and Table 3B) and clean MCMC convergence (ESS = 2,627–4,567, R-hat ≤ 1.0012). Eleven of twelve cohorts returned negative Tajima’s D statistics compatible with post-LGM shelf expansion, spanning Antarctic *Chaenocephalus aceratus* *COX1* (R6: D = −2.7172), *Notothenia rossii* *COX1* (R3: −2.6469), *Pleuragramma antarctica* control region (R2: −2.5342), *Dissostichus mawsoni* *16S* (L2: −2.0734), *Lepidonotothen larseni* *ND2* (L3: −2.0033), *Pagetodes antarcticus* *ND2* (L4: −1.9205), *Trematomus eulepidotus* *CYTB* (L5: −1.8775), *Dissostichus eleginoides* *16S* (L1: −1.7235), diploid nuclear *T. eulepidotus* *RPS7* intron-1 (L6: L = 622 bp, N = 36, D = −1.6929, ESS = 3,827), *T. bernacchii* *COX1* (R4: −1.0615), and *Champsocephalus gunnari* *COX1* (R5: −0.7648). Only *D. eleginoides* *COX1* (R1: D = +1.1928) returned a positive value, compatible with structured Patagonian and Southern Ocean seamount subdivision. Both focal nuclear polymorphism networks exceeded the three-cluster display gate: dim-light rhodopsin *RHO* (Figure 7A: N = 75, 743 bp, 70 haplotypes, 59 clusters, 71 edges, Hd = 0.9982, π = 0.0287, FST = 0.3579, D = −0.7221, kmax = 2) and nuclear *RPS7* intron-1 (Figure 7B: N = 85, 672 bp, 80 haplotypes, 44 clusters, 88 edges, Hd = 0.9983, π = 0.0407, FST = 0.6477, D = −1.2935, kmax = 2) displayed broad lineage structuring across Antarctic ecological guilds."
+    ],
+    "section6_intro": "Quantitative benchmark tables, six-locus independent model comparisons, species-level coalescent recovery metrics, relaxed-clock diagnostics, and reproducible alignment blocks summarize the study.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Gene-Tree Discordance, Quartet Coalescence, and Rapid Miocene Diversification.** Comparing individual mitochondrial and nuclear gene trees across the same Antarctic radiation highlights what each marker resolves on its own and where rapid speciation produces widespread conflict. Whereas single-locus *COX1* yields high tip coverage (N = 64) and strong support on deep stems (UFBoot 99.6%), reconciling six independent gene trees under species-mapped quartet coalescence (36 overlapping species, 169,947 quartets, Q = 0.8184) separates genuinely settled clades—crown *Notothenioidei* (LPP = 0.9837), *Cryonotothenioidea* (0.9524), *Trematomus*/*Pagothenia* (0.9843), and white-blooded *Channichthyidae* (0.9945, 1.47 CU)—from short-internode Miocene radiation zones such as secondary-pelagic *Nototheniidae* (Node IV: 0.54 CU, LPP = 0.7351) and the *Bathydraconidae*–*Channichthyidae* transition (Node VII: 0.10 CU, LPP = 0.3719). Transparently reporting non-significant single-locus ABBA–BABA counts (all |Z| ≤ 1.00) further illustrates that formal introgression inference requires multi-kilobase genomic SNP panels rather than isolated barcodes.",
+      "**Six-Locus Clock-Rate Spread, Bathydraconidae Paraphyly, and the 18S rRNA Diagnostic Floor.** Contrasting three mitochondrial and three nuclear single-gene trees across the same Antarctic radiation exposes a 106.9-fold substitution-rate gradient (*ND2* 9.942 × 10⁻³ down to *18S rRNA* 0.093 × 10⁻³ subs/site/Myr) paired with substantial topological discordance (mean sp-nRF = 0.5380; max pairwise 0.8095 between *RHO* and *MYH6*). *Bathydraconidae* dragonfishes ([F]) fail strict monophyly in five of six independent trees as well as in the 36-species quartet MSC tree (Jaccard = 0.800), reinforcing prior RADseq and phylogenomic evidence that dragonfishes form a paraphyletic grade rather than a clade (Near et al. 2012, 2018). At the slow end, nuclear *18S rRNA* exhibits minimal compositional bias (RCFV = 0.0058) and resolves deep family groupings (4/6 testable sectors), yet illustrates the classic vertebrate SSU rRNA congeneric diagnostic floor inside young Miocene flocks where single-tip *Dissostichus* sampling leaves intrageneric splits uninformative. Meanwhile, *MYH6* displays a notable 5.08-fold *Icefish/RedCryo* root-to-tip ratio—contrasting with 0.19×–1.20× across the other five genes—that pairs closely with the 1.77× icefish acceleration (7.5× relative to *CYTB*) of hypoxia-inducible *EPAS1/HIF-2a* against an overall Antarctic-to-Arctic metabolic slowdown (0.013×–0.312× relative to *Boreogadus saida*, *Arctogadus glacialis*, and *Gadus morhua*) reported in a companion bipolar phylogenomic study (White 2026 [15]), generating a testable hypothesis of coordinated cardiac myosin and hypoxia-signaling divergence inside hypertrophic white-blooded icefish hearts.",
+      "**Southern Ocean Divergence Horizons and Late-Quaternary Shelf Demography.** Single-locus relaxed-clock estimates recover a coherent Cenozoic chronology anchored to established paleoceanographic milestones: Eocene origin of *Notothenioidei* (48.02 Ma, 40.87–56.62 Ma), Late Oligocene crown *Cryonotothenioidea* (25.92 Ma, 22.45–30.35 Ma) preceding Miocene AFGP diversification, Middle Miocene pelagic *Nototheniidae* (14.16 Ma, 11.26–17.66 Ma), Late Miocene *Trematomus*/*Pagothenia* (8.95 Ma) and dragonfish–icefish divergence (8.12 Ma), and Pliocene–Late Miocene crown *Channichthyidae* (5.50 Ma, 4.12–7.37 Ma). Cross-checking these bounds against Near et al. (2012), Dornburg et al. (2017), Bista et al. (2023), and the 21-locus bipolar supermatrix of White (2026 [15]) isolates a clear 7.58 Myr calibration tension at crown *Cryonotothenioidea* (25.92 Ma on saturated *COX1* vs. 18.34 Ma across 21 partitioned loci in [15], with our nuclear markers falling in between at 19.71–22.34 Ma) alongside the sampling trade-off at crown *Channichthyidae* (5.50 Ma with 8 dragonfish tips here vs. 9.86 Ma when completeness gating retained a single dragonfish in [15]). In the Quaternary, negative Tajima’s D signatures across 11 of 12 single-species cohorts—including diploid nuclear *RPS7* intron-1 in *Trematomus eulepidotus* (D = −1.6929, ESS = 3,827)—are consistent with synchronous post-LGM shelf recolonization, contrasting with positive D (+1.1928 in both this study and [15]) in *Dissostichus eleginoides* *COX1* versus negative *16S* D (−1.7235) in the same seamount species.",
+      "**Retained Hexacoordinate Cytoglobin-1 (PDB 6Q6P), Pelagic Buoyancy Remodeling, and Stenothermal Constraints.** Comparing coding constraint across four physiologically distinct loci highlights uneven evolutionary pressures in sub-zero Antarctic seas. Purifying selection on constitutive chaperone *HSPA8* (M0 ω = 0.0297, 98.25% conserved sites), psychrophilic muscle enzyme *LDHA* (ω = 0.0836), and cytoglobin-1 *CYGB1* (ω = 0.1530) mirrors the tight constraint on cold-adapted alpha-tubulin *TUBA1A* (ω = 0.0416) while contrasting sharply with permissive trypsinogen *PRSS1* (ω = 0.2677, 31.6% nearly-neutral sites) and relaxed cardiac myoglobin *MB* (ω = 0.3341) in White (2026 [15]). Threading *D. mawsoni* *CYGB1* onto PDB 6Q6P Chain A confirms an endogenous bis-histidyl hexacoordinate heme center (His81 Nε2–Fe = 2.08 Å, His113 Nε2–Fe = 2.17 Å, RMSD = 0.5893 Å), structurally distinct from pentacoordinate deoxyhemoglobin (PDB 1HBH) and compatible with persistent vascular NO/ROS buffering even after hemoglobin loss in adult *Channichthyidae*. By contrast, single-ohnolog *COL1A1B* (M0 ω = 0.7038, M2a LRT = 268.21, 38 BEB sites) stands out as a candidate locus of altered bone-matrix constraint associated with secondary skeletal demineralization and lipid-based buoyancy; because collagen triple-helix Gly-X-Y repeats complicate codon alignment, experimental domain-partitioned assays remain necessary before inferring adaptive selection.",
+      "**Study Limitations.** Four explicit caveats bound these inferences. First, relaxing the standard 1,000 bp multilocus clock floor to 350 bp to evaluate standalone single-gene chronograms (*COX1* 652 bp, *RHO* 749 bp, *MYH6* 720 bp) increases stochastic branch-rate variance and widens 95% HPD intervals; direct comparison with the 34,030-column 21-locus supermatrix of White (2026 [15]) empirically quantifies both the single-locus mitochondrial clock inflation at Node III (+7.58 Myr on *COX1*) and the statistical power floor of single-barcode ABBA–BABA tests (|Z| ≤ 1.00), underscoring why locus-by-locus and multi-locus genomic designs address complementary questions. Second, sparse Miocene Antarctic teleost fossils leave nodes such as *Bathydraconidae*–*Channichthyidae* (Node VII) sensitive to soft prior bounds and taxon sampling (notably *18S rRNA*, limited to 16 public accessions). Third, elevated site-model ω on *COL1A1B* spans repetitive Gly-X-Y fibrillar motifs that can yield false-positive LRT signals under small alignment-register shifts, while bimodal FreeRate heterogeneity on *RHO* (r2/r1 = 28.3×) warrants exon-level splice checking. Fourth, Kabsch threading models monomeric *CYGB1* Chain A (PDB 6Q6P) rather than dimeric cellular assemblies mediating nitric-oxide dioxygenase kinetics, so biochemical hypotheses require wet-lab spectroscopy and physiological validation."
+    ],
+    "conclusions_title": "Conclusions",
+    "conclusions_paragraph": "Comparing six mitochondrial and nuclear genes across Antarctic *Cryonotothenioidea* provides a clear picture of how these fishes diversified in sub-zero waters. Individual genes differ by more than a hundred-fold in evolutionary speed, explaining why ultra-slow markers like 18S ribosomal RNA cannot separate closely related young species while mitochondrial genes resolve recent splits. Across both genomes, Antarctic dragonfishes form a loose evolutionary grade immediately next to the tightly unified white-blooded icefishes. Even after icefishes lost hemoglobin and red blood cells, they preserved a tightly conserved internal oxygen-handling protein called cytoglobin-1, while cardiac myosin (*MYH6*) and skeletal collagen (*COL1A1B*) stand out as promising candidates for future studies of how Antarctic fishes pump cold blood and float without a swim bladder.",
+    "abstract_context": "Six-locus phylogenetics, relaxed molecular clocks, pelagic buoyancy, and hexacoordinate cytoglobin-1 (PDB 6Q6P) in Antarctic *Cryonotothenioidea*.",
+    "executive_summary_lead": "We compare six independent mitochondrial (*COX1*, *ND2*, *16S mt-rRNA*) and nuclear (*RHO*, *MYH6*, *18S rRNA*) gene trees and relaxed clocks across Antarctic *Cryonotothenioidea*, revealing a 106.9-fold evolutionary rate spread, persistent *Bathydraconidae* paraphyly, a 5.08-fold *MYH6* rate contrast in icefishes, and conserved bis-histidyl cytoglobin-1 (PDB 6Q6P) across hemoglobin-less lineages.",
+    "latex_intro": "Six-locus mitochondrial and nuclear phylogenetics, relaxed molecular clocks, and cytoglobin-1 (PDB 6Q6P) evolution in Antarctic *Cryonotothenioidea*.",
+    "seed_base": 4701,
+    "abstract_override": "Antarctic *Cryonotothenioidea* radiated rapidly in sub-zero Southern Ocean waters following the origin of antifreeze glycoproteins, evolving lipid-based pelagic buoyancy without swim bladders and losing adult hemoglobin in white-blooded *Channichthyidae* icefishes while retaining intracellular cytoglobin-1 (*CYGB1*, PDB 6Q6P). Rapid Miocene speciation, incomplete lineage sorting across *Bathydraconidae* dragonfishes, and wide mitochondrial-to-nuclear rate disparities complicate single-marker inference. Analyzing 523 verified NCBI records, we pair a 64-specimen *COX1* reference chronogram (480 columns; RY3 RCFV = 0.0078 vs. 0.2278 control) with six independent gene trees and relaxed clocks: mitochondrial *COX1*, *ND2*, and *16S mt-rRNA*, and nuclear *RHO*, *MYH6*, and *18S rRNA* (6,439 cumulative columns). Dating places *Notothenioidei* at 48.02 Ma, *Cryonotothenioidea* at 25.92 Ma, pelagic *Nototheniidae* at 14.16 Ma, and *Channichthyidae* at 5.50 Ma. Six-gene quartet coalescence (36 species, Q = 0.8184, LPP = 0.7548) unites *Channichthyidae* (LPP = 0.9945, 1.47 CU) while placing *Bathydraconidae* in a paraphyletic grade (Node VII: LPP = 0.3719, 0.10 CU). Locus clocks span 106.9× (*ND2* 9.942×10⁻³ to *18S rRNA* 0.093×10⁻³ subs/site/Myr; mean sp-nRF = 0.5380), with a 5.08× *MYH6* icefish rate contrast. Codon modeling and PDB 6Q6P threading (RMSD = 0.5893 Å, His81/His113–Fe = 2.08/2.17 Å) show conserved bis-histidyl *CYGB1* (ω = 0.1530) alongside 12 skylines (417 isolates) and *RHO*/*RPS7* networks."
+  }
+}

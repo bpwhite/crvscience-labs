@@ -1,0 +1,7 @@
+{
+  "study_config": "benchmarks/studies/bipolar_icefish_cod_preprint46.json",
+  "description": "Fast manuscript & figure re-render after empirical prose sync (PREPRINT-46).",
+  "stages": [
+    { "op": "render_figures_and_manuscript", "enabled": true }
+  ]
+}

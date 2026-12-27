@@ -1,0 +1,7 @@
+{
+  "study_config": "benchmarks/studies/cryonotothenioidea_preprint47.json",
+  "description": "Fast manuscript & figure re-render after empirical prose sync (PREPRINT-47).",
+  "stages": [
+    { "op": "render_figures_and_manuscript", "enabled": true }
+  ]
+}

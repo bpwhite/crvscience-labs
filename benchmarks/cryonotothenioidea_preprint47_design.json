@@ -1,0 +1,124 @@
+{
+  "benchmark_id": "cryonotothenioidea-single-gene-preprint47-design-v1",
+  "title": "Adaptive Radiation of Antarctic Cryonotothenioidea: Six-Locus Gene-Tree Discordance, Relaxed Molecular Clocks, Pelagic Buoyancy, and Hexacoordinate Cytoglobin-1 (PDB 6Q6P)",
+  "fixed_before_first_run": "2026-12-26",
+  "purpose": "Independent six-locus phylogenomic and relaxed-clock analysis across 3 mitochondrial (COX1, ND2, 16S mt-rRNA) and 3 nuclear (RHO, MYH6, 18S rRNA) loci in Cryonotothenioidea + basal Notothenioidei, paired with X-ray Dissostichus mawsoni Cytoglobin-1 (PDB 6Q6P) bis-histidyl heme threading, 12 conspecific skylines, and dual RHO/RPS7 allele networks (VAL-SET-086).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-47",
+    "species": 64,
+    "loci": 6
+  },
+  "sources": [
+    {
+      "key": "Near2012",
+      "citation": "Near et al. (2012) PNAS 109: 3434-3439 (Notothenioid radiation)",
+      "doi": "10.1073/pnas.1115169109"
+    },
+    {
+      "key": "Dornburg2017",
+      "citation": "Dornburg et al. (2017) Biol. Lett. 13: 20170210 (Cryonotothenioid buoyancy & diversification)",
+      "doi": "10.1098/rsbl.2017.0210"
+    },
+    {
+      "key": "Bista2023",
+      "citation": "Bista et al. (2023) Nat. Commun. 14: 3412 (Notothenioid genome evolution)",
+      "doi": "10.1038/s41467-023-38567-6"
+    },
+    {
+      "key": "Giordano2019",
+      "citation": "Giordano et al. (2019) PDB 6Q6P (Antarctic fish cytoglobin-1 from Dissostichus mawsoni)",
+      "doi": "10.2210/pdb6Q6P/pdb"
+    },
+    {
+      "key": "White2026_P46",
+      "citation": "White (2026) CRV Science Labs Preprint PREPRINT-46 (Bipolar polar fish 21-locus supermatrix & PDB 1HBH)",
+      "doi": "10.5281/zenodo.25673026"
+    }
+  ],
+  "taxon_group": "Cryonotothenioidea (Notothenioidei)",
+  "mitogenome_loci": false,
+  "mitogenome_retmax_per_family": 24,
+  "loci": [
+    "COI"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Bovichtidae",
+      "Pseudaphritidae",
+      "Eleginopsidae"
+    ],
+    "Sector_B": [
+      "Nototheniidae"
+    ],
+    "Sector_C": [
+      "Nototheniidae"
+    ],
+    "Sector_D": [
+      "Nototheniidae"
+    ],
+    "Sector_E": [
+      "Harpagiferidae",
+      "Artedidraconidae"
+    ],
+    "Sector_F": [
+      "Bathydraconidae"
+    ],
+    "Sector_G": [
+      "Channichthyidae"
+    ]
+  },
+  "species_per_family": {
+    "Bovichtidae": 3,
+    "Pseudaphritidae": 2,
+    "Eleginopsidae": 1,
+    "Nototheniidae": 32,
+    "Harpagiferidae": 2,
+    "Artedidraconidae": 4,
+    "Bathydraconidae": 8,
+    "Channichthyidae": 12
+  },
+  "scored_clades": [
+    {
+      "id": "basal_outgroups",
+      "name": "Basal Non-Antarctic Notothenioidei ([A])",
+      "families": [
+        "Bovichtidae",
+        "Pseudaphritidae",
+        "Eleginopsidae"
+      ]
+    },
+    {
+      "id": "cryonotothenioidea",
+      "name": "Cryonotothenioidea ([B]-[G])",
+      "families": [
+        "Nototheniidae",
+        "Harpagiferidae",
+        "Artedidraconidae",
+        "Bathydraconidae",
+        "Channichthyidae"
+      ]
+    },
+    {
+      "id": "plunderfishes",
+      "name": "Plunderfishes: Harpagiferidae & Artedidraconidae ([E])",
+      "families": [
+        "Harpagiferidae",
+        "Artedidraconidae"
+      ]
+    },
+    {
+      "id": "dragonfishes",
+      "name": "Dragonfishes: Bathydraconidae ([F])",
+      "families": [
+        "Bathydraconidae"
+      ]
+    },
+    {
+      "id": "channichthyidae",
+      "name": "White-Blooded Icefishes: Channichthyidae ([G])",
+      "families": [
+        "Channichthyidae"
+      ]
+    }
+  ]
+}

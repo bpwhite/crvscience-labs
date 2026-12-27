@@ -5233,7 +5233,7 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                                         &format!(
                                             "Quartet MSC ({} Loci, {} Taxa)",
                                             rep.msc_regime1_ry3.gene_tree_count,
-                                            cfg.species_slots.len()
+                                            rep.msc_regime1_ry3.taxa_count.max(1)
                                         ),
                                         &rep.msc_regime1_ry3.species_tree_newick,
                                         &full_tip_fam,
@@ -5295,6 +5295,11 @@ pub fn run_supervisor_cli(args: &[String], cache: &PoliteCacheManager) -> Result
                             &gene_clocks_loci,
                             b_reps,
                         )?;
+                        if let Ok(fresh_raw) = fs::read_to_string(&rep_path) {
+                            if let Ok(fresh_rep) = serde_json::from_str::<crate::supervisor_study::MultiCompartmentStudyReport>(&fresh_raw) {
+                                rep = fresh_rep;
+                            }
+                        }
                     }
                     crate::supervisor_figures::generate_declarative_locked_figures(
                         &mut m,

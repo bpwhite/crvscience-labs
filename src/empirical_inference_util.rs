@@ -1334,8 +1334,10 @@ pub fn solve_empirical_lsd2_from_ml_tree(
                     let jm = ml_targets
                         .iter()
                         .map(|mt| {
-                            let base = jaccard_sets(&side_ml, mt);
-                            if side == mt { base + 0.05 } else { base }
+                            let mt_msc: BTreeSet<String> = mt.intersection(&msc_all_tips).cloned().collect();
+                            let mt_ref = if mt_msc.len() >= 2 { &mt_msc } else { mt };
+                            let base = jaccard_sets(&side_ml, mt_ref);
+                            if side == mt_ref { base + 0.05 } else { base }
                         })
                         .fold(0.0_f64, f64::max);
                     let exact_bonus = if !full_target.is_empty()

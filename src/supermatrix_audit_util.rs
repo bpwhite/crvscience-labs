@@ -2311,7 +2311,7 @@ pub(crate) fn render_canonical_table_3d_html(
         }
         let footer = if is_standalone {
             format!(
-                "Standalone non-chimeric single-gene ModelTest ({} independent loci, {} cumulative aligned columns across separate single-specimen trees; 0 composite OTUs): cumulative single-gene ln L = {} (cumulative BIC = {}); primary reference locus ln L = {} (BIC = {}).",
+                "Standalone single-gene ModelTest ({} independent loci, {} cumulative aligned columns across separate locus trees): cumulative single-gene ln L = {} (cumulative BIC = {}); primary reference locus ln L = {} (BIC = {}).",
                 pr.n_partitions,
                 fmt_commas_usize(pr.total_sites),
                 fmt_lnl(sum_lnl),
@@ -2342,7 +2342,7 @@ pub(crate) fn render_canonical_table_3d_html(
     };
     let t3d_title = if is_standalone {
         format!(
-            "Table 3D. Standalone Single-Gene ModelTest Selection &amp; BIC Fit Across {} Non-Chimeric Loci (0 Composite OTUs)",
+            "Table 3D. Standalone Single-Gene ModelTest Selection &amp; BIC Fit Across {} Independent Loci",
             n_part_loci
         )
     } else {
@@ -2394,7 +2394,7 @@ pub(crate) fn render_canonical_table_3d_tex(part_opt: Option<&PartitionedSuperma
         let sum_lnl: f64 = pr.per_locus_models.iter().map(|m| m.locus_ln_l).sum();
         let sum_bic: f64 = pr.per_locus_models.iter().map(|m| m.locus_bic).sum();
         format!(
-            "Table 3D. Standalone single-gene ModelTest BIC selection across {} independent non-chimeric loci (0 composite OTUs; cumulative $\\ln L = {:.2}$, cumulative BIC $= {:.2}$; primary reference locus $\\ln L = {:.2}$).",
+            "Table 3D. Standalone single-gene ModelTest BIC selection across {} independent loci (cumulative $\\ln L = {:.2}$, cumulative BIC $= {:.2}$; primary reference locus $\\ln L = {:.2}$).",
             pr.n_partitions, sum_lnl, sum_bic, pr.partitioned_ln_l
         )
     } else {

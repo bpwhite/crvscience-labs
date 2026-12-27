@@ -2204,7 +2204,7 @@ fn run_standalone_single_gene_suite(
             pm_obj.per_locus_models = table3d_models;
             pm_obj.n_partitions = pm_obj.per_locus_models.len();
             pm_obj.total_sites = tot_cols;
-            pm_obj.unpartitioned_best_model = "Standalone Single-Gene Suite (0 Composite OTUs)".to_string();
+            pm_obj.unpartitioned_best_model = "Standalone Single-Gene Suite".to_string();
             let _ = fs::write(&pm_path, serde_json::to_string_pretty(&pm_obj).unwrap_or_default());
         }
     }
@@ -2564,7 +2564,7 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
         report.max_rate_fold_spread,
         xml_escape(&cmp_lbl),
         report.mean_nrf_vs_species_tree,
-        if report.standalone_single_gene_mode { "  •  0 Composite / Chimeric OTUs" } else { "" }
+        if report.standalone_single_gene_mode { "  •  Standalone Single-Gene Suite" } else { "" }
     ));
 
     // Top / Left sub-chart: Clock Rate (bars, blue) & nRF (bars, amber/crimson)
@@ -2688,7 +2688,7 @@ pub fn render_per_gene_clocks_svg(report: &PerGeneClockIncongruenceReport, max_m
     }
     let foot_note = if report.standalone_single_gene_mode {
         format!(
-            "Red = older than {} (+Ma)  •  Blue = younger (−Ma)  •  Single-locus clock mode (≥{} bp; 0 composite OTUs)",
+            "Red = older than {} (+Ma)  •  Blue = younger (−Ma)  •  Standalone single-locus clock mode (≥{} bp)",
             xml_escape(&cmp_lbl),
             report.min_gene_clock_bp
         )
@@ -2779,7 +2779,7 @@ pub fn render_per_gene_clocks_html_block(
     let dash_ltr = if is_six { "Panel G" } else { "Panel F" };
     let mode_note = if report.standalone_single_gene_mode {
         format!(
-            "single-locus non-chimeric mode (&ge; {} bp; 0 composite OTUs)",
+            "standalone single-locus mode (&ge; {} bp)",
             report.min_gene_clock_bp
         )
     } else {
@@ -2787,7 +2787,7 @@ pub fn render_per_gene_clocks_html_block(
     };
     let footer_note = if report.standalone_single_gene_mode {
         format!(
-            "Per-Gene ML (B={} RELL) + Native TimeTreeLSD2 Relaxed Clock &bull; Single-locus clock mode (&ge;{} bp; 0 composite OTUs)",
+            "Per-Gene ML (B={} RELL) + Native TimeTreeLSD2 Relaxed Clock &bull; Standalone single-locus clock mode (&ge;{} bp)",
             report.bootstrap_replicates, report.min_gene_clock_bp
         )
     } else {
@@ -2801,6 +2801,20 @@ pub fn render_per_gene_clocks_html_block(
         panel_span, dash_ltr, svg_content, report.genes.len(), mode_note, report.max_rate_fold_spread, report.mean_nrf_vs_species_tree
     );
 
+    let contrast_header = if let Some(first) = report.genes.first() {
+        if !first.clade_contrast_ratios.is_empty() {
+            first
+                .clade_contrast_ratios
+                .iter()
+                .map(|(lbl, _)| xml_escape(lbl))
+                .collect::<Vec<_>>()
+                .join(" &bull; ")
+        } else {
+            "Od/My &bull; Zi/De".to_string()
+        }
+    } else {
+        "Od/My &bull; Zi/De".to_string()
+    };
     let mut rows = String::new();
     for g in &report.genes {
         let broken = if g.broken_clades.is_empty() {
@@ -2813,8 +2827,17 @@ pub fn render_per_gene_clocks_html_block(
         } else {
             format!(" <span style=\"color:#b45309;font-weight:700;\">[ISOFORM:{}]</span>", g.splice_isoform_alerts.len())
         };
+        let contrast_cell = if !g.clade_contrast_ratios.is_empty() {
+            g.clade_contrast_ratios
+                .iter()
+                .map(|(_, val)| format!("{:.2}&times;", val))
+                .collect::<Vec<_>>()
+                .join(" / ")
+        } else {
+            format!("{:.2}&times; / {:.2}&times;", g.odont_to_myst_rate_ratio, g.ziph_to_delph_rate_ratio)
+        };
         rows.push_str(&format!(
-            "<tr><td><strong>{}</strong>{}</td><td>{}</td><td>{} bp</td><td>{}</td><td>{}</td><td>{:.3}</td><td>{:.2}&times;10<sup>&minus;3</sup> ({:.1}&times;)</td><td>{:.2}</td><td>{:.2}&times; / {:.2}&times;</td><td>{}/{} ({})</td><td>{:.3} ({}/{})</td><td>{:.2} / {:+.2}</td></tr>",
+            "<tr><td><strong>{}</strong>{}</td><td>{}</td><td>{} bp</td><td>{}</td><td>{}</td><td>{:.3}</td><td>{:.2}&times;10<sup>&minus;3</sup> ({:.1}&times;)</td><td>{:.2}</td><td>{}</td><td>{}/{} ({})</td><td>{:.3} ({}/{})</td><td>{:.2} / {:+.2}</td></tr>",
             xml_escape(&g.display_label),
             qc_badge,
             xml_escape(&g.functional_class),
@@ -2825,8 +2848,7 @@ pub fn render_per_gene_clocks_html_block(
             g.clock_rate_subs_per_myr * 1000.0,
             g.rate_fold_vs_slowest,
             g.r2t_cv,
-            g.odont_to_myst_rate_ratio,
-            g.ziph_to_delph_rate_ratio,
+            contrast_cell,
             g.monophyly_passed_count,
             g.monophyly_total_count,
             xml_escape(&broken),
@@ -2838,7 +2860,7 @@ pub fn render_per_gene_clocks_html_block(
         ));
     }
     let table_title = if report.standalone_single_gene_mode {
-        "Table 3E. Standalone Single-Gene Clock-Rate, Root-to-Tip Heterogeneity &amp; Species-Level Topological Incongruence (0 Composite OTUs)".to_string()
+        "Table 3E. Standalone Single-Gene Clock-Rate, Root-to-Tip Heterogeneity &amp; Species-Level Topological Incongruence".to_string()
     } else {
         format!(
             "Table 3E. Individual Gene Clock-Rate, Root-to-Tip Heterogeneity &amp; Topological Incongruence vs. {}-Locus Species Tree",
@@ -2846,8 +2868,8 @@ pub fn render_per_gene_clocks_html_block(
         )
     };
     let table_html = format!(
-        "<div class=\"labs-copy-box\" data-copy-mode=\"table\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">{}</span></div><div class=\"labs-table-scroll\"><table class=\"labs-data-table labs-compact-table\"><thead><tr><th>Gene</th><th>Functional Class</th><th>Len</th><th>N</th><th>Model</th><th>Part. r</th><th>Clock Rate (/Myr)</th><th>r2t CV</th><th>Od/My &bull; Zi/De</th><th>Monophyly (Broken)</th><th>nRF (RF/Max)</th><th>RMSD / Max |&Delta;Ma|</th></tr></thead><tbody>{}</tbody></table></div><div class=\"labs-box-tool-footer\">{}</div></div>",
-        table_title, rows, footer_note
+        "<div class=\"labs-copy-box\" data-copy-mode=\"table\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">{}</span></div><div class=\"labs-table-scroll\"><table class=\"labs-data-table labs-compact-table\"><thead><tr><th>Gene</th><th>Functional Class</th><th>Len</th><th>N</th><th>Model</th><th>Part. r</th><th>Clock Rate (/Myr)</th><th>r2t CV</th><th>{}</th><th>Monophyly (Broken)</th><th>nRF (RF/Max)</th><th>RMSD / Max |&Delta;Ma|</th></tr></thead><tbody>{}</tbody></table></div><div class=\"labs-box-tool-footer\">{}</div></div>",
+        table_title, contrast_header, rows, footer_note
     );
     (fig_html, table_html)
 }
@@ -2866,7 +2888,7 @@ pub fn render_per_gene_clocks_latex_block(
         report.genes.len(),
         report.max_rate_fold_spread,
         report.mean_nrf_vs_species_tree,
-        if report.standalone_single_gene_mode { "; 0 composite OTUs" } else { "" }
+        if report.standalone_single_gene_mode { "" } else { "" }
     );
     let mut rows = String::new();
     for g in &report.genes {
@@ -3100,7 +3122,7 @@ mod tests {
         assert!(svg.contains("viewBox=\"0 0 1600 1680\""), "6-gene SVG must use 3-row 1600x1680 canvas");
         assert!(svg.contains("Panel F | 18S"));
         assert!(svg.contains("Panel G | Rate Heterogeneity"));
-        assert!(svg.contains("0 Composite / Chimeric OTUs"));
+        assert!(svg.contains("Standalone Single-Gene Suite"));
         assert!(svg.contains("≥350 bp"));
 
         // Species-collapsed RF must match across distinct specimen tip IDs!

@@ -2107,6 +2107,18 @@ pub fn analyze_pdb_file_empirically(
             }
         }
     }
+    if lig.is_empty() && ligand_res_seq.is_some() {
+        if let Ok(partner_atoms) = crate::pocket_dock::parse_pdb_partner_residue_atoms(
+            pdb_path,
+            chain_id,
+            ligand_id,
+            ligand_res_seq,
+        ) {
+            if !partner_atoms.is_empty() {
+                lig = partner_atoms;
+            }
+        }
+    }
     let raw = std::fs::read_to_string(pdb_path).ok();
     Ok(compute_empirical_pocket_and_vina(
         &rec,

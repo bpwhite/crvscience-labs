@@ -527,6 +527,61 @@ pub fn build_pdb_structure_from_template(
             }
         }
     }
+    // General protein-protein dimer interface fallback: when `het_chain_id` names a partner chain
+    // distinct from `chain_id` and no `HETATM` matched, extract heavy `ATOM` coordinates of the
+    // specified partner interface residue (e.g., homodimer salt-bridge partner Chain B Lys65 in 3LR2).
+    if het_atoms.is_empty() && het_chain_ch != chain_ch {
+        for line in raw_pdb.lines() {
+            let lb = line.as_bytes();
+            if lb.len() < 54 || !lb.starts_with(b"ATOM  ") {
+                continue;
+            }
+            let alt = lb.get(16).copied().unwrap_or(b' ') as char;
+            let chain = lb.get(21).copied().unwrap_or(b' ') as char;
+            if chain != het_chain_ch || (alt != ' ' && alt != 'A') {
+                continue;
+            }
+            let res3 = crate::prng_util::pdb_col_str(lb, 17, 20).trim();
+            if res3 != spec.het_resname {
+                continue;
+            }
+            let resseq_ok = if spec.het_resseq == 0 {
+                true
+            } else {
+                crate::prng_util::pdb_col_str(lb, 22, 26)
+                    .trim()
+                    .parse::<usize>()
+                    .map(|rs| rs == spec.het_resseq)
+                    .unwrap_or(false)
+            };
+            if !resseq_ok {
+                continue;
+            }
+            let atom_name = crate::prng_util::pdb_col_str(lb, 12, 16).trim().to_string();
+            let elem = if lb.len() >= 78 {
+                crate::prng_util::pdb_col_str(lb, 76, 78).trim().to_string()
+            } else {
+                atom_name.chars().take(1).collect()
+            };
+            if elem == "H" || elem == "D" {
+                continue;
+            }
+            let Ok(x) = crate::prng_util::pdb_col_str(lb, 30, 38).trim().parse::<f64>() else { continue };
+            let Ok(y) = crate::prng_util::pdb_col_str(lb, 38, 46).trim().parse::<f64>() else { continue };
+            let Ok(z) = crate::prng_util::pdb_col_str(lb, 46, 54).trim().parse::<f64>() else { continue };
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            het_atoms.push(PdbHetAtom {
+                atom_name,
+                res_name: res3.to_string(),
+                element: elem,
+                x,
+                y,
+                z,
+            });
+        }
+    }
     if fe_xyz.is_none() && !het_atoms.is_empty() {
         if spec.metal_resname.is_none() {
             if let Some((ax, ay, az)) = cys_sg_xyz {
@@ -1387,5 +1442,63 @@ pub fn run_functional_families_stage4(
         stage_codon_dnds_ms,
         all_quarantined,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_pdb_dimer_interface_partner_residue_fallback() {
+        let tmp = std::env::temp_dir().join("crv_test_pdb_dimer_partner_0510");
+        let _ = fs::remove_dir_all(&tmp);
+        let pdb_cache = tmp.join("pdb");
+        let out_pdb = tmp.join("out");
+        fs::create_dir_all(&pdb_cache).unwrap();
+        // Minimal 2-chain dimer PDB with Chain A ASP 39 OD2 and Chain B LYS 65 NZ separated by 3.45 A (zero HETATM)
+        let synthetic_pdb = concat!(
+            "ATOM      1  CA  ASP A  39      10.000  10.000  10.000  1.00 18.00           C\n",
+            "ATOM      2  OD2 ASP A  39      12.000  10.000  10.000  1.00 19.00           O\n",
+            "ATOM      3  CA  ASP A  40      13.800  10.000  10.000  1.00 18.00           C\n",
+            "ATOM      4  CA  LYS B  65      16.500  10.000  10.000  1.00 20.00           C\n",
+            "ATOM      5  NZ  LYS B  65      15.450  10.000  10.000  1.00 21.00           N\n",
+            "END\n"
+        );
+        fs::write(pdb_cache.join("9TST.pdb"), synthetic_pdb).unwrap();
+        let spec = PdbTemplateSpec {
+            pdb_id: "9TST".to_string(),
+            chain_id: "A".to_string(),
+            het_chain_id: Some("B".to_string()),
+            het_resname: "LYS".to_string(),
+            het_resseq: 65,
+            metal_resname: None,
+            anchor_resname: Some("ASP".to_string()),
+            anchor_atom_name: Some("OD2".to_string()),
+            cys_site: 39,
+            pdb_filename: "test_dimer.pdb".to_string(),
+            gene_symbol: "MASP1".to_string(),
+            template_label: "9TST Test Dimer".to_string(),
+            genetic_code_table: 1,
+            catalytic_residues: vec!["Asp{cys} OD2 - Lys65 NZ = {fe_sg} A".to_string()],
+            srs1_range: None,
+            fg_lid_range: None,
+            i_helix_range: None,
+            cys_loop_range: None,
+            l_helix_range: None,
+        };
+        let res = build_pdb_structure_from_template(
+            &spec,
+            "TEST",
+            &tmp,
+            &out_pdb,
+            None,
+            "ACC1",
+            "Test spider",
+        );
+        assert_eq!(res.het_atoms.len(), 2, "Expected 2 heavy partner atoms from Chain B LYS 65");
+        let anchor = res.proximal_cys_sg.expect("Expected salt-bridge distance to Chain B LYS 65");
+        assert!((anchor.4 - 3.45).abs() < 0.01, "Expected 3.45 A salt bridge, got {}", anchor.4);
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }
 

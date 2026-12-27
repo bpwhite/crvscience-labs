@@ -534,6 +534,79 @@ pub(crate) fn parse_pdb_receptor_and_ligand(
     ))
 }
 
+/// Fallback parser for protein-protein dimer interfaces (e.g., spidroin NTD `3LR2` Chain A Asp39/40
+/// salt-bridging Chain B Lys65) when no small-molecule `HETATM` matches `ligand_id`.
+pub(crate) fn parse_pdb_partner_residue_atoms(
+    pdb_path: &Path,
+    primary_chain: char,
+    partner_resname: &str,
+    partner_res_seq: Option<i32>,
+) -> Result<Vec<BiomolAtom>, String> {
+    let raw = fs::read_to_string(pdb_path)
+        .map_err(|e| format!("Failed to read {}: {}", pdb_path.display(), e))?;
+    let mut partner_atoms = Vec::new();
+    let mut chosen_chain: Option<char> = None;
+    for line in raw.lines() {
+        let bytes = line.as_bytes();
+        if bytes.len() < 54 || &bytes[0..6] != b"ATOM  " {
+            continue;
+        }
+        let alt_loc = bytes[16] as char;
+        if alt_loc != ' ' && alt_loc != 'A' && alt_loc != '1' {
+            continue;
+        }
+        let ch = bytes[21] as char;
+        if ch == primary_chain || ch == ' ' {
+            continue;
+        }
+        let res_name = pdb_col_str(bytes, 17, 20).trim();
+        if res_name != partner_resname {
+            continue;
+        }
+        let res_seq = pdb_col_str(bytes, 22, 26).trim().parse::<i32>().unwrap_or(0);
+        if let Some(req) = partner_res_seq {
+            if res_seq != req {
+                continue;
+            }
+        }
+        let active_ch = *chosen_chain.get_or_insert(ch);
+        if ch != active_ch {
+            continue;
+        }
+        let serial = pdb_col_str(bytes, 6, 11).trim().parse::<usize>().unwrap_or(1);
+        let atom_name = pdb_col_str(bytes, 12, 16).trim().to_string();
+        let x = pdb_col_str(bytes, 30, 38).trim().parse::<f64>().unwrap_or(0.0);
+        let y = pdb_col_str(bytes, 38, 46).trim().parse::<f64>().unwrap_or(0.0);
+        let z = pdb_col_str(bytes, 46, 54).trim().parse::<f64>().unwrap_or(0.0);
+        if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+            continue;
+        }
+        let raw_el = if bytes.len() >= 78 { pdb_col_str(bytes, 76, 78) } else { "" };
+        let element = clean_element(raw_el, &atom_name);
+        if element == "H" || element == "D" {
+            continue;
+        }
+        partner_atoms.push(BiomolAtom {
+            serial,
+            atom_name,
+            res_name: res_name.to_string(),
+            chain_id: ch,
+            res_seq,
+            x,
+            y,
+            z,
+            occupancy: 1.0,
+            temp_factor: 20.0,
+            element,
+            xs_type: XsAtomType::CH,
+            has_polar_h: false,
+            raw_pdb_line: line.to_string(),
+        });
+    }
+    assign_xs_atom_types(&mut partner_atoms, true);
+    Ok(partner_atoms)
+}
+
 /// Synthesizes the flat 4-stranded poly-alanine beta-sheet decoy + steroid probe for Negative Control #2.
 fn build_flat_betasheet_decoy() -> (Vec<BiomolAtom>, Vec<BiomolAtom>) {
     let mut rec = Vec::new();

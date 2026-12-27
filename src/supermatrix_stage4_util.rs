@@ -991,6 +991,14 @@ pub fn run_functional_families_stage4(
         (String::new(), "Reference Organism".to_string(), pdb_spec.gene_symbol.clone());
     let mut wrote_supp_s1 = false;
 
+    let mut fam_bar = crate::progress_util::ProgressBar::new(
+        "Stage 4 Codon & PDB",
+        specs.len().max(1),
+    );
+    if !specs.is_empty() {
+        fam_bar.start(&format!("{} families + PDB {}", specs.len(), pdb_spec.pdb_id));
+    }
+
     for (fi, fam) in specs.iter().enumerate() {
         let cfg = &fam.ortholog_config;
         let rep = match fam.source {
@@ -1415,6 +1423,10 @@ pub fn run_functional_families_stage4(
             motif_rows,
             records_meta: meta_f,
         });
+        fam_bar.inc(&format!("{} ({})", fam.family_code, fam.gene_symbol));
+    }
+    if !specs.is_empty() {
+        fam_bar.finish(&format!("{} families + PDB {}", specs.len(), pdb_spec.pdb_id));
     }
 
     let stage_codon_dnds_ms = t_dnds.elapsed().as_millis().max(1);

@@ -2849,7 +2849,30 @@ pub fn rescue_missing_nuclear_panel_from_genomes(
         ..Default::default()
     };
 
-    for slot in slots {
+    let rescue_slots: Vec<&StudySlotSpec> = slots
+        .iter()
+        .filter(|slot| {
+            let tk = format!("__tip__:{}", slot.tip_code);
+            nuc_coding
+                .iter()
+                .any(|ld| !by_sp_loc.contains_key(&(tk.clone(), ld.canonical.clone())))
+        })
+        .collect();
+    if rescue_slots.is_empty() {
+        return;
+    }
+    let mut gbar = crate::progress_util::ProgressBar::new(
+        "Stage 1B Genome CDS Rescue",
+        rescue_slots.len(),
+    );
+    gbar.start(&format!(
+        "{} assemblies needing nuclear CDS rescue ({} target loci)",
+        rescue_slots.len(),
+        nuc_coding.len()
+    ));
+    let mut total_rescued_loci = 0usize;
+
+    for slot in rescue_slots {
         let tk = format!("__tip__:{}", slot.tip_code);
         let sp_k = norm_species_key(&slot.species);
         let missing_loci: Vec<&DeclarativeLocusDef> = nuc_coding
@@ -2857,11 +2880,10 @@ pub fn rescue_missing_nuclear_panel_from_genomes(
             .filter(|ld| !by_sp_loc.contains_key(&(tk.clone(), ld.canonical.clone())))
             .collect();
         if missing_loci.is_empty() {
+            gbar.inc(&format!("{} (already complete)", slot.species));
             continue;
         }
-        if slot.genome_accession.as_deref().unwrap_or("").is_empty() {
-            // Only resolve by species when not explicitly skipped
-        }
+        let acc_lbl = slot.genome_accession.as_deref().unwrap_or("auto");
         let hits = extract_missing_loci_from_genome_assembly(
             &slot.tip_code.replace(':', "_").to_ascii_lowercase(),
             slot,
@@ -2870,6 +2892,8 @@ pub fn rescue_missing_nuclear_panel_from_genomes(
             cache_dir,
             &cfg,
         );
+        let n_hits = hits.len();
+        total_rescued_loci += n_hits;
         let genus_low = sp_k.split_whitespace().next().unwrap_or("").to_string();
         for h in hits {
             let acc = format!("{}:{}", h.assembly_accession, h.contig_id);
@@ -2894,7 +2918,15 @@ pub fn rescue_missing_nuclear_panel_from_genomes(
                 }
             }
         }
+        gbar.inc(&format!(
+            "{} [{}]: +{}/{} loci",
+            slot.species,
+            acc_lbl,
+            n_hits,
+            missing_loci.len()
+        ));
     }
+    gbar.finish(&format!("rescued {} locus CDS sequences", total_rescued_loci));
 }
 
 pub fn run_extract_cds_cli(

@@ -57,6 +57,7 @@ pub mod partitioned_modeltest;
 pub mod phylo;
 pub mod prng_util;
 pub mod privacy;
+pub mod progress_util;
 pub mod seqnet_runie;
 pub mod specimen_provenance_util;
 pub mod splice_isoform_util;

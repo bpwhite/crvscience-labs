@@ -9,6 +9,7 @@ use crate::manuscript_audit_util::{
     audit_declarative_study_config_with_workspace, audit_run_dir_tables_and_gates,
 };
 use crate::partitioned_modeltest::PartitionedSupermatrixMlResult;
+use crate::progress_util::ProgressBar;
 use crate::splice_isoform_util::{
     detect_terminal_splice_isoforms, mask_terminal_splice_isoforms, SpliceIsoformQcConfig,
     SpliceIsoformReport,
@@ -334,12 +335,18 @@ pub fn execute_run_script(
     let mut outcomes = Vec::new();
     let mut executed = 0usize;
     let mut skipped = 0usize;
+    let mut stage_bar = ProgressBar::new(
+        format!("Run-Script ({})", cfg.run_id),
+        script.stages.len().max(1),
+    );
+    stage_bar.start(&format!("{} stage(s) queued", script.stages.len()));
 
     for (idx, st) in script.stages.iter().enumerate() {
         let op = st.op.trim().to_ascii_lowercase();
         if !st.enabled {
             skipped += 1;
             eprintln!("[run-script] ({}/{}) SKIPPED op='{}'", idx + 1, script.stages.len(), op);
+            stage_bar.inc(&format!("SKIPPED {}", op));
             outcomes.push(StageExecutionOutcome {
                 op,
                 status: "skipped".to_string(),
@@ -496,6 +503,7 @@ pub fn execute_run_script(
             elapsed_ms,
             detail
         );
+        stage_bar.inc(&format!("DONE {} ({:.1}s)", op, elapsed_ms as f64 / 1000.0));
         outcomes.push(StageExecutionOutcome {
             op,
             status: "ok".to_string(),

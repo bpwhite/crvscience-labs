@@ -1055,6 +1055,11 @@ pub fn infer_partitioned_supermatrix_ml_with_bootstrap(
     let guide_nodes = guide_fit.nodes.clone();
 
     // Step B: Parallel per-locus individual ModelTest on each partition
+    let mt_bar = crate::progress_util::AtomicProgressBar::new(
+        "Stage 3 Partitioned ModelTest",
+        partitions.len(),
+    );
+    mt_bar.start(&format!("{} loci x 8 candidate models", partitions.len()));
     let mut fitted_parts: Vec<FittedPartition> = partitions
         .par_iter()
         .enumerate()
@@ -1206,6 +1211,10 @@ pub fn infer_partitioned_supermatrix_ml_with_bootstrap(
                 all_models,
             };
 
+            mt_bar.inc(&format!(
+                "{} -> {} (r={:.2})",
+                part_in.locus_name, win.score.model_code, win.score.rate_multiplier
+            ));
             FittedPartition {
                 input: part_in.clone(),
                 _seqs: seqs_p,
@@ -1225,6 +1234,7 @@ pub fn infer_partitioned_supermatrix_ml_with_bootstrap(
             }
         })
         .collect();
+    mt_bar.finish(&format!("{} partitions fitted", fitted_parts.len()));
 
     // Normalize initial rates so length-weighted mean == 1.0 before edge-linked topology polish
     let mut part_nodes = guide_nodes.clone();

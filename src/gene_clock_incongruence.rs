@@ -1213,6 +1213,12 @@ pub fn run_per_gene_clock_incongruence(
     }
 
     let mut genes = Vec::new();
+    let mut clock_bar = crate::progress_util::ProgressBar::new("Per-Gene Clocks", selected.len());
+    clock_bar.start(&format!(
+        "{} loci (B={})",
+        selected.len(),
+        b_replicates
+    ));
     for (gi, loc) in selected.iter().enumerate() {
         eprintln!(
             "[gene-clocks] ({}/{}) Inferring ML tree + relaxed clock for '{}' ({} bp, {})...",
@@ -1256,8 +1262,13 @@ pub fn run_per_gene_clock_incongruence(
             rec.monophyly_total_count,
             rec.age_rmsd_ma
         );
+        clock_bar.inc(&format!(
+            "{} (nRF={:.3}, RMSD={:.1} Ma)",
+            rec.display_label, rec.normalized_rf, rec.age_rmsd_ma
+        ));
         genes.push(rec);
     }
+    clock_bar.finish(&format!("{} gene clocks solved", genes.len()));
 
     let min_rate = genes
         .iter()

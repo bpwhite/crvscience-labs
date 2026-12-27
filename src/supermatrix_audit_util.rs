@@ -1635,6 +1635,11 @@ pub(crate) fn run_standardized_12cohort_skylines(
         }
     }
 
+    let sky_bar = crate::progress_util::AtomicProgressBar::new(
+        "Stage 5B Bayesian Skylines",
+        pop_inputs.len(),
+    );
+    sky_bar.start(&format!("{} conspecific cohorts x 25k MCMC gen", pop_inputs.len()));
     let cohort_results: Vec<(SupervisedSkylineCohort, DetailedPopsetSkyline, [f64; 4], [u128; 4], [f64; 4])> = (0..pop_inputs.len())
         .into_par_iter()
         .map(|ci| {
@@ -1873,6 +1878,10 @@ pub(crate) fn run_standardized_12cohort_skylines(
                 epochs,
                 isolates: active_metas,
             };
+            sky_bar.inc(&format!(
+                "{} (n={}, ESS={:.0})",
+                cin.cohort_code, pop_c.isolates.len(), bsp_r1.ess
+            ));
             (
                 gui_c,
                 pop_c,
@@ -1882,6 +1891,7 @@ pub(crate) fn run_standardized_12cohort_skylines(
             )
         })
         .collect();
+    sky_bar.finish(&format!("{} skylines completed", cohort_results.len()));
 
     let mut gui_skylines = Vec::with_capacity(pop_inputs.len());
     let mut popset_skylines = Vec::with_capacity(pop_inputs.len());
@@ -5608,6 +5618,11 @@ pub fn execute_declarative_study(
 
     let loc_order: Vec<&str> = cfg.locus_defs.iter().map(|l| l.canonical.as_str()).collect();
     if !cfg.forbid_composite_otus {
+    let mut nuc_bar = crate::progress_util::ProgressBar::new(
+        "Stage 1A Nuclear Entrez",
+        cfg.species_slots.len(),
+    );
+    nuc_bar.start(&format!("{} species x {} target loci", cfg.species_slots.len(), loc_order.len()));
     for slot in &cfg.species_slots {
         let sp_k = norm_species_key(&slot.species);
         let genus_low = sp_k.split_whitespace().next().unwrap_or("").to_string();
@@ -5729,7 +5744,9 @@ pub fn execute_declarative_study(
                 }
             }
         }
+        nuc_bar.inc(&slot.species);
     }
+    nuc_bar.finish(&format!("{} species queried", cfg.species_slots.len()));
     }
 
     if !cfg.is_prokaryote && cfg.enable_genome_cds_extraction && !cfg.forbid_composite_otus {
@@ -5753,6 +5770,13 @@ pub fn execute_declarative_study(
     }
 
     let mut cohort_inputs: Vec<CohortRawInput> = Vec::with_capacity(cfg.skyline_cohorts.len());
+    let mut sky_fetch_bar = crate::progress_util::ProgressBar::new(
+        "Stage 1C Skyline Entrez",
+        cfg.skyline_cohorts.len().max(1),
+    );
+    if !cfg.skyline_cohorts.is_empty() {
+        sky_fetch_bar.start(&format!("{} PopSet cohorts", cfg.skyline_cohorts.len()));
+    }
     for sc in &cfg.skyline_cohorts {
         let mut items = discover_entrez_with_retry_shared(
             &sc.cache_key,
@@ -5803,6 +5827,7 @@ pub fn execute_declarative_study(
                 }
             }
         }
+        let n_items = items.len();
         cohort_inputs.push(CohortRawInput {
             cohort_code: sc.cohort_code.clone(),
             axis_group: sc.axis_group.clone(),
@@ -5815,6 +5840,10 @@ pub fn execute_declarative_study(
             country_lat_lon: sc.locality.clone(),
             items,
         });
+        sky_fetch_bar.inc(&format!("{} (n={})", sc.cohort_code, n_items));
+    }
+    if !cfg.skyline_cohorts.is_empty() {
+        sky_fetch_bar.finish(&format!("{} cohorts ready", cohort_inputs.len()));
     }
 
     let anchor_k = norm_species_key(&cfg.anchor_species);
@@ -6116,6 +6145,11 @@ pub fn execute_declarative_study(
         .iter()
         .enumerate()
         .collect();
+    let msa_bar = crate::progress_util::AtomicProgressBar::new(
+        "Stage 2 Per-Locus MSA",
+        locus_jobs.len(),
+    );
+    msa_bar.start(&format!("{} loci across {} taxa", locus_jobs.len(), n_slots));
     let aligned_loci_results: Vec<_> = locus_jobs
         .into_par_iter()
         .map(|(loc_idx, ldef)| {
@@ -6321,9 +6355,16 @@ pub fn execute_declarative_study(
                 }
                 (r_p, bp, qh)
             };
+            msa_bar.inc(&format!(
+                "{} ({} taxa, {} bp)",
+                ldef.display_name,
+                aligned_pairs.len(),
+                plen
+            ));
             (loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, raw_input_taxa, aligned_pairs, plen, q_hits)
         })
         .collect();
+    msa_bar.finish(&format!("{} loci aligned", aligned_loci_results.len()));
 
     let mut aligned_loci_sorted = aligned_loci_results;
     aligned_loci_sorted.sort_by_key(|r| r.0);
@@ -7597,6 +7638,13 @@ pub fn refresh_declarative_stage5_skylines_in_place(
     fs::create_dir_all(&val_cache_dir).map_err(|e| e.to_string())?;
 
     let mut cohort_inputs: Vec<CohortRawInput> = Vec::with_capacity(cfg.skyline_cohorts.len());
+    let mut sky_fetch_bar = crate::progress_util::ProgressBar::new(
+        "Stage 1C Skyline Entrez",
+        cfg.skyline_cohorts.len().max(1),
+    );
+    if !cfg.skyline_cohorts.is_empty() {
+        sky_fetch_bar.start(&format!("{} PopSet cohorts", cfg.skyline_cohorts.len()));
+    }
     for sc in &cfg.skyline_cohorts {
         let mut items = discover_entrez_with_retry_shared(
             &sc.cache_key,
@@ -7644,6 +7692,7 @@ pub fn refresh_declarative_stage5_skylines_in_place(
                 items.len()
             ));
         }
+        let n_items = items.len();
         cohort_inputs.push(CohortRawInput {
             cohort_code: sc.cohort_code.clone(),
             axis_group: sc.axis_group.clone(),
@@ -7656,6 +7705,10 @@ pub fn refresh_declarative_stage5_skylines_in_place(
             country_lat_lon: sc.locality.clone(),
             items,
         });
+        sky_fetch_bar.inc(&format!("{} (n={})", sc.cohort_code, n_items));
+    }
+    if !cfg.skyline_cohorts.is_empty() {
+        sky_fetch_bar.finish(&format!("{} cohorts ready", cohort_inputs.len()));
     }
 
     // Rebuild Stage 3C haplotype panel FASTAs using refreshed skyline cohorts + cached slot panels if universal_ae

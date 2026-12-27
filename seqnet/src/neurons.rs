@@ -453,7 +453,9 @@ pub fn run_neural_network_schedule(
             .cloned()
             .collect();
         let use_mitogenomes = cfg.mitogenome_loci && !mito_panel.is_empty();
-        'strata: for stratum in &strata {
+        let strata_t0 = std::time::Instant::now();
+        let strata_total = strata.len().max(1);
+        'strata: for (stratum_idx, stratum) in strata.iter().enumerate() {
             let mut mito_species_in_stratum: HashSet<String> = cached_initial
                 .iter()
                 .filter(|r| r.locus_class == LocusClass::Mitochondrial && r.family.eq_ignore_ascii_case(stratum))
@@ -549,9 +551,28 @@ pub fn run_neural_network_schedule(
                 }
             }
             if strata.len() > 1 {
-                println!(
-                    "  [Stage 1] {:<24} cumulative fetched: {}",
-                    stratum, live_delta_fetched
+                let done = stratum_idx + 1;
+                let ratio = (done as f64) / (strata_total as f64);
+                let filled = ((ratio * 20.0).round() as usize).min(20);
+                let bar = format!("{}{}", "█".repeat(filled), "░".repeat(20 - filled));
+                let elapsed_s = strata_t0.elapsed().as_secs();
+                let eta_str = if done >= strata_total {
+                    "DONE".to_string()
+                } else {
+                    let rem = ((strata_total - done) as f64 * strata_t0.elapsed().as_secs_f64() / done as f64).round() as u64;
+                    format!("ETA {:02}m{:02}s", rem / 60, rem % 60)
+                };
+                eprintln!(
+                    "[PROGRESS] [{}] {:5.1}% ({}/{}) | Stage 1 Entrez | {:<20} (+{} rec) | elapsed {:02}m{:02}s | {}",
+                    bar,
+                    ratio * 100.0,
+                    done,
+                    strata_total,
+                    stratum,
+                    live_delta_fetched,
+                    elapsed_s / 60,
+                    elapsed_s % 60,
+                    eta_str
                 );
             }
         }

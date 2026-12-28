@@ -1,0 +1,2352 @@
+{
+  "study_slug": "araneae-orbweb-silk-venom-phylogenomics",
+  "fig_prefix": "araneae-orbweb",
+  "run_id": "runie-native-araneae-orbweb-48",
+  "preprint_slug": "araneae-orbweb-silk-venom-preprint",
+  "discovery_slug": "araneae-orbweb-silk-venom-phylogenomics",
+  "validation_set_id": "VAL-SET-087-ARANEAE-ORBWEB",
+  "preprint_label": "PREPRINT-48",
+  "preprint_version": "1.0.0",
+  "concept_doi": "",
+  "remediation_note": "",
+  "telemetry_filename": "araneae-orbweb-telemetry.json",
+  "companion_label": "Lab Discovery #163",
+  "title": "Orb-Web Evolution and Silk-Venom Tradeoffs Across Araneae: 23-Locus Partitioned Phylogenomics, Spidroin NTD pH-Relay Assembly (PDB 3LR2), and Latrotoxin Versus Cribellate Diversification",
+  "subtitle_prefix": "12-Locus Nuclear + 11 COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics Across 64 Spider Genomes",
+  "category": "Arachnid Phylogenomics, Spidroin Structural Biophysics & Silk-Venom Macroevolution",
+  "read_time": "29 min read",
+  "complexity": "High (Graduate Comparative Genomics, Phylogenomics & Structural Biophysics)",
+  "taxonomic_scope": "Mygalomorphae & Synspermiata [A] + Cribellate Uloboridae & Eresidae [B] + RTA I Lycosoidea/Agelenidae [C] + RTA II Salticidae/Dionycha [D] + Theridiidae Cobweb/Widow [E] + Linyphiidae/Tetragnathidae [F] + Araneidae/Nephilinae Orb-Weavers [G]",
+  "genetic_code_table": 5,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": true,
+  "enable_genome_cds_extraction": true,
+  "reference_protein_species": "Parasteatoda tepidariorum",
+  "keep_raw_genomes": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/araneae_orbweb_preprint48_design.json",
+  "cache_subdir": "araneae_orbweb_val_087",
+  "seqnet_sqlite_name": "seqnet_araneae_orbweb_087.sqlite",
+  "nexus_filename": "araneae_orbweb_64taxa.nex",
+  "supermatrix_fasta_name": "araneae_orbweb_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "mito_cohort_queries": [
+    {
+      "cache_key": "ar48_mito_A",
+      "query": "(\"Aphonopelma marxi\"[Organism] OR \"Pterinochilus murinus\"[Organism] OR \"Chaetopelma olivaceum\"[Organism] OR \"Chaetopelma lymberakisi\"[Organism] OR \"Macrothele cretica\"[Organism] OR \"Atypus heterothecus\"[Organism] OR \"Pholcus phalangioides\"[Organism] OR \"Segestria senoculata\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_B",
+      "query": "(\"Uloborus plumipes\"[Organism] OR \"Uloborus diversus\"[Organism] OR \"Octonoba sinensis\"[Organism] OR \"Stegodyphus dumicola\"[Organism] OR \"Stegodyphus mimosarum\"[Organism] OR \"Stegodyphus lineatus\"[Organism] OR \"Stegodyphus sarasinorum\"[Organism] OR \"Stegodyphus africanus\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_C1",
+      "query": "(\"Pisaura mirabilis\"[Organism] OR \"Pardosa pseudoannulata\"[Organism] OR \"Pardosa nigriceps\"[Organism] OR \"Alopecosa fabrilis\"[Organism] OR \"Arctosa perita\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_C2",
+      "query": "(\"Oxyopes licenti\"[Organism] OR \"Agelena orientalis\"[Organism] OR \"Eratigena atrica\"[Organism] OR \"Histopona dubia\"[Organism] OR \"Argyroneta aquatica\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_D1",
+      "query": "(\"Salticus scenicus\"[Organism] OR \"Marpissa muscosa\"[Organism] OR \"Xysticus acerbus\"[Organism] OR \"Philodromus cespitum\"[Organism] OR \"Tibellus oblongus\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_D2",
+      "query": "(\"Zoropsis spinimana\"[Organism] OR \"Amaurobius ferox\"[Organism] OR \"Clubiona trivialis\"[Organism] OR \"Anyphaena accentuata\"[Organism] OR \"Drassodes cupreus\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_E",
+      "query": "(\"Parasteatoda tepidariorum\"[Organism] OR \"Parasteatoda lunata\"[Organism] OR \"Steatoda grossa\"[Organism] OR \"Phylloneta impressa\"[Organism] OR \"Latrodectus hesperus\"[Organism] OR \"Latrodectus elegans\"[Organism] OR \"Latrodectus katipo\"[Organism] OR \"Latrodectus geometricus\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_F1",
+      "query": "(\"Linyphia triangularis\"[Organism] OR \"Frontinellina frutetorum\"[Organism] OR \"Microlinyphia pusilla\"[Organism] OR \"Megalepthyphantes collinus\"[Organism] OR \"Troglohyphantes giromettai\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_F2",
+      "query": "(\"Tetragnatha montana\"[Organism] OR \"Tetragnatha versicolor\"[Organism] OR \"Metellina segmentata\"[Organism] OR \"Meta bourneti\"[Organism] OR \"Pachygnatha clercki\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_G1",
+      "query": "(\"Argiope bruennichi\"[Organism] OR \"Araneus angulatus\"[Organism] OR \"Araneus marmoreus\"[Organism] OR \"Araneus quadratus\"[Organism] OR \"Araneus ventricosus\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    },
+    {
+      "cache_key": "ar48_mito_G2",
+      "query": "(\"Larinioides cornutus\"[Organism] OR \"Araniella cucurbitina\"[Organism] OR \"Gibbaranea gibbosa\"[Organism] OR \"Trichonephila clavata\"[Organism] OR \"Trichonephila clavipes\"[Organism]) AND mitochondrion[Filter] AND 12500:18500[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 20,
+      "min_bp": 12500,
+      "max_bp": 18500
+    }
+  ],
+  "fallback_mito_accessions": [],
+  "s4_banner_title": "23-Locus Partitioned Supermatrix Completeness Gate (Araneae Orb-Webs, Uloboridae & RTA, 64 Genomes)",
+  "anchor_species": "Argiope bruennichi",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": true,
+  "coverage_gate_floor_ratio": 0.8,
+  "coverage_gate_min_otus_per_sector": 2,
+  "locus_defs": [
+    {
+      "canonical": "EF2",
+      "display_name": "EEF2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1800,
+      "max_bp": 3200,
+      "min_taxa": 16,
+      "min_aa": 580,
+      "min_aa_identity": 0.55,
+      "min_dayhoff6_sim": 0.68,
+      "protein_entrez_query": "\"elongation factor 2\"[Title] AND 750:960[SLEN] NOT kinase[Title]",
+      "functional_class": "Core Translation Elongation"
+    },
+    {
+      "canonical": "HSP90",
+      "display_name": "HSP90/HSP83",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1600,
+      "max_bp": 2900,
+      "min_taxa": 16,
+      "min_aa": 520,
+      "min_aa_identity": 0.55,
+      "min_dayhoff6_sim": 0.68,
+      "protein_entrez_query": "(\"heat shock protein 83\"[Title] OR \"heat shock protein HSP 90\"[Title]) AND 680:800[SLEN]",
+      "functional_class": "Molecular Folding Chaperone"
+    },
+    {
+      "canonical": "HSP70",
+      "display_name": "HSP70/HSC71",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1400,
+      "max_bp": 2500,
+      "min_taxa": 16,
+      "min_aa": 450,
+      "min_aa_identity": 0.52,
+      "min_dayhoff6_sim": 0.66,
+      "protein_entrez_query": "(\"major heat shock 70 kDa protein Ba\"[Title] OR \"heat shock cognate 71\"[Title]) AND 600:700[SLEN]",
+      "functional_class": "Cytosolic Heat-Shock Chaperone"
+    },
+    {
+      "canonical": "univ_mcm7",
+      "display_name": "MCM7",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1500,
+      "max_bp": 2700,
+      "min_taxa": 16,
+      "min_aa": 480,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6,
+      "protein_entrez_query": "(\"minichromosome maintenance 7\"[Title] OR \"licensing factor mcm7\"[Title]) AND 660:800[SLEN]",
+      "functional_class": "DNA Replication Licensing"
+    },
+    {
+      "canonical": "TUBB",
+      "display_name": "Beta-Tubulin",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 1000,
+      "max_bp": 1800,
+      "min_taxa": 16,
+      "min_aa": 330,
+      "min_aa_identity": 0.6,
+      "min_dayhoff6_sim": 0.72,
+      "protein_entrez_query": "\"tubulin beta chain\"[Title] AND 425:465[SLEN] NOT like[Title]",
+      "functional_class": "Cytoskeletal Microtubule Core"
+    },
+    {
+      "canonical": "CALR",
+      "display_name": "Calreticulin",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 900,
+      "max_bp": 1700,
+      "min_taxa": 16,
+      "min_aa": 290,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6,
+      "protein_entrez_query": "calreticulin[Title] AND 360:480[SLEN] NOT like[Title]",
+      "functional_class": "ER Calcium-Binding Chaperone"
+    },
+    {
+      "canonical": "CS",
+      "display_name": "Citrate Synthase",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 950,
+      "max_bp": 1800,
+      "min_taxa": 16,
+      "min_aa": 310,
+      "min_aa_identity": 0.48,
+      "min_dayhoff6_sim": 0.62,
+      "protein_entrez_query": "\"citrate synthase\"[Title] AND 420:510[SLEN]",
+      "functional_class": "Tricarboxylic Acid Metabolism"
+    },
+    {
+      "canonical": "AK",
+      "display_name": "Arginine Kinase",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 800,
+      "max_bp": 1450,
+      "min_taxa": 16,
+      "min_aa": 260,
+      "min_aa_identity": 0.5,
+      "min_dayhoff6_sim": 0.64,
+      "protein_entrez_query": "\"arginine kinase\"[Title] AND 330:400[SLEN]",
+      "functional_class": "Arthropod Phosphagen Buffering"
+    },
+    {
+      "canonical": "univ_pcna",
+      "display_name": "PCNA",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 1050,
+      "min_taxa": 16,
+      "min_aa": 190,
+      "min_aa_identity": 0.45,
+      "min_dayhoff6_sim": 0.6,
+      "protein_entrez_query": "\"proliferating cell nuclear antigen\"[Title] AND 240:300[SLEN]",
+      "functional_class": "DNA Polymerase Processivity Clamp"
+    },
+    {
+      "canonical": "H3",
+      "display_name": "Histone H3",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 300,
+      "max_bp": 550,
+      "strict_max_bp": true,
+      "min_taxa": 16,
+      "min_aa": 95,
+      "min_aa_identity": 0.7,
+      "min_dayhoff6_sim": 0.8,
+      "protein_entrez_query": "\"histone H3\"[Title] AND 125:155[SLEN] NOT like[Title] NOT variant[Title]",
+      "functional_class": "Core Nucleosome Chromatin"
+    },
+    {
+      "canonical": "univ_ssu",
+      "display_name": "18S rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": true,
+      "min_bp": 650,
+      "max_bp": 2600,
+      "min_taxa": 16,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Nuclear Small-Subunit rRNA"
+    },
+    {
+      "canonical": "univ_lsu",
+      "display_name": "28S rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": true,
+      "min_bp": 750,
+      "max_bp": 4400,
+      "min_taxa": 16,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Nuclear Large-Subunit rRNA"
+    },
+    {
+      "canonical": "COI",
+      "display_name": "COX1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1800,
+      "min_taxa": 28,
+      "min_aa": 140,
+      "min_aa_identity": 0.3,
+      "min_dayhoff6_sim": 0.48,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "COII",
+      "display_name": "COX2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1000,
+      "min_taxa": 24,
+      "min_aa": 100,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "COIII",
+      "display_name": "COX3",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1050,
+      "min_taxa": 24,
+      "min_aa": 100,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.44,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "CYTB",
+      "display_name": "CYTB",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1400,
+      "min_taxa": 28,
+      "min_aa": 140,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.46,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND1",
+      "display_name": "ND1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1200,
+      "min_taxa": 24,
+      "min_aa": 110,
+      "min_aa_identity": 0.24,
+      "min_dayhoff6_sim": 0.42,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND2",
+      "display_name": "ND2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1300,
+      "min_taxa": 22,
+      "min_aa": 100,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.4,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND4",
+      "display_name": "ND4",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1650,
+      "min_taxa": 24,
+      "min_aa": 140,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.4,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND5",
+      "display_name": "ND5",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 550,
+      "max_bp": 2050,
+      "min_taxa": 24,
+      "min_aa": 160,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.4,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ATP6",
+      "display_name": "ATP6",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 300,
+      "max_bp": 900,
+      "min_taxa": 22,
+      "min_aa": 90,
+      "min_aa_identity": 0.22,
+      "min_dayhoff6_sim": 0.4,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "rrnS_12S",
+      "display_name": "12S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 250,
+      "max_bp": 1200,
+      "min_taxa": 20,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Mitochondrial rRNA"
+    },
+    {
+      "canonical": "rrnL_16S",
+      "display_name": "16S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1650,
+      "min_taxa": 20,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Mitochondrial rRNA"
+    }
+  ],
+  "species_slots": [
+    {
+      "tip_code": "A:T001",
+      "sector_code": "[A] Mygalomorphae & Synspermiata",
+      "family": "Theraphosidae",
+      "species": "Aphonopelma marxi",
+      "genome_accession": "GCA_054742115.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T002",
+      "sector_code": "[A] Mygalomorphae & Synspermiata",
+      "family": "Theraphosidae",
+      "species": "Pterinochilus murinus",
+      "genome_accession": "GCA_053477515.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T003",
+      "sector_code": "[A] Mygalomorphae & Synspermiata",
+      "family": "Theraphosidae",
+      "species": "Chaetopelma olivaceum",
+      "genome_accession": "GCA_980759345.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T004",
+      "sector_code": "[A] Mygalomorphae & Synspermiata",
+      "family": "Theraphosidae",
+      "species": "Chaetopelma lymberakisi",
+      "genome_accession": "GCA_964291345.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T005",
+      "sector_code": "[A] Mygalomorphae & Synspermiata",
+      "family": "Macrothelidae",
+      "species": "Macrothele cretica",
+      "genome_accession": "GCA_964417605.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T006",
+      "sector_code": "[A] Mygalomorphae & Synspermiata",
+      "family": "Atypidae",
+      "species": "Atypus heterothecus",
+      "genome_accession": "GCA_062039086.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T007",
+      "sector_code": "[A] Mygalomorphae & Synspermiata",
+      "family": "Pholcidae",
+      "species": "Pholcus phalangioides",
+      "genome_accession": "GCF_987345545.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T008",
+      "sector_code": "[A] Mygalomorphae & Synspermiata",
+      "family": "Segestriidae",
+      "species": "Segestria senoculata",
+      "genome_accession": "GCA_965642455.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T009",
+      "sector_code": "[B] Cribellate Uloboridae & Eresidae",
+      "family": "Uloboridae",
+      "species": "Uloborus plumipes",
+      "genome_accession": "GCA_988323875.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T010",
+      "sector_code": "[B] Cribellate Uloboridae & Eresidae",
+      "family": "Uloboridae",
+      "species": "Uloborus diversus",
+      "genome_accession": "GCF_026930045.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T011",
+      "sector_code": "[B] Cribellate Uloboridae & Eresidae",
+      "family": "Uloboridae",
+      "species": "Octonoba sinensis",
+      "genome_accession": "GCA_038502835.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T012",
+      "sector_code": "[B] Cribellate Uloboridae & Eresidae",
+      "family": "Eresidae",
+      "species": "Stegodyphus dumicola",
+      "genome_accession": "GCF_044657685.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T013",
+      "sector_code": "[B] Cribellate Uloboridae & Eresidae",
+      "family": "Eresidae",
+      "species": "Stegodyphus mimosarum",
+      "genome_accession": "GCA_044660205.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T014",
+      "sector_code": "[B] Cribellate Uloboridae & Eresidae",
+      "family": "Eresidae",
+      "species": "Stegodyphus lineatus",
+      "genome_accession": "GCA_044657705.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T015",
+      "sector_code": "[B] Cribellate Uloboridae & Eresidae",
+      "family": "Eresidae",
+      "species": "Stegodyphus sarasinorum",
+      "genome_accession": "GCA_044658445.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T016",
+      "sector_code": "[B] Cribellate Uloboridae & Eresidae",
+      "family": "Eresidae",
+      "species": "Stegodyphus africanus",
+      "genome_accession": "GCA_056512425.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T017",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Pisauridae",
+      "species": "Pisaura mirabilis",
+      "genome_accession": "GCA_981400805.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T018",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Lycosidae",
+      "species": "Pardosa pseudoannulata",
+      "genome_accession": "GCA_032207245.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T019",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Lycosidae",
+      "species": "Pardosa nigriceps",
+      "genome_accession": "GCA_987191685.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T020",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Lycosidae",
+      "species": "Alopecosa fabrilis",
+      "genome_accession": "GCA_990200462.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T021",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Lycosidae",
+      "species": "Arctosa perita",
+      "genome_accession": "GCA_985198535.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T022",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Oxyopidae",
+      "species": "Oxyopes licenti",
+      "genome_accession": "GCA_062101017.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T023",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Agelenidae",
+      "species": "Agelena orientalis",
+      "genome_accession": "GCA_978045235.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T024",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Agelenidae",
+      "species": "Eratigena atrica",
+      "genome_accession": "GCA_965122215.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T025",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Agelenidae",
+      "species": "Histopona dubia",
+      "genome_accession": "GCA_978473375.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T026",
+      "sector_code": "[C] RTA I: Lycosoidea & Agelenidae",
+      "family": "Dictynidae",
+      "species": "Argyroneta aquatica",
+      "genome_accession": "GCA_058281915.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T027",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Salticidae",
+      "species": "Salticus scenicus",
+      "genome_accession": "GCA_963930645.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T028",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Salticidae",
+      "species": "Marpissa muscosa",
+      "genome_accession": "GCA_990061594.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T029",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Thomisidae",
+      "species": "Xysticus acerbus",
+      "genome_accession": "GCA_965642565.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T030",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Philodromidae",
+      "species": "Philodromus cespitum",
+      "genome_accession": "GCA_965612325.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T031",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Philodromidae",
+      "species": "Tibellus oblongus",
+      "genome_accession": "GCA_965643835.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T032",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Zoropsidae",
+      "species": "Zoropsis spinimana",
+      "genome_accession": "GCA_965642535.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T033",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Amaurobiidae",
+      "species": "Amaurobius ferox",
+      "genome_accession": "GCA_951213105.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T034",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Clubionidae",
+      "species": "Clubiona trivialis",
+      "genome_accession": "GCA_990211475.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T035",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Anyphaenidae",
+      "species": "Anyphaena accentuata",
+      "genome_accession": "GCA_988425455.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T036",
+      "sector_code": "[D] RTA II: Salticidae & Dionycha",
+      "family": "Gnaphosidae",
+      "species": "Drassodes cupreus",
+      "genome_accession": "GCA_984660065.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T037",
+      "sector_code": "[E] Araneoidea I: Theridiidae",
+      "family": "Theridiidae",
+      "species": "Parasteatoda tepidariorum",
+      "genome_accession": "GCF_982258835.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T038",
+      "sector_code": "[E] Araneoidea I: Theridiidae",
+      "family": "Theridiidae",
+      "species": "Parasteatoda lunata",
+      "genome_accession": "GCA_949128135.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T039",
+      "sector_code": "[E] Araneoidea I: Theridiidae",
+      "family": "Theridiidae",
+      "species": "Steatoda grossa",
+      "genome_accession": "GCA_990200429.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T040",
+      "sector_code": "[E] Araneoidea I: Theridiidae",
+      "family": "Theridiidae",
+      "species": "Phylloneta impressa",
+      "genome_accession": "GCA_985691755.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T041",
+      "sector_code": "[E] Araneoidea I: Theridiidae",
+      "family": "Theridiidae",
+      "species": "Latrodectus hesperus",
+      "genome_accession": "GCA_037975125.2",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T042",
+      "sector_code": "[E] Araneoidea I: Theridiidae",
+      "family": "Theridiidae",
+      "species": "Latrodectus elegans",
+      "genome_accession": "GCA_030067965.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T043",
+      "sector_code": "[E] Araneoidea I: Theridiidae",
+      "family": "Theridiidae",
+      "species": "Latrodectus katipo",
+      "genome_accession": "GCA_056822735.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T044",
+      "sector_code": "[E] Araneoidea I: Theridiidae",
+      "family": "Theridiidae",
+      "species": "Latrodectus geometricus",
+      "genome_accession": "GCA_026290005.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T045",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Linyphiidae",
+      "species": "Linyphia triangularis",
+      "genome_accession": "GCA_963978545.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T046",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Linyphiidae",
+      "species": "Frontinellina frutetorum",
+      "genome_accession": "GCA_976922085.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T047",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Linyphiidae",
+      "species": "Microlinyphia pusilla",
+      "genome_accession": "GCA_982398055.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T048",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Linyphiidae",
+      "species": "Megalepthyphantes collinus",
+      "genome_accession": "GCA_984657715.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T049",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Linyphiidae",
+      "species": "Troglohyphantes giromettai",
+      "genome_accession": "GCA_975145985.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T050",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Tetragnathidae",
+      "species": "Tetragnatha montana",
+      "genome_accession": "GCA_963680715.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T051",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Tetragnathidae",
+      "species": "Tetragnatha versicolor",
+      "genome_accession": "GCA_024610705.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T052",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Tetragnathidae",
+      "species": "Metellina segmentata",
+      "genome_accession": "GCA_947359465.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T053",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Tetragnathidae",
+      "species": "Meta bourneti",
+      "genome_accession": "GCA_933210815.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T054",
+      "sector_code": "[F] Araneoidea II: Linyphiidae & Tetragnathidae",
+      "family": "Tetragnathidae",
+      "species": "Pachygnatha clercki",
+      "genome_accession": "GCA_986271595.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T055",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Argiope bruennichi",
+      "genome_accession": "GCF_947563725.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T056",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Araneus angulatus",
+      "genome_accession": "GCA_965645275.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T057",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Araneus marmoreus",
+      "genome_accession": "GCA_985198525.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T058",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Araneus quadratus",
+      "genome_accession": "GCA_977964165.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T059",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Araneus ventricosus",
+      "genome_accession": "GCA_013235015.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T060",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Larinioides cornutus",
+      "genome_accession": "GCA_964340895.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T061",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Araniella cucurbitina",
+      "genome_accession": "GCA_984662045.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T062",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Gibbaranea gibbosa",
+      "genome_accession": "GCA_964059485.1",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T063",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Trichonephila clavata",
+      "genome_accession": "GCA_019973975.1",
+      "synonyms": [
+        "Nephila clavata"
+      ]
+    },
+    {
+      "tip_code": "G:T064",
+      "sector_code": "[G] Araneoidea III: Araneidae & Nephilinae",
+      "family": "Araneidae",
+      "species": "Trichonephila clavipes",
+      "genome_accession": "GCA_019973935.1",
+      "synonyms": [
+        "Nephila clavipes"
+      ]
+    }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Major Ampullate Spidroin 1 NTD pH-Relay (MaSp1 / PDB 3LR2)",
+      "physiological_role": "Conserved five-helix N-terminal pH-sensing dimerization switch (Asp39/Asp40/Glu84–Lys65) triggering soluble-to-fiber silk assembly at pH 6.3–5.5",
+      "gene_symbol": "MASP1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"AM259067\"[Accession] OR \"EU599238\"[Accession] OR \"EU599239\"[Accession] OR \"MZ501489\"[Accession] OR \"DQ379381\"[Accession] OR \"EF595247\"[Accession] OR \"HM752568\"[Accession] OR \"HM752564\"[Accession] OR \"HM752563\"[Accession] OR \"HM752562\"[Accession] OR \"OM994279\"[Accession] OR \"OP327932\"[Accession] OR \"ON722376\"[Accession] OR \"OP327945\"[Accession] OR \"HM752570\"[Accession])",
+        "(Araneae[Organism]) AND (\"major ampullate spidroin 1\"[Title] OR MaSp1[Title]) AND 380:2200[SLEN] NOT pseudogene[Title] NOT patent[Filter]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [
+        "AM259067",
+        "EU599238",
+        "MZ501489",
+        "DQ379381",
+        "EF595247",
+        "HM752568",
+        "HM752564",
+        "HM752563",
+        "HM752562",
+        "OM994279",
+        "OP327932",
+        "ON722376"
+      ],
+      "ortholog_config": {
+        "cache_key": "ar48_fam01_masp1_ntd_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 340,
+        "max_bp": 3000,
+        "max_domain_bp": 510,
+        "min_aa_len": 110,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Euprosthenops australis",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.08,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.42
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Major Ampullate Spidroin 2 Elastic Dragline NTD (MaSp2)",
+      "physiological_role": "Proline-rich dragline silk paralog imparting supercontraction elasticity and kinetic energy absorption to aerial orb webs",
+      "gene_symbol": "MASP2",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"EU599240\"[Accession] OR \"DQ379382\"[Accession] OR \"EF595248\"[Accession] OR \"HM752568\"[Accession] OR \"OP327932\"[Accession] OR \"ON722376\"[Accession] OR \"OP327945\"[Accession] OR \"MF955705\"[Accession] OR \"MF955700\"[Accession])",
+        "(Araneae[Organism]) AND (\"major ampullate spidroin 2\"[Title] OR MaSp2[Title]) AND 380:2500[SLEN] NOT pseudogene[Title] NOT patent[Filter]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [
+        "EU599240",
+        "DQ379382",
+        "EF595248",
+        "HM752568",
+        "OP327932",
+        "ON722376",
+        "OP327945",
+        "MF955705",
+        "MF955700"
+      ],
+      "ortholog_config": {
+        "cache_key": "ar48_fam02_masp2_ntd_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 340,
+        "max_bp": 3000,
+        "max_domain_bp": 510,
+        "min_aa_len": 110,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Nephila clavipes",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.08,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.25,
+        "min_consensus_dayhoff6_sim": 0.42
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Theridiidae Alpha-Latrotoxin Neurotoxin Family (LTX)",
+      "physiological_role": "Presynaptic pore-forming neurotoxin expanded in Latrodectus, Steatoda, and Parasteatoda cobweb spiders to subdue vertebrate and arthropod prey",
+      "gene_symbol": "LTX",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(\"KC414039\"[Accession] OR \"KC414038\"[Accession] OR \"KC414037\"[Accession] OR \"KC414036\"[Accession] OR \"KC414035\"[Accession] OR \"KC414034\"[Accession] OR \"KC414033\"[Accession] OR \"KC414032\"[Accession] OR \"OL840279\"[Accession] OR \"AF069521\"[Accession] OR \"XM_071185208\"[Accession] OR \"XM_043047455\"[Accession])",
+        "(Theridiidae[Organism] OR Latrodectus[Organism] OR Steatoda[Organism] OR Parasteatoda[Organism]) AND (\"alpha-latrotoxin\"[Title] OR \"latrotoxin\"[Title]) AND 900:5000[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [
+        "KC414039",
+        "KC414038",
+        "KC414037",
+        "KC414036",
+        "KC414035",
+        "KC414034",
+        "KC414033",
+        "KC414032",
+        "OL840279",
+        "AF069521",
+        "XM_071185208",
+        "XM_043047455"
+      ],
+      "ortholog_config": {
+        "cache_key": "ar48_fam03_latrotoxin_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 900,
+        "max_bp": 5500,
+        "max_domain_bp": 1800,
+        "min_aa_len": 280,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Latrodectus hesperus",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.12,
+        "min_row_coverage": 0.45,
+        "min_consensus_aa_identity": 0.3,
+        "min_consensus_dayhoff6_sim": 0.48
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Conserved Spider Histone H3 Housekeeping Control (H3)",
+      "physiological_role": "Ultraconserved core nucleosome histone providing a purifying-selection baseline across Mygalomorphae, Uloboridae, RTA, and Araneoidea",
+      "gene_symbol": "H3",
+      "source": "entrez_nuccore",
+      "queries": [
+        "(Araneae[Organism]) AND (\"histone H3\"[Title] OR H3[Title]) AND 300:550[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT variant[Title]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "ar48_fam04_histone_h3_v1",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 270,
+        "max_bp": 600,
+        "max_domain_bp": 420,
+        "min_aa_len": 88,
+        "max_internal_stops": 0,
+        "target_n": 12,
+        "pin_species_substr": "Argiope",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.3,
+        "min_row_coverage": 0.6,
+        "min_consensus_aa_identity": 0.65,
+        "min_consensus_dayhoff6_sim": 0.78
+      },
+      "msa_min_occ": 0.7
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "3LR2",
+    "chain_id": "A",
+    "het_chain_id": "B",
+    "het_resname": "LYS",
+    "het_resseq": 65,
+    "metal_resname": null,
+    "anchor_resname": "ASP",
+    "anchor_atom_name": "OD2",
+    "cys_site": 39,
+    "pdb_filename": "araneae_masp1_3lr2.pdb",
+    "gene_symbol": "MASP1",
+    "template_label": "3LR2 Chain A (1.70 A Euprosthenops australis MaSp1 NTD Homodimer at pH 5.5, Asp39/40-B:Lys65 Salt Bridge)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Asp{cys} / 3LR2 Asp39 (Chain A Oδ2 to Chain B Lys65 Nζ Inter-Chain Salt Bridge = {fe_sg} A)",
+      "Asp40–Glu84 Intra-Chain Acidic Relay Cluster (2.58–2.90 A H-Bond Handshake at pH 5.5)",
+      "Asp40 Oδ1–Chain B Lys65 Nζ Secondary Electrostatic Clamp (4.01–4.34 A Antiparallel Lock)",
+      "Glu79 & Glu119 Sequential Protonation Sensors (pKa Shift Driving pH 7.2→5.5 Dimerization)",
+      "Trp10 Aromatic Hydrophobic-Core Gatekeeper (Monomer 4FBS vs. Dimer 3LR2 Conformational Flip)"
+    ],
+    "srs1_range": [
+      6,
+      31
+    ],
+    "fg_lid_range": [
+      32,
+      56
+    ],
+    "i_helix_range": [
+      57,
+      81
+    ],
+    "cys_loop_range": [
+      82,
+      102
+    ],
+    "l_helix_range": [
+      103,
+      130
+    ]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Orb-Weaver & Sheet-Web COX1 Skylines (R1-R6)",
+      "region_label": "Wasp Spider COX1 (Argiope bruennichi)",
+      "clade_lineage": "Araneidae Argiope bruennichi",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-R1",
+      "locality": "Palearctic Grasslands & Poleward-Expanding European Meadows",
+      "cache_key": "ar48_pop_r1_abru_coi",
+      "query": "\"Argiope bruennichi\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Orb-Weaver & Sheet-Web COX1 Skylines (R1-R6)",
+      "region_label": "Golden Silk Orb-Weaver COX1 (Trichonephila clavipes)",
+      "clade_lineage": "Araneidae Trichonephila clavipes",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-R2",
+      "locality": "Neotropical & Subtropical Americas Forest Edges",
+      "cache_key": "ar48_pop_r2_tcla_coi",
+      "query": "(\"Trichonephila clavipes\"[Organism] OR \"Nephila clavipes\"[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Orb-Weaver & Sheet-Web COX1 Skylines (R1-R6)",
+      "region_label": "Furrow Orb-Weaver COX1 (Larinioides cornutus)",
+      "clade_lineage": "Araneidae Larinioides cornutus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-R3",
+      "locality": "Holarctic Riparian Wetlands & Temperate Reeds",
+      "cache_key": "ar48_pop_r3_lcor_coi",
+      "query": "\"Larinioides cornutus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Orb-Weaver & Sheet-Web COX1 Skylines (R1-R6)",
+      "region_label": "Marbled Orb-Weaver COX1 (Araneus marmoreus)",
+      "clade_lineage": "Araneidae Araneus marmoreus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-R4",
+      "locality": "Holarctic Temperate Woodland & Boreal Shrublands",
+      "cache_key": "ar48_pop_r4_amar_coi",
+      "query": "\"Araneus marmoreus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Orb-Weaver & Sheet-Web COX1 Skylines (R1-R6)",
+      "region_label": "European Garden Spider COX1 (Araneus diadematus)",
+      "clade_lineage": "Araneidae Araneus diadematus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-R5",
+      "locality": "Palearctic & Introduced North American Temperate Gardens",
+      "cache_key": "ar48_pop_r5_adia_coi",
+      "query": "\"Araneus diadematus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Orb-Weaver & Sheet-Web COX1 Skylines (R1-R6)",
+      "region_label": "Joro Spider COX1 (Trichonephila clavata)",
+      "clade_lineage": "Araneidae Trichonephila clavata",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-R6",
+      "locality": "East Asian Temperate Forests & Introduced SE North America",
+      "cache_key": "ar48_pop_r6_tclv_coi",
+      "query": "(\"Trichonephila clavata\"[Organism] OR \"Nephila clavata\"[Organism]) AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Cobweb, RTA Hunter & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Common House Spider COX1 (Parasteatoda tepidariorum)",
+      "clade_lineage": "Theridiidae Parasteatoda tepidariorum",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.013,
+      "source_id": "P48-L1",
+      "locality": "Cosmopolitan Synanthropic & Warm-Temperate Habitats",
+      "cache_key": "ar48_pop_l1_ptep_coi",
+      "query": "\"Parasteatoda tepidariorum\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Cobweb, RTA Hunter & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Western Black Widow COX1 (Latrodectus hesperus)",
+      "clade_lineage": "Theridiidae Latrodectus hesperus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.013,
+      "source_id": "P48-L2",
+      "locality": "Western North America Arid Shrublands & Semi-Desert Basins",
+      "cache_key": "ar48_pop_l2_lhes_coi",
+      "query": "\"Latrodectus hesperus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Cobweb, RTA Hunter & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Woodland Wolf Spider COX1 (Pardosa lugubris)",
+      "clade_lineage": "Lycosidae Pardosa lugubris",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-L3",
+      "locality": "European Deciduous Forest Litter & Glade Ecotones",
+      "cache_key": "ar48_pop_l3_plug_coi",
+      "query": "\"Pardosa lugubris\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Cobweb, RTA Hunter & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Zebra Jumping Spider COX1 (Salticus scenicus)",
+      "clade_lineage": "Salticidae Salticus scenicus",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-L4",
+      "locality": "Holarctic Sunlit Rock Faces & Urban Masonry Surfaces",
+      "cache_key": "ar48_pop_l4_ssce_coi",
+      "query": "\"Salticus scenicus\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Cobweb, RTA Hunter & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Nursery-Web Spider COX1 (Pisaura mirabilis)",
+      "clade_lineage": "Pisauridae Pisaura mirabilis",
+      "locus_name": "Mitochondrial COX1 (1Ne Maternal)",
+      "locus_tag": "COI",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.012,
+      "source_id": "P48-L5",
+      "locality": "Palearctic Tall Grasslands & Woodland Edges (PDB 3LR2 Family)",
+      "cache_key": "ar48_pop_l5_pmir_coi",
+      "query": "\"Pisaura mirabilis\"[Organism] AND (COX1[Title] OR COI[Title] OR \"cytochrome oxidase subunit I\"[Title] OR \"cytochrome c oxidase subunit I\"[Title]) AND 500:750[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "\"Larinioides sclopetarius\"[Organism] AND (COX1[Title] OR COI[Title]) AND 500:750[SLEN]",
+      "min_bp": 500,
+      "max_bp": 750
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Cobweb, RTA Hunter & Nuclear ITS2 Skylines (L1-L6)",
+      "region_label": "Golden Silk Orb-Weaver Nuclear ITS2 rDNA (Trichonephila clavipes)",
+      "clade_lineage": "Araneidae Trichonephila clavipes",
+      "locus_name": "Nuclear ITS2 rDNA (4Ne Diploid Control)",
+      "locus_tag": "ITS2",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.004,
+      "source_id": "P48-L6",
+      "locality": "Neotropical & Subtropical Americas (Diploid Nuclear rDNA Control)",
+      "cache_key": "ar48_pop_l6_tcla_its2",
+      "query": "(\"Trichonephila clavipes\"[Organism] OR \"Nephila clavipes\"[Organism]) AND (\"internal transcribed spacer 2\"[Title] OR \"ITS2\"[Title]) AND 220:1200[SLEN] NOT \"complete genome\"[Title] NOT 18S[Title]",
+      "fallback_query": "\"Argiope bruennichi\"[Organism] AND \"28S\"[Title] AND 300:1400[SLEN]",
+      "min_bp": 220,
+      "max_bp": 1200
+    }
+  ],
+  "skyline_epochs": [
+    {
+      "label": "Epoch 1: Mid-Pleistocene Glacial Cycles",
+      "age_max_ka": 400,
+      "age_min_ka": 180,
+      "period_label": "400-180 ka (MIS 11-6)",
+      "ecological_context": "Temperate forest and grassland oscillation fragmenting aerial web-building demes"
+    },
+    {
+      "label": "Epoch 2: Eemian Interglacial Highstand",
+      "age_max_ka": 180,
+      "age_min_ka": 80,
+      "period_label": "180-80 ka (MIS 6-5)",
+      "ecological_context": "Warm interglacial insect prey surges driving ballooning dispersal across continents"
+    },
+    {
+      "label": "Epoch 3: Last Glacial Maximum Refugia",
+      "age_max_ka": 80,
+      "age_min_ka": 22,
+      "period_label": "80-22 ka (MIS 4-2)",
+      "ecological_context": "Ice-sheet compression isolating Mediterranean, East Asian, and Neotropical refugia"
+    },
+    {
+      "label": "Epoch 4: Post-LGM Deglaciation",
+      "age_max_ka": 22,
+      "age_min_ka": 8,
+      "period_label": "22-8 ka (Deglacial)",
+      "ecological_context": "Rapid poleward recolonization via aerial silk ballooning across newly vegetated corridors"
+    },
+    {
+      "label": "Epoch 5: Holocene Agricultural Expansion",
+      "age_max_ka": 8,
+      "age_min_ka": 2,
+      "period_label": "8-2 ka (Holocene)",
+      "ecological_context": "Open-meadow clearance and human dwellings expanding synanthropic cobweb spiders"
+    },
+    {
+      "label": "Epoch 6: Recent Historic Horizon",
+      "age_max_ka": 2,
+      "age_min_ka": 0,
+      "period_label": "2 ka-Present",
+      "ecological_context": "Contemporary climate-driven northern expansion (Argiope bruennichi) and global introductions"
+    }
+  ],
+  "supp_s2_cohort_code": "L6",
+  "haplotype_panels": [
+    {
+      "panel_id": "Araneae Major Ampullate Spidroin (MaSp1/MaSp2) Silk-Gene Allele Network",
+      "fasta_filename": "cohort_ar48_masp_network.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "MASP1",
+      "label_suffix": "",
+      "min_occ": 0.4,
+      "nucleotide_core_mode": true,
+      "max_records": 80,
+      "max_step_threshold": 10,
+      "queries": [
+        {
+          "cache_key": "ar48_hap_masp_aran",
+          "group_label": "Araneidae Orb-Weavers",
+          "target_n": 24,
+          "min_bp": 350,
+          "max_bp": 2500,
+          "query": "Araneidae[Organism] AND (\"major ampullate spidroin\"[Title] OR MaSp1[Title] OR MaSp2[Title]) AND 350:2500[SLEN] NOT pseudogene[Title] NOT patent[Filter]"
+        },
+        {
+          "cache_key": "ar48_hap_masp_ther",
+          "group_label": "Theridiidae Cobwebs",
+          "target_n": 20,
+          "min_bp": 350,
+          "max_bp": 2500,
+          "query": "Theridiidae[Organism] AND (\"major ampullate spidroin\"[Title] OR MaSp1[Title] OR MaSp2[Title]) AND 350:2500[SLEN] NOT pseudogene[Title] NOT patent[Filter]"
+        },
+        {
+          "cache_key": "ar48_hap_masp_ulob",
+          "group_label": "Uloboridae Cribellates",
+          "target_n": 18,
+          "min_bp": 350,
+          "max_bp": 2500,
+          "query": "Uloboridae[Organism] AND (\"major ampullate spidroin\"[Title] OR MaSp1[Title] OR MaSp2[Title] OR spidroin[Title]) AND 350:2500[SLEN] NOT pseudogene[Title] NOT patent[Filter]"
+        },
+        {
+          "cache_key": "ar48_hap_masp_rta",
+          "group_label": "RTA & Basal Spiders",
+          "target_n": 18,
+          "min_bp": 350,
+          "max_bp": 2500,
+          "query": "(Pisauridae[Organism] OR Lycosidae[Organism] OR Deinopidae[Organism] OR Pholcidae[Organism] OR Filistatidae[Organism]) AND (\"major ampullate spidroin\"[Title] OR MaSp1[Title] OR MaSp2[Title]) AND 350:2500[SLEN] NOT pseudogene[Title] NOT patent[Filter]"
+        }
+      ]
+    },
+    {
+      "panel_id": "Araneae Astacin-Like Metalloprotease Toxin (ASTL) Venom vs. Venomless Network",
+      "fasta_filename": "cohort_ar48_astl_network.fasta",
+      "cohort_indices": [],
+      "slot_prefixes": [],
+      "locus_tag": "ASTL",
+      "label_suffix": "",
+      "min_occ": 0.45,
+      "nucleotide_core_mode": true,
+      "max_records": 85,
+      "max_step_threshold": 10,
+      "queries": [
+        {
+          "cache_key": "ar48_hap_astl_ptep",
+          "group_label": "Theridiidae (Parasteatoda)",
+          "target_n": 22,
+          "min_bp": 600,
+          "max_bp": 2200,
+          "query": "\"Parasteatoda tepidariorum\"[Organism] AND (\"astacin\"[Title] OR \"metalloprotease toxin\"[Title]) AND 600:2200[SLEN] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ar48_hap_astl_abru",
+          "group_label": "Araneidae (Argiope)",
+          "target_n": 18,
+          "min_bp": 600,
+          "max_bp": 2200,
+          "query": "\"Argiope bruennichi\"[Organism] AND (\"astacin\"[Title] OR \"metalloprotease toxin\"[Title]) AND 600:2200[SLEN] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ar48_hap_astl_sdum",
+          "group_label": "Eresidae (Stegodyphus)",
+          "target_n": 18,
+          "min_bp": 600,
+          "max_bp": 2200,
+          "query": "\"Stegodyphus dumicola\"[Organism] AND (\"astacin\"[Title] OR \"metalloprotease toxin\"[Title]) AND 600:2200[SLEN] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ar48_hap_astl_udiv",
+          "group_label": "Venomless Uloboridae",
+          "target_n": 15,
+          "min_bp": 600,
+          "max_bp": 2200,
+          "query": "\"Uloborus diversus\"[Organism] AND (\"astacin\"[Title] OR \"metalloprotease toxin\"[Title]) AND 600:2200[SLEN] NOT XR_[Accession]"
+        },
+        {
+          "cache_key": "ar48_hap_astl_ppha",
+          "group_label": "Synspermiata (Pholcus)",
+          "target_n": 12,
+          "min_bp": 600,
+          "max_bp": 2200,
+          "query": "\"Pholcus phalangioides\"[Organism] AND (\"astacin\"[Title] OR \"metalloprotease toxin\"[Title]) AND 600:2200[SLEN] NOT XR_[Accession]"
+        }
+      ]
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Crown Opisthothelae / Araneae Root (Mygalomorphae [A] + Araneomorphae [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Carboniferous-Triassic Opisthothelae split (295-355 Ma; Fernandez et al. 2018; Magalhaes et al. 2020)",
+      "target_age_ma": 320,
+      "ci_min_ma": 290,
+      "ci_max_ma": 355,
+      "trophic_guild": "Burrowing mygalomorph ambush predators vs. aerial araneomorph silk specialists",
+      "key_enzymes_or_loci": "12-locus nuclear + 11 COX1-phased mitogenome",
+      "ecosystem_role": "Divergence of orthognath trapdoor/tarantula spiders from labidognath true spiders",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001",
+        "A_T002",
+        "A_T003",
+        "A_T004",
+        "A_T005",
+        "A_T006",
+        "A_T007",
+        "A_T008",
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "F_T053",
+        "F_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Crown Entelegynae (Cribellates [B] + RTA Clade [C]-[D] + Araneoidea [E]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Triassic-Jurassic Entelegynae radiation (190-255 Ma; Magalhaes et al. 2020; Kallal et al. 2021)",
+      "target_age_ma": 220,
+      "ci_min_ma": 190,
+      "ci_max_ma": 255,
+      "trophic_guild": "Cribellate dry-capture, ecribellate sticky orb-web, and cursorial hunters",
+      "key_enzymes_or_loci": "MaSp1/MaSp2 NTD pH-relay (PDB 3LR2) + astacin toxins",
+      "ecosystem_role": "Radiation of major ampullate dragline silk across aerial and cursorial guilds",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036",
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "F_T053",
+        "F_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Cribellate Uloboridae & Eresidae Lineages ([B])",
+      "sector_code": "[B]",
+      "fossil_or_biogeo_anchor": "Cretaceous Burmese amber Uloboridae (~99 Ma) & Mesozoic cribellate stems (120-190 Ma)",
+      "target_age_ma": 155,
+      "ci_min_ma": 120,
+      "ci_max_ma": 190,
+      "trophic_guild": "Venomless cribellate orb-weavers (Uloboridae) & social velvet spiders (Eresidae)",
+      "key_enzymes_or_loci": "Cribellate silk + venom-gland loss in Uloboridae",
+      "ecosystem_role": "Independent or retained cribellate orb-weaving paired with secondary venom loss",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Crown RTA Clade (Lycosoidea/Agelenidae [C] + Salticidae/Dionycha [D])",
+      "sector_code": "[C]-[D]",
+      "fossil_or_biogeo_anchor": "Jurassic-Cretaceous RTA Clade radiation (115-175 Ma; Burmese amber 99 Ma; Fernandez et al. 2018)",
+      "target_age_ma": 145,
+      "ci_min_ma": 115,
+      "ci_max_ma": 175,
+      "trophic_guild": "Cursorial wolf, nursery-web, lynx, crab, and jumping spiders",
+      "key_enzymes_or_loci": "PDB 3LR2 Pisauridae MaSp1 NTD + cursorial venom suites",
+      "ecosystem_role": "Transition from aerial orb webs to active visual and cursorial predation",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "D_T031",
+        "D_T032",
+        "D_T033",
+        "D_T034",
+        "D_T035",
+        "D_T036"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Crown Lycosoidea + Agelenidae ([C])",
+      "sector_code": "[C]",
+      "fossil_or_biogeo_anchor": "Cretaceous-Paleogene RTA I hunting & funnel-web radiation (85-145 Ma; Baltic amber 44 Ma)",
+      "target_age_ma": 112,
+      "ci_min_ma": 85,
+      "ci_max_ma": 145,
+      "trophic_guild": "Nursery-web (Pisaura), wolf (Pardosa), lynx (Oxyopes), and funnel-web spiders",
+      "key_enzymes_or_loci": "Pisauridae MaSp1 pH-relay (D39/D40/E84/K65)",
+      "ecosystem_role": "Diversification of sheet-funnel and terrestrial cursorial hunting ecologies",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T017",
+        "C_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "C_T025",
+        "C_T026"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Crown Araneoidea (Theridiidae [E] + Linyphiidae/Tetragnathidae [F] + Araneidae [G])",
+      "sector_code": "[E]-[G]",
+      "fossil_or_biogeo_anchor": "Middle Jurassic Jurarchaea (~165 Ma) & Burmese amber Araneoidea (~99 Ma; Magalhaes et al. 2020)",
+      "target_age_ma": 168,
+      "ci_min_ma": 140,
+      "ci_max_ma": 198,
+      "trophic_guild": "Ecribellate viscid-glue orb-weavers, sheet-weavers, and cobweb builders",
+      "key_enzymes_or_loci": "Aggregate/flagelliform glue + MaSp2 proline-rich dragline",
+      "ecosystem_role": "Origin of viscid aqueous-glue capture spirals replacing dry cribellate wool",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "F_T053",
+        "F_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Crown Theridiidae Cobweb & Black Widow Spiders ([E])",
+      "sector_code": "[E]",
+      "fossil_or_biogeo_anchor": "Cretaceous Burmese amber Theridiidae (~99 Ma; Magalhaes et al. 2020: 75-125 Ma)",
+      "target_age_ma": 98,
+      "ci_min_ma": 72,
+      "ci_max_ma": 128,
+      "trophic_guild": "Three-dimensional gumfoot cobweb builders (Latrodectus, Steatoda, Parasteatoda)",
+      "key_enzymes_or_loci": "Alpha-latrotoxin (LTX) expansion + astacin toxins",
+      "ecosystem_role": "Transition from 2D orb webs to 3D tangles paired with vertebrate-potent neurotoxins",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "E_T042",
+        "E_T043",
+        "E_T044"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Araneidae & Nephilinae Ecribellate Orb-Weavers ([G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "Early Cretaceous Mesozygiella (~125 Ma) & Burmese amber Araneidae (~99 Ma; Kallal et al. 2021)",
+      "target_age_ma": 112,
+      "ci_min_ma": 85,
+      "ci_max_ma": 140,
+      "trophic_guild": "Classic geometric aerial orb-weavers (Argiope, Araneus, Trichonephila)",
+      "key_enzymes_or_loci": "High-toughness MaSp1/MaSp2 + flagelliform capture silk",
+      "ecosystem_role": "Global aerial insect predation across Mesozoic-Cenozoic angiosperm canopies",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "G_T055",
+      "p2_tip": "E_T037",
+      "p3_tip": "B_T009",
+      "outgroup_tip": "A_T001",
+      "interpretation": "Orb-web monophyly test: Argiope bruennichi (Araneidae) + Parasteatoda tepidariorum (Theridiidae) vs. venomless cribellate Uloborus plumipes relative to Aphonopelma marxi"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "C_T017",
+      "p2_tip": "D_T027",
+      "p3_tip": "B_T009",
+      "outgroup_tip": "A_T007",
+      "interpretation": "Uloboridae-RTA affinity test: Pisaura mirabilis + Salticus scenicus (RTA) vs. Uloborus plumipes (Uloboridae) relative to Pholcus phalangioides"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "G_T055",
+      "p2_tip": "F_T050",
+      "p3_tip": "E_T037",
+      "outgroup_tip": "C_T017",
+      "interpretation": "Araneoidea internal sorting: Argiope bruennichi (Araneidae) + Tetragnatha montana (Tetragnathidae) vs. Parasteatoda tepidariorum (Theridiidae) relative to Pisaura mirabilis"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "B_T009",
+      "p2_tip": "B_T010",
+      "p3_tip": "B_T012",
+      "outgroup_tip": "A_T007",
+      "interpretation": "Cribellate deep sorting: Uloborus plumipes + Uloborus diversus (Uloboridae) vs. Stegodyphus dumicola (Eresidae) relative to Pholcus phalangioides"
+    }
+  ],
+  "clade_rate_contrasts": [
+    {
+      "label": "Araneoidea/RTA",
+      "num_sectors": [
+        "E",
+        "F",
+        "G"
+      ],
+      "den_sectors": [
+        "C",
+        "D"
+      ]
+    },
+    {
+      "label": "Cribellate/Araneidae",
+      "num_sectors": [
+        "B"
+      ],
+      "den_sectors": [
+        "G"
+      ]
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Araneae Orb-Webs",
+    "Spidroin PDB 3LR2",
+    "pH-Relay D39/D40/E84/K65",
+    "Uloboridae Venom Loss",
+    "Alpha-Latrotoxin",
+    "RTA Clade",
+    "ESM-2 650M"
+  ],
+  "genetic_loci_summary": [
+    "EEF2",
+    "HSP90",
+    "HSP70",
+    "MCM7",
+    "TUBB",
+    "CALR",
+    "CS",
+    "AK",
+    "PCNA",
+    "H3",
+    "18S rRNA",
+    "28S rRNA",
+    "COX1",
+    "COX2",
+    "COX3",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "12S mt-rRNA",
+    "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Askarieh, G., Hedhammar, M., Nordling, K., Saenz, A., Casals, C., Rising, A., Johansson, J., & Knight, S. D. (2010). Self-assembly of spider silk proteins is controlled by a pH-sensitive relay (PDB 3LR2). Nature, 465(7295), 236-238. DOI: 10.1038/nature08962",
+      "url": "https://doi.org/10.1038/nature08962"
+    },
+    {
+      "text": "Jaudzems, K., Askarieh, G., Landreh, M., Nordling, K., Hedhammar, M., Jornvall, H., Rising, A., Knight, S. D., & Johansson, J. (2012). pH-dependent dimerization of spider silk N-terminal domain requires relocation of a wedged tryptophan side chain (PDB 4FBS). Journal of Molecular Biology, 422(4), 477-487. DOI: 10.1016/j.jmb.2012.06.004",
+      "url": "https://doi.org/10.1016/j.jmb.2012.06.004"
+    },
+    {
+      "text": "Fernandez, R., Kallal, R. J., Dimitrov, D., Ballesteros, J. A., Arnedo, M. A., Giribet, G., & Hormiga, G. (2018). Phylogenomics, diversification dynamics, and comparative transcriptomics across the spider tree of life. Current Biology, 28(9), 1489-1497. DOI: 10.1016/j.cub.2018.03.064",
+      "url": "https://doi.org/10.1016/j.cub.2018.03.064"
+    },
+    {
+      "text": "Kallal, R. J., Kulkarni, S. S., Dimitrov, D., Benavides, L. R., Arnedo, M. A., Giribet, G., & Hormiga, G. (2021). Converging on the orb: denser taxon sampling elucidates spider phylogeny and new web evolution hypotheses. Cladistics, 37(3), 298-316. DOI: 10.1111/cla.12439",
+      "url": "https://doi.org/10.1111/cla.12439"
+    },
+    {
+      "text": "Magalhaes, I. L. F., Azevedo, G. H. F., Michalik, P., & Ramirez, M. J. (2020). The fossil record of spiders revisited: implications for calibrating trees and evidence for a major faunal turnover since the Mesozoic. Biological Reviews, 95(1), 184-217. DOI: 10.1111/brv.12559",
+      "url": "https://doi.org/10.1111/brv.12559"
+    },
+    {
+      "text": "Garb, J. E., & Hayashi, C. Y. (2013). Molecular evolution of alpha-latrotoxin, the exceptionally potent vertebrate neurotoxin in black widow spider venom. Molecular Biology and Evolution, 30(5), 999-1014. DOI: 10.1093/molbev/mst011",
+      "url": "https://doi.org/10.1093/molbev/mst011"
+    },
+    {
+      "text": "Miller, J., Zimin, A. V., & Gordus, A. (2023). Chromosome-level genome and the identification of sex chromosomes in Uloborus diversus. GigaScience, 12, giad002. DOI: 10.1093/gigascience/giad002",
+      "url": "https://doi.org/10.1093/gigascience/giad002"
+    },
+    {
+      "text": "Kulkarni, S., Wood, H. M., & Hormiga, G. (2023). Advances in the reconstruction of the spider tree of life: a roadmap for spider systematics and comparative studies. Cladistics, 39(6), 479-532. DOI: 10.1111/cla.12557",
+      "url": "https://doi.org/10.1111/cla.12557"
+    },
+    {
+      "text": "Lin, Z., Akin, H., Rao, R., Hie, B., Zhu, Z., Lu, W., Smetanin, N., Verkuil, R., Kabeli, O., Shmueli, Y., dos Santos Costa, A., Fazel-Zarandi, M., Sercu, T., Candido, S., & Rives, A. (2023). Evolutionary-scale prediction of atomic-level protein structure with a language model (ESM-2). Science, 379(6637), 1123-1130. DOI: 10.1126/science.ade2574",
+      "url": "https://doi.org/10.1126/science.ade2574"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian coalescent inference of past population dynamics from molecular sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    },
+    {
+      "text": "Yang, Z. (2007). PAML 4: Phylogenetic analysis by maximum likelihood. Molecular Biology and Evolution, 24(8), 1586-1591. DOI: 10.1093/molbev/msm088",
+      "url": "https://doi.org/10.1093/molbev/msm088"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [
+      230,
+      155,
+      112,
+      108,
+      98,
+      128,
+      112
+    ],
+    "backbone_node_ages": [
+      320,
+      220,
+      168,
+      145,
+      112,
+      98
+    ],
+    "fig1_max_ma": 370,
+    "fig1_eras": [
+      [
+        "Paleozoic",
+        370,
+        251.9,
+        "#f1f5f9"
+      ],
+      [
+        "Mesozoic",
+        251.9,
+        66,
+        "#f8fafc"
+      ],
+      [
+        "Cenozoic",
+        66,
+        2.58,
+        "#f1f5f9"
+      ],
+      [
+        "Quaternary",
+        2.58,
+        0,
+        "#f8fafc"
+      ]
+    ],
+    "fig1_ticks": [
+      360,
+      320,
+      280,
+      240,
+      200,
+      160,
+      120,
+      80,
+      40,
+      0
+    ],
+    "fig1_node_y_slots": [
+      4,
+      12,
+      16,
+      24,
+      30,
+      40,
+      46,
+      58
+    ],
+    "fig1_clade_cards": [
+      [
+        "[A]",
+        0,
+        7,
+        "Mygalomorphae & Synspermiata (n=8)",
+        "Aphonopelma marxi, Pterinochilus murinus, Pholcus phalangioides",
+        "Basal Orthognath & Synspermiate Outgroups"
+      ],
+      [
+        "[B]",
+        8,
+        15,
+        "Cribellate Uloboridae & Eresidae (n=8)",
+        "Uloborus plumipes, Uloborus diversus, Stegodyphus dumicola",
+        "Venomless Cribellate Orb-Weavers & Velvet Spiders"
+      ],
+      [
+        "[C]",
+        16,
+        25,
+        "RTA I: Lycosoidea & Agelenidae (n=10)",
+        "Pisaura mirabilis, Pardosa pseudoannulata, Eratigena atrica",
+        "Nursery-Web (PDB 3LR2 Family), Wolf & Funnel Spiders"
+      ],
+      [
+        "[D]",
+        26,
+        35,
+        "RTA II: Salticidae & Dionycha (n=10)",
+        "Salticus scenicus, Xysticus acerbus, Zoropsis spinimana",
+        "Jumping, Crab, Wandering & Sac Cursorial Hunters"
+      ],
+      [
+        "[E]",
+        36,
+        43,
+        "Araneoidea I: Theridiidae (n=8)",
+        "Parasteatoda tepidariorum, Latrodectus hesperus, Steatoda grossa",
+        "3D Cobweb Builders & Alpha-Latrotoxin Expansion"
+      ],
+      [
+        "[F]",
+        44,
+        53,
+        "Araneoidea II: Linyphiidae & Tetragnathidae (n=10)",
+        "Linyphia triangularis, Tetragnatha montana, Metellina segmentata",
+        "Sheet-Web & Long-Jawed Viscid Orb-Weavers"
+      ],
+      [
+        "[G]",
+        54,
+        63,
+        "Araneoidea III: Araneidae & Nephilinae (n=10)",
+        "Argiope bruennichi, Araneus marmoreus, Trichonephila clavipes",
+        "Geometric Ecribellate Orb-Weavers & MaSp1/MaSp2 Silk"
+      ]
+    ],
+    "fig1_web_svg": "araneae-orbweb-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Araneae Uniting Cribellate Uloboridae, RTA Clade, and Araneoidea (Nodes I-VIII)",
+    "fig1_caption": "Vertical autocorrelated relaxed-clock chronogram spanning Mygalomorphae/Synspermiata outgroups, cribellate Uloboridae and Eresidae, RTA hunters, and Araneoidea cobweb/orb-weaving spiders with two-sided 95% HPD intervals.",
+    "fig2_sec_ranges": [
+      [
+        "[A]",
+        0,
+        7,
+        "Mygalomorphae & Synspermiata (n=8)",
+        ""
+      ],
+      [
+        "[B]",
+        8,
+        15,
+        "Uloboridae & Eresidae (n=8)",
+        ""
+      ],
+      [
+        "[C]",
+        16,
+        25,
+        "RTA I: Lycosoidea & Agelenidae (n=10)",
+        ""
+      ],
+      [
+        "[D]",
+        26,
+        35,
+        "RTA II: Salticidae & Dionycha (n=10)",
+        ""
+      ],
+      [
+        "[E]",
+        36,
+        43,
+        "Theridiidae Cobwebs (n=8)",
+        ""
+      ],
+      [
+        "[F]",
+        44,
+        53,
+        "Linyphiidae & Tetragnathidae (n=10)",
+        ""
+      ],
+      [
+        "[G]",
+        54,
+        63,
+        "Araneidae & Nephilinae (n=10)",
+        ""
+      ]
+    ],
+    "fig2_web_svg": "araneae-orbweb-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram of Araneae Across Completeness-Gated Spider Genomes",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Araneae genomes.",
+    "fig3_sec_tip_anchors": [
+      [
+        "Node I",
+        "A:T001",
+        0
+      ],
+      [
+        "Node II",
+        "B:T009",
+        1
+      ],
+      [
+        "Node III",
+        "B:T010",
+        2
+      ],
+      [
+        "Node IV",
+        "C:T017",
+        3
+      ],
+      [
+        "Node V",
+        "C:T018",
+        4
+      ],
+      [
+        "Node VI",
+        "E:T037",
+        5
+      ],
+      [
+        "Node VII",
+        "E:T041",
+        6
+      ],
+      [
+        "Node VIII",
+        "G:T055",
+        7
+      ]
+    ],
+    "fig3_abba_arc_tips": [
+      "G_T055",
+      "B_T009"
+    ],
+    "fig3_web_svg": "araneae-orbweb-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Taxon Quartet Multispecies Coalescent Species Tree Testing Orb-Web Monophyly Across Araneoidea, Uloboridae, and the RTA Clade",
+    "fig3_caption": "Bifurcating quartet coalescent species tree uniting 64 spider genomes with quartet concordance (q1/q2/q3) and four-taxon ABBA-BABA contrasts testing Araneoidea vs. Uloboridae vs. RTA affinity.",
+    "fig4a_web_svg": "araneae-orbweb-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Orb-Weaver Mitochondrial COX1 Coalescent Skylines (R1-R6)",
+    "fig4a_caption": "Six single-species mitochondrial COX1 coalescent skylines across Argiope bruennichi (R1), Trichonephila clavipes (R2), Larinioides cornutus (R3), Araneus marmoreus (R4), Araneus diadematus (R5), and Trichonephila clavata (R6).",
+    "fig4b_web_svg": "araneae-orbweb-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Cobweb, RTA Hunter & Nuclear ITS2 rDNA Coalescent Skylines (L1-L6)",
+    "fig4b_caption": "Six single-species skylines contrasting Parasteatoda tepidariorum (L1), Latrodectus hesperus (L2), Pardosa lugubris (L3), Salticus scenicus (L4), Pisaura mirabilis (L5), and Trichonephila clavipes nuclear ITS2 rDNA diploid control (L6).",
+    "fig5_short_fam_titles": [
+      "MaSp1 NTD (3LR2)",
+      "MaSp2 NTD",
+      "Alpha-Latrotoxin",
+      "Histone H3"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: MaSp1 (3LR2)",
+      "FAM-02: MaSp2",
+      "FAM-03: LTX",
+      "FAM-04: H3"
+    ],
+    "fig5_panel_d_header": "Panel D | MaSp1 NTD pH-Relay Dimer (PDB 3LR2) & Asp39–B:Lys65 Salt Bridge",
+    "fig5_panel_d_upper_subtitle": "Upper: Euprosthenops australis MaSp1 NTD Threaded onto 1.70 A X-Ray PDB 3LR2 Chain A",
+    "fig5_web_svg": "araneae-orbweb-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked Spidroin/Latrotoxin/Histone H3 Motif Alignments, Codon Selection & PDB 3LR2 pH-Relay Threading",
+    "fig5_caption": "Translated Nuclear Code-1 amino-acid alignments across MaSp1 NTD, MaSp2, alpha-latrotoxin (LTX), and Histone H3 paired with Goldman-Yang dN/dS estimates and 3D threading onto PDB 3LR2 Chain A salt-bridging Chain B Lys65.",
+    "fig6_web_svg": "araneae-orbweb-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison Across Pipelines A & B",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B.",
+    "fig6_clade_label": "Araneae (64 Genomes)",
+    "fig6_p450_label": "MaSp1 (3LR2) / MaSp2 / LTX / H3",
+    "fig6_its_label": "T. clavipes ITS2 rDNA",
+    "supp_s1_fasta_name": "supp_s1_masp1_cds.fasta",
+    "supp_s1_title": "FAM-01 Major Ampullate Spidroin 1 N-Terminal Domain (MaSp1 / PDB 3LR2) Coding Alignment",
+    "supp_s1_source": "VAL-SET-087-ARANEAE-ORBWEB (FAM-01 MaSp1 NTD)",
+    "supp_s1_stem": "araneae-orbweb-supp-s1-masp1-alignview",
+    "supp_s2_title": "Cohort L6 Trichonephila clavipes Nuclear ITS2 rDNA Structural Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-087-ARANEAE-ORBWEB (Cohort L6 ITS2 rDNA)",
+    "supp_s2_stem": "araneae-orbweb-supp-s2-rdna-einsi-alignview",
+    "supp_s3_title": "Araneae Mitochondrial COX1 (Invertebrate Code 5 RY3) Alignment",
+    "supp_s3_source": "VAL-SET-087-ARANEAE-ORBWEB (Mitochondrial COX1 Code 5)",
+    "supp_s3_stem": "araneae-orbweb-supp-s3-cox1-ry3-alignview",
+    "pdb_panel_profile": {
+      "code_token": "3LR2",
+      "upper_corners": [
+        "● 5-Helix Antiparallel NTD Bundle",
+        "● pH 7.2→5.5 Dimerization Relay",
+        "● Acidic Cluster (Asp40 / Glu84 / Glu119)",
+        "● Inter-Chain Salt Bridge (Asp39–B:Lys65)"
+      ],
+      "lower_header": "Lower: Partner Chain B Lys65 (9 Heavy Atoms) & Chain A Asp39-Od2 Inter-Chain Salt Bridge",
+      "pocket_banner": "pH-Relay Electrostatic Switch: Trp10 / Asp39 / Asp40 / Glu79 / Glu84 / Glu119 ↔ B:Lys65",
+      "metal_anchor_atom_lbl": "Od2",
+      "non_metal_anchor_atom_lbl": "Od2",
+      "non_metal_anchor_colors": [
+        "#dc2626",
+        "#7f1d1d"
+      ],
+      "bond_prefix": "Asp39",
+      "bond_suffix": "Od2-B:Lys65",
+      "footer_bond_prefix": "Asp39 Od2-B:Lys65",
+      "lower_legend": "● Chain B Lys65 (Interface Partner)  ● Chain A Asp39 Od2 Salt Bridge  ● Asp40 / Glu84 pH-Relay Cluster",
+      "default_tpl_name": "3LR2 Chain A/B",
+      "het_unit": "LYS"
+    },
+    "supp_s1_profile": {
+      "motifs": [
+        "W10",
+        "D39",
+        "D40",
+        "K65",
+        "E79",
+        "E84",
+        "E119"
+      ],
+      "strip_heme_motifs": true,
+      "strip_gxgxxg_motifs": true,
+      "strip_his_motifs": true,
+      "feature_id": "MASP1-PH-RELAY",
+      "feature_label": "MaSp1 pH-Relay",
+      "feature_description": "Conserved spidroin NTD pH-relay residues (Trp10 gatekeeper, Asp39/Asp40–B:Lys65 inter-chain salt bridge, Glu79/Glu84/Glu119 protonation sensors) mapped on PDB 3LR2.",
+      "status_window_suffix": "MaSp1 NTD pH-Relay Core"
+    }
+  },
+  "manuscript_prose": {
+    "section1_title": "1. Orb-Web Evolution, Spidroin pH-Relay Assembly, and Silk-Venom Tradeoffs",
+    "section1_paragraphs": [
+      "Spiders (Order Araneae) represent one of the premier terrestrial radiations of silk-spinning and venomous predators, yet three interlocking macroevolutionary questions remain actively debated across arachnid phylogenomics: whether aerial geometric orb webs evolved once at the root of Entelegynae or converged independently between viscid ecribellate orb-weavers (Araneoidea) and dry-capture cribellate orb-weavers (Uloboridae); how the pH-sensitive N-terminal domain (NTD) dimerization switch of major ampullate spidroins (PDB 3LR2 and PDB 4FBS) maintains soluble-to-fiber assembly fidelity across 300 million years of silk diversification; and how ecological tradeoffs between capture-web investment and biochemical prey immobilization shaped the expansion of vertebrate-potent alpha-latrotoxins in Theridiidae cobweb spiders versus complete secondary loss of venom glands in Uloboridae.",
+      "Reconstructing deep entelegyne relationships among Araneoidea, Uloboridae, Eresidae, and the hyperdiverse Retrolateral Tibial Apophysis (RTA) clade has long challenged molecular systematics because mitochondrial genomes in spiders exhibit severe strand-specific A+T compositional bias, rapid substitution rates, and lineage-specific gene rearrangements that can pull rapidly evolving cribellate and araneoid clades into artifactual groupings. Resolving genuine ancient incomplete lineage sorting from compositional attraction requires uniting chromosome-scale nuclear coding exons, nuclear ribosomal RNA partitions, and codon-recoded Invertebrate Code-5 mitochondrial loci within an edge-linked partitioned likelihood and multispecies coalescent framework.",
+      "Here we assemble a 64-genome Araneae dataset spanning Mygalomorphae and Synspermiata outgroups [A], cribellate Uloboridae and Eresidae [B], RTA Clade I (Pisauridae, Lycosidae, Oxyopidae, Agelenidae, Dictynidae) [C], RTA Clade II (Salticidae, Thomisidae, Philodromidae, Zoropsidae, Dionycha) [D], Theridiidae cobweb and black widow spiders [E], Linyphiidae and Tetragnathidae [F], and Araneidae plus Nephilinae orb-weavers [G]. Across 23 partitioned loci (12 nuclear and 11 COX1-phased mitochondrial genes) extracted from chromosome-level assemblies, we integrate partitioned ModelTest phylogenomics, 64-taxon quartet coalescent inference, ABBA-BABA tests of orb-web monophyly, five-gene relaxed-clock incongruence analysis, Goldman-Yang codon selection across MaSp1, MaSp2, alpha-latrotoxin, and Histone H3, crystallographic PDB 3LR2 dimer-interface threading complemented by ESM-2 (650M) evolutionary-scale language-model constraint profiling, 12 single-species Quaternary skylines, and dual silk-versus-venom allele networks."
+    ],
+    "section2_title": "2. Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
+    "section2_paragraphs": [
+      "Pending empirical run metrics sync.",
+      "Pending empirical chronogram metrics sync."
+    ],
+    "section1_p1": "Spiders diversified across Paleozoic and Mesozoic horizons uniting basal mygalomorphs, cribellate velvet and venomless orb-weavers, cursorial RTA hunters, and viscid-glue araneoid orb-weavers.",
+    "section1_p2": "We integrate 23-locus partitioned phylogenomics across 64 spider genomes, PDB 3LR2 spidroin NTD pH-relay threading, ESM-2 (650M) constraint profiling, 12 conspecific skylines, and silk-versus-venom allele networks.",
+    "section3_title": "3. All-Taxon Quartet MSC and ABBA-BABA Tests of Orb-Web Monophyly",
+    "section3_paragraphs": [
+      "Pending empirical Quartet MSC metrics sync.",
+      "Pending empirical ABBA-BABA metrics sync."
+    ],
+    "section4_title": "4. Codon Selection Modeling, PDB 3LR2 pH-Relay Threading, and ESM-2 (650M) Profiling",
+    "section4_body": "Goldman-Yang 61-state codon modeling across MaSp1 NTD, MaSp2, alpha-latrotoxin (LTX), and Histone H3 paired with Kabsch structural threading onto PDB 3LR2 Chain A/B and ESM-2 (650M) mutational constraint scans.",
+    "section4_paragraphs": [
+      "Pending empirical codon selection metrics sync.",
+      "Pending empirical PDB 3LR2 and ESM-2 (650M) structural telemetry sync."
+    ],
+    "section5_title": "5. Conspecific Coalescent Skylines, Five-Gene Clocks, and Silk-Venom Networks",
+    "section5_paragraphs": [
+      "Pending empirical skyline and haplotype network metrics sync.",
+      "Pending empirical five-gene clock and provenance audit metrics sync."
+    ],
+    "section6_intro": "Quantitative benchmark tables, calibrated node comparisons against published spider timescales, per-locus BIC summaries, five-gene clock diagnostics, and reproducible alignment blocks summarize the empirical study.",
+    "discussion_title": "Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "**Single Versus Convergent Orb-Web Evolution Across Araneoidea, Uloboridae, and the RTA Clade.** Pending empirical synthesis.",
+      "**Spidroin NTD pH-Relay Assembly (PDB 3LR2 and PDB 4FBS) Under Evolutionary Constraint.** Pending empirical synthesis.",
+      "**The Silk-Venom Tradeoff: Theridiidae Alpha-Latrotoxin Expansion Versus Uloboridae Venom Loss.** Pending empirical synthesis.",
+      "**Mesozoic Diversification Timing, Five-Gene Clocks, and Quaternary Ballooning Demography.** Pending empirical synthesis.",
+      "**Study Limitations.** Pending empirical limitations synthesis."
+    ],
+    "conclusions_title": "Conclusions",
+    "conclusions_paragraph": "Pending empirical conclusions sync.",
+    "abstract_context": "Comparative spider phylogenomics, orb-web evolution across Araneoidea, Uloboridae, and the RTA clade, PDB 3LR2 spidroin NTD pH-relay assembly, and silk-venom tradeoffs.",
+    "executive_summary_lead": "Across 64 chromosome-scale spider genomes, we unite a 23-locus partitioned supermatrix, 64-taxon quartet coalescent inference, ABBA-BABA orb-web tests, PDB 3LR2 spidroin pH-relay threading with ESM-2 (650M) constraint profiling, 12 conspecific skylines, and silk-versus-venom allele networks.",
+    "latex_intro": "Spiders evolved diverse aerial orb-web, cobweb, and cursorial hunting strategies across Paleozoic and Mesozoic radiations uniting Mygalomorphae, cribellate Uloboridae, the RTA clade, and Araneoidea.",
+    "seed_base": 4801,
+    "abstract_override": "Pending empirical abstract sync."
+  }
+}

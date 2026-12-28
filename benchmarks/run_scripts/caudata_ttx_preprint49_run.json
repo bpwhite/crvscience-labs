@@ -1,0 +1,46 @@
+{
+  "study_config": "benchmarks/studies/caudata_ttx_preprint49.json",
+  "description": "Zero-recompile declarative JSON run script for PREPRINT-49 (Caudata SCN4A TTX resistance, plethodontid lunglessness & giant-genome molecular clocks, VAL-SET-088).",
+  "stages": [
+    {
+      "op": "audit_config",
+      "enabled": true,
+      "strict_audit": true
+    },
+    {
+      "op": "full_study",
+      "enabled": true
+    },
+    {
+      "op": "specimen_provenance",
+      "enabled": true
+    },
+    {
+      "op": "splice_isoform_qc",
+      "enabled": true,
+      "mode": "report",
+      "min_divergent_sites": 10
+    },
+    {
+      "op": "per_gene_clocks",
+      "enabled": true,
+      "loci": [
+        "RAG1",
+        "SLC8A1/NCX1",
+        "BDNF",
+        "COX1",
+        "CYTB"
+      ],
+      "bootstrap_replicates": 100
+    },
+    {
+      "op": "render_figures_and_manuscript",
+      "enabled": true
+    },
+    {
+      "op": "audit_run",
+      "enabled": true,
+      "strict_audit": false
+    }
+  ]
+}

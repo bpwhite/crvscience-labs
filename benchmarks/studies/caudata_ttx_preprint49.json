@@ -1,0 +1,2309 @@
+{
+  "study_slug": "caudata-ttx-lunglessness-phylogenomics",
+  "fig_prefix": "caudata-ttx",
+  "run_id": "runie-native-caudata-ttx-49",
+  "preprint_slug": "caudata-ttx-lunglessness-preprint",
+  "discovery_slug": "caudata-ttx-lunglessness-phylogenomics",
+  "validation_set_id": "VAL-SET-088-CAUDATA-TTX-LUNGLESSNESS",
+  "preprint_label": "PREPRINT-49",
+  "preprint_version": "1.0.0",
+  "concept_doi": "10.5281/zenodo.25703544",
+  "remediation_note": "",
+  "telemetry_filename": "caudata-ttx-telemetry.json",
+  "companion_label": "Lab Discovery #164",
+  "title": "Convergent Tetrodotoxin Auto-Resistance in SCN4A (PDB 6J8I), Plethodontid Lunglessness, and Giant-Genome Molecular Clocks Across Caudata",
+  "subtitle_prefix": "10-Locus Direct Nuclear + 11 COX1-Phased Mitogenome Partitioned ModelTest Phylogenomics Across 10/10 Salamander Families",
+  "category": "Amphibian Phylogenomics, Ion-Channel Structural Biophysics & Giant-Genome Evolution",
+  "read_time": "29 min read",
+  "complexity": "High (Graduate Comparative Genomics, Ion-Channel Biophysics & Relaxed-Clock Phylogenetics)",
+  "taxonomic_scope": "Anura & Gymnophiona Outgroups [A] + Cryptobranchoidea [B] + Sirenoidea & Basal Salamandroidea [C] + Ambystomatoidea [D] + Salamandridae I [E] + High-TTX Newts [F] + Lungless Plethodontidae [G]",
+  "genetic_code_table": 2,
+  "is_prokaryote": false,
+  "universal_archaea_eukarya": true,
+  "enable_genome_cds_extraction": false,
+  "keep_raw_genomes": false,
+  "benchmark_design_path": "crvscience-labs/benchmarks/caudata_ttx_preprint49_design.json",
+  "cache_subdir": "caudata_ttx_val_088",
+  "seqnet_sqlite_name": "seqnet_caudata_ttx_088.sqlite",
+  "nexus_filename": "caudata_ttx_64taxa.nex",
+  "supermatrix_fasta_name": "caudata_ttx_64taxa_supermatrix.fasta",
+  "s3_locus_canonical": "COI",
+  "min_gene_clock_bp": 600,
+  "mito_cohort_queries": [
+    {
+      "cache_key": "caud49_mito_A",
+      "query": "(\"Xenopus tropicalis\"[Organism] OR \"Silurana tropicalis\"[Organism] OR \"Ascaphus truei\"[Organism] OR \"Rana temporaria\"[Organism] OR \"Bufo bufo\"[Organism] OR \"Nanorana parkeri\"[Organism] OR \"Phyllobates terribilis\"[Organism] OR \"Rhinatrema bivittatum\"[Organism] OR \"Geotrypetes seraphini\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 14000:25000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 24,
+      "min_bp": 14000,
+      "max_bp": 25000
+    },
+    {
+      "cache_key": "caud49_mito_B",
+      "query": "(\"Andrias davidianus\"[Organism] OR \"Andrias japonicus\"[Organism] OR \"Cryptobranchus alleganiensis\"[Organism] OR \"Batrachuperus pinchonii\"[Organism] OR \"Hynobius chinensis\"[Organism] OR \"Hynobius leechii\"[Organism] OR \"Hynobius yiwuensis\"[Organism] OR \"Onychodactylus fischeri\"[Organism] OR \"Ranodon sibiricus\"[Organism] OR \"Salamandrella keyserlingii\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 14000:25000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 30,
+      "min_bp": 14000,
+      "max_bp": 25000
+    },
+    {
+      "cache_key": "caud49_mito_C",
+      "query": "(\"Siren intermedia\"[Organism] OR \"Pseudobranchus axanthus\"[Organism] OR \"Proteus anguinus\"[Organism] OR \"Necturus beyeri\"[Organism] OR \"Amphiuma means\"[Organism] OR \"Rhyacotriton variegatus\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 14000:25000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 18,
+      "min_bp": 14000,
+      "max_bp": 25000
+    },
+    {
+      "cache_key": "caud49_mito_D",
+      "query": "(\"Ambystoma mexicanum\"[Organism] OR \"Ambystoma tigrinum\"[Organism] OR \"Ambystoma mavortium\"[Organism] OR \"Ambystoma tigrinum mavortium\"[Organism] OR \"Ambystoma californiense\"[Organism] OR \"Ambystoma laterale\"[Organism] OR \"Dicamptodon aterrimus\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 14000:25000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 18,
+      "min_bp": 14000,
+      "max_bp": 25000
+    },
+    {
+      "cache_key": "caud49_mito_E",
+      "query": "(\"Salamandra salamandra\"[Organism] OR \"Salamandrina terdigitata\"[Organism] OR \"Lyciasalamandra atifi\"[Organism] OR \"Pleurodeles waltl\"[Organism] OR \"Tylototriton shanjing\"[Organism] OR \"Tylototriton kweichowensis\"[Organism] OR \"Triturus cristatus\"[Organism] OR \"Triturus marmoratus\"[Organism] OR \"Lissotriton vulgaris\"[Organism] OR \"Lissotriton helveticus\"[Organism] OR \"Ichthyosaura alpestris\"[Organism] OR \"Mesotriton alpestris\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 14000:25000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 33,
+      "min_bp": 14000,
+      "max_bp": 25000
+    },
+    {
+      "cache_key": "caud49_mito_F",
+      "query": "(\"Taricha granulosa\"[Organism] OR \"Taricha rivularis\"[Organism] OR \"Notophthalmus viridescens\"[Organism] OR \"Notophthalmus perstriatus\"[Organism] OR \"Cynops pyrrhogaster\"[Organism] OR \"Cynops ensicauda\"[Organism] OR \"Hypselotriton orientalis\"[Organism] OR \"Cynops orientalis\"[Organism] OR \"Paramesotriton labiatus\"[Organism] OR \"Pachytriton labiatus\"[Organism] OR \"Paramesotriton hongkongensis\"[Organism] OR \"Pachytriton feii\"[Organism] OR \"Pachytriton inexpectatus\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 14000:25000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 33,
+      "min_bp": 14000,
+      "max_bp": 25000
+    },
+    {
+      "cache_key": "caud49_mito_G",
+      "query": "(\"Plethodon cinereus\"[Organism] OR \"Plethodon elongatus\"[Organism] OR \"Desmognathus fuscus\"[Organism] OR \"Ensatina eschscholtzii\"[Organism] OR \"Aneides aeneus\"[Organism] OR \"Aneides hardii\"[Organism] OR \"Speleomantes italicus\"[Organism] OR \"Hydromantes italicus\"[Organism] OR \"Karsenia koreana\"[Organism] OR \"Batrachoseps attenuatus\"[Organism] OR \"Eurycea bislineata\"[Organism] OR \"Hemidactylium scutatum\"[Organism] OR \"Gyrinophilus porphyriticus\"[Organism]) AND (mitochondrion[Filter] OR mitochondrion[Title]) AND 14000:25000[SLEN] NOT UNVERIFIED[Title]",
+      "target_n": 36,
+      "min_bp": 14000,
+      "max_bp": 25000
+    }
+  ],
+  "fallback_mito_accessions": [],
+  "s4_banner_title": "21-Locus Partitioned Supermatrix Completeness Gate (Caudata & Amphibia Outgroups, 64 Taxa)",
+  "anchor_species": "Pleurodeles waltl",
+  "anchor_locus": "COI",
+  "dynamic_coverage_gate": true,
+  "coverage_gate_floor_ratio": 0.6,
+  "coverage_gate_min_otus_per_sector": 4,
+  "locus_defs": [
+    {
+      "canonical": "RAG1",
+      "display_name": "RAG1",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 450,
+      "max_bp": 3600,
+      "min_taxa": 16,
+      "min_aa": 140,
+      "min_aa_identity": 0.42,
+      "min_dayhoff6_sim": 0.56,
+      "protein_entrez_query": "(RAG1[Gene] OR \"recombination activating 1\"[Title] OR \"recombination activating gene 1\"[Title]) NOT RAG2[Title] NOT \"recombination activating 2\"[Title]",
+      "functional_class": "Single-Exon Nuclear Recombination"
+    },
+    {
+      "canonical": "POMC",
+      "display_name": "POMC",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 320,
+      "max_bp": 1200,
+      "min_taxa": 16,
+      "min_aa": 100,
+      "min_aa_identity": 0.36,
+      "min_dayhoff6_sim": 0.5,
+      "protein_entrez_query": "(POMC[Gene] OR proopiomelanocortin[Title] OR \"pro-opiomelanocortin\"[Title]) NOT like[Title]",
+      "functional_class": "Melanocortin & Aposematic Axis"
+    },
+    {
+      "canonical": "BDNF",
+      "display_name": "BDNF",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 320,
+      "max_bp": 1200,
+      "min_taxa": 16,
+      "min_aa": 100,
+      "min_aa_identity": 0.48,
+      "min_dayhoff6_sim": 0.62,
+      "protein_entrez_query": "(BDNF[Gene] OR \"brain-derived neurotrophic factor\"[Title]) NOT receptor[Title] NOT antisense[Title]",
+      "functional_class": "Neurotrophin Purifying Control"
+    },
+    {
+      "canonical": "SLC8A1",
+      "display_name": "SLC8A1/NCX1",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 360,
+      "max_bp": 3600,
+      "min_taxa": 14,
+      "min_aa": 115,
+      "min_aa_identity": 0.4,
+      "min_dayhoff6_sim": 0.54,
+      "protein_entrez_query": "(SLC8A1[Gene] OR NCX1[Gene] OR \"sodium/calcium exchanger 1\"[Title] OR \"sodium-calcium exchanger 1\"[Title]) NOT like[Title]",
+      "functional_class": "Skeletal/Cardiac Na+/Ca2+ Exchanger"
+    },
+    {
+      "canonical": "SLC8A3",
+      "display_name": "SLC8A3/NCX3",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 360,
+      "max_bp": 3600,
+      "min_taxa": 14,
+      "min_aa": 115,
+      "min_aa_identity": 0.4,
+      "min_dayhoff6_sim": 0.54,
+      "protein_entrez_query": "(SLC8A3[Gene] OR NCX3[Gene] OR \"sodium/calcium exchanger 3\"[Title] OR \"solute carrier family 8 member A3\"[Title]) NOT like[Title]",
+      "functional_class": "Neuronal/Muscle Na+/Ca2+ Exchanger"
+    },
+    {
+      "canonical": "CXCR4",
+      "display_name": "CXCR4",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 360,
+      "max_bp": 1500,
+      "min_taxa": 12,
+      "min_aa": 110,
+      "min_aa_identity": 0.4,
+      "min_dayhoff6_sim": 0.54,
+      "protein_entrez_query": "(CXCR4[Gene] OR \"C-X-C chemokine receptor type 4\"[Title] OR \"C-X-C motif chemokine receptor 4\"[Title]) NOT like[Title]",
+      "functional_class": "Chemokine GPCR Signaling"
+    },
+    {
+      "canonical": "RAG2",
+      "display_name": "RAG2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 360,
+      "max_bp": 2000,
+      "min_taxa": 12,
+      "min_aa": 110,
+      "min_aa_identity": 0.4,
+      "min_dayhoff6_sim": 0.54,
+      "protein_entrez_query": "(RAG2[Gene] OR \"recombination activating 2\"[Title] OR \"recombination activating gene 2\"[Title]) NOT RAG1[Title] NOT \"recombination activating 1\"[Title]",
+      "functional_class": "Nuclear V(D)J Recombination"
+    },
+    {
+      "canonical": "KIAA1239",
+      "display_name": "KIAA1239/NWD2",
+      "is_protein_coding": true,
+      "is_nuclear": true,
+      "min_bp": 420,
+      "max_bp": 4800,
+      "min_taxa": 12,
+      "min_aa": 130,
+      "min_aa_identity": 0.36,
+      "min_dayhoff6_sim": 0.5,
+      "protein_entrez_query": "(KIAA1239[Gene] OR NWD2[Gene] OR KIAA1239[Title] OR \"NACHT and WD repeat\"[Title]) NOT like[Title]",
+      "functional_class": "Conserved Vertebrate NPCL Marker"
+    },
+    {
+      "canonical": "univ_ssu",
+      "display_name": "18S rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": true,
+      "min_bp": 600,
+      "max_bp": 2500,
+      "min_taxa": 10,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Nuclear Small-Subunit rRNA"
+    },
+    {
+      "canonical": "univ_lsu",
+      "display_name": "28S rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": true,
+      "min_bp": 650,
+      "max_bp": 4600,
+      "min_taxa": 10,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Nuclear Large-Subunit rRNA"
+    },
+    {
+      "canonical": "COI",
+      "display_name": "COX1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1700,
+      "min_taxa": 32,
+      "min_aa": 140,
+      "min_aa_identity": 0.35,
+      "min_dayhoff6_sim": 0.5,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "COII",
+      "display_name": "COX2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 900,
+      "min_taxa": 28,
+      "min_aa": 110,
+      "min_aa_identity": 0.32,
+      "min_dayhoff6_sim": 0.48,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "COIII",
+      "display_name": "COX3",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1000,
+      "min_taxa": 28,
+      "min_aa": 110,
+      "min_aa_identity": 0.32,
+      "min_dayhoff6_sim": 0.48,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "CYTB",
+      "display_name": "CYTB",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1400,
+      "min_taxa": 32,
+      "min_aa": 140,
+      "min_aa_identity": 0.32,
+      "min_dayhoff6_sim": 0.48,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND1",
+      "display_name": "ND1",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1200,
+      "min_taxa": 28,
+      "min_aa": 110,
+      "min_aa_identity": 0.28,
+      "min_dayhoff6_sim": 0.44,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND2",
+      "display_name": "ND2",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 350,
+      "max_bp": 1300,
+      "min_taxa": 26,
+      "min_aa": 100,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.42,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND4",
+      "display_name": "ND4",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 450,
+      "max_bp": 1650,
+      "min_taxa": 28,
+      "min_aa": 140,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.42,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ND5",
+      "display_name": "ND5",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 550,
+      "max_bp": 2050,
+      "min_taxa": 28,
+      "min_aa": 160,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.42,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "ATP6",
+      "display_name": "ATP6",
+      "is_protein_coding": true,
+      "is_nuclear": false,
+      "min_bp": 300,
+      "max_bp": 900,
+      "min_taxa": 26,
+      "min_aa": 90,
+      "min_aa_identity": 0.25,
+      "min_dayhoff6_sim": 0.42,
+      "functional_class": "Mitochondrial OXPHOS"
+    },
+    {
+      "canonical": "rrnS_12S",
+      "display_name": "12S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 250,
+      "max_bp": 1200,
+      "min_taxa": 26,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Mitochondrial rRNA"
+    },
+    {
+      "canonical": "rrnL_16S",
+      "display_name": "16S mt-rRNA",
+      "is_protein_coding": false,
+      "is_nuclear": false,
+      "min_bp": 400,
+      "max_bp": 1850,
+      "min_taxa": 26,
+      "min_aa": 0,
+      "min_aa_identity": 0,
+      "min_dayhoff6_sim": 0,
+      "functional_class": "Mitochondrial rRNA"
+    }
+  ],
+  "species_slots": [
+    {
+      "tip_code": "A:T001",
+      "sector_code": "[A] Amphibia Outgroups",
+      "family": "Pipidae",
+      "species": "Xenopus tropicalis",
+      "synonyms": [
+        "Silurana tropicalis"
+      ]
+    },
+    {
+      "tip_code": "A:T002",
+      "sector_code": "[A] Amphibia Outgroups",
+      "family": "Ascaphidae",
+      "species": "Ascaphus truei",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T003",
+      "sector_code": "[A] Amphibia Outgroups",
+      "family": "Ranidae",
+      "species": "Rana temporaria",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T004",
+      "sector_code": "[A] Amphibia Outgroups",
+      "family": "Bufonidae",
+      "species": "Bufo bufo",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T005",
+      "sector_code": "[A] Amphibia Outgroups",
+      "family": "Dicroglossidae",
+      "species": "Nanorana parkeri",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T006",
+      "sector_code": "[A] Amphibia Outgroups",
+      "family": "Dendrobatidae",
+      "species": "Phyllobates terribilis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T007",
+      "sector_code": "[A] Amphibia Outgroups",
+      "family": "Rhinatrematidae",
+      "species": "Rhinatrema bivittatum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "A:T008",
+      "sector_code": "[A] Amphibia Outgroups",
+      "family": "Dermophiidae",
+      "species": "Geotrypetes seraphini",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T009",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Cryptobranchidae",
+      "species": "Andrias davidianus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T010",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Cryptobranchidae",
+      "species": "Andrias japonicus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T011",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Cryptobranchidae",
+      "species": "Cryptobranchus alleganiensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T012",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Hynobiidae",
+      "species": "Batrachuperus pinchonii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T013",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Hynobiidae",
+      "species": "Hynobius chinensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T014",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Hynobiidae",
+      "species": "Hynobius leechii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T015",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Hynobiidae",
+      "species": "Hynobius yiwuensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T016",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Hynobiidae",
+      "species": "Onychodactylus fischeri",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T017",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Hynobiidae",
+      "species": "Ranodon sibiricus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "B:T018",
+      "sector_code": "[B] Cryptobranchoidea",
+      "family": "Hynobiidae",
+      "species": "Salamandrella keyserlingii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T019",
+      "sector_code": "[C] Sirenoidea & Basal Salamandroidea",
+      "family": "Sirenidae",
+      "species": "Siren intermedia",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T020",
+      "sector_code": "[C] Sirenoidea & Basal Salamandroidea",
+      "family": "Sirenidae",
+      "species": "Pseudobranchus axanthus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T021",
+      "sector_code": "[C] Sirenoidea & Basal Salamandroidea",
+      "family": "Proteidae",
+      "species": "Proteus anguinus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T022",
+      "sector_code": "[C] Sirenoidea & Basal Salamandroidea",
+      "family": "Proteidae",
+      "species": "Necturus beyeri",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T023",
+      "sector_code": "[C] Sirenoidea & Basal Salamandroidea",
+      "family": "Amphiumidae",
+      "species": "Amphiuma means",
+      "synonyms": []
+    },
+    {
+      "tip_code": "C:T024",
+      "sector_code": "[C] Sirenoidea & Basal Salamandroidea",
+      "family": "Rhyacotritonidae",
+      "species": "Rhyacotriton variegatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T025",
+      "sector_code": "[D] Ambystomatoidea",
+      "family": "Ambystomatidae",
+      "species": "Ambystoma mexicanum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T026",
+      "sector_code": "[D] Ambystomatoidea",
+      "family": "Ambystomatidae",
+      "species": "Ambystoma tigrinum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T027",
+      "sector_code": "[D] Ambystomatoidea",
+      "family": "Ambystomatidae",
+      "species": "Ambystoma mavortium",
+      "synonyms": [
+        "Ambystoma tigrinum mavortium"
+      ]
+    },
+    {
+      "tip_code": "D:T028",
+      "sector_code": "[D] Ambystomatoidea",
+      "family": "Ambystomatidae",
+      "species": "Ambystoma californiense",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T029",
+      "sector_code": "[D] Ambystomatoidea",
+      "family": "Ambystomatidae",
+      "species": "Ambystoma laterale",
+      "synonyms": []
+    },
+    {
+      "tip_code": "D:T030",
+      "sector_code": "[D] Ambystomatoidea",
+      "family": "Dicamptodontidae",
+      "species": "Dicamptodon aterrimus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T031",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Salamandra salamandra",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T032",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Salamandrina terdigitata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T033",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Lyciasalamandra atifi",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T034",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Pleurodeles waltl",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T035",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Tylototriton shanjing",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T036",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Tylototriton kweichowensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T037",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Triturus cristatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T038",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Triturus marmoratus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T039",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Lissotriton vulgaris",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T040",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Lissotriton helveticus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "E:T041",
+      "sector_code": "[E] Salamandridae I (True Salamanders & Eurasian Newts)",
+      "family": "Salamandridae",
+      "species": "Ichthyosaura alpestris",
+      "synonyms": [
+        "Mesotriton alpestris"
+      ]
+    },
+    {
+      "tip_code": "F:T042",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Taricha granulosa",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T043",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Taricha rivularis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T044",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Notophthalmus viridescens",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T045",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Notophthalmus perstriatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T046",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Cynops pyrrhogaster",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T047",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Cynops ensicauda",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T048",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Hypselotriton orientalis",
+      "synonyms": [
+        "Cynops orientalis"
+      ]
+    },
+    {
+      "tip_code": "F:T049",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Paramesotriton labiatus",
+      "synonyms": [
+        "Pachytriton labiatus"
+      ]
+    },
+    {
+      "tip_code": "F:T050",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Paramesotriton hongkongensis",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T051",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Pachytriton feii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "F:T052",
+      "sector_code": "[F] Salamandridae II (High-TTX Newts)",
+      "family": "Salamandridae",
+      "species": "Pachytriton inexpectatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T053",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Plethodon cinereus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T054",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Plethodon elongatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T055",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Desmognathus fuscus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T056",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Ensatina eschscholtzii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T057",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Aneides aeneus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T058",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Aneides hardii",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T059",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Speleomantes italicus",
+      "synonyms": [
+        "Hydromantes italicus"
+      ]
+    },
+    {
+      "tip_code": "G:T060",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Karsenia koreana",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T061",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Batrachoseps attenuatus",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T062",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Eurycea bislineata",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T063",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Hemidactylium scutatum",
+      "synonyms": []
+    },
+    {
+      "tip_code": "G:T064",
+      "sector_code": "[G] Lungless Plethodontidae",
+      "family": "Plethodontidae",
+      "species": "Gyrinophilus porphyriticus",
+      "synonyms": []
+    }
+  ],
+  "functional_families": [
+    {
+      "family_code": "FAM-01",
+      "family_title": "Amphibian Voltage-Gated Sodium Channel Nav1.4 (SCN4A / PDB 6J8I)",
+      "physiological_role": "Skeletal-muscle voltage-gated sodium channel conferring extreme tetrodotoxin (TTX) auto-resistance in crown Salamandridae via DIII M1240T and DIV D1532S/G1533D (WDG->WSD) plus Taricha granulosa DIV N1536I, contrasted with poison frogs and sensitive outgroups",
+      "gene_symbol": "SCN4A",
+      "source": "pinned_accessions",
+      "queries": [
+        "(Caudata[Organism] OR Anura[Organism] OR Gymnophiona[Organism]) AND (SCN4A[Gene] OR \"skeletal muscle voltage-gated sodium channel\"[Title] OR \"sodium channel protein type 4\"[Title] OR \"sodium voltage-gated channel alpha subunit 4\"[Title] OR \"Nav1.4\"[Title]) AND 3000:13000[SLEN] NOT epithelial[Title] NOT ENaC[Title] NOT \"whole genome sequencing\"[Title] NOT \"whole genome shotgun\"[Title] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [
+        "KP118969.1",
+        "KP118971.1",
+        "KP118972.1",
+        "LC920480.1",
+        "LC920481.1",
+        "LC920482.1",
+        "XM_078644999.1",
+        "XM_085651069.1",
+        "KP118974.1",
+        "KP118976.1",
+        "KP118977.1",
+        "MZ545382.1",
+        "MZ545381.1",
+        "MK278728.1",
+        "XM_040435981.1",
+        "XM_082272569.1"
+      ],
+      "ortholog_config": {
+        "cache_key": "caud49_fam01_scn4a_v2",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 3000,
+        "max_bp": 13000,
+        "max_domain_bp": 6500,
+        "min_aa_len": 1000,
+        "max_internal_stops": 0,
+        "target_n": 16,
+        "pin_species_substr": "Taricha granulosa",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.42,
+        "min_consensus_dayhoff6_sim": 0.58
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-02",
+      "family_title": "Amphibian Sodium/Calcium Exchanger 1 (SLC8A1 / NCX1)",
+      "physiological_role": "Excitable-tissue plasma-membrane Na+/Ca2+ exchanger co-operating with Nav1.4 action-potential kinetics across skeletal and cardiac muscle of all 10 Caudata families and Anura outgroups",
+      "gene_symbol": "SLC8A1",
+      "source": "entrez_nuccore",
+      "queries": [
+        "Caudata[Organism] AND (SLC8A1[Gene] OR NCX1[Title] OR \"sodium/calcium exchanger 1\"[Title] OR \"sodium-calcium exchanger 1\"[Title]) AND 450:4000[SLEN] NOT pseudogene[Title] NOT XR_[Accession] NOT \"like\"[Title]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "caud49_fam02_slc8a1_v2",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 450,
+        "max_bp": 4000,
+        "max_domain_bp": 1800,
+        "min_aa_len": 140,
+        "max_internal_stops": 0,
+        "target_n": 14,
+        "pin_species_substr": "Pleurodeles",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.16,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.42,
+        "min_consensus_dayhoff6_sim": 0.58
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-03",
+      "family_title": "Amphibian Pro-opiomelanocortin (POMC — Aposematism & Stress Axis)",
+      "physiological_role": "Melanocortin precursor governing aposematic warning coloration in TTX-defended newts (Taricha, Cynops, Salamandra) and neuroendocrine stress signaling across lunged and lungless salamanders",
+      "gene_symbol": "POMC",
+      "source": "entrez_nuccore",
+      "queries": [
+        "Caudata[Organism] AND (POMC[Gene] OR proopiomelanocortin[Title] OR \"pro-opiomelanocortin\"[Title]) AND 350:1200[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "caud49_fam03_pomc_v2",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 380,
+        "max_bp": 1200,
+        "max_domain_bp": 900,
+        "min_aa_len": 120,
+        "max_internal_stops": 0,
+        "target_n": 14,
+        "pin_species_substr": "Salamandra",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.14,
+        "min_row_coverage": 0.55,
+        "min_consensus_aa_identity": 0.36,
+        "min_consensus_dayhoff6_sim": 0.5
+      },
+      "msa_min_occ": 0.55
+    },
+    {
+      "family_code": "FAM-04",
+      "family_title": "Brain-Derived Neurotrophic Factor (BDNF — Purifying Control)",
+      "physiological_role": "Conserved zero-intron neurotrophin serving as a purifying neural-development baseline contrasting miniaturized giant-genome Plethodontidae with larger-bodied salamandrids and frogs",
+      "gene_symbol": "BDNF",
+      "source": "entrez_nuccore",
+      "queries": [
+        "Caudata[Organism] AND (BDNF[Gene] OR \"brain-derived neurotrophic factor\"[Title]) AND 450:1200[SLEN] NOT pseudogene[Title] NOT XR_[Accession]"
+      ],
+      "fallback_queries": [],
+      "pinned_accessions": [],
+      "ortholog_config": {
+        "cache_key": "caud49_fam04_bdnf_v2",
+        "genetic_code_table": 1,
+        "preserve_frame0": false,
+        "min_bp": 450,
+        "max_bp": 1200,
+        "max_domain_bp": 900,
+        "min_aa_len": 140,
+        "max_internal_stops": 0,
+        "target_n": 14,
+        "pin_species_substr": "Plethodon",
+        "blocked_organisms": [],
+        "required_motifs": [],
+        "min_anchor_aa_kmer_sim": 0.25,
+        "min_row_coverage": 0.6,
+        "min_consensus_aa_identity": 0.55,
+        "min_consensus_dayhoff6_sim": 0.7
+      },
+      "msa_min_occ": 0.6
+    }
+  ],
+  "pdb_template": {
+    "pdb_id": "6J8I",
+    "chain_id": "A",
+    "het_chain_id": "A",
+    "het_resname": "9SR",
+    "het_resseq": 2007,
+    "metal_resname": null,
+    "anchor_resname": "TYR",
+    "anchor_atom_name": "OH",
+    "cys_site": 362,
+    "pdb_filename": "amphibian_scn4a_6j8i.pdb",
+    "gene_symbol": "SCN4A",
+    "template_label": "6J8I Chain A (3.20 A Human WT Nav1.7 + Tetrodotoxin 9SR A:2007)",
+    "genetic_code_table": 1,
+    "catalytic_residues": [
+      "Tyr{cys} / 6J8I Tyr362 (DI Outer-Ring OH to TTX 9SR O04 = {fe_sg} A)",
+      "Asp361 / Glu364 (DI Selectivity-Filter Carboxylate Ring, 3.89 / 3.18 A to 9SR)",
+      "Glu927 / Lys1406 (DII-E OE2 2.78 A & DIII-K 3.77 A DEKA Core Contacts)",
+      "DIV Gly1699 (3.35 A) / Asp1701 (3.85 A) — Site of Newt D1532S/G1533D (WDG->WSD)",
+      "DIII Met1240->Thr & DIV Asn1536->Ile (Extreme-TTX Taricha granulosa Switches)"
+    ],
+    "srs1_range": [
+      280,
+      410
+    ],
+    "fg_lid_range": [
+      860,
+      965
+    ],
+    "i_helix_range": [
+      1340,
+      1445
+    ],
+    "cys_loop_range": [
+      1650,
+      1735
+    ],
+    "l_helix_range": [
+      1736,
+      1800
+    ]
+  },
+  "skyline_cohorts": [
+    {
+      "cohort_code": "R1",
+      "axis_group": "Salamandridae & Ambystomatidae Skylines (R1-R6)",
+      "region_label": "Fire Salamander CYTB (Salamandra salamandra)",
+      "clade_lineage": "Salamandridae Salamandra salamandra",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.004,
+      "source_id": "P49-R1",
+      "locality": "European Temperate Deciduous Forests",
+      "cache_key": "caud49_pop_r1_ssal_cytb",
+      "query": "\"Salamandra salamandra\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R2",
+      "axis_group": "Salamandridae & Ambystomatidae Skylines (R1-R6)",
+      "region_label": "Japanese Fire-Bellied Newt CYTB (Cynops pyrrhogaster)",
+      "clade_lineage": "Salamandridae Cynops pyrrhogaster",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.004,
+      "source_id": "P49-R2",
+      "locality": "Japanese Archipelago (Honshu, Shikoku, Kyushu)",
+      "cache_key": "caud49_pop_r2_cpyr_cytb",
+      "query": "\"Cynops pyrrhogaster\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R3",
+      "axis_group": "Salamandridae & Ambystomatidae Skylines (R1-R6)",
+      "region_label": "Smooth Newt ND2 (Lissotriton vulgaris)",
+      "clade_lineage": "Salamandridae Lissotriton vulgaris",
+      "locus_name": "Mitochondrial ND2 (1Ne Maternal)",
+      "locus_tag": "ND2",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0045,
+      "source_id": "P49-R3",
+      "locality": "Western Palearctic & Danubian Refugia",
+      "cache_key": "caud49_pop_r3_lvul_nd2",
+      "query": "\"Lissotriton vulgaris\"[Organism] AND (ND2[Gene] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 350:1200[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1200
+    },
+    {
+      "cohort_code": "R4",
+      "axis_group": "Salamandridae & Ambystomatidae Skylines (R1-R6)",
+      "region_label": "Eastern Newt ND2 (Notophthalmus viridescens)",
+      "clade_lineage": "Salamandridae Notophthalmus viridescens",
+      "locus_name": "Mitochondrial ND2 (1Ne Maternal)",
+      "locus_tag": "ND2",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0045,
+      "source_id": "P49-R4",
+      "locality": "Eastern North American Woodlands & Coastal Plain",
+      "cache_key": "caud49_pop_r4_nvir_nd2_v2",
+      "query": "\"Notophthalmus viridescens\"[Organism] AND (ND2[Gene] OR \"NADH dehydrogenase subunit 2\"[Title]) AND 400:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 400,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R5",
+      "axis_group": "Salamandridae & Ambystomatidae Skylines (R1-R6)",
+      "region_label": "Northern Crested Newt CYTB (Triturus cristatus)",
+      "clade_lineage": "Salamandridae Triturus cristatus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.004,
+      "source_id": "P49-R5",
+      "locality": "Northern & Central European Lowlands",
+      "cache_key": "caud49_pop_r5_tcri_cytb",
+      "query": "\"Triturus cristatus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "R6",
+      "axis_group": "Salamandridae & Ambystomatidae Skylines (R1-R6)",
+      "region_label": "Spotted Salamander D-loop (Ambystoma maculatum)",
+      "clade_lineage": "Ambystomatidae Ambystoma maculatum",
+      "locus_name": "Mitochondrial Control Region (1Ne Maternal)",
+      "locus_tag": "D-loop",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.006,
+      "source_id": "P49-R6",
+      "locality": "Eastern & Midwestern North American Vernal Pools",
+      "cache_key": "caud49_pop_r6_amac_dl_v2",
+      "query": "\"Ambystoma maculatum\"[Organism] AND (\"control region\"[Title] OR \"D-loop\"[Title]) AND 400:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 400,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L1",
+      "axis_group": "Plethodontidae, Cryptobranchoidea & Nuclear FGB (L1-L6)",
+      "region_label": "Chinese Giant Salamander CYTB (Andrias davidianus)",
+      "clade_lineage": "Cryptobranchidae Andrias davidianus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.003,
+      "source_id": "P49-L1",
+      "locality": "Yangtze, Yellow & Pearl River Headwaters",
+      "cache_key": "caud49_pop_l1_adav_cytb",
+      "query": "\"Andrias davidianus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L2",
+      "axis_group": "Plethodontidae, Cryptobranchoidea & Nuclear FGB (L1-L6)",
+      "region_label": "Ensatina Ring Species CYTB (Ensatina eschscholtzii)",
+      "clade_lineage": "Plethodontidae Ensatina eschscholtzii",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.004,
+      "source_id": "P49-L2",
+      "locality": "Pacific Coast Ranges & Sierra Nevada Ring",
+      "cache_key": "caud49_pop_l2_eesc_cytb",
+      "query": "\"Ensatina eschscholtzii\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L3",
+      "axis_group": "Plethodontidae, Cryptobranchoidea & Nuclear FGB (L1-L6)",
+      "region_label": "Red-Backed Salamander CYTB (Plethodon cinereus)",
+      "clade_lineage": "Plethodontidae Plethodon cinereus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.004,
+      "source_id": "P49-L3",
+      "locality": "Appalachian & Northeastern Temperate Forests",
+      "cache_key": "caud49_pop_l3_pcin_cytb",
+      "query": "\"Plethodon cinereus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L4",
+      "axis_group": "Plethodontidae, Cryptobranchoidea & Nuclear FGB (L1-L6)",
+      "region_label": "Siberian Salamander CYTB (Salamandrella keyserlingii)",
+      "clade_lineage": "Hynobiidae Salamandrella keyserlingii",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.0035,
+      "source_id": "P49-L4",
+      "locality": "Boreal Siberia, Manchuria & Far East Taiga",
+      "cache_key": "caud49_pop_l4_skey_cytb",
+      "query": "\"Salamandrella keyserlingii\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L5",
+      "axis_group": "Plethodontidae, Cryptobranchoidea & Nuclear FGB (L1-L6)",
+      "region_label": "California Slender Salamander CYTB (Batrachoseps attenuatus)",
+      "clade_lineage": "Plethodontidae Batrachoseps attenuatus",
+      "locus_name": "Mitochondrial CYTB (1Ne Maternal)",
+      "locus_tag": "CYTB",
+      "ploidy_scalar": 1,
+      "mu_rate": 0.004,
+      "source_id": "P49-L5",
+      "locality": "Northern & Central California Coast Ranges",
+      "cache_key": "caud49_pop_l5_batt_cytb",
+      "query": "\"Batrachoseps attenuatus\"[Organism] AND (CYTB[Gene] OR \"cytochrome b\"[Title]) AND 350:1250[SLEN] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 350,
+      "max_bp": 1250
+    },
+    {
+      "cohort_code": "L6",
+      "axis_group": "Plethodontidae, Cryptobranchoidea & Nuclear FGB (L1-L6)",
+      "region_label": "Crested Newt Nuclear FGB Intron 7 (Triturus cristatus)",
+      "clade_lineage": "Salamandridae Triturus cristatus",
+      "locus_name": "Nuclear Beta-Fibrinogen Intron 7 (4Ne Diploid Control)",
+      "locus_tag": "FGB",
+      "ploidy_scalar": 4,
+      "mu_rate": 0.0018,
+      "source_id": "P49-L6",
+      "locality": "European Temperate Contact Zones & Lowlands",
+      "cache_key": "caud49_pop_l6_tcri_fgb",
+      "query": "\"Triturus cristatus\"[Organism] AND (FGB[Gene] OR \"beta-fibrinogen\"[Title] OR \"fibrinogen beta\"[Title]) AND 400:650[SLEN] NOT PREDICTED[Title] NOT \"complete genome\"[Title]",
+      "fallback_query": "",
+      "min_bp": 400,
+      "max_bp": 650
+    }
+  ],
+  "skyline_epochs": [
+    {
+      "label": "Epoch 1: Mid-Pleistocene Glaciations",
+      "age_max_ka": 400,
+      "age_min_ka": 180,
+      "period_label": "400-180 ka (MIS 11-6)",
+      "ecological_context": "Repeated Laurentide and Fennoscandian ice-sheet advances contracting forest habitats"
+    },
+    {
+      "label": "Epoch 2: Eemian Interglacial Highstand",
+      "age_max_ka": 180,
+      "age_min_ka": 80,
+      "period_label": "180-80 ka (MIS 6-5)",
+      "ecological_context": "Warm humid temperate-forest expansion across Holarctic and East Asian basins"
+    },
+    {
+      "label": "Epoch 3: Last Glacial Maximum Refugia",
+      "age_max_ka": 80,
+      "age_min_ka": 22,
+      "period_label": "80-22 ka (MIS 4-2)",
+      "ecological_context": "Southern Appalachian, Mediterranean, Pacific-coast, and Yangtze refugial isolation"
+    },
+    {
+      "label": "Epoch 4: Post-LGM Forest Recolonization",
+      "age_max_ka": 22,
+      "age_min_ka": 8,
+      "period_label": "22-8 ka (Deglacial)",
+      "ecological_context": "Northward range expansion into deglaciated hardwood forests and vernal pools"
+    },
+    {
+      "label": "Epoch 5: Holocene Climate Optimum",
+      "age_max_ka": 8,
+      "age_min_ka": 2,
+      "period_label": "8-2 ka (Holocene)",
+      "ecological_context": "Stabilization of montane brook, woodland, and ring-species contact zones"
+    },
+    {
+      "label": "Epoch 6: Recent Historic Horizon",
+      "age_max_ka": 2,
+      "age_min_ka": 0,
+      "period_label": "2 ka-Present",
+      "ecological_context": "Modern fragmentation, habitat loss, and contemporary amphibian chytrid pressures"
+    }
+  ],
+  "supp_s2_cohort_code": "L6",
+  "haplotype_panels": [
+    {
+      "panel_id": "Salamandridae TTX-Gradient CYTB Haplotype Network",
+      "fasta_filename": "cohort_caud49_ttx_newt_network.fasta",
+      "cohort_indices": [
+        0,
+        1,
+        4
+      ],
+      "slot_prefixes": [],
+      "locus_tag": "CYTB",
+      "label_suffix": "",
+      "min_occ": 0.5,
+      "nucleotide_core_mode": true,
+      "max_records": 110,
+      "max_step_threshold": 8,
+      "queries": []
+    },
+    {
+      "panel_id": "Lungless Plethodontidae CYTB Phylogeographic Haplotype Network",
+      "fasta_filename": "cohort_caud49_pleth_network.fasta",
+      "cohort_indices": [
+        7,
+        8,
+        10
+      ],
+      "slot_prefixes": [],
+      "locus_tag": "CYTB",
+      "label_suffix": "",
+      "min_occ": 0.5,
+      "nucleotide_core_mode": true,
+      "max_records": 110,
+      "max_step_threshold": 8,
+      "queries": []
+    }
+  ],
+  "calibrated_nodes": [
+    {
+      "node_id": "Node I",
+      "clade_name": "Crown Lissamphibia (Anura + Gymnophiona [A] + Caudata [B]-[G])",
+      "sector_code": "[A]-[G]",
+      "fossil_or_biogeo_anchor": "Carboniferous-Permian Lissamphibia split (280-320 Ma; Marjanovic & Laurin 2014; Hime et al. 2021)",
+      "target_age_ma": 300,
+      "ci_min_ma": 280,
+      "ci_max_ma": 320,
+      "trophic_guild": "Compact-genome frogs/caecilians vs. giant-genome salamanders",
+      "key_enzymes_or_loci": "10 nuclear exons/rDNA + 11 COX1-phased mito",
+      "ecosystem_role": "Deep amphibian split framing giant-genome clock rate deceleration",
+      "sector_idx": 0,
+      "tip_prefixes": [
+        "A_T001",
+        "A_T002",
+        "A_T003",
+        "A_T004",
+        "A_T005",
+        "A_T006",
+        "A_T007",
+        "A_T008",
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "B_T017",
+        "B_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node II",
+      "clade_name": "Crown Cryptobranchoidea (Cryptobranchidae + Hynobiidae [B])",
+      "sector_code": "[B]",
+      "fossil_or_biogeo_anchor": "Late Jurassic-Early Cretaceous Chunerpeton / Pangerpeton (125-158 Ma; Hime et al. 2021)",
+      "target_age_ma": 142,
+      "ci_min_ma": 125,
+      "ci_max_ma": 158,
+      "trophic_guild": "Giant-genome (21-49 Gb) aquatic hellbenders and Asiatic stream salamanders",
+      "key_enzymes_or_loci": "RAG1 / RAG2 / POMC / 11 mito",
+      "ecosystem_role": "Basal externally fertilizing salamanders including lungless Onychodactylus",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "B_T017",
+        "B_T018"
+      ]
+    },
+    {
+      "node_id": "Node III",
+      "clade_name": "Crown Caudata ([B]-[G])",
+      "sector_code": "[B]-[G]",
+      "fossil_or_biogeo_anchor": "Middle Jurassic Karaurus / Beiyanerpeton (148-176 Ma; Hime et al. 2021)",
+      "target_age_ma": 162,
+      "ci_min_ma": 148,
+      "ci_max_ma": 176,
+      "trophic_guild": "Cryptobranchoidea + Sirenoidea + Salamandroidea",
+      "key_enzymes_or_loci": "SLC8A1 / SLC8A3 / RAG1 / POMC",
+      "ecosystem_role": "Onset of extreme genome-size expansion (16-49 Gb) across living salamanders",
+      "sector_idx": 1,
+      "tip_prefixes": [
+        "B_T009",
+        "B_T010",
+        "B_T011",
+        "B_T012",
+        "B_T013",
+        "B_T014",
+        "B_T015",
+        "B_T016",
+        "B_T017",
+        "B_T018",
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node IV",
+      "clade_name": "Crown Sirenoidea + Salamandroidea ([C]-[G])",
+      "sector_code": "[C]-[G]",
+      "fossil_or_biogeo_anchor": "Late Jurassic-Early Cretaceous stem salamandroids (135-165 Ma; Zhang & Wake 2009)",
+      "target_age_ma": 150,
+      "ci_min_ma": 135,
+      "ci_max_ma": 165,
+      "trophic_guild": "Aquatic sirens/mudpuppies plus internally fertilizing clades",
+      "key_enzymes_or_loci": "RAG1 / POMC / NCX1 / NCX3",
+      "ecosystem_role": "Separates basal paedomorphic aquatic lineages from terrestrial/newt radiations",
+      "sector_idx": 2,
+      "tip_prefixes": [
+        "C_T019",
+        "C_T020",
+        "C_T021",
+        "C_T022",
+        "C_T023",
+        "C_T024",
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052",
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    },
+    {
+      "node_id": "Node V",
+      "clade_name": "Ambystomatoidea + Salamandridae ([D]-[F])",
+      "sector_code": "[D]-[F]",
+      "fossil_or_biogeo_anchor": "Early Cretaceous salamandroid divergence (110-145 Ma; Hime et al. 2021)",
+      "target_age_ma": 128,
+      "ci_min_ma": 110,
+      "ci_max_ma": 145,
+      "trophic_guild": "Mole/giant salamanders and TTX-evolving true newts",
+      "key_enzymes_or_loci": "SCN4A (TTX-sensitive -> resistant)",
+      "ecosystem_role": "Contrasts TTX-sensitive Ambystoma against resistant Salamandridae",
+      "sector_idx": 3,
+      "tip_prefixes": [
+        "D_T025",
+        "D_T026",
+        "D_T027",
+        "D_T028",
+        "D_T029",
+        "D_T030",
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052"
+      ]
+    },
+    {
+      "node_id": "Node VI",
+      "clade_name": "Crown Salamandridae ([E]-[F])",
+      "sector_code": "[E]-[F]",
+      "fossil_or_biogeo_anchor": "Paleocene-Eocene Koalliella / Chelotriton (62-88 Ma; Hime et al. 2021)",
+      "target_age_ma": 74,
+      "ci_min_ma": 62,
+      "ci_max_ma": 88,
+      "trophic_guild": "True salamanders, basal ribbed newts, and modern toxic newts",
+      "key_enzymes_or_loci": "SCN4A M1240T / WDG->WSD",
+      "ecosystem_role": "Origin and escalation of tetrodotoxin auto-resistance in Pleurodelinae",
+      "sector_idx": 4,
+      "tip_prefixes": [
+        "E_T031",
+        "E_T032",
+        "E_T033",
+        "E_T034",
+        "E_T035",
+        "E_T036",
+        "E_T037",
+        "E_T038",
+        "E_T039",
+        "E_T040",
+        "E_T041",
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052"
+      ]
+    },
+    {
+      "node_id": "Node VII",
+      "clade_name": "Modern Toxic Newt Radiation ([F]: Taricha/Notophthalmus/Cynops/Paramesotriton)",
+      "sector_code": "[F]",
+      "fossil_or_biogeo_anchor": "Eocene-Oligocene Taricha/Notophthalmus/Cynops (35-62 Ma; Zhang & Wake 2009)",
+      "target_age_ma": 48,
+      "ci_min_ma": 35,
+      "ci_max_ma": 62,
+      "trophic_guild": "Aposematic high-TTX New World and East Asian newts",
+      "key_enzymes_or_loci": "SCN4A PDB 6J8I + POMC",
+      "ecosystem_role": "Holarctic arms-race radiation carrying fixed DIII+DIV resistance switches",
+      "sector_idx": 5,
+      "tip_prefixes": [
+        "F_T042",
+        "F_T043",
+        "F_T044",
+        "F_T045",
+        "F_T046",
+        "F_T047",
+        "F_T048",
+        "F_T049",
+        "F_T050",
+        "F_T051",
+        "F_T052"
+      ]
+    },
+    {
+      "node_id": "Node VIII",
+      "clade_name": "Crown Plethodontidae (Lungless Salamanders [G])",
+      "sector_code": "[G]",
+      "fossil_or_biogeo_anchor": "K-Pg / Paleocene Plethodontidae (56-80 Ma; Shen et al. 2016: 62-67 Ma nuclear)",
+      "target_age_ma": 66,
+      "ci_min_ma": 56,
+      "ci_max_ma": 80,
+      "trophic_guild": "Cutaneously respiring lungless woodland and stream salamanders",
+      "key_enzymes_or_loci": "Expanded >20 kb mtDNA + BDNF/RAG1",
+      "ecosystem_role": "Tests nuclear (~62-67 Ma) vs. mitochondrial (~94 Ma) dating discordance",
+      "sector_idx": 6,
+      "tip_prefixes": [
+        "G_T053",
+        "G_T054",
+        "G_T055",
+        "G_T056",
+        "G_T057",
+        "G_T058",
+        "G_T059",
+        "G_T060",
+        "G_T061",
+        "G_T062",
+        "G_T063",
+        "G_T064"
+      ]
+    }
+  ],
+  "abba_baba_contrasts": [
+    {
+      "quartet_id": "ABBA-1",
+      "p1_tip": "F_T042",
+      "p2_tip": "F_T044",
+      "p3_tip": "F_T046",
+      "outgroup_tip": "E_T031",
+      "interpretation": "TTX newt sorting: Taricha granulosa + Notophthalmus viridescens vs. Cynops pyrrhogaster relative to Salamandra salamandra"
+    },
+    {
+      "quartet_id": "ABBA-2",
+      "p1_tip": "G_T053",
+      "p2_tip": "G_T056",
+      "p3_tip": "B_T016",
+      "outgroup_tip": "B_T009",
+      "interpretation": "Lunglessness convergence check: Plethodon cinereus + Ensatina eschscholtzii vs. lungless hynobiid Onychodactylus fischeri relative to Andrias davidianus"
+    },
+    {
+      "quartet_id": "ABBA-3",
+      "p1_tip": "E_T037",
+      "p2_tip": "E_T039",
+      "p3_tip": "E_T041",
+      "outgroup_tip": "E_T034",
+      "interpretation": "Eurasian newt sorting: Triturus cristatus + Lissotriton vulgaris vs. Ichthyosaura alpestris relative to Pleurodeles waltl"
+    },
+    {
+      "quartet_id": "ABBA-4",
+      "p1_tip": "B_T009",
+      "p2_tip": "B_T010",
+      "p3_tip": "B_T011",
+      "outgroup_tip": "B_T014",
+      "interpretation": "Cryptobranchidae sorting: Andrias davidianus + A. japonicus vs. Cryptobranchus alleganiensis relative to Hynobius leechii"
+    }
+  ],
+  "clade_rate_contrasts": [
+    {
+      "label": "Caudata/Anura",
+      "num_sectors": [
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G"
+      ],
+      "den_sectors": [
+        "A"
+      ]
+    },
+    {
+      "label": "Lungless/Lunged",
+      "num_sectors": [
+        "G"
+      ],
+      "den_sectors": [
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ]
+    },
+    {
+      "label": "TTXNewt/NonToxic",
+      "num_sectors": [
+        "F"
+      ],
+      "den_sectors": [
+        "B",
+        "C",
+        "D",
+        "E"
+      ]
+    }
+  ],
+  "tags": [
+    "RuNIE",
+    "Partitioned ModelTest",
+    "Caudata",
+    "Salamanders",
+    "Tetrodotoxin",
+    "SCN4A",
+    "PDB 6J8I",
+    "Plethodontidae Lunglessness",
+    "Giant Genomes",
+    "Molecular Clocks"
+  ],
+  "genetic_loci_summary": [
+    "RAG1",
+    "POMC",
+    "BDNF",
+    "SLC8A1",
+    "SLC8A3",
+    "CXCR4",
+    "RAG2",
+    "KIAA1239",
+    "18S rRNA",
+    "28S rRNA",
+    "COX1",
+    "COX2",
+    "COX3",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "12S mt-rRNA",
+    "16S mt-rRNA"
+  ],
+  "references": [
+    {
+      "text": "White, B. P. (2026). RuNIE (Rust Native Inference Engine): An Open-Source Architecture for Autonomous Bioinformatics Pipeline Synthesis, Blinded Validation, and Bayesian Scope-Depth Auditing. CRV Science Labs Preprint / Zenodo. DOI: 10.5281/zenodo.23969275",
+      "url": "https://doi.org/10.5281/zenodo.23969275"
+    },
+    {
+      "text": "Hanifin, C. T., & Gilly, W. F. (2015). Evolutionary history of a complex adaptation: Tetrodotoxin resistance in salamanders. Evolution, 69(1), 232-244. DOI: 10.1111/evo.12552",
+      "url": "https://doi.org/10.1111/evo.12552"
+    },
+    {
+      "text": "Vaelli, P. M., Theis, K. R., Williams, J. E., O'Connell, L. A., Foster, J. A., & Eisthen, H. L. (2020). The skin microbiome facilitates adaptive tetrodotoxin production in poisonous newts. eLife, 9, e53898. DOI: 10.7554/eLife.53898",
+      "url": "https://doi.org/10.7554/eLife.53898"
+    },
+    {
+      "text": "Hague, M. T. J., Stokes, A. N., Feldman, C. R., Brodie, E. D., & Brodie, E. D. (2021). Gene conversion and parallel evolution of tetrodotoxin resistance across voltage-gated sodium channels in newts. Molecular Biology and Evolution, 38(9), 3826-3840. DOI: 10.1093/molbev/msab148",
+      "url": "https://doi.org/10.1093/molbev/msab148"
+    },
+    {
+      "text": "Shen, H., Liu, D., Wu, K., et al. (2019). Structure of human Nav1.7 channel in complex with auxiliary subunits and animal toxins (PDB 6J8I). Science, 363(6433), 1303-1308. DOI: 10.1126/science.aaw2493",
+      "url": "https://doi.org/10.1126/science.aaw2493"
+    },
+    {
+      "text": "Shen, H., Li, Z., Jiang, Y., et al. (2018). Structural basis for the modulation of voltage-gated sodium channels by animal toxins (PDB 6A95). Science, 362(6412), eaau2596. DOI: 10.1126/science.aau2596",
+      "url": "https://doi.org/10.1126/science.aau2596"
+    },
+    {
+      "text": "Hime, P. M., Lemmon, A. R., Lemmon, E. C. M., et al. (2021). Phylogenomics reveals ancient gene tree discordance in the amphibian tree of life. Systematic Biology, 70(1), 49-66. DOI: 10.1093/sysbio/syaa034",
+      "url": "https://doi.org/10.1093/sysbio/syaa034"
+    },
+    {
+      "text": "Shen, X.-X., Liang, D., Chen, M.-Y., Mao, R.-L., Wake, D. B., & Zhang, P. (2016). Enlarged multilocus data set provides surprisingly younger time of origin for the Plethodontidae, the largest family of salamanders. Systematic Biology, 65(1), 66-81. DOI: 10.1093/sysbio/syv061",
+      "url": "https://doi.org/10.1093/sysbio/syv061"
+    },
+    {
+      "text": "Zhang, P., & Wake, D. B. (2009). Higher-level salamander relationships and divergence dates inferred from complete mitochondrial genomes. Molecular Phylogenetics and Evolution, 53(2), 492-508. DOI: 10.1016/j.ympev.2009.07.010",
+      "url": "https://doi.org/10.1016/j.ympev.2009.07.010"
+    },
+    {
+      "text": "Lewis, Z. R., Kerney, R., & Hanken, J. (2022). Developmental basis of evolutionary lung loss in plethodontid salamanders. Science Advances, 8(33), eabo6108. DOI: 10.1126/sciadv.abo6108",
+      "url": "https://doi.org/10.1126/sciadv.abo6108"
+    },
+    {
+      "text": "Sun, C., Shepard, D. B., Chong, R. A., et al. (2012). LTR retrotransposons contribute to genomic gigantism in plethodontid salamanders. Genome Biology and Evolution, 4(2), 168-183. DOI: 10.1093/gbe/evr139",
+      "url": "https://doi.org/10.1093/gbe/evr139"
+    },
+    {
+      "text": "Marjanovic, D., & Laurin, M. (2014). An updated paleontological timetree of lissamphibians, with comments on the anatomy of Jurassic crown-group salamanders (Urodela). Historical Biology, 26(4), 535-550. DOI: 10.1080/08912963.2013.797972",
+      "url": "https://doi.org/10.1080/08912963.2013.797972"
+    },
+    {
+      "text": "Kalyaanamoorthy, S., Minh, B. Q., Wong, T. K. F., von Haeseler, A., & Jermiin, L. S. (2017). ModelFinder: fast model selection for accurate phylogenetic estimates. Nature Methods, 14(6), 587-589. DOI: 10.1038/nmeth.4285",
+      "url": "https://doi.org/10.1038/nmeth.4285"
+    },
+    {
+      "text": "Hoang, D. T., Chernomor, O., von Haeseler, A., Minh, B. Q., & Vinh, L. S. (2018). UFBoot2: Improving the ultrafast bootstrap approximation. Molecular Biology and Evolution, 35(2), 518-522. DOI: 10.1093/molbev/msx281",
+      "url": "https://doi.org/10.1093/molbev/msx281"
+    },
+    {
+      "text": "Seo, T.-K. (2008). Calculating bootstrap probabilities of phylogeny using multilocus sequence data. Molecular Biology and Evolution, 25(5), 960-971. DOI: 10.1093/molbev/msn043",
+      "url": "https://doi.org/10.1093/molbev/msn043"
+    },
+    {
+      "text": "Mirarab, S., Reaz, R., Bayzid, M. S., Zimmermann, T., Swenson, M. S., & Warnow, T. (2014). ASTRAL: genome-scale coalescent-based species tree estimation. Bioinformatics, 30(17), i541-i548. DOI: 10.1093/bioinformatics/btu462",
+      "url": "https://doi.org/10.1093/bioinformatics/btu462"
+    },
+    {
+      "text": "Drummond, A. J., Rambaut, A., Shapiro, B., & Pybus, O. G. (2005). Bayesian coalescent inference of past population dynamics from molecular sequences. Molecular Biology and Evolution, 22(5), 1185-1192. DOI: 10.1093/molbev/msi103",
+      "url": "https://doi.org/10.1093/molbev/msi103"
+    }
+  ],
+  "figure_theme": {
+    "sec_crown_ages": [
+      262,
+      142,
+      130,
+      32,
+      74,
+      48,
+      66
+    ],
+    "backbone_node_ages": [
+      300,
+      162,
+      150,
+      128,
+      86,
+      62
+    ],
+    "fig1_max_ma": 330,
+    "fig1_eras": [
+      [
+        "Permian-Triassic",
+        330,
+        201,
+        "#f1f5f9"
+      ],
+      [
+        "Jurassic",
+        201,
+        145,
+        "#f8fafc"
+      ],
+      [
+        "Cretaceous",
+        145,
+        66,
+        "#f1f5f9"
+      ],
+      [
+        "Cenozoic",
+        66,
+        0,
+        "#f8fafc"
+      ]
+    ],
+    "fig1_ticks": [
+      300,
+      250,
+      200,
+      150,
+      100,
+      66,
+      30,
+      0
+    ],
+    "fig1_node_y_slots": [
+      4,
+      12,
+      20,
+      26,
+      32,
+      38,
+      46,
+      56
+    ],
+    "fig1_clade_cards": [
+      [
+        "[A]",
+        0,
+        7,
+        "Anura & Gymnophiona Outgroups (n=8)",
+        "Xenopus tropicalis, Ascaphus truei, Phyllobates terribilis, Geotrypetes seraphini",
+        "Compact-Genome Amphibia Control"
+      ],
+      [
+        "[B]",
+        8,
+        17,
+        "Cryptobranchoidea (n=10)",
+        "Andrias davidianus, Cryptobranchus alleganiensis, Hynobius, Onychodactylus",
+        "Giant 21-49 Gb Basal Salamanders"
+      ],
+      [
+        "[C]",
+        18,
+        23,
+        "Sirenoidea & Basal Salamandroidea (n=6)",
+        "Siren intermedia, Proteus anguinus, Amphiuma means, Rhyacotriton variegatus",
+        "Paedomorphic & 21.6 kb mtDNA Lineages"
+      ],
+      [
+        "[D]",
+        24,
+        29,
+        "Ambystomatoidea (n=6)",
+        "Ambystoma mexicanum, A. tigrinum, A. mavortium, Dicamptodon aterrimus",
+        "29-30 Gb TTX-Sensitive Outgroup"
+      ],
+      [
+        "[E]",
+        30,
+        40,
+        "Salamandridae I: True Salamanders & Newts (n=11)",
+        "Salamandra salamandra, Pleurodeles waltl, Triturus cristatus, Lissotriton",
+        "Basal & Moderate-TTX Pleurodelinae"
+      ],
+      [
+        "[F]",
+        41,
+        51,
+        "Salamandridae II: High-TTX Newts (n=11)",
+        "Taricha granulosa, Notophthalmus viridescens, Cynops pyrrhogaster, Paramesotriton",
+        "PDB 6J8I SCN4A M1240T + WDG->WSD"
+      ],
+      [
+        "[G]",
+        52,
+        63,
+        "Lungless Plethodontidae (n=12)",
+        "Plethodon cinereus, Ensatina eschscholtzii, Aneides hardii, Batrachoseps",
+        "Lunglessness & >19-22.8 kb mtDNA"
+      ]
+    ],
+    "fig1_web_svg": "caudata-ttx-fig1-vertical-chronogram.svg",
+    "fig1_title": "Calibrated Relaxed-Clock Chronogram of Caudata and Amphibia Outgroups (Nodes I-VIII)",
+    "fig1_caption": "Vertical autocorrelated relaxed-clock chronogram uniting Anura and Gymnophiona outgroups with all 10 Caudata families and two-sided 95% HPD intervals.",
+    "fig2_sec_ranges": [
+      [
+        "[A]",
+        0,
+        7,
+        "Anura & Gymnophiona (n=8)",
+        ""
+      ],
+      [
+        "[B]",
+        8,
+        17,
+        "Cryptobranchoidea (n=10)",
+        ""
+      ],
+      [
+        "[C]",
+        18,
+        23,
+        "Sirenoidea & Basal (n=6)",
+        ""
+      ],
+      [
+        "[D]",
+        24,
+        29,
+        "Ambystomatoidea (n=6)",
+        ""
+      ],
+      [
+        "[E]",
+        30,
+        40,
+        "Salamandridae I (n=11)",
+        ""
+      ],
+      [
+        "[F]",
+        41,
+        51,
+        "High-TTX Newts (n=11)",
+        ""
+      ],
+      [
+        "[G]",
+        52,
+        63,
+        "Plethodontidae (n=12)",
+        ""
+      ]
+    ],
+    "fig2_web_svg": "caudata-ttx-fig2-circular-phylogram.svg",
+    "fig2_title": "Circular Patristic Phylogram Across 10 Caudata Families and Amphibia Outgroups",
+    "fig2_caption": "Dominant circular patristic phylogram inferred under edge-linked proportional partitioned ModelTest across completeness-gated Caudata and outgroup OTUs.",
+    "fig3_sec_tip_anchors": [
+      [
+        "Node I",
+        "A:T001",
+        0
+      ],
+      [
+        "Node II",
+        "B:T009",
+        1
+      ],
+      [
+        "Node III",
+        "B:T009",
+        2
+      ],
+      [
+        "Node IV",
+        "C:T019",
+        3
+      ],
+      [
+        "Node V",
+        "D:T025",
+        4
+      ],
+      [
+        "Node VI",
+        "E:T031",
+        5
+      ],
+      [
+        "Node VII",
+        "F:T042",
+        6
+      ],
+      [
+        "Node VIII",
+        "G:T053",
+        7
+      ]
+    ],
+    "fig3_abba_arc_tips": [
+      "F_T042",
+      "F_T046"
+    ],
+    "fig3_web_svg": "caudata-ttx-fig3-quartet-coalescent-species-tree.svg",
+    "fig3_title": "64-Taxon Quartet MSC Species Tree Uniting All 10 Caudata Families",
+    "fig3_caption": "Bifurcating quartet coalescent species tree resolving Anura, Gymnophiona, Cryptobranchoidea, Sirenoidea, Ambystomatoidea, Salamandridae, and lungless Plethodontidae with ABBA-BABA contrasts.",
+    "fig4a_web_svg": "caudata-ttx-fig4a-regional-skyline-matrix.svg",
+    "fig4a_title": "Conspecific Salamandridae & Ambystomatidae Coalescent Skylines (R1-R6)",
+    "fig4a_caption": "Six single-species coalescent skylines across Salamandra salamandra CYTB (R1), Cynops pyrrhogaster CYTB (R2), Lissotriton vulgaris ND2 (R3), Notophthalmus viridescens ND2 (R4), Triturus cristatus CYTB (R5), and Ambystoma maculatum D-loop (R6).",
+    "fig4b_web_svg": "caudata-ttx-fig4b-multilocus-skyline-matrix.svg",
+    "fig4b_title": "Plethodontidae, Giant Cryptobranchoidea & Nuclear FGB Skylines (L1-L6)",
+    "fig4b_caption": "Six single-species skylines contrasting Andrias davidianus CYTB (L1), Ensatina eschscholtzii CYTB (L2), Plethodon cinereus CYTB (L3), Salamandrella keyserlingii CYTB (L4), Batrachoseps attenuatus CYTB (L5), and Triturus cristatus diploid nuclear FGB intron 7 (L6).",
+    "fig5_short_fam_titles": [
+      "Nav1.4 (6J8I)",
+      "NCX1 (SLC8A1)",
+      "POMC Axis",
+      "BDNF Control"
+    ],
+    "fig5_panel_b_fam_names": [
+      "FAM-01: SCN4A (6J8I)",
+      "FAM-02: SLC8A1",
+      "FAM-03: POMC",
+      "FAM-04: BDNF"
+    ],
+    "fig5_panel_d_header": "Panel D | Vertebrate Nav1.7 (PDB 6J8I) TTX (9SR) Pore & Tyr362 Anchor",
+    "fig5_panel_d_upper_subtitle": "Upper: Full DI-DIV Salamander SCN4A Threaded onto 3.20 A Cryo-EM PDB 6J8I Chain A",
+    "fig5_web_svg": "caudata-ttx-fig5-selection-sweep-alignment.svg",
+    "fig5_title": "Pixel-Locked SCN4A/SLC8A1/POMC/BDNF Motif Alignments, Codon Selection & PDB 6J8I Threading",
+    "fig5_caption": "Translated Nuclear Code-1 amino-acid motif alignments across SCN4A, SLC8A1, POMC, and BDNF paired with Goldman-Yang dN/dS estimates and full DI-DIV 3D threading onto cryo-EM WT Nav1.7 PDB 6J8I Chain A bound to tetrodotoxin 9SR A:2007.",
+    "fig6_web_svg": "caudata-ttx-fig6-runie-pipeline-architecture.svg",
+    "fig6_title": "Dual Empirical RuNIE Pipeline Architectures & 4-Rank Partitioned Model Comparison",
+    "fig6_caption": "Stage-by-stage Native Rust operator chains contrasting Edge-Linked Partitioned Per-Locus ModelTest (1st Best) against Concatenated ML, Unrecoded-4, and 0-Beaker control alongside Pipeline B.",
+    "fig6_clade_label": "Caudata & Amphibia",
+    "fig6_p450_label": "SCN4A (6J8I) / SLC8A1 / POMC / BDNF",
+    "fig6_its_label": "T. cristatus FGB Intron 7",
+    "supp_s1_fasta_name": "supp_s1_scn4a_cds.fasta",
+    "supp_s1_title": "FAM-01 Amphibian Nav1.4 (SCN4A / PDB 6J8I) Full DI-DIV Coding Alignment",
+    "supp_s1_source": "VAL-SET-088-CAUDATA-TTX-LUNGLESSNESS (FAM-01 SCN4A)",
+    "supp_s1_stem": "caudata-ttx-supp-s1-scn4a-alignview",
+    "supp_s2_title": "Cohort L6 Triturus cristatus Nuclear FGB Intron 7 Control (Katoh E-INS-i Core)",
+    "supp_s2_source": "VAL-SET-088-CAUDATA-TTX-LUNGLESSNESS (Cohort L6 FGB Intron 7)",
+    "supp_s2_stem": "caudata-ttx-supp-s2-fgb-einsi-alignview",
+    "supp_s2_feature_label": "Nuclear FGB Intron 7 (4Ne)",
+    "supp_s3_title": "Caudata & Amphibia Outgroups Mitochondrial COX1 (Vertebrate Code 2 RY3) Alignment",
+    "supp_s3_source": "VAL-SET-088-CAUDATA-TTX-LUNGLESSNESS (Mitochondrial COX1 Code 2)",
+    "supp_s3_stem": "caudata-ttx-supp-s3-cox1-ry3-alignview",
+    "pdb_panel_profile": {
+      "code_token": "6J8I",
+      "upper_corners": [
+        "● 4-Domain Nav Fold (DI-DIV)",
+        "● WT TTX-Sensitive DEKA Pore",
+        "● DI Tyr362 OH -> 9SR O04 (3.60 A)",
+        "● DIV Asp1701 -> 9SR (3.85 A)"
+      ],
+      "lower_header": "Lower: Bound Tetrodotoxin (9SR A:2007) & DI Tyr362-OH / DEKA Selectivity Ring",
+      "pocket_banner": "TTX Pocket: Asp361 / Tyr362 / Glu364 / Glu927 / Lys1406 / Asp1701",
+      "metal_anchor_atom_lbl": "OH",
+      "non_metal_anchor_atom_lbl": "OH",
+      "non_metal_anchor_colors": [
+        "#d97706",
+        "#78350f"
+      ],
+      "bond_prefix": "Tyr362",
+      "bond_suffix": "OH-9SR",
+      "footer_bond_prefix": "Tyr362 OH-9SR",
+      "lower_legend": "● Tetrodotoxin (9SR A:2007)  ● DI Tyr362 OH Contact  ● DIII/DIV Resistance Switches",
+      "default_tpl_name": "6J8I Chain A",
+      "het_unit": "9SR"
+    },
+    "supp_s1_profile": {
+      "motifs": [
+        "FRLMTQDYWEN",
+        "CGEWIETMWDC",
+        "VATFKGW",
+        "TTSAGW"
+      ],
+      "strip_heme_motifs": true,
+      "strip_gxgxxg_motifs": true,
+      "strip_his_motifs": false,
+      "feature_id": "SCN4A-DEKA",
+      "feature_label": "6J8I TTX Pore Ring",
+      "feature_description": "DI-DIV outer-pore DEKA selectivity filter and TTX-binding contacts (Tyr362, Glu927, M1240T, D1532S/G1533D, N1536I) mapped on cryo-EM PDB 6J8I Chain A.",
+      "status_window_suffix": "SCN4A Nav1.4 Pore"
+    },
+    "fig1a_title": "Six-Panel Zoomed Clade Chronogram Highlights Across Key Caudata Radiations & Outgroups",
+    "fig1a_caption": "Six magnified subtrees extracted directly from the exact solved relaxed-clock chronogram Newick tree (Figure 1B; 52 completeness-gated taxa, 21 loci, 20,950 bp). Each panel uses an independent local Ma scale so crown radiations, UFBoot2 node supports, two-sided 95% HPD bars on all internal nodes, and calibrated Nodes I–VIII remain crisp and readable prior to inspecting the complete chronogram in Figure 1B.",
+    "fig1a_zoom_panels": [
+      {
+        "panel_label": "Panel A",
+        "title": "[A] Anura & Gymnophiona Outgroups",
+        "subtitle": "Xenopus tropicalis, Ascaphus truei, Rana temporaria, Bufo bufo, Phyllobates terribilis, Rhinatrema bivittatum, Geotrypetes seraphini",
+        "functional_signature": "Compact-genome Amphibia rooting control & ancestral M/DG/N Nav1.4 pore",
+        "sector_code": "[A]",
+        "tip_prefixes": [
+          "A:"
+        ],
+        "highlight_nodes": [
+          "Node I"
+        ],
+        "root_stem_node": "Node I"
+      },
+      {
+        "panel_label": "Panel B",
+        "title": "[B]+[C] Cryptobranchoidea & Sirenidae",
+        "subtitle": "Andrias davidianus, Cryptobranchus alleganiensis, Hynobius, Onychodactylus fischeri, Siren intermedia, Pseudobranchus axanthus",
+        "functional_signature": "Giant 21–49 Gb basal salamanders & ML external-fertilization pairing (cf. MSC)",
+        "sector_code": "[B]",
+        "tip_prefixes": [
+          "B:",
+          "C:T019",
+          "C:T020"
+        ],
+        "highlight_nodes": [
+          "Node II"
+        ]
+      },
+      {
+        "panel_label": "Panel C",
+        "title": "[C]+[G] Rhyacotriton, Amphiuma & Plethodontidae",
+        "subtitle": "Rhyacotriton variegatus, Amphiuma means, Plethodon, Ensatina, Aneides, Desmognathus, Batrachoseps",
+        "functional_signature": "Paedomorphic aquatic lineages & transition into lungless Plethodontidae (21.6–22.8 kb mtDNA)",
+        "sector_code": "[C]",
+        "tip_prefixes": [
+          "C:T023",
+          "C:T024",
+          "G:"
+        ],
+        "highlight_nodes": [
+          "Node VIII"
+        ]
+      },
+      {
+        "panel_label": "Panel D",
+        "title": "[E]+[F] Crown Salamandridae: Salamanders to Newts",
+        "subtitle": "Salamandra salamandra, Lyciasalamandra atifi, Pleurodeles waltl, Tylototriton, Triturus, Lissotriton, Taricha, Cynops, Paramesotriton",
+        "functional_signature": "Complete TTX auto-resistance progression: M/DG/N -> M/DG/S -> T/DG/N -> T/SD/N/S/I",
+        "sector_code": "[E]",
+        "tip_prefixes": [
+          "E:",
+          "F:"
+        ],
+        "highlight_nodes": [
+          "Node IV",
+          "Node V",
+          "Node VI",
+          "Node VII"
+        ]
+      },
+      {
+        "panel_label": "Panel E",
+        "title": "[F]+[E] Modern High-TTX Newts & Sister Triturus/Lissotriton",
+        "subtitle": "Taricha rivularis, Hypselotriton orientalis, Cynops pyrrhogaster, Pachytriton feii, Paramesotriton, Triturus, Lissotriton",
+        "functional_signature": "PDB 6J8I SCN4A DIII M1240T + DIV WDG->WSD outer-pore resistance cluster (35.7 Ma)",
+        "sector_code": "[F]",
+        "tip_prefixes": [
+          "F:",
+          "E:T037",
+          "E:T038",
+          "E:T039",
+          "E:T040"
+        ],
+        "highlight_nodes": [
+          "Node VI",
+          "Node VII"
+        ]
+      },
+      {
+        "panel_label": "Panel F",
+        "title": "[G] Crown Lungless Plethodontidae Radiation",
+        "subtitle": "Plethodon cinereus, Aneides, Ensatina eschscholtzii, Desmognathus fuscus, Batrachoseps attenuatus, Eurycea, Gyrinophilus, Hemidactylium",
+        "functional_signature": "Complete embryonic lung loss, cutaneous respiration & expanded >19–22.8 kb mitogenomes",
+        "sector_code": "[G]",
+        "tip_prefixes": [
+          "G:"
+        ],
+        "highlight_nodes": [
+          "Node VIII"
+        ]
+      }
+    ]
+  },
+  "manuscript_prose": {
+    "seed_base": 4901,
+    "abstract_override": "Living salamanders and newts (order Caudata) combine three hallmark vertebrate innovations: convergent tetrodotoxin (TTX) auto-resistance in skeletal-muscle Nav1.4 channels (SCN4A), complete evolutionary lung loss in Plethodontidae coupled with expanded mitochondrial genomes exceeding 20 kb, and extreme nuclear genome expansion (16 to 49 Gb) linked to slow molecular evolution. Because rapid mitochondrial third-codon saturation and base-composition heterogeneity obscure deep amphibian divergences, we applied an integrated multi-compartment framework built on RuNIE [1] across 64 amphibian species spanning all 10 extant Caudata families plus Anura and Gymnophiona outgroups. Ten direct nuclear exons and ribosomal markers combined with 11 COX1-phased mitochondrial loci produced a 20,950-column supermatrix (9,483 distinct RY3 patterns; 8,329 parsimony-informative sites). Edge-linked partitioned RY3 inference reduced compositional heterogeneity (RCFV) from 0.0874 to 0.0072 (−91.8%), improved marginal log-likelihood by +6,723.97 nats over unpartitioned RY3 (ΔBIC = −11,497.76), and achieved 96.69% mean GENESITE UFBoot2 support alongside 7/7 undisputed clade recovery in both partitioned ML (52 completeness-gated taxa) and 21-locus quartet coalescent species-tree inference (64 taxa, 7.39 million quartets, normalized quartet score 0.8244, mean LPP 0.884). Relaxed-clock dating placed crown Lissamphibia at 282.08 Ma (95% HPD: 266.56–300.60 Ma), crown Caudata at 175.30 Ma (165.66–185.64 Ma), crown Salamandridae at 87.35 Ma (80.96–93.94 Ma), and crown Plethodontidae at 78.31 Ma (70.51–82.62 Ma). Five per-gene clocks confirmed a 2- to 3-fold substitution-rate slowdown in Caudata relative to Anura (0.320× to 0.539× across all five loci). Full DI–DIV threading of Taricha granulosa SCN4A (KP118969.1) onto human cryo-EM Nav1.7 bound to TTX (PDB 6J8I; 1,140 Cα, 80.6% aligned identity) resolved stepwise acquisition of DIII M1240T, DIV D1532S/G1533D (WDG to WSD), and extreme-TTX DIV N1536I across crown Pleurodelinae, absent from both non-toxic salamanders and dendrobatid poison frogs.",
+    "abstract_context": "Comparative phylogenomics of all 10 extant Caudata families uniting 21 partitioned nuclear and mitochondrial loci, full-length Nav1.4 tetrodotoxin pore threading on cryo-EM PDB 6J8I, five per-gene relaxed molecular clocks, 12 conspecific coalescent skylines, and dual CYTB haplotype networks.",
+    "executive_summary_lead": "This study resolves the deep divergence chronology, molecular-clock slowdown, lungless mitogenome expansion, and convergent tetrodotoxin auto-resistance architecture of living salamanders and newts (order Caudata) using 64 amphibian species and 21 partitioned loci.",
+    "latex_intro": "Salamanders and newts (order Caudata) represent an exceptional natural experiment in vertebrate genome expansion, cutaneous respiration, and neurotoxin coevolution.",
+    "section1_title": "1. Tetrodotoxin Auto-Resistance, Lunglessness, and Giant Genomes in Caudata",
+    "section1_p1": "Salamanders and newts (order Caudata) unite three major evolutionary shifts: convergent tetrodotoxin (TTX) auto-resistance in skeletal-muscle Nav1.4 channels (SCN4A), complete lung loss in Plethodontidae accompanied by expanded mitochondrial genomes exceeding 20 kb, and extreme genome gigantism spanning 16 to 49 Gb.",
+    "section1_p2": "We integrate 64 amphibian species across all 10 living Caudata families plus Anura and Gymnophiona outgroups using 10 direct nuclear loci, 11 COX1-phased mitochondrial partitions, full DI–DIV threading onto cryo-EM PDB 6J8I, five per-gene relaxed clocks, 12 conspecific coalescent skylines, and dual CYTB haplotype networks.",
+    "section1_paragraphs": [
+      "Salamanders and newts (order Caudata) present three intertwined biological questions in vertebrate evolutionary genomics. First, multiple lineages of true newts (Salamandridae, subfamily Pleurodelinae) accumulate lethal skin concentrations of the guanidinium neurotoxin tetrodotoxin (TTX), which blocks the outer vestibule of voltage-gated sodium channels with nanomolar affinity [2,3]. Surviving endogenous TTX requires remodeling of the skeletal-muscle alpha subunit Nav1.4 (encoded by <em>SCN4A</em>) across the four homologous pore-forming domains (DI–DIV) without abolishing Na<sup>+</sup> conductance or neuromuscular excitability [2,4]. Second, lungless salamanders (Plethodontidae), which comprise over two-thirds of extant salamander species, lost functional lungs during embryonic development [10] and frequently carry rearranged, enlarged mitochondrial genomes exceeding 20 kb. Third, living salamanders possess some of the largest animal genomes on Earth (16 to 49 Gb, driven by long terminal repeat retrotransposons [11]), a genomic architecture long hypothesized to depress cell-division rates, metabolic tempo, and molecular substitution rates relative to compact-genome frogs (Anura).",
+      "Reconstructing the deep phylogenetic backbone that frames these transitions remains technically demanding. Early mitogenome studies recovered deep splits among Cryptobranchoidea, Sirenoidea, and Salamandroidea [9], yet third-codon saturation and strand-specific base-composition skew introduce systematic bias across 170 to 285 Myr timescales. Conversely, multilocus nuclear phylogenomics has repeatedly documented short, conflict-rich internodes near the base of Caudata and within Salamandroidea consistent with incomplete lineage sorting [7], alongside lingering discrepancies over the stem and crown age of lungless Plethodontidae [8]. Structural interpretation of TTX resistance has also been constrained when comparative alignments rely solely on short single-domain fragments or on invertebrate Nav templates with low sequence identity to vertebrate channels [5,6].",
+      "To address these challenges within a single reproducible workflow built on RuNIE [1], we analyzed 64 amphibian species spanning all 10 extant Caudata families across seven clades ([B]–[G]) rooted by eight Anura and Gymnophiona outgroups ([A]). Our supermatrix combines 10 direct zero-intron nuclear exons and ribosomal markers (<em>RAG1</em>, <em>POMC</em>, <em>BDNF</em>, <em>SLC8A1</em>/<em>NCX1</em>, <em>SLC8A3</em>/<em>NCX3</em>, <em>CXCR4</em>, <em>RAG2</em>, <em>KIAA1239</em>/<em>NWD2</em>, 18S rRNA, and 28S rRNA) with 11 COX1-phased Vertebrate Code-2 mitochondrial loci retained under an expanded 25,000 bp ceiling so giant plethodontid mitogenomes are captured intact. We pair partitioned RY3 maximum-likelihood inference and 21-locus quartet multispecies coalescent (MSC) estimation with five single-gene relaxed clocks, 61-state Goldman–Yang codon models across <em>SCN4A</em>, <em>SLC8A1</em>, <em>POMC</em>, and <em>BDNF</em>, full DI–DIV structural threading onto the 3.20 Å human Nav1.7–TTX cryo-EM complex (PDB 6J8I) [5], 12 single-species coalescent skylines, and dual <em>CYTB</em> haplotype cluster networks."
+    ],
+    "section2_title": "2. Partitioned Supermatrix Reconstruction and Relaxed-Clock Timetree",
+    "section2_paragraphs": [
+      "Autonomous sequence hygiene retained all 64 amphibian species across 21 loci, quarantining 16 anomalous GenBank submissions (14 out-of-core fragments and two internal-stop mitochondrial records) into the local reject audit log and replacing them prior to alignment. Retaining an expanded 25,000 bp mitochondrial ceiling captured 63 of 64 species across all 11 mitochondrial loci without truncating rearranged plethodontid genomes (including <em>Ensatina eschscholtzii</em> at 22.8 kb and <em>Aneides hardii</em> at 22.2 kb). Concatenating the 10 nuclear and 11 mitochondrial partitions yielded 20,950 aligned columns (9,483 distinct RY3 site patterns and 8,329 parsimony-informative sites). Dynamic completeness gating (≥60% bases and ≥9 loci) retained 52 supermatrix OTUs spanning all seven sectors (8, 9, 6, 2, 9, 6, and 12 OTUs per sector). Across four recoding regimes, RY3 reduced relative composition frequency variability (RCFV) by 91.8% relative to the unrecoded raw control (0.0072 vs. 0.0874), with intermediate values for codon 1+2 (0.0283) and unrecoded 4-state (0.0542). Per-locus BIC ModelTest selected distinct optimal models and revealed an 18.2-fold rate spectrum from nuclear 18S rRNA (K80+G4, r = 0.12) and <em>BDNF</em> (GTR+F+G4, r = 0.15) through <em>SLC8A1</em> (r = 0.25) and <em>RAG1</em> (r = 0.27) up to mitochondrial <em>ND4</em> (r = 2.14) and <em>ND5</em> (r = 2.18). Edge-linked partitioned RY3 (305 free parameters, ln L = −266,530.74) outperformed unpartitioned RY3 (109 parameters, ln L = −273,254.71) by Δln L = +6,723.97 nats (ΔBIC = −11,497.76), unrecoded 4-state (−375,862.56), and raw 0-Beaker control (−1,113,020.35), reaching 96.69% mean GENESITE UFBoot2 support (B = 500 replicates) and full MCMC convergence over 25,000 generations (ESS = 4,559.2, R-hat = 1.0005).",
+      "Autocorrelated relaxed-clock dating (LSD2 with 200 bootstrap replicates; Figures 1A–1B and Table 2A) produced two-sided 95% highest posterior density (HPD) intervals on all calibrated nodes and achieved 100% UFBoot2 support across Nodes I–VIII. Crown Lissamphibia (Node I) was estimated at 282.08 Ma (95% HPD: 266.56–300.60 Ma), consistent with Permian–Carboniferous paleontological syntheses [12]. Crown Caudata (Node III) diverged at 175.30 Ma (165.66–185.64 Ma), closely matching the Middle Jurassic fossil record of <em>Beiyanerpeton</em> and phylogenomic timelines from Hime et al. [7]. Crown Cryptobranchoidea (Node II) dated to 125.83 Ma (113.64–132.75 Ma), while Sirenoidea plus Salamandroidea (Node IV) diverged at 136.64 Ma (129.13–144.53 Ma). Within Salamandroidea, Ambystomatoidea plus Salamandridae (Node V) dated to 110.88 Ma (99.05–116.97 Ma), crown Salamandridae (Node VI) to 87.35 Ma (80.96–93.94 Ma), and the modern high-TTX newt radiation (Node VII: <em>Taricha</em>, <em>Notophthalmus</em>, <em>Cynops</em>, and <em>Paramesotriton</em>) to 35.68 Ma (29.68–41.50 Ma). Crown lungless Plethodontidae (Node VIII) resolved at 78.31 Ma (70.51–82.62 Ma), sitting between younger nuclear estimates (~62–67 Ma [8]) and older purely mitochondrial dates (~94 Ma [9]), reflecting balanced nuclear and mitochondrial signal across the 21-locus matrix."
+    ],
+    "section3_title": "3. All-Taxon Quartet MSC, Deep-Root Conflict, and Per-Gene Clocks",
+    "section3_paragraphs": [
+      "Evaluating all 7,388,662 quartets across the 21 individual gene trees for all 64 amphibian species yielded a high-concordance quartet MSC species tree (6,090,974 satisfied quartets, normalized quartet score NQS = 0.8244, mean local posterior probability LPP = 0.884, mean internal branch length 1.278 coalescent units [CU]; Figure 3). Both concatenated partitioned ML RY3 (52 taxa) and quartet MSC (64 taxa) recovered 7/7 (100%) undisputed benchmark clades (Amphibia outgroups, Crown Caudata, Cryptobranchoidea, Sirenidae, Ambystomatoidea, Salamandridae, and Plethodontidae). Crucially, however, comparing the two frameworks exposed a classic deep-root conflict at the earliest split of living salamanders. Concatenated partitioned ML RY3 joined externally fertilizing Sirenidae with Cryptobranchoidea (UFBoot = 100%), whereas quartet MSC placed Cryptobranchoidea basal and united Sirenoidea with Salamandroidea (Node IV) across a short 0.219 CU internode with divided quartet frequencies (q1 = 0.465, q2 = 0.307, q3 = 0.229; LPP = 0.709). A second short coalescent stem separated Ambystomatoidea plus Salamandridae (Node V: 0.238 CU, q1 = 0.475, q2 = 0.277, q3 = 0.248; LPP = 0.778). By contrast, crown Salamandridae (3.029 CU, q1 = 0.968, LPP = 1.000), the modern toxic newt radiation (2.526 CU, q1 = 0.947, LPP = 1.000), and lungless Plethodontidae (3.817 CU, q1 = 0.985, LPP = 1.000) show virtually zero incomplete lineage sorting. Four-taxon Patterson’s D tests (ABBA–BABA) confirmed no statistically significant genome-wide introgression across TTX newts (ABBA-1: D = −0.034, Z = 0.738), between lungless Plethodontidae and the lungless hynobiid <em>Onychodactylus fischeri</em> (ABBA-2: D = +0.068, Z = 1.470), or within Cryptobranchidae (ABBA-4: D = +0.008, Z = 0.089), while detecting modest allele-sharing asymmetry among Eurasian newts (<em>Triturus</em>, <em>Lissotriton</em>, and <em>Ichthyosaura</em>; ABBA-3: D = +0.107, Z = 2.382).",
+      "Extending relaxed-clock dating independently to five loci exceeding 600 bp (<em>RAG1</em>, <em>SLC8A1</em>/<em>NCX1</em>, <em>BDNF</em>, <em>COX1</em>, and <em>CYTB</em>; Figure 8 and Table 3E) quantified both topological discordance (mean normalized Robinson–Foulds distance nRF = 0.297) and a 4.95-fold evolutionary rate span across compartments. Nuclear <em>BDNF</em> evolved slowest (3.57×10<sup>−4</sup> subs/site/Myr, r = 0.157, nRF = 0.385, age RMSD = 12.71 Ma), followed by nuclear <em>SLC8A1</em> (4.60×10<sup>−4</sup>, r = 0.247, lowest topological discordance nRF = 0.158, RMSD = 12.05 Ma) and <em>RAG1</em> (5.11×10<sup>−4</sup>, r = 0.281, nRF = 0.229, RMSD = 12.59 Ma), whereas mitochondrial <em>COX1</em> (1.56×10<sup>−3</sup>, r = 0.863, nRF = 0.388, RMSD = 7.80 Ma) and <em>CYTB</em> (1.77×10<sup>−3</sup>, r = 1.410, nRF = 0.327, RMSD = 10.15 Ma) evolved 3.0- to 4.9-fold faster. Strikingly, every single one of the five independent genes exhibited a consistent 2- to 3-fold substitution-rate deceleration in giant-genome Caudata relative to compact-genome Anura: <em>RAG1</em> = 0.320×, <em>SLC8A1</em> = 0.337×, <em>BDNF</em> = 0.394×, <em>CYTB</em> = 0.521×, and <em>COX1</em> = 0.539×. Lungless Plethodontidae showed modestly faster substitution rates than lunged salamanders in three of the five genes (<em>RAG1</em> = 1.619×, <em>CYTB</em> = 1.303×, <em>COX1</em> = 1.216×), contrasting with slower nuclear neural/exchanger rates (<em>SLC8A1</em> = 0.149×, <em>BDNF</em> = 0.173×)."
+    ],
+    "section4_title": "4. Codon Selection on SCN4A and Full DI–DIV PDB 6J8I Pore Threading",
+    "section4_body": "Single-species-deduplicated 61-state Goldman–Yang codon analyses (M0, M1a, and M2a) across four Caudata-focused functional gene families revealed pervasive purifying constraint framing highly localized adaptive substitutions in the Nav1.4 outer pore.",
+    "section4_paragraphs": [
+      "Codon selection models across four functional loci (Figure 5 and Table 3C) demonstrated strong global purifying selection across excitable-tissue and neurodevelopmental proteins. Full-length amphibian <em>SCN4A</em> (FAM-01: 16 curated single-copy orthologs spanning 1,382 aligned codons across TTX-bearing newts, basal salamanders, and poison frogs) yielded M0 ω = 0.1166 (mean dN = 0.0868, dS = 2.4298), with 85.2% of codons strongly constrained (ω<sub>0</sub> = 0.0444) and 14.8% evolving nearly neutrally (ω<sub>1</sub> = 1.0), resulting in no gene-wide positive-selection LRT spike (M2a vs. M1a LRT = 0.00, p = 1.00) because adaptive remodeling is concentrated in a handful of pore-facing P-loop sites. Comparable global purifying regimes governed the Na<sup>+</sup>/Ca<sup>2+</sup> exchanger <em>SLC8A1</em> (FAM-02: 7 Caudata orthologs, 178 codons, M0 ω = 0.0256, 98.6% constrained sites) and neurotrophin <em>BDNF</em> (FAM-04: 14 Caudata orthologs, 229 codons, M0 ω = 0.0558, 94.8% constrained), whereas aposematic pigmentation and stress-axis precursor <em>POMC</em> (FAM-03: 13 Caudata orthologs, 138 codons) showed the highest evolutionary flexibility (M0 ω = 0.3519, 52.2% relaxed/neutral sites).",
+      "Direct residue-level alignment of FAM-01 combined with full DI–DIV structural threading of <em>Taricha granulosa</em> Nav1.4 (KP118969.1, 1,382 aa) onto the 3.20 Å cryo-EM structure of wild-type human Nav1.7 bound to tetrodotoxin (PDB 6J8I Chain A, ligand 9SR A:2007; 1,140 Cα, 22 heavy ligand atoms, 80.6% aligned identity across 611/758 positions, pocket volume 420.38 Å<sup>3</sup>, affinity −5.77 kcal/mol; Figure 5D) resolved the complete evolutionary ladder of salamander TTX resistance. In the template complex, 9SR forms direct contacts with DI Asp361 (OD1–N18 = 3.89 Å), aromatic outer-ring Tyr362 (OH–O04 = 3.60 Å; conserved as FRLMTQDYWEN in 100% of our amphibian sequences), Glu364 (OE1–O16 = 3.18 Å), DII Glu927 (OE2–N18 = 2.78 Å), DIII Lys1406 (CG–O16 = 3.77 Å) and Thr1409 (OG1–O08 = 3.23 Å, equivalent to newt DIII Met1240), and DIV Gly1699 (CA–O16 = 3.35 Å) and Asp1701 (OD2–O16 = 3.85 Å, equivalent to newt DIV Asp1532). Ancestral <em>Ambystoma tigrinum</em> (KP118977.1), <em>Salamandra salamandra</em> (KP118976.1), and sensitive frogs (<em>Bufo</em>, <em>Pelophylax</em>) retain the M/DG/N motif (VATFKGWMDIMY and TTSAGWDGLLNPI), while basal ribbed newt <em>Pleurodeles waltl</em> (KP118974.1) carries M/DG/S. Notably, <em>Lissotriton helveticus</em> (XM_078644999.1) exhibits the intermediate T/DG/N state, indicating that DIII M1240T preceded the DIV WDG→WSD remodeling (D1532S/G1533D) shared across <em>Ichthyosaura alpestris</em> (LC920480.1), <em>Lissotriton vulgaris</em> (LC920482.1), <em>Cynops pyrrhogaster</em> (KP118971.1), and <em>Pachytriton labiatus</em> (KP118972.1; all T/SD/N) as well as <em>Triturus cristatus</em> (LC920481.1 and XM_085651069.1; T/SD/S). At the apex, extreme-TTX <em>Taricha granulosa</em> (KP118969.1) uniquely adds DIV N1536I (T/SD/I, TTSAGWSDLLIPI). Crucially, all three dendrobatid poison frogs in our panel (<em>Dendrobates tinctorius</em>, <em>Phyllobates terribilis</em>, and <em>Phyllobates bicolor</em>) retain ancestral M/DG/N, confirming that alkaloid-sequestering frogs rely on distinct non-pore/S6 resistance pathways rather than the TTX-newt DIII/DIV outer-pore remodeling. Compared with the widely cited cockroach NavPaS template (PDB 6A95 [6]), human Nav1.7 (PDB 6J8I) achieves roughly 5-fold higher DI P-loop sequence conservation with amphibian Nav1.4 and directly resolves side-chain hydrogen-bond distances to 9SR."
+    ],
+    "section5_title": "5. Conspecific Coalescent Skylines and Dual CYTB Haplotype Networks",
+    "section5_paragraphs": [
+      "Twelve single-species coalescent skylines (R1–R6 in Figure 4A; L1–L6 in Figure 4B; Table 4B) achieved robust MCMC mixing across 25,000 generations (ESS = 2,533–4,481; R-hat = 1.0000–1.0011), with all 12 cohorts retaining positive nucleotide diversity. Among Salamandridae and Ambystomatidae (R1–R6), strongly polymorphic cohorts included <em>Salamandra salamandra</em> CYTB (R1: N = 18, 579 bp, π = 0.0160, Tajima’s D = +1.511), <em>Cynops pyrrhogaster</em> CYTB (R2: N = 36, 825 bp, π = 0.0424, D = +2.071), <em>Lissotriton vulgaris</em> ND2 (R3: N = 34, 945 bp, π = 0.0384, D = −0.501), <em>Notophthalmus viridescens</em> ND2 (R4: N = 32, 530 bp, π = 0.0226, D = −0.510), and <em>Ambystoma maculatum</em> D-loop (R6: N = 36, 943 bp, π = 0.0728, D = +2.336), contrasting sharply with the bottlenecked or recently expanded northern European <em>Triturus cristatus</em> CYTB population (R5: N = 34, 480 bp, π = 0.0007, D = −1.616), while the diploid nuclear beta-fibrinogen intron 7 control in the same species (L6: N = 36, 276 bp, 4N<sub>e</sub> scaling, π = 0.0113, D = +0.541) preserved stable ancestral effective population size (~3.1×10<sup>6</sup>) across the late Pleistocene. Among Cryptobranchoidea, Hynobiidae, and lungless Plethodontidae (L1–L5), Chinese giant salamander <em>Andrias davidianus</em> CYTB retained moderate diversity (L1: N = 20, 744 bp, π = 0.0102, D = +0.005), high maternal diversity characterized <em>Ensatina eschscholtzii xanthoptica</em> (L2: N = 36, 738 bp, π = 0.0523, D = −0.888), <em>Batrachoseps attenuatus</em> (L5: N = 36, 675 bp, π = 0.0573, D = +1.661), and Siberian <em>Salamandrella keyserlingii</em> (L4: N = 29, 744 bp, π = 0.0469, D = +0.851), and post-glacial eastern North American <em>Plethodon cinereus</em> exhibited lower diversity near mutation–drift equilibrium (L3: N = 32, 942 bp, π = 0.0122, D = +0.100).",
+      "Both homologous multi-species <em>CYTB</em> haplotype networks passed the ≥3 distinguishable cluster gate and rendered in full (Figure 7A and Figure 7B; Table 4C). Panel A (Salamandridae TTX-gradient <em>CYTB</em> network contrasting non-toxic <em>Salamandra salamandra</em>, moderate-TTX <em>Triturus cristatus</em>, and high-TTX <em>Cynops pyrrhogaster</em>; N = 90, 744 bp) resolved 36 unique haplotypes across 14 clusters (44 MSN edges, 9 reticulation loops, max k-core = 3, H<sub>d</sub> = 0.9418, π = 0.1229, Tajima’s D = −0.0742, Hudson’s F<sub>ST</sub> = 0.8166). Panel B (lungless Plethodontidae: <em>Ensatina eschscholtzii</em>, <em>Plethodon cinereus</em>, and <em>Batrachoseps attenuatus</em>; N = 104, 774 bp) resolved 67 unique haplotypes across 25 clusters (75 MSN edges, 9 reticulation loops, max k-core = 3, H<sub>d</sub> = 0.9711, π = 0.1637, Tajima’s D = +3.1418, F<sub>ST</sub> = 0.8291). Both networks reflect strong allopatric subdivision across isolated temperate refugia (F<sub>ST</sub> > 0.81), contrasting near-equilibrium drift in the three-genus Salamandridae comparison against strongly positive Tajima’s D within deeply subdivided Plethodontidae."
+    ],
+    "section6_intro": "Tables 1–4C report complete model-selection, relaxed-clock calibration, quartet coalescent, codon dN/dS, per-gene clock, skyline, and haplotype-network statistics alongside copyable Newick, alignment, and SHA-256 provenance blocks.",
+    "discussion_title": "7. Discussion & Evolutionary Synthesis",
+    "discussion_paragraphs": [
+      "<strong>Deep-Root Conflict and Coalescent Anomaly Zone in Caudata.</strong> Recovering 7/7 undisputed amphibian clades in both concatenated partitioned ML RY3 and 21-locus quartet MSC while observing an abrupt topological swap at the root of living salamanders illustrates why concatenation alone can overstate confidence across rapid Mesozoic radiations. Concatenation grouped Sirenidae with Cryptobranchoidea (UFBoot = 100%), an arrangement echoing some mitogenome studies driven by shared ancestral rate profiles and base-composition convergence among externally fertilizing aquatic taxa [9]. By contrast, quartet MSC recovered the canonical nuclear hypothesis [7]—Cryptobranchoidea basal, Sirenidae sister to Salamandroidea—across a very short 0.219 CU internode where nearly half of gene trees favor alternative resolutions (q2 + q3 = 0.535). Recognizing that deep internodes in both Node IV (0.219 CU) and Node V (0.238 CU) lie near the coalescent anomaly zone reconciles decades of conflicting salamander trees without invoking methodological artifacts.",
+      "<strong>Universal Giant-Genome Clock Deceleration Across Nuclear and Mitochondrial Loci.</strong> Because salamander genomes (16–49 Gb) are roughly 5- to 25-fold larger than those of typical frogs [11], slower replication timing, larger cell volumes, and reduced mass-specific metabolic rates are predicted to suppress neutral substitution rates across both genomes. Our five-gene independent clock test provides unambiguous empirical confirmation: Caudata evolved 1.9- to 3.1-fold more slowly than Anura across every locus tested—nuclear <em>RAG1</em> (0.320×), <em>SLC8A1</em> (0.337×), and <em>BDNF</em> (0.394×) as well as mitochondrial <em>CYTB</em> (0.521×) and <em>COX1</em> (0.539×). This uniform cross-compartment deceleration explains why applying frog-calibrated substitution rates to salamanders systematically overestimates divergence ages and why node-calibrated autocorrelated relaxed clocks yield much closer agreement with Middle Jurassic and Paleocene fossils [7,12].",
+      "<strong>Plethodontid Lunglessness and Expanded Mitogenome Evolution.</strong> Retaining a 25,000 bp mitochondrial ceiling prevented truncation of all 25 salamander mitogenomes exceeding 17.5 kb (up to 22.8 kb in <em>Ensatina eschscholtzii</em>) and recovered 100% monophyly and quartet support (3.817 CU, LPP = 1.000) for lungless Plethodontidae. Our relaxed-clock crown age of 78.31 Ma (70.51–82.62 Ma) bridges nuclear multilocus estimates (62–67 Ma [8]) and purely mitochondrial estimates (~94 Ma [9]). Consistent with elevated ecological turnover and metabolic remodeling following evolutionary lung loss [10], plethodontids exhibited accelerated substitution rates in <em>RAG1</em> (1.619×), <em>CYTB</em> (1.303×), and <em>COX1</em> (1.216×), while Patterson’s D rejected introgression between Plethodontidae and the independently lungless hynobiid <em>Onychodactylus fischeri</em> (D = +0.068, Z = 1.470), reinforcing independent convergence on cutaneous respiration.",
+      "<strong>Stepwise Convergent Remodeling of Nav1.4 on the Human Nav1.7–TTX Cryo-EM Template.</strong> Mapping curated amphibian <em>SCN4A</em> orthologs onto full DI–DIV PDB 6J8I (80.6% aligned identity, 1,140 Cα) exposes why gene-wide dN/dS tests appear globally purifying (M0 ω = 0.1166) even while discrete outer-pore residues drive dramatic physiological divergence [2,4]. While DI Tyr362 (FRLMTQDYWEN, 3.60 Å from 9SR O04) remains strictly invariant to protect Na<sup>+</sup> selectivity, resistance escalated stepwise along Pleurodelinae: ancestral M/DG/N in <em>Ambystoma</em>, <em>Salamandra</em>, and all frogs (including alkaloid-sequestering dendrobatids) shifted to M/DG/S in basal <em>Pleurodeles waltl</em>, intermediate T/DG/N in <em>Lissotriton helveticus</em>, derived T/SD/N or T/SD/S across Eurasian and East Asian newts, and finally triple-remodeled T/SD/I in hyper-toxic <em>Taricha granulosa</em> (KP118969.1). Pinpointing Thr1409 (3.23 Å to 9SR O08) and Asp1701 (3.85 Å to 9SR O16) inside the human Nav1.7 cryo-EM vestibule demonstrates that TTX steric and electrostatic disruption operates via conserved vertebrate pore geometry distinct from batrachotoxin resistance in poison frogs.",
+      "<strong>Study Limitations.</strong> Several methodological boundaries constrain interpretation. First, although direct nucleotide retrieval bypassed 16–49 Gb genome assemblies cleanly, sparse public nuclear rRNA (18S/28S) coverage restricted the completeness-gated ML supermatrix to 52 of the 64 species analyzed by quartet MSC. Second, four public <em>SCN4A</em> GenBank records (<em>Taricha torosa</em> KP118968.1, <em>Notophthalmus viridescens</em> KP118970.1, <em>Triturus dobrogicus</em> KP118973.1, and <em>Tylototriton shanjing</em> KP118975.1) contained internal ORF discontinuities and were excluded from full-length codon models to prevent frameshift artifacts, though partial translation confirms derived T/SD switches in <em>N. viridescens</em>. Third, the splice-isoform QC scan flagged four 3’-terminal alignment discrepancies in <em>COX1</em> (positions 1309–1332) that had no measurable impact on partitioned RY3 topology. Fourth, the structural model threads monomeric salamander Nav1.4 onto the mammalian WT Nav1.7–TTX cryo-EM complex (PDB 6J8I) without explicit beta-subunit dynamics, molecular-dynamics solvation, or electrophysiological IC<sub>50</sub> assays."
+    ],
+    "conclusions_title": "Conclusions",
+    "conclusions_paragraph": "This 64-species comparative study shows that salamanders and newts evolved at roughly one-third to one-half the molecular clock rate of frogs across every nuclear and mitochondrial gene tested, consistent with the long-standing link between giant genomes and slower evolutionary tempo. It also resolves a classic early split in the salamander family tree by separating rapid ancient radiation from misleading gene-concatenation effects, confirms that lungless salamanders diversified around 78 million years ago with intact giant mitochondrial genomes, and maps the exact step-by-step molecular changes inside the Nav1.4 sodium channel that let toxic newts survive their own lethal tetrodotoxin—changes entirely distinct from those used by poison frogs. Together, these findings provide a clearer, reproducible timeline and molecular blueprint for understanding amphibian resilience, toxin evolution, and genome gigantism."
+  }
+}

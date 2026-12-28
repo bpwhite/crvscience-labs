@@ -1,0 +1,46 @@
+{
+  "study_config": "benchmarks/studies/araneae_orbweb_preprint48.json",
+  "description": "Zero-recompile declarative JSON run script for PREPRINT-48 (Araneae orb-web evolution & silk-venom tradeoffs): pre-flight audit, full 5-stage 23-locus study across 64 spider genomes, specimen provenance audit (Table S1B), splice-isoform QC, 5-gene relaxed-clock incongruence (Figure 8 / Table 3E), figure/manuscript render, and post-run audit.",
+  "stages": [
+    {
+      "op": "audit_config",
+      "enabled": true,
+      "strict_audit": true
+    },
+    {
+      "op": "full_study",
+      "enabled": true
+    },
+    {
+      "op": "specimen_provenance",
+      "enabled": true
+    },
+    {
+      "op": "splice_isoform_qc",
+      "enabled": true,
+      "mode": "report",
+      "min_divergent_sites": 10
+    },
+    {
+      "op": "per_gene_clocks",
+      "enabled": true,
+      "loci": [
+        "EEF2",
+        "HSP90/HSP83",
+        "MCM7",
+        "Calreticulin",
+        "CYTB"
+      ],
+      "bootstrap_replicates": 100
+    },
+    {
+      "op": "render_figures_and_manuscript",
+      "enabled": true
+    },
+    {
+      "op": "audit_run",
+      "enabled": true,
+      "strict_audit": false
+    }
+  ]
+}

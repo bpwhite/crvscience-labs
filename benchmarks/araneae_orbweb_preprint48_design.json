@@ -1,0 +1,205 @@
+{
+  "benchmark_id": "araneae-orbweb-preprint48-design-v1",
+  "title": "Orb-Web Evolution and Silk-Venom Tradeoffs Across Araneae: 23-Locus Partitioned Phylogenomics, Spidroin NTD pH-Relay Assembly (PDB 3LR2), and Latrotoxin Versus Cribellate Diversification",
+  "fixed_before_first_run": "2026-12-27",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep uniting 64 Araneae genome assemblies (Mygalomorphae/Synspermiata + Cribellate Uloboridae/Eresidae + RTA Clade + Araneoidea) across 12 nuclear loci + 11 COX1-phased Invertebrate Code 5 mitochondrial loci, X-ray MaSp1 NTD PDB 3LR2 Chain A/B pH-relay threading, ESM-2 (650M) conservation scan, 12 conspecific skylines, and dual MaSp1/Astacin networks (VAL-SET-087).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-48",
+    "species": 64,
+    "loci": 23
+  },
+  "sources": [
+    {
+      "key": "Askarieh2010",
+      "citation": "Askarieh et al. (2010) Nature 465: 236-238 (PDB 3LR2 MaSp1 NTD pH-relay)",
+      "doi": "10.1038/nature08962"
+    },
+    {
+      "key": "Jaudzems2012",
+      "citation": "Jaudzems et al. (2012) J. Mol. Biol. 422: 477-487 (PDB 4FBS NTD monomer)",
+      "doi": "10.1016/j.jmb.2012.06.004"
+    },
+    {
+      "key": "Fernandez2018",
+      "citation": "Fernandez et al. (2018) Curr. Biol. 28: 1489-1497 (Spider phylogenomics)",
+      "doi": "10.1016/j.cub.2018.03.064"
+    },
+    {
+      "key": "Kallal2021",
+      "citation": "Kallal et al. (2021) Cladistics 37: 298-316 (Converging on the orb)",
+      "doi": "10.1111/cla.12439"
+    },
+    {
+      "key": "Magalhaes2020",
+      "citation": "Magalhaes et al. (2020) Biol. Rev. 95: 184-217 (Spider fossil calibrations)",
+      "doi": "10.1111/brv.12559"
+    },
+    {
+      "key": "Garb2013",
+      "citation": "Garb & Hayashi (2013) Mol. Biol. Evol. 30: 999-1014 (Alpha-latrotoxin evolution)",
+      "doi": "10.1093/molbev/mst011"
+    }
+  ],
+  "taxon_group": "Araneae",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 24,
+  "loci": [
+    "EF2",
+    "HSP90",
+    "HSP70",
+    "univ_mcm7",
+    "TUBB",
+    "CALR",
+    "CS",
+    "AK",
+    "univ_pcna",
+    "H3",
+    "univ_ssu",
+    "univ_lsu",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Theraphosidae",
+      "Macrothelidae",
+      "Atypidae",
+      "Pholcidae",
+      "Segestriidae"
+    ],
+    "Sector_B": [
+      "Uloboridae",
+      "Eresidae"
+    ],
+    "Sector_C": [
+      "Pisauridae",
+      "Lycosidae",
+      "Oxyopidae",
+      "Agelenidae",
+      "Dictynidae"
+    ],
+    "Sector_D": [
+      "Salticidae",
+      "Thomisidae",
+      "Philodromidae",
+      "Zoropsidae",
+      "Amaurobiidae",
+      "Clubionidae",
+      "Anyphaenidae",
+      "Gnaphosidae"
+    ],
+    "Sector_E": [
+      "Theridiidae"
+    ],
+    "Sector_F": [
+      "Linyphiidae",
+      "Tetragnathidae"
+    ],
+    "Sector_G": [
+      "Araneidae"
+    ]
+  },
+  "species_per_family": {
+    "Theraphosidae": 4,
+    "Macrothelidae": 1,
+    "Atypidae": 1,
+    "Pholcidae": 1,
+    "Segestriidae": 1,
+    "Uloboridae": 3,
+    "Eresidae": 5,
+    "Pisauridae": 1,
+    "Lycosidae": 4,
+    "Oxyopidae": 1,
+    "Agelenidae": 3,
+    "Dictynidae": 1,
+    "Salticidae": 2,
+    "Thomisidae": 1,
+    "Philodromidae": 2,
+    "Zoropsidae": 1,
+    "Amaurobiidae": 1,
+    "Clubionidae": 1,
+    "Anyphaenidae": 1,
+    "Gnaphosidae": 1,
+    "Theridiidae": 8,
+    "Linyphiidae": 5,
+    "Tetragnathidae": 5,
+    "Araneidae": 10
+  },
+  "scored_clades": [
+    {
+      "id": "mygalomorphae",
+      "name": "Mygalomorphae ([A] part)",
+      "families": [
+        "Theraphosidae",
+        "Macrothelidae",
+        "Atypidae"
+      ]
+    },
+    {
+      "id": "uloboridae",
+      "name": "Venomless Cribellate Uloboridae ([B] part)",
+      "families": [
+        "Uloboridae"
+      ]
+    },
+    {
+      "id": "eresidae",
+      "name": "Social Cribellate Eresidae ([B] part)",
+      "families": [
+        "Eresidae"
+      ]
+    },
+    {
+      "id": "rta_clade",
+      "name": "RTA Clade ([C]-[D])",
+      "families": [
+        "Pisauridae",
+        "Lycosidae",
+        "Oxyopidae",
+        "Agelenidae",
+        "Dictynidae",
+        "Salticidae",
+        "Thomisidae",
+        "Philodromidae",
+        "Zoropsidae",
+        "Amaurobiidae",
+        "Clubionidae",
+        "Anyphaenidae",
+        "Gnaphosidae"
+      ]
+    },
+    {
+      "id": "araneoidea",
+      "name": "Superfamily Araneoidea ([E]-[G])",
+      "families": [
+        "Theridiidae",
+        "Linyphiidae",
+        "Tetragnathidae",
+        "Araneidae"
+      ]
+    },
+    {
+      "id": "theridiidae",
+      "name": "Family Theridiidae ([E])",
+      "families": [
+        "Theridiidae"
+      ]
+    },
+    {
+      "id": "araneidae",
+      "name": "Family Araneidae & Nephilinae ([G])",
+      "families": [
+        "Araneidae"
+      ]
+    }
+  ]
+}

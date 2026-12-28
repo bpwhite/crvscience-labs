@@ -1,0 +1,188 @@
+{
+  "benchmark_id": "caudata-ttx-preprint49-design-v1",
+  "title": "Convergent Tetrodotoxin Auto-Resistance in SCN4A (PDB 6J8I), Plethodontid Lunglessness, and Giant-Genome Molecular Clocks Across Caudata",
+  "fixed_before_first_run": "2026-12-27",
+  "purpose": "End-to-end seqnet -> RuNIE dual-pass blinded/context validation sweep uniting 64 Amphibia species across all 10 extant Caudata families plus Anura and Gymnophiona outgroups via 10 direct zero-intron nuclear loci + 11 COX1-phased Vertebrate Code-2 mitochondrial loci (max_bp=25000), cryo-EM WT Nav1.7+TTX PDB 6J8I full DI-DIV threading, 12 single-locus conspecific skylines, and dual SCN4A/POMC allele networks (VAL-SET-088).",
+  "design_reference": {
+    "preprint_id": "PREPRINT-49",
+    "species": 64,
+    "loci": 21
+  },
+  "sources": [
+    {
+      "key": "HanifinGilly2015",
+      "citation": "Hanifin & Gilly (2015) Evolution 69: 232-244",
+      "doi": "10.1111/evo.12552"
+    },
+    {
+      "key": "Hime2021",
+      "citation": "Hime et al. (2021) Syst. Biol. 70: 49-66",
+      "doi": "10.1093/sysbio/syaa034"
+    },
+    {
+      "key": "Shen2016",
+      "citation": "Shen et al. (2016) Syst. Biol. 65: 66-81",
+      "doi": "10.1093/sysbio/syv061"
+    },
+    {
+      "key": "Shen2019",
+      "citation": "Shen et al. (2019) Science 363: 1303-1308 (PDB 6J8I)",
+      "doi": "10.1126/science.aaw2493"
+    },
+    {
+      "key": "Lewis2022",
+      "citation": "Lewis et al. (2022) Sci. Adv. 8: eabo6108",
+      "doi": "10.1126/sciadv.abo6108"
+    }
+  ],
+  "taxon_group": "Caudata & Amphibia",
+  "mitogenome_loci": true,
+  "mitogenome_retmax_per_family": 36,
+  "loci": [
+    "RAG1",
+    "POMC",
+    "BDNF",
+    "SLC8A1",
+    "SLC8A3",
+    "CXCR4",
+    "RAG2",
+    "KIAA1239",
+    "univ_ssu",
+    "univ_lsu",
+    "COI",
+    "COII",
+    "COIII",
+    "CYTB",
+    "ND1",
+    "ND2",
+    "ND4",
+    "ND5",
+    "ATP6",
+    "rrnS_12S",
+    "rrnL_16S"
+  ],
+  "sampling_families": {
+    "Sector_A": [
+      "Pipidae",
+      "Ascaphidae",
+      "Ranidae",
+      "Bufonidae",
+      "Dicroglossidae",
+      "Dendrobatidae",
+      "Rhinatrematidae",
+      "Dermophiidae"
+    ],
+    "Sector_B": [
+      "Cryptobranchidae",
+      "Hynobiidae"
+    ],
+    "Sector_C": [
+      "Sirenidae",
+      "Proteidae",
+      "Amphiumidae",
+      "Rhyacotritonidae"
+    ],
+    "Sector_D": [
+      "Ambystomatidae",
+      "Dicamptodontidae"
+    ],
+    "Sector_E": [
+      "Salamandridae"
+    ],
+    "Sector_F": [
+      "Salamandridae"
+    ],
+    "Sector_G": [
+      "Plethodontidae"
+    ]
+  },
+  "species_per_family": {
+    "Pipidae": 1,
+    "Ascaphidae": 1,
+    "Ranidae": 1,
+    "Bufonidae": 1,
+    "Dicroglossidae": 1,
+    "Dendrobatidae": 1,
+    "Rhinatrematidae": 1,
+    "Dermophiidae": 1,
+    "Cryptobranchidae": 3,
+    "Hynobiidae": 7,
+    "Sirenidae": 2,
+    "Proteidae": 2,
+    "Amphiumidae": 1,
+    "Rhyacotritonidae": 1,
+    "Ambystomatidae": 5,
+    "Dicamptodontidae": 1,
+    "Salamandridae": 22,
+    "Plethodontidae": 12
+  },
+  "scored_clades": [
+    {
+      "id": "amphibia_outgroups",
+      "name": "Anura & Gymnophiona Outgroups ([A])",
+      "families": [
+        "Pipidae",
+        "Ascaphidae",
+        "Ranidae",
+        "Bufonidae",
+        "Dicroglossidae",
+        "Dendrobatidae",
+        "Rhinatrematidae",
+        "Dermophiidae"
+      ]
+    },
+    {
+      "id": "crown_caudata",
+      "name": "Crown Caudata ([B]-[G])",
+      "families": [
+        "Cryptobranchidae",
+        "Hynobiidae",
+        "Sirenidae",
+        "Proteidae",
+        "Amphiumidae",
+        "Rhyacotritonidae",
+        "Ambystomatidae",
+        "Dicamptodontidae",
+        "Salamandridae",
+        "Plethodontidae"
+      ]
+    },
+    {
+      "id": "cryptobranchoidea",
+      "name": "Cryptobranchoidea: Cryptobranchidae & Hynobiidae ([B])",
+      "families": [
+        "Cryptobranchidae",
+        "Hynobiidae"
+      ]
+    },
+    {
+      "id": "sirenidae",
+      "name": "Sirenoidea: Sirenidae ([C] Siren & Pseudobranchus)",
+      "families": [
+        "Sirenidae"
+      ]
+    },
+    {
+      "id": "ambystomatoidea",
+      "name": "Ambystomatoidea: Ambystomatidae & Dicamptodontidae ([D])",
+      "families": [
+        "Ambystomatidae",
+        "Dicamptodontidae"
+      ]
+    },
+    {
+      "id": "salamandridae",
+      "name": "Salamandridae: True Salamanders & Newts ([E]-[F])",
+      "families": [
+        "Salamandridae"
+      ]
+    },
+    {
+      "id": "plethodontidae",
+      "name": "Lungless Plethodontidae ([G])",
+      "families": [
+        "Plethodontidae"
+      ]
+    }
+  ]
+}

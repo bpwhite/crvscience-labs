@@ -6317,8 +6317,13 @@ pub fn execute_declarative_study(
             }
             let raw_input_taxa = loc_recs.len();
             if raw_input_taxa < 8 {
-                return (loc_idx, ldef, 0usize, 0usize, raw_input_taxa, Vec::new(), 0usize, Vec::new());
+                return (loc_idx, ldef, 0usize, 0usize, raw_input_taxa, Vec::new(), 0usize, Vec::new(), HashMap::new());
             }
+            let loc_acc_by_id: HashMap<String, String> = loc_recs
+                .iter()
+                .filter(|r| !r.accession.trim().is_empty())
+                .map(|r| (r.id.clone(), r.accession.trim().to_string()))
+                .collect();
             let loc_raw_bp_sum: usize = loc_recs.iter().map(|r| r.sequence.len()).sum();
             let loc_raw_max_bp: usize = loc_recs.iter().map(|r| r.sequence.len()).max().unwrap_or(0);
             let (aligned_pairs, plen, q_hits) = if ldef.is_protein_coding {
@@ -6361,7 +6366,7 @@ pub fn execute_declarative_study(
                 aligned_pairs.len(),
                 plen
             ));
-            (loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, raw_input_taxa, aligned_pairs, plen, q_hits)
+            (loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, raw_input_taxa, aligned_pairs, plen, q_hits, loc_acc_by_id)
         })
         .collect();
     msa_bar.finish(&format!("{} loci aligned", aligned_loci_results.len()));
@@ -6369,9 +6374,11 @@ pub fn execute_declarative_study(
     let mut aligned_loci_sorted = aligned_loci_results;
     aligned_loci_sorted.sort_by_key(|r| r.0);
 
+    let mut supermatrix_locus_accessions: BTreeMap<String, BTreeMap<String, String>> =
+        BTreeMap::new();
     let mut locus_qc_summaries: Vec<SupermatrixLocusQcSummary> =
         Vec::with_capacity(aligned_loci_sorted.len());
-    for (_loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, raw_input_taxa, aligned_pairs, plen, q_hits)
+    for (_loc_idx, ldef, loc_raw_bp_sum, loc_raw_max_bp, raw_input_taxa, aligned_pairs, plen, q_hits, loc_acc_by_id)
         in aligned_loci_sorted
     {
         let mut quarantine_reason_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -6425,6 +6432,16 @@ pub fn execute_declarative_study(
                 fallback_rrna_pairs = Some(aligned_pairs.clone());
             }
             if pmap.len() >= ldef.min_taxa {
+                for (safe_id, _) in &aligned_pairs {
+                    if let Some(acc) = loc_acc_by_id.get(safe_id) {
+                        if !acc.trim().is_empty() {
+                            supermatrix_locus_accessions
+                                .entry(safe_id.clone())
+                                .or_default()
+                                .insert(ldef.display_name.clone(), acc.trim().to_string());
+                        }
+                    }
+                }
                 kept_partitions.push((
                     ldef.display_name.clone(),
                     ldef.is_protein_coding,
@@ -6839,6 +6856,16 @@ pub fn execute_declarative_study(
             ));
         }
         let _ = fs::write(run_dir.join(&aligned_fasta_rel_path), prim);
+    }
+    {
+        let trees_dir = run_dir.join("trees");
+        let _ = fs::create_dir_all(&trees_dir);
+        if let Ok(acc_json) = serde_json::to_string_pretty(&supermatrix_locus_accessions) {
+            let _ = fs::write(
+                trees_dir.join("supermatrix_locus_accessions.json"),
+                acc_json + "\n",
+            );
+        }
     }
 
     if cfg.intraspecies_blast_otu_audit && !s3_pairs.is_empty() {

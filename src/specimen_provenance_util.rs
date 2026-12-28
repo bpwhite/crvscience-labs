@@ -8,7 +8,6 @@
 
 use crate::partitioned_modeltest::PerLocusModelTestSummary;
 use crate::supermatrix_audit_util::DeclarativeStudyConfig;
-use crate::supervisor::SupervisorRunManifest;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -682,7 +681,9 @@ fn is_mitochondrial_locus(locus_name: &str, cfg: &DeclarativeStudyConfig) -> boo
     let up = locus_name.to_ascii_uppercase();
     let short = up.split('/').next().unwrap_or(&up);
     if let Some(ld) = cfg.locus_defs.iter().find(|l| {
-        l.canonical.eq_ignore_ascii_case(short) || l.display_name.eq_ignore_ascii_case(locus_name)
+        l.canonical.eq_ignore_ascii_case(short)
+            || l.canonical.eq_ignore_ascii_case(locus_name)
+            || l.display_name.eq_ignore_ascii_case(locus_name)
     }) {
         return !ld.is_nuclear;
     }
@@ -690,8 +691,142 @@ fn is_mitochondrial_locus(locus_name: &str, cfg: &DeclarativeStudyConfig) -> boo
         short,
         "COI" | "COX1" | "COII" | "COX2" | "COIII" | "COX3" | "CYTB" | "ND1" | "ND2" | "ND3"
             | "ND4" | "ND4L" | "ND5" | "ND6" | "ATP6" | "ATP8" | "12S" | "16S" | "RNR1" | "RNR2"
+            | "RRNS_12S" | "RRNL_16S" | "RRNS" | "RRNL"
     ) || up.contains("MT-RRNA")
         || up.contains("MITO")
+}
+
+/// Parses `BEGIN NOTES;` `TEXT TAXON=...` lines from a `bio-suite-seqnet` NEXUS file into
+/// `species_lowercase -> (LOCUS_UPPER -> (accession, optional_voucher))`.
+/// Splits entries by balanced parentheses so commas inside voucher strings are preserved.
+fn parse_seqnet_nexus_notes_accessions(
+    nexus_path: &Path,
+) -> BTreeMap<String, BTreeMap<String, (String, Option<String>)>> {
+    let mut out: BTreeMap<String, BTreeMap<String, (String, Option<String>)>> = BTreeMap::new();
+    let Ok(raw) = fs::read_to_string(nexus_path) else {
+        return out;
+    };
+    let mut in_notes = false;
+    for line in raw.lines() {
+        let t = line.trim();
+        let up = t.to_ascii_uppercase();
+        if up.starts_with("BEGIN NOTES;") || up == "BEGIN NOTES" {
+            in_notes = true;
+            continue;
+        }
+        if in_notes && (up.starts_with("END;") || up == "END") {
+            break;
+        }
+        if !in_notes || !up.starts_with("TEXT TAXON=") {
+            continue;
+        }
+        let Some(otu_pos) = t.find("ArtificialOTU=") else {
+            continue;
+        };
+        let otu_rest = &t[otu_pos + "ArtificialOTU=".len()..];
+        let otu_end = otu_rest
+            .find('|')
+            .or_else(|| otu_rest.find('\''))
+            .unwrap_or(otu_rest.len());
+        let sp_key = otu_rest[..otu_end]
+            .replace('_', " ")
+            .trim()
+            .to_ascii_lowercase();
+        if sp_key.is_empty() {
+            continue;
+        }
+        let Some(acc_pos) = t.find("Accessions=[") else {
+            continue;
+        };
+        let acc_rest = &t[acc_pos + "Accessions=[".len()..];
+        let end_bracket = acc_rest.rfind("]'").or_else(|| acc_rest.rfind(']'));
+        let Some(acc_end) = end_bracket else {
+            continue;
+        };
+        let block = &acc_rest[..acc_end];
+
+        // Split by commas only at parenthesis depth 0.
+        let mut items: Vec<&str> = Vec::new();
+        let mut depth = 0usize;
+        let mut start = 0usize;
+        for (idx, ch) in block.char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    let s = block[start..idx].trim();
+                    if !s.is_empty() {
+                        items.push(s);
+                    }
+                    start = idx + 1;
+                }
+                _ => {}
+            }
+        }
+        let tail = block[start..].trim();
+        if !tail.is_empty() {
+            items.push(tail);
+        }
+
+        let sp_map = out.entry(sp_key).or_default();
+        for item in items {
+            let Some((loc_raw, rest_raw)) = item.split_once(':') else {
+                continue;
+            };
+            let loc_key = loc_raw.trim().to_ascii_uppercase();
+            let (acc_raw, meta_raw) = if let Some((a, m)) = rest_raw.split_once('(') {
+                (a, Some(m.trim_end_matches(')')))
+            } else {
+                (rest_raw, None)
+            };
+            let acc = acc_raw.trim().to_string();
+            if loc_key.is_empty() || acc.is_empty() {
+                continue;
+            }
+            let voucher = meta_raw.and_then(|meta| {
+                let vpos = meta.find("voucher=")?;
+                let vrest = &meta[vpos + "voucher=".len()..];
+                let v_end = vrest
+                    .find(",conf=")
+                    .or_else(|| vrest.find(')'))
+                    .unwrap_or(vrest.len());
+                let v = vrest[..v_end].trim();
+                if v.is_empty() || v.eq_ignore_ascii_case("unvouchered") {
+                    None
+                } else {
+                    Some(v.to_string())
+                }
+            });
+            sp_map.entry(loc_key).or_insert((acc, voucher));
+        }
+    }
+    out
+}
+
+fn compact_locus_tag(short_loc: &str) -> String {
+    let mut s = String::with_capacity(short_loc.len());
+    for ch in short_loc.trim().chars() {
+        if ch.is_ascii_alphanumeric() {
+            s.push(ch.to_ascii_uppercase());
+        } else if !s.ends_with('_') {
+            s.push('_');
+        }
+    }
+    s.trim_matches('_').to_string()
+}
+
+fn lookup_locus_value<'a, V>(
+    map: &'a BTreeMap<String, V>,
+    keys: &[String],
+) -> Option<&'a V> {
+    for k in keys {
+        if !k.is_empty() {
+            if let Some(v) = map.get(k) {
+                return Some(v);
+            }
+        }
+    }
+    None
 }
 
 fn read_multi_fasta_full_headers(path: &Path) -> Result<Vec<(String, String)>, String> {
@@ -730,6 +865,30 @@ struct ProvenancePartitionSummary {
     per_locus_models: Vec<PerLocusModelTestSummary>,
 }
 
+#[derive(Debug, Deserialize)]
+struct ProvenanceManifestSeq {
+    tip_code: String,
+    #[serde(default)]
+    accession: String,
+    #[serde(default)]
+    locus: String,
+    #[serde(default)]
+    organism: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProvenanceManifestNode {
+    age_ma: f64,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProvenanceManifestSummary {
+    #[serde(default)]
+    sequences: Vec<ProvenanceManifestSeq>,
+    #[serde(default)]
+    calibrated_nodes: Vec<ProvenanceManifestNode>,
+}
+
 /// Runs the `specimen_provenance` analysis stage and writes JSON + Markdown reports.
 pub fn run_specimen_provenance_stage(
     cfg: &DeclarativeStudyConfig,
@@ -747,17 +906,45 @@ pub fn run_specimen_provenance_stage(
         return Err(format!("Empty supermatrix FASTA: {}", fasta_path.display()));
     }
 
-    // Optional manifest lookup for anchor sequence accessions
+    // Priority 1: authoritative per-locus accession map exported during Stage 2 supermatrix build.
+    let mut exported_locus_acc: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    let exported_path = run_dir.join("trees").join("supermatrix_locus_accessions.json");
+    if let Ok(ex_txt) = fs::read_to_string(&exported_path) {
+        if let Ok(raw_map) =
+            serde_json::from_str::<BTreeMap<String, BTreeMap<String, String>>>(&ex_txt)
+        {
+            for (tip, lmap) in raw_map {
+                let norm_tip = norm_tip_key(&tip);
+                let ent = exported_locus_acc.entry(norm_tip).or_default();
+                for (lk, acc) in lmap {
+                    let av = acc.trim();
+                    if !av.is_empty() {
+                        ent.insert(lk.trim().to_ascii_uppercase(), av.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    // Priority 3: per-locus GenBank accessions & vouchers recorded by bio-suite-seqnet in NEXUS NOTES.
+    let seqnet_notes =
+        parse_seqnet_nexus_notes_accessions(&run_dir.join("seqnet").join(&cfg.nexus_filename));
+
+    // Optional manifest lookup for anchor sequence accessions and locus labels
     let mut manifest_acc_by_tip: BTreeMap<String, String> = BTreeMap::new();
+    let mut manifest_locus_by_tip: BTreeMap<String, String> = BTreeMap::new();
     let mut manifest_species_by_tip: BTreeMap<String, String> = BTreeMap::new();
     let mut shallowest_ma: Option<f64> = None;
     let man_path = run_dir.join("run-manifest.json");
     if let Ok(m_txt) = fs::read_to_string(&man_path) {
-        if let Ok(man) = serde_json::from_str::<SupervisorRunManifest>(&m_txt) {
+        if let Ok(man) = serde_json::from_str::<ProvenanceManifestSummary>(&m_txt) {
             for seq in &man.sequences {
                 let k = norm_tip_key(&seq.tip_code);
                 if !seq.accession.trim().is_empty() {
                     manifest_acc_by_tip.insert(k.clone(), seq.accession.trim().to_string());
+                }
+                if !seq.locus.trim().is_empty() {
+                    manifest_locus_by_tip.insert(k.clone(), seq.locus.trim().to_string());
                 }
                 if !seq.organism.trim().is_empty() {
                     manifest_species_by_tip.insert(k, seq.organism.trim().to_string());
@@ -779,9 +966,13 @@ pub fn run_specimen_provenance_stage(
 
     let mut slot_genome_by_tip: BTreeMap<String, String> = BTreeMap::new();
     let mut slot_species_by_tip: BTreeMap<String, String> = BTreeMap::new();
+    let mut slot_synonyms_by_tip: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for sl in &cfg.species_slots {
         let k = norm_tip_key(&sl.tip_code);
         slot_species_by_tip.insert(k.clone(), sl.species.trim().to_string());
+        if !sl.synonyms.is_empty() {
+            slot_synonyms_by_tip.insert(k.clone(), sl.synonyms.clone());
+        }
         if let Some(ref ga) = sl.genome_accession {
             if !ga.trim().is_empty() {
                 slot_genome_by_tip.insert(k, ga.trim().to_string());
@@ -817,11 +1008,51 @@ pub fn run_specimen_provenance_stage(
             .get(&tip_key)
             .cloned()
             .unwrap_or_else(|| "UNSPECIFIED_ANCHOR".to_string());
+        let manifest_locus_up = manifest_locus_by_tip
+            .get(&tip_key)
+            .map(|s| s.to_ascii_uppercase())
+            .unwrap_or_default();
+        let manifest_is_mito = manifest_locus_up.contains("COI")
+            || manifest_locus_up.contains("COX1")
+            || manifest_locus_up.contains("CYTB")
+            || manifest_locus_up.contains("MITO");
         let slot_genome = slot_genome_by_tip.get(&tip_key).cloned();
+        let exported_tip = exported_locus_acc.get(&tip_key);
 
-        let mut loci = Vec::new();
-        let mut distinct_sources: BTreeSet<String> = BTreeSet::new();
+        // Gather matching seqnet NOTES map across primary species and configured synonyms.
+        let mut seqnet_tip_map: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
+        let mut species_keys = vec![species.replace('_', " ").trim().to_ascii_lowercase()];
+        if let Some(syns) = slot_synonyms_by_tip.get(&tip_key) {
+            for syn in syns {
+                let sk = syn.replace('_', " ").trim().to_ascii_lowercase();
+                if !sk.is_empty() && !species_keys.contains(&sk) {
+                    species_keys.push(sk);
+                }
+            }
+        }
+        for sk in &species_keys {
+            if let Some(m) = seqnet_notes.get(sk) {
+                for (lk, val) in m {
+                    seqnet_tip_map.entry(lk.clone()).or_insert_with(|| val.clone());
+                }
+            }
+        }
 
+        // Dominant mitochondrial (acc, spec_id) from seqnet NOTES for this OTU.
+        let mut mito_counts: BTreeMap<(String, String), usize> = BTreeMap::new();
+        for (lk, (acc, voucher)) in &seqnet_tip_map {
+            if is_mitochondrial_locus(lk, cfg) {
+                let sid = voucher.clone().unwrap_or_else(|| acc.clone());
+                *mito_counts.entry((acc.clone(), sid)).or_insert(0) += 1;
+            }
+        }
+        let dominant_seqnet_mito: Option<(String, String)> = mito_counts
+            .into_iter()
+            .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+            .map(|(k, _)| k);
+
+        // Collect all present loci for this OTU first so we know if it is mitochondrial-only.
+        let mut present_loci: Vec<(&PerLocusModelTestSummary, usize, bool)> = Vec::new();
         for loc in &pm.per_locus_models {
             let s0 = loc.start_col_1based.saturating_sub(1);
             let e0 = loc.end_col_1based;
@@ -838,6 +1069,14 @@ pub fn run_specimen_provenance_stage(
                 continue;
             }
             let is_mito = is_mitochondrial_locus(&loc.locus_name, cfg);
+            present_loci.push((loc, valid_bp, is_mito));
+        }
+        let otu_has_only_mito = !present_loci.is_empty() && present_loci.iter().all(|(_, _, m)| *m);
+
+        let mut loci = Vec::new();
+        let mut distinct_sources: BTreeSet<String> = BTreeSet::new();
+
+        for (loc, valid_bp, is_mito) in present_loci {
             let compartment = if is_mito { "Mitochondrial" } else { "Nuclear" }.to_string();
 
             let short_loc = loc
@@ -848,20 +1087,61 @@ pub fn run_specimen_provenance_stage(
                 .trim()
                 .to_ascii_uppercase();
             let full_loc_up = loc.locus_name.trim().to_ascii_uppercase();
+            let canonical_up = cfg
+                .locus_defs
+                .iter()
+                .find(|l| {
+                    l.display_name.eq_ignore_ascii_case(&loc.locus_name)
+                        || l.canonical.eq_ignore_ascii_case(&short_loc)
+                        || l.canonical.eq_ignore_ascii_case(&loc.locus_name)
+                })
+                .map(|l| l.canonical.trim().to_ascii_uppercase())
+                .unwrap_or_default();
 
-            let (acc, spec_id) = if let Some(v) = inline_tags
-                .get(&short_loc)
-                .or_else(|| inline_tags.get(&full_loc_up))
+            let exported_keys = vec![full_loc_up.clone(), short_loc.clone(), canonical_up.clone()];
+            let inline_keys = vec![short_loc.clone(), full_loc_up.clone(), canonical_up.clone()];
+            let seqnet_keys = vec![canonical_up.clone(), short_loc.clone(), full_loc_up.clone()];
+
+            let manifest_matches_nuclear = !manifest_locus_up.is_empty()
+                && (manifest_locus_up.starts_with(&short_loc)
+                    || (!canonical_up.is_empty() && manifest_locus_up.starts_with(&canonical_up)));
+
+            let (acc, spec_id) = if let Some(a) =
+                exported_tip.and_then(|m| lookup_locus_value(m, &exported_keys))
             {
+                (a.clone(), a.clone())
+            } else if let Some(v) = lookup_locus_value(&inline_tags, &inline_keys) {
                 (v.clone(), v.clone())
             } else if let Some(ref sv) = shared_specimen {
                 (sv.clone(), sv.clone())
+            } else if let Some((sn_acc, sn_voucher)) =
+                lookup_locus_value(&seqnet_tip_map, &seqnet_keys)
+            {
+                let sid = sn_voucher.clone().unwrap_or_else(|| sn_acc.clone());
+                (sn_acc.clone(), sid)
             } else if is_mito {
-                (anchor_acc.clone(), anchor_acc.clone())
+                if let Some(ref dom) = dominant_seqnet_mito {
+                    dom.clone()
+                } else if manifest_is_mito || otu_has_only_mito {
+                    (anchor_acc.clone(), anchor_acc.clone())
+                } else {
+                    (
+                        "MITO_PANEL_UNLOGGED".to_string(),
+                        "MITO_COMPARTMENT_UNLOGGED".to_string(),
+                    )
+                }
             } else if let Some(ref ga) = slot_genome {
                 (ga.clone(), ga.clone())
-            } else {
+            } else if manifest_matches_nuclear {
                 (anchor_acc.clone(), anchor_acc.clone())
+            } else {
+                let tag = if !canonical_up.is_empty() {
+                    canonical_up.clone()
+                } else {
+                    compact_locus_tag(&short_loc)
+                };
+                let label = format!("NUCCORE_UNLOGGED:{}", tag);
+                (label.clone(), label)
             };
 
             distinct_sources.insert(spec_id.clone());
@@ -921,7 +1201,7 @@ pub fn run_specimen_provenance_stage(
         )
     } else if composite_total > 0 {
         format!(
-            "LOW RISK ({} composite OTU(s), shallowest calibration {}): Combining verified mitochondrial and nuclear accessions from different conspecific individuals/assemblies is generally valid across deep interspecies divergences (>= 2 Ma) because within-species coalescent variance is much smaller than between-species divergence. Still disclose all composite OTUs in Methods (Supplemental Table S1B) and cross-check discordance via Quartet MSC (Figure 3) and per-gene clock trees (Figure 8).",
+            "LOW RISK ({} composite OTU(s), shallowest calibration {}): Combining verified mitochondrial and nuclear accessions from different conspecific individuals/assemblies is standard and valid across deep interspecies divergences (>= 2 Ma) because within-species coalescent variance is much smaller than between-species divergence. Still disclose all composite OTUs in Methods (Supplemental Table S1B) and cross-check discordance via Quartet MSC (Figure 3) and per-gene clock trees (Figure 8).",
             composite_total, min_age_txt
         )
     } else {
@@ -1139,6 +1419,168 @@ mod tests {
         assert_eq!(rep.coalescent_risk_tier, "Elevated_ShallowSplitOrIntraspecific");
         let tbl = render_supp_table_s1b_html(&rep);
         assert!(tbl.contains("Supplemental Table S1B") && tbl.contains("MultiSpecimenComposite"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_specimen_provenance_reads_locus_json_nexus_notes_and_never_stamps_nuclear_onto_mito() {
+        let tmp = std::env::temp_dir().join(format!("crv_prov_notes_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        scaffold_starter_project(&tmp).expect("scaffold");
+        let cfg = DeclarativeStudyConfig::load(&tmp.join("study.json")).expect("load");
+        let run_dir = tmp.join("runs").join(&cfg.run_id);
+        fs::create_dir_all(run_dir.join("alignments")).unwrap();
+        fs::create_dir_all(run_dir.join("trees")).unwrap();
+        fs::create_dir_all(run_dir.join("seqnet")).unwrap();
+
+        // 3 OTUs with NO inline FASTA header tags:
+        // - A_T001: resolved from trees/supermatrix_locus_accessions.json (3 distinct -> MultiSpecimenComposite)
+        // - B_T003: resolved from seqnet NEXUS NOTES where 2 nuclear loci share a voucher containing a comma
+        //           and 1 mito locus has a separate accession (2 distinct -> DualCompartmentComposite)
+        // - G_T008: NO json, NO header tags, NO seqnet note; manifest anchor is nuclear RAG1 (AWS00967.1)
+        //           -> MUST NOT stamp AWS00967.1 onto COI or FOXP2!
+        let fa = format!(
+            ">A_T001|Hippopotamus amphibius|Hippopotamidae\n{}\n\
+             >B_T003|Eubalaena glacialis|Balaenidae\n{}\n\
+             >G_T008|Tursiops truncatus|Delphinidae\n{}\n",
+            "A".repeat(300),
+            "C".repeat(300),
+            "G".repeat(300),
+        );
+        fs::write(run_dir.join("alignments").join(&cfg.supermatrix_fasta_name), fa).unwrap();
+
+        let exported_json = serde_json::json!({
+            "A_T001": {
+                "COI": "NC_EXPORT_001",
+                "RAG1": "XM_EXPORT_001",
+                "FOXP2": "XM_EXPORT_002"
+            }
+        });
+        fs::write(
+            run_dir.join("trees/supermatrix_locus_accessions.json"),
+            serde_json::to_string_pretty(&exported_json).unwrap(),
+        )
+        .unwrap();
+
+        let nexus = "\
+#NEXUS
+BEGIN NOTES;
+    TEXT TAXON=1 TEXT='ArtificialOTU=Eubalaena_glacialis | Chimeric=true | Accessions=[COI:AY954505.1(voucher=The Natural History Museum, London BMNH 2005.2,conf=0.956), RAG1:EU275785.1(voucher=MVZ:Herp:236171,conf=0.859), FOXP2:EU275862.1(voucher=MVZ:Herp:236171,conf=0.773)]';
+END;
+";
+        fs::write(run_dir.join("seqnet").join(&cfg.nexus_filename), nexus).unwrap();
+
+        let manifest = serde_json::json!({
+            "run_id": cfg.run_id,
+            "study_title": "Test",
+            "study_subtitle": "Test",
+            "taxonomic_scope": "Interspecies",
+            "created_timestamp_utc": "2026-12-28T00:00:00Z",
+            "model_design": "BioSuiteNativeOnly",
+            "model_design_label": "100% Native Rust",
+            "input_source_summary": "test",
+            "rayon_worker_threads": 1,
+            "escalation_status": "AutonomousResolved",
+            "autonomous_resolution_rate_pct": 100.0,
+            "total_wall_clock_ms": 1,
+            "stage_fetch_audit_ms": 1,
+            "stage_msa_ms": 1,
+            "stage_runie_phylo_ms": 1,
+            "stage_skyline_pdb_ms": 1,
+            "stage_haplotype_clusters_ms": 1,
+            "stage_figures_tex_ms": 1,
+            "initial_requested_count": 3,
+            "final_cleaned_cohort_count": 3,
+            "zero_beaker_control_count": 0,
+            "total_raw_bp_cleaned": 900,
+            "sequences": [
+                {
+                    "tip_code": "G:T008",
+                    "sector_code": "[G]",
+                    "accession": "AWS00967.1",
+                    "organism": "Tursiops truncatus",
+                    "clade_group": "Delphinidae",
+                    "locus": "RAG1 / Multi-Locus",
+                    "source_origin": "NcbiEntrez",
+                    "raw_length_bp": 300,
+                    "gc_percent": 50.0,
+                    "sha256_prefix": "abc",
+                    "detected_biotype": "DNA",
+                    "strand_orientation": "+",
+                    "pct_identity_vs_centroid": 100.0,
+                    "query_coverage_pct": 100.0,
+                    "super_blast_bit_score": 100.0,
+                    "super_blast_e_value": 0.0,
+                    "nearest_neighbor_accession": "REF",
+                    "nearest_neighbor_taxon": "Ref",
+                    "nearest_neighbor_identity_pct": 100.0,
+                    "internal_stop_codons": 0,
+                    "chimera_5p_3p_delta_pct": 0.0,
+                    "adna_terminal_masked_sites": 0,
+                    "audit_verdict": "PASS_DIRECT",
+                    "included_in_cleaned_cohort": true,
+                    "included_in_zero_beaker_control": false,
+                    "replacement_for_accession": null,
+                    "cleaned_sequence": "AAA"
+                }
+            ],
+            "calibrated_nodes": []
+        });
+        fs::write(
+            run_dir.join("run-manifest.json"),
+            serde_json::to_string_pretty(&manifest).unwrap(),
+        )
+        .unwrap();
+
+        let pm = serde_json::json!({
+            "n_taxa": 3,
+            "n_partitions": 3,
+            "total_cols_bp": 300,
+            "total_pi_sites": 100,
+            "unpartitioned_ln_l": -100.0,
+            "partitioned_ln_l": -95.0,
+            "delta_ln_l": 5.0,
+            "unpartitioned_bic": 210.0,
+            "partitioned_bic": 205.0,
+            "delta_bic": 5.0,
+            "rcfv_total": 0.01,
+            "duration_ms": 10.0,
+            "ml_newick": "",
+            "per_locus_models": [
+                { "locus_name": "COI", "locus_class": "Mito", "alphabet_mode": "RY3", "start_col_1based": 1, "end_col_1based": 100, "length_bp": 100, "taxa_with_data": 3, "distinct_patterns": 10, "invariant_fraction": 0.5, "gc_or_purine_pct": 50.0, "rcfv_locus": 0.01, "winning_model_code": "GTR+F+G4", "runner_up_model_code": "HKY", "delta_bic_vs_runner_up": 2.0, "proportional_rate_r": 1.0, "kappa_ti_tv": 2.0, "pinv": 0.0, "gamma_or_freerate_summary": "G4", "locus_ln_l": -30.0, "locus_aic": 64.0, "locus_bic": 66.0, "duration_ms": 1.0, "all_models": [] },
+                { "locus_name": "RAG1", "locus_class": "Nuclear", "alphabet_mode": "RY3", "start_col_1based": 101, "end_col_1based": 200, "length_bp": 100, "taxa_with_data": 3, "distinct_patterns": 10, "invariant_fraction": 0.5, "gc_or_purine_pct": 50.0, "rcfv_locus": 0.01, "winning_model_code": "GTR+F+G4", "runner_up_model_code": "HKY", "delta_bic_vs_runner_up": 2.0, "proportional_rate_r": 1.0, "kappa_ti_tv": 2.0, "pinv": 0.0, "gamma_or_freerate_summary": "G4", "locus_ln_l": -30.0, "locus_aic": 64.0, "locus_bic": 66.0, "duration_ms": 1.0, "all_models": [] },
+                { "locus_name": "FOXP2", "locus_class": "Nuclear", "alphabet_mode": "RY3", "start_col_1based": 201, "end_col_1based": 300, "length_bp": 100, "taxa_with_data": 3, "distinct_patterns": 10, "invariant_fraction": 0.5, "gc_or_purine_pct": 50.0, "rcfv_locus": 0.01, "winning_model_code": "GTR+F+G4", "runner_up_model_code": "HKY", "delta_bic_vs_runner_up": 2.0, "proportional_rate_r": 1.0, "kappa_ti_tv": 2.0, "pinv": 0.0, "gamma_or_freerate_summary": "G4", "locus_ln_l": -30.0, "locus_aic": 64.0, "locus_bic": 66.0, "duration_ms": 1.0, "all_models": [] }
+            ]
+        });
+        fs::write(run_dir.join("trees/partitioned_modeltest_summary.json"), serde_json::to_string_pretty(&pm).unwrap()).unwrap();
+
+        let msg = run_specimen_provenance_stage(&cfg, &run_dir).expect("run provenance");
+        assert!(msg.contains("single=0, dual=1, multi=2"), "unexpected msg: {}", msg);
+
+        let rep: SupermatrixSpecimenProvenanceReport = serde_json::from_str(
+            &fs::read_to_string(run_dir.join("trees/supermatrix_specimen_provenance.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(rep.coalescent_risk_tier, "Low_DeepInterspecies");
+        assert!(rep.why_it_matters_summary.contains("is standard and valid"));
+
+        let a = rep.otus.iter().find(|o| o.tip_code == "A_T001").unwrap();
+        assert_eq!(a.classification, "MultiSpecimenComposite");
+        assert_eq!(a.loci[0].accession_or_source, "NC_EXPORT_001");
+
+        let b = rep.otus.iter().find(|o| o.tip_code == "B_T003").unwrap();
+        assert_eq!(b.classification, "DualCompartmentComposite");
+        assert_eq!(b.distinct_source_count, 2);
+        assert_eq!(b.loci[0].specimen_or_assembly_id, "The Natural History Museum, London BMNH 2005.2");
+        assert_eq!(b.loci[1].specimen_or_assembly_id, "MVZ:Herp:236171");
+        assert_eq!(b.loci[2].specimen_or_assembly_id, "MVZ:Herp:236171");
+
+        let g = rep.otus.iter().find(|o| o.tip_code == "G_T008").unwrap();
+        assert_eq!(g.classification, "MultiSpecimenComposite");
+        assert_eq!(g.loci[0].accession_or_source, "MITO_PANEL_UNLOGGED");
+        assert_eq!(g.loci[1].accession_or_source, "AWS00967.1");
+        assert_eq!(g.loci[2].accession_or_source, "NUCCORE_UNLOGGED:FOXP2");
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }

@@ -805,7 +805,7 @@ pub fn render_supermatrix_positional_coverage_svg_with_gate(
         ),
         (
             "Untrimmed Center-Star seqnet NEXUS".to_string(),
-            format!("{} cols (singlet flank bloat + chimeras)", phasing.raw_seqnet_cols),
+            format!("{} cols (singlet flank bloat + unphased artifacts)", phasing.raw_seqnet_cols),
             0.52,
             "#ef4444",
         ),

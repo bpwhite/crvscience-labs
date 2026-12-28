@@ -689,6 +689,41 @@ fn is_uninformative_loc_gene_symbol(g_up: &str) -> bool {
     g_up.starts_with("LOC") && g_up.len() > 3 && g_up[3..].bytes().all(|b| b.is_ascii_digit())
 }
 
+fn extract_gene_terms_from_entrez_query(query: &str) -> Vec<String> {
+    let mut genes = Vec::new();
+    let marker = "[Gene]";
+    let bytes = query.as_bytes();
+    let mut pos = 0usize;
+    while let Some(rel) = query[pos..].find(marker) {
+        let m_idx = pos + rel;
+        let term_end = m_idx;
+        let term_start = if term_end > 0 && bytes[term_end - 1] == b'"' {
+            query[..term_end - 1].rfind('"').map(|q| q + 1).unwrap_or(0)
+        } else {
+            query[..term_end]
+                .rfind(|c: char| c.is_whitespace() || c == '(' || c == ')')
+                .map(|i| i + 1)
+                .unwrap_or(0)
+        };
+        let raw_term = query[term_start..term_end]
+            .trim_matches('"')
+            .trim()
+            .to_ascii_uppercase();
+        let before_pos = if term_start > 0 && bytes[term_start - 1] == b'"' {
+            term_start - 1
+        } else {
+            term_start
+        };
+        let prefix = query[..before_pos].trim_end();
+        let is_not = prefix.ends_with("NOT") || prefix.ends_with("not");
+        if !is_not && !raw_term.is_empty() && !genes.contains(&raw_term) {
+            genes.push(raw_term);
+        }
+        pos = m_idx + marker.len();
+    }
+    genes
+}
+
 fn extract_title_terms_from_entrez_query(query: &str) -> (Vec<String>, Vec<String>) {
     let mut includes = Vec::new();
     let mut excludes = Vec::new();
@@ -882,7 +917,15 @@ where
                 let sym_up = ld.canonical.to_ascii_uppercase();
                 let aliases = declarative_custom_locus_aliases(&ld.canonical);
                 if !g_up.is_empty() && !is_uninformative_loc_gene_symbol(&g_up) {
-                    if g_up == sym_up || aliases.iter().any(|&a| g_up == a) {
+                    let q_genes = ld
+                        .protein_entrez_query
+                        .as_deref()
+                        .map(extract_gene_terms_from_entrez_query)
+                        .unwrap_or_default();
+                    if g_up == sym_up
+                        || aliases.iter().any(|&a| g_up == a)
+                        || q_genes.iter().any(|qg| qg == &g_up)
+                    {
                         return Some(ld);
                     }
                     continue;
@@ -1789,6 +1832,51 @@ mod tests {
         .expect("warm upgraded cache hit should succeed");
         assert_eq!(warm.len(), 2);
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_declarative_panel_matches_gene_aliases_from_protein_query() {
+        let extracted = extract_gene_terms_from_entrez_query(
+            "(SLC8A1[Gene] OR NCX1[Gene] OR \"sodium/calcium exchanger 1\"[Title]) NOT RAG2[Gene]",
+        );
+        assert_eq!(extracted, vec!["SLC8A1".to_string(), "NCX1".to_string()]);
+
+        let dir = make_temp_dir("gene_alias_q");
+        let slot = sample_slot();
+        let mut slc = sample_custom_locus("SLC8A1");
+        slc.protein_entrez_query = Some(
+            "(SLC8A1[Gene] OR NCX1[Gene] OR \"sodium/calcium exchanger 1\"[Title]) NOT like[Title]"
+                .to_string(),
+        );
+        let fake_cds = "ATG".to_string() + &"GCT".repeat(120) + "TAA";
+        let fa = format!(
+            ">lcl|NCX1_CDS [gene=NCX1] [protein=sodium/calcium exchanger 1] [protein_id=XP_999001.1]\n{}\n",
+            fake_cds
+        );
+        let mut get_url = |u: &str| {
+            if u.contains("esearch.fcgi") {
+                Some(r#"{"header":{"type":"esearch","version":"0.3"},"esearchresult":{"count":"1","idlist":["101"]}}"#.to_string())
+            } else {
+                Some(fa.clone())
+            }
+        };
+        let mut no_nuc = |_k: &str, _q: &str, _t: usize, _mn: usize, _mx: usize, _d: &Path| {
+            Ok(Vec::new())
+        };
+        let got = fetch_declarative_nuclear_gene_panel_with(
+            "t_alias",
+            &slot,
+            "\"Example species\"[Organism]",
+            &[slc],
+            &dir,
+            &mut get_url,
+            &mut no_nuc,
+        )
+        .expect("NCX1 gene alias from protein_entrez_query should match SLC8A1");
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0, "SLC8A1");
+        assert_eq!(got[0].1, "XP_999001.1");
         let _ = fs::remove_dir_all(&dir);
     }
 }

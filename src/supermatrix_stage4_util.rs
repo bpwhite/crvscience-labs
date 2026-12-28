@@ -604,17 +604,19 @@ pub fn build_pdb_structure_from_template(
         }
     }
 
+    let max_tpl_aa = template_cas.len().clamp(480, 2400);
+    let max_tpl_nt = (max_tpl_aa * 3).clamp(1800, 7200);
     let target_aa_seq = if let Some(nt) = target_nt_opt {
         let orf = bio_suite_seqnet::coding_ortholog::extract_best_sense_orf_with_table(
             nt,
-            1800,
+            max_tpl_nt,
             spec.genetic_code_table,
             spec.genetic_code_table == 11,
         );
         translate_cds_with_table(
             &orf,
             spec.genetic_code_table,
-            (orf.len() / 3).min(480).max(1),
+            (orf.len() / 3).min(max_tpl_aa).max(1),
         )
     } else {
         String::new()
@@ -1512,5 +1514,76 @@ mod tests {
         assert!((anchor.4 - 3.45).abs() < 0.01, "Expected 3.45 A salt bridge, got {}", anchor.4);
         let _ = fs::remove_dir_all(&tmp);
     }
-}
 
+    #[test]
+    fn test_pdb_threading_scales_beyond_480_aa_for_large_templates() {
+        let tmp = std::env::temp_dir().join("crv_test_pdb_multidomain_0512");
+        let _ = fs::remove_dir_all(&tmp);
+        let pdb_cache = tmp.join("pdb");
+        let out_pdb = tmp.join("out");
+        fs::create_dir_all(&pdb_cache).unwrap();
+        let cycle: [(&str, &str); 10] = [
+            ("ALA", "GCT"), ("GLY", "GGT"), ("VAL", "GTT"), ("LEU", "CTG"), ("ILE", "ATC"),
+            ("SER", "TCC"), ("THR", "ACC"), ("ASP", "GAC"), ("GLU", "GAA"), ("LYS", "AAG"),
+        ];
+        let mut lines = String::new();
+        let mut nt = String::new();
+        for i in 1..=650usize {
+            let (tpl_res3, tgt_cod) = if i == 1 {
+                ("MET", "ATG")
+            } else if i == 600 {
+                ("ALA", "TGG")
+            } else {
+                cycle[(i - 2) % cycle.len()]
+            };
+            lines.push_str(&format!(
+                "ATOM  {:5}  CA  {} A{:4}    {:8.3}{:8.3}{:8.3}  1.00 20.00           C\n",
+                i, tpl_res3, i, (i as f64) * 3.8, 10.0, 10.0
+            ));
+            nt.push_str(tgt_cod);
+        }
+        nt.push_str("TAA");
+        lines.push_str("ATOM  90001  OH  TYR A 600      12.000  10.000  10.000  1.00 20.00           O\n");
+        lines.push_str("HETATM90002  O04 9SR A2007      15.600  10.000  10.000  1.00 20.00           O\nEND\n");
+        fs::write(pdb_cache.join("9MDO.pdb"), &lines).unwrap();
+        let spec = PdbTemplateSpec {
+            pdb_id: "9MDO".to_string(),
+            chain_id: "A".to_string(),
+            het_chain_id: Some("A".to_string()),
+            het_resname: "9SR".to_string(),
+            het_resseq: 2007,
+            metal_resname: None,
+            anchor_resname: Some("TYR".to_string()),
+            anchor_atom_name: Some("OH".to_string()),
+            cys_site: 600,
+            pdb_filename: "test_multidomain.pdb".to_string(),
+            gene_symbol: "SCN4A".to_string(),
+            template_label: "9MDO Test MultiDomain".to_string(),
+            genetic_code_table: 1,
+            catalytic_residues: vec!["Tyr600 OH-9SR = {fe_sg} A".to_string()],
+            srs1_range: None,
+            fg_lid_range: None,
+            i_helix_range: None,
+            cys_loop_range: None,
+            l_helix_range: None,
+        };
+        let res = build_pdb_structure_from_template(
+            &spec,
+            "TEST",
+            &tmp,
+            &out_pdb,
+            Some(&nt),
+            "TEST_ACC",
+            "Taricha granulosa",
+        );
+        assert!(res.num_residues >= 640, "expected >=640 residues, got {}", res.num_residues);
+        let written = fs::read_to_string(out_pdb.join("test_multidomain.pdb")).unwrap();
+        let trp_lines: Vec<&str> = written.lines().filter(|l| l.contains("TRP")).collect();
+        assert!(
+            written.contains("TRP A 600"),
+            "codon 600 (>480 aa) must be threaded onto template! trp_lines={:?}",
+            trp_lines
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

@@ -5,19 +5,20 @@
 ---
 
 <!-- AUTO-LABS-SUMMARY:START -->
-## Validated Preprints (`47`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`109` Total Reports)
+## Validated Preprints (`48`), Validated Tool Calibrations (`38`) & Pipeline Benchmarks (`110` Total Reports)
 
-- **Total Lab Discovery Entries**: **109** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
-  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-47`, `v2.0.12`)**: **47** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
+- **Total Lab Discovery Entries**: **110** ([https://crvscience.com/labs#discoveries](https://crvscience.com/labs#discoveries))
+  - **✅ Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-48`, `v2.0.12`)**: **48** verified empirical monographs ([https://crvscience.com/labs#preprints](https://crvscience.com/labs#preprints))
   - **✅ Validated Head-to-Head Tool Calibrations**: **38** native-vs-external tool calibration benchmarks (`MAFFT`, `jModelTest`, `IQ-TREE 2`, `ASTRAL`, `PAML`, `BEAST`, `DIAMOND`, `Minimap2`, `Prodigal`, `HMMER3`, `ViennaRNA`, `US-align`, `fpocket`, `AutoDock Vina`, `minigraph`, `AMRFinderPlus`, `GECCO`, `MACSE`, `Biopython`, `SciPy`)
   - **🔬 Pipeline & Model-Calibration Benchmarks**: **1** multi-stage `RuNIE` DAG controller and scope-tier calibration runs
-  - **Curated Validation Dataset Registry**: **87** datasets (`VAL-SET-001` through `VAL-SET-087`)
+  - **Curated Validation Dataset Registry**: **88** datasets (`VAL-SET-001` through `VAL-SET-088`)
 
-#### ✅ 47 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-47`, `v2.0.12`)
+#### ✅ 48 Empirically Verified Preprints (`PREPRINT-01`–`PREPRINT-48`, `v2.0.12`)
 
 | ID & Status | Preprint Monograph Title & Live Link | Master Concept Zenodo DOI | Signal Rating | Validation Set Provenance |
 | :--- | :--- | :--- | :--- | :--- |
 | **#164** `✅ Verified Preprint` | **[Convergent Tetrodotoxin Auto-Resistance in SCN4A (PDB 6J8I), Plethodontid Lunglessness, and Giant-Genome Molecular Clocks Across Caudata](https://crvscience.com/labs/discoveries/caudata-ttx-lunglessness-phylogenomics)** | [`10.5281/zenodo.25703544`](https://doi.org/10.5281/zenodo.25703544) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-088-CAUDATA-TTX-LUNGLESSNESS` |
+| **#163** `✅ Verified Preprint` | **[Orb-Web Evolution and Silk-Venom Tradeoffs Across Araneae: 23-Locus Partitioned Phylogenomics, Spidroin NTD pH-Relay Assembly (PDB 3LR2), and Latrotoxin Versus Cribellate Diversification](https://crvscience.com/labs/discoveries/araneae-orbweb-silk-venom-phylogenomics)** | [`10.5281/zenodo.25731940`](https://doi.org/10.5281/zenodo.25731940) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-087-ARANEAE-ORBWEB` |
 | **#162** `✅ Verified Preprint` | **[Adaptive Radiation of Antarctic Cryonotothenioidea: Six-Locus Gene-Tree Discordance, Relaxed Molecular Clocks, Pelagic Buoyancy, and Hexacoordinate Cytoglobin-1 (PDB 6Q6P)](https://crvscience.com/labs/discoveries/cryonotothenioidea-radiation-phylogenomics)** | [`10.5281/zenodo.25673035`](https://doi.org/10.5281/zenodo.25673035) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-086-CRYONOTOTHENIOIDEA-SINGLE-GENE` |
 | **#161** `✅ Verified Preprint` | **[Bipolar Polar Fish Convergence: Antarctic Icefish Hemoglobin Loss (PDB 1HBH), PRSS1-to-AFGP vs. De Novo Cod Antifreeze, and Sub-Zero Phylogenomics](https://crvscience.com/labs/discoveries/bipolar-icefish-cod-hemoglobin-loss)** | [`10.5281/zenodo.25673026`](https://doi.org/10.5281/zenodo.25673026) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-085-BIPOLAR-ICEFISH-COD` |
 | **#160** `✅ Verified Preprint` | **[Paleozoic-Mesozoic Radiation of Ixodida via 21-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution](https://crvscience.com/labs/discoveries/ixodida-tick-salivary-phylogenomics)** | [`10.5281/zenodo.25644969`](https://doi.org/10.5281/zenodo.25644969) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-084-IXODIDA-RADIATION` |
@@ -65,11 +66,12 @@
 | **#109** `✅ Verified Preprint` | **[Archosauria-to-Crown-Aves Divergence, K–Pg Neoaves Radiation, and Convergent Ratite Flight Loss Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/theropoda-crown-aves-timetree-kpg)** | [`10.5281/zenodo.23971260`](https://doi.org/10.5281/zenodo.23971260) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-042-THEROPODA-CROWN-AVES-TIMETREE-114RECORDS` |
 | **#108** `✅ Verified Preprint` | **[Phylogenomic Divergence, Hominoid Rate Slowdown, and Pleistocene Tip-Dating Across Primates Under Relaxed-Clock and Coalescent Models](https://crvscience.com/labs/discoveries/primate-evolution-timetree-chronogram)** | [`10.5281/zenodo.23971921`](https://doi.org/10.5281/zenodo.23971921) | 🧪🧪🧪🧪🧪 (`5/5`) | `VAL-SET-041-PRIMATE-EUARCHONTOGLIRES-TIMETREE-116RECORDS` |
 
-#### Latest 12 Lab Discovery Entries (`#152`–`#164`)
+#### Latest 12 Lab Discovery Entries (`#153`–`#164`)
 
 | # & Validation Status | Entry Title | Scope Tier | Beaker Signal | Date |
 | :--- | :--- | :--- | :--- | :--- |
 | **#164** `✅ Verified Preprint` | [Convergent Tetrodotoxin Auto-Resistance in SCN4A (PDB 6J8I), Plethodontid Lunglessness, and Giant-Genome Molecular Clocks Across Caudata](https://crvscience.com/labs/discoveries/caudata-ttx-lunglessness-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 27, 2026 |
+| **#163** `✅ Verified Preprint` | [Orb-Web Evolution and Silk-Venom Tradeoffs Across Araneae: 23-Locus Partitioned Phylogenomics, Spidroin NTD pH-Relay Assembly (PDB 3LR2), and Latrotoxin Versus Cribellate Diversification](https://crvscience.com/labs/discoveries/araneae-orbweb-silk-venom-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 28, 2026 |
 | **#162** `✅ Verified Preprint` | [Adaptive Radiation of Antarctic Cryonotothenioidea: Six-Locus Gene-Tree Discordance, Relaxed Molecular Clocks, Pelagic Buoyancy, and Hexacoordinate Cytoglobin-1 (PDB 6Q6P)](https://crvscience.com/labs/discoveries/cryonotothenioidea-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 26, 2026 |
 | **#161** `✅ Verified Preprint` | [Bipolar Polar Fish Convergence: Antarctic Icefish Hemoglobin Loss (PDB 1HBH), PRSS1-to-AFGP vs. De Novo Cod Antifreeze, and Sub-Zero Phylogenomics](https://crvscience.com/labs/discoveries/bipolar-icefish-cod-hemoglobin-loss) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 26, 2026 |
 | **#160** `✅ Verified Preprint` | [Paleozoic-Mesozoic Radiation of Ixodida via 21-Locus Partitioned Phylogenomics, Salivary Histamine-Binding Lipocalin Ra-HBP2 (PDB 1QFT) Pocket Threading, and Hematophagy Evolution](https://crvscience.com/labs/discoveries/ixodida-tick-salivary-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 25, 2026 |
@@ -80,9 +82,8 @@
 | **#155** `✅ Verified Preprint` | [Intraspecies Hominini Diversity Across 64 Unique OTUs via Partitioned Mitogenomics, TLR1 (PDB 2Z7X) Lipopeptide Threading, and Multi-Locus Human Polymorphism Networks](https://crvscience.com/labs/discoveries/hominini-intraspecies-diversity) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 18, 2026 |
 | **#154** `🔬 Pipeline Benchmark` | [Pleistocene Hominin Admixture Networks Across Catarrhini via 27-Locus Phylogenomics, OAS1 (PDB 4IG8) Antiviral Threading, and Enamel-Neurodevelopmental Selection](https://crvscience.com/labs/discoveries/hominin-admixture-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 17, 2026 |
 | **#153** `✅ Verified Preprint` | [Mesozoic Radiation of Ostariophysi via 31-Locus Partitioned Phylogenomics, P2X4 (PDB 4DW1) ATP-Cleft Modeling, and Weberian-Electrogenic Adaptation](https://crvscience.com/labs/discoveries/ostariophysi-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 16, 2026 |
-| **#152** `✅ Verified Preprint` | [Mesozoic-Cenozoic Radiation of Aphidoidea via 23-Locus Partitioned Phylogenomics, OBP3 (PDB 4Z39) Semiochemical Pocket Threading, and Insecticide-Target Selection](https://crvscience.com/labs/discoveries/aphidoidea-radiation-phylogenomics) | `Tier 3: Scientific` | 🧪🧪🧪🧪🧪 (`5/5`) | Dec 9, 2026 |
 
-#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-087`)
+#### Curated Validation Datasets Registry (`VAL-SET-001`–`VAL-SET-088`)
 
 | Validation Set ID | Biological & Mathematical Domain | Benchmark Command | Dev / Reserve Split | Published Discovery Reports |
 | :--- | :--- | :--- | :--- | :--- |
@@ -173,4 +174,5 @@
 | `VAL-SET-085-BIPOLAR-ICEFISH-COD` | Polar Ichthyology, Convergent Antifreeze Evolution & Hematologic Structural Biophysics, Exon-Chaining Genome CDS Extraction (458 Nuclear CDSs Across 54 Assemblies), Per-Gene Relaxed-Clock & Topological Incongruence (Figure 8 / Table 3E), Splice-Isoform QC (53 Alerts Across 10/21 Loci), X-Ray Deoxyhemoglobin (PDB 1HBH Chain A) Threading, Partitioned BIC ModelTest + RY3, Relaxed-Clock Calibration, 64-Taxon Quartet MSC & ABBA-BABA, Conspecific Coalescent Skylines (12 Cohorts, 423 Isolates), & Dual HBA/MB Allele Networks | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Partitioned GENESITE UFBoot2 + Per-Gene Outgroup-Rooted Relaxed-Clock Incongruence (RCFV = 0.0028 RY3 vs. 0.0712 0-Beaker control) | [`bipolar-icefish-cod-hemoglobin-loss`](https://crvscience.com/labs/discoveries/bipolar-icefish-cod-hemoglobin-loss) |
 | `VAL-SET-086-CRYONOTOTHENIOIDEA-SINGLE-GENE` | Antarctic Ichthyology, Six-Locus Gene-Tree Discordance & Relaxed Molecular Clocks, 3 Mitochondrial (COX1, ND2, 16S mt-rRNA) + 3 Nuclear (RHO, MYH6, 18S rRNA) Standalone Trees (Figure 8 Panels A-G / Table 3E, 106.9x Rate Spread), 36-Species 6-Gene Quartet MSC (Q = 0.8184), Bathydraconidae Paraphyly, X-Ray Cytoglobin-1 (PDB 6Q6P Chain A) Bis-Histidyl Heme Threading, Single-Ohnolog COL1A1B / CYGB1 / LDHA / HSPA8 Codon Selection, 12 Conspecific Skylines (417 Isolates), & Dual RHO/RPS7 Networks | `bio-suite` | Dual-Pass SHA-256 Blinded Validation + Standalone 6-Locus Relaxed Clocks (min_gene_clock_bp = 350) | [`cryonotothenioidea-radiation-phylogenomics`](https://crvscience.com/labs/discoveries/cryonotothenioidea-radiation-phylogenomics) |
 | `VAL-SET-088-CAUDATA-TTX-LUNGLESSNESS` | Amphibian Phylogenomics, Ion-Channel Structural Biophysics & Giant-Genome Evolution | `bio-suite` | 6 Dev + 6 Reserve (12) | [`caudata-ttx-lunglessness-phylogenomics`](https://crvscience.com/labs/discoveries/caudata-ttx-lunglessness-phylogenomics) |
+| `VAL-SET-087-ARANEAE-ORBWEB` |  | `bio-suite` | 6 Dev + 6 Reserve (12) | [`araneae-orbweb-silk-venom-phylogenomics`](https://crvscience.com/labs/discoveries/araneae-orbweb-silk-venom-phylogenomics) |
 <!-- AUTO-LABS-SUMMARY:END -->

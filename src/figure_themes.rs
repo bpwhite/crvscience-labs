@@ -130,6 +130,9 @@ impl From<&StaticFigureTheme> for FigureStudyTheme {
             pdb_panel_profile: None,
             supp_s1_profile: None,
             supp_s2_feature_label: None,
+            fig1a_title: None,
+            fig1a_caption: None,
+            fig1a_zoom_panels: Vec::new(),
         }
     }
 }

@@ -272,7 +272,7 @@ pub(crate) fn truncate_word_clean(s: &str, max_chars: usize) -> String {
 }
 
 #[inline]
-fn finite_or(v: f64, fallback: f64) -> f64 {
+pub(crate) fn finite_or(v: f64, fallback: f64) -> f64 {
     if v.is_finite() {
         v
     } else {
@@ -769,6 +769,8 @@ pub(crate) fn build_balanced_sector_clade(
 mod figure_themes;
 #[path = "figure_pdb_profiles.rs"]
 mod figure_pdb_profiles;
+#[path = "fig1a_zoom_panels.rs"]
+pub(crate) mod fig1a_zoom_panels;
 use figure_themes::{
     ACANTHOCHITONIDAE_THEME, ACAN_ERAS_450, ACAN_ERAS_500, BEMISIA_THEME, CHINA_AUS_PESTS_THEME,
     GRAM_POSITIVE_THEME, ISOPTERA_THEME, NEMATODA_THEME, NUDIBRANCHS_THEME, SNAILS_THEME,
@@ -834,9 +836,18 @@ pub struct FigureStudyTheme {
     /// Optional JSON-defined Supplemental Figure S2 sidebar feature label override.
     #[serde(default)]
     pub supp_s2_feature_label: Option<String>,
+    /// Optional JSON title override for 6-panel zoomed chronogram highlights (`Figure 1A`).
+    #[serde(default)]
+    pub fig1a_title: Option<String>,
+    /// Optional JSON caption override for 6-panel zoomed chronogram highlights (`Figure 1A`).
+    #[serde(default)]
+    pub fig1a_caption: Option<String>,
+    /// Optional JSON panel specs for `Figure 1A` (empty -> auto-select 6 focal clades).
+    #[serde(default)]
+    pub fig1a_zoom_panels: Vec<fig1a_zoom_panels::JsonFig1aZoomPanelSpec>,
 }
 
-fn count_tree_leaves(n: &EmpiricalBifNode) -> usize {
+pub(crate) fn count_tree_leaves(n: &EmpiricalBifNode) -> usize {
     if n.children.is_empty() {
         1
     } else {
@@ -1614,7 +1625,7 @@ fn build_empirical_ml_phylogram_tree(manifest: &SupervisorRunManifest) -> Empiri
     build_balanced_sector_clade(&tips, &[0.0], 0, 0, 0.0)
 }
 
-fn sector_letters_mask(sector_code: &str) -> u8 {
+pub(crate) fn sector_letters_mask(sector_code: &str) -> u8 {
     let mut m = 0u8;
     let parts: Vec<&str> = sector_code.split('-').collect();
     let parse_one = |tok: &str| -> Option<usize> {
@@ -5791,8 +5802,17 @@ pub(crate) fn generate_locked_figures_with_theme(
         theme.fig1_max_ma,
     );
     let phy_root = build_empirical_ml_phylogram_tree(manifest);
-    let mut figs = Vec::with_capacity(7);
+    let mut figs = Vec::with_capacity(8);
 
+    if let Some(f1a) = fig1a_zoom_panels::render_fig1a_chronogram_zoom_panels(
+        manifest,
+        &chrono_root,
+        theme,
+        run_dir,
+        web_figures_dir,
+    )? {
+        figs.push(f1a);
+    }
     figs.push(render_bemisia_fig1_chronogram(manifest, &chrono_root, &chrono_hpd_map, theme, run_dir, web_figures_dir)?);
     figs.push(render_bemisia_fig2_circular_phylogram(manifest, &phy_root, theme, run_dir, web_figures_dir)?);
     figs.push(render_bemisia_fig3_quartet_msc(manifest, study, theme, run_dir, web_figures_dir)?);

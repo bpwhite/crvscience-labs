@@ -2778,7 +2778,35 @@ pub fn export_declarative_manuscript_and_staged_bundle(
     ];
 
     let render_body = |include_refs: bool| -> String {
+        let fig1a_web_name = crate::supervisor_figures::fig1a_zoom_panels::fig1a_web_svg_name(&th);
+        let fig1a_svg = load_inline_svg(&labs_figures_dir, &fig1a_web_name)
+            .or_else(|_| load_inline_svg(&run_fig_dir, &fig1a_web_name))
+            .or_else(|_| load_inline_svg(&run_fig_dir, "fig1a-chronogram-zoom-panels.svg"))
+            .unwrap_or_default();
         let fig1_svg = load_inline_svg(&labs_figures_dir, &th.fig1_web_svg).unwrap_or_default();
+        let fig1a_block = if !fig1a_svg.trim().is_empty() {
+            let f1at_raw = th
+                .fig1a_title
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Zoomed Clade Chronogram Highlights Across Key Branches & Nodes");
+            let f1ac_raw = th
+                .fig1a_caption
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Six zoomed subtrees extracted directly from the solved relaxed-clock chronogram (Figure 1B) with independent local time scales, two-sided 95% HPD bars on every internal node, UFBoot2 support, and readable clade headers.");
+            format!(
+                "  <figure id=\"fig-1a\" class=\"labs-figure-card labs-figure-card--print-full\"><div class=\"labs-copy-box-header\"><span class=\"labs-copy-title\">Figure 1A. {}</span></div><div class=\"labs-inline-svg-figure\">{}</div><figcaption>{}</figcaption></figure>\n",
+                format_prose_html_with_citations(f1at_raw, 0),
+                fig1a_svg,
+                format_prose_html_with_citations(f1ac_raw, 0),
+            )
+        } else {
+            String::new()
+        };
+        let fig1_label = if !fig1a_svg.trim().is_empty() { "Figure 1B." } else { "Figure 1." };
         let fig2_svg = load_inline_svg(&labs_figures_dir, &th.fig2_web_svg).unwrap_or_default();
         let fig3_svg = load_inline_svg(&labs_figures_dir, &th.fig3_web_svg).unwrap_or_default();
         let fig4a_svg = load_inline_svg(&labs_figures_dir, &th.fig4a_web_svg).unwrap_or_default();
@@ -3428,7 +3456,7 @@ r#"<section class="labs-study-section">
 
 <section class="labs-study-section">
   <h2>2. {s2_title}</h2>
-{s2_ps}  <figure id="fig-1" class="labs-figure-card labs-figure-card--print-full"><div class="labs-copy-box-header"><span class="labs-copy-title">Figure 1. {f1t}</span></div><div class="labs-inline-svg-figure">{f1}</div><figcaption>{f1c}</figcaption></figure>
+{s2_ps}{f1a_block}  <figure id="fig-1" class="labs-figure-card labs-figure-card--print-full"><div class="labs-copy-box-header"><span class="labs-copy-title">{f1_lbl} {f1t}</span></div><div class="labs-inline-svg-figure">{f1}</div><figcaption>{f1c}</figcaption></figure>
   <figure id="fig-2" class="labs-figure-card labs-figure-card--print-full"><div class="labs-copy-box-header"><span class="labs-copy-title">Figure 2. {f2t}</span></div><div class="labs-inline-svg-figure">{f2}</div><figcaption>{f2c}</figcaption></figure>
 </section>
 
@@ -3484,6 +3512,8 @@ r#"<section class="labs-study-section">
             s1_ps = s1_ps,
             s2_title = html_esc(strip_leading_section_num(&mp.section2_title)),
             s2_ps = s2_ps,
+            f1a_block = fig1a_block,
+            f1_lbl = fig1_label,
             f1t = format_prose_html_with_citations(&th.fig1_title, 0),
             f1 = fig1_svg,
             f1c = format_prose_html_with_citations(&th.fig1_caption, 0),
@@ -3693,6 +3723,7 @@ r#"<!DOCTYPE html>
     .labs-inline-svg-figure {{ page-break-inside: avoid !important; break-inside: avoid !important; overflow: visible !important; border-left: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; background: #ffffff; padding: 4pt; }}
     .labs-figure-card svg {{ width: 94% !important; height: auto !important; max-height: 7.0in !important; display: block !important; margin: 0 auto !important; }}
     .labs-figure-card img, .labs-supp-screenshot-img {{ width: 95% !important; height: auto !important; max-height: 4.8in !important; display: block !important; margin: 0 auto !important; }}
+    #fig-1a.labs-figure-card svg {{ width: 96% !important; max-height: 7.4in !important; }}
     #fig-1.labs-figure-card svg {{ width: 82% !important; max-height: 7.1in !important; }}
     figcaption {{ font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif; font-size: 7.6pt; line-height: 1.34; color: #334155; background: #f8fafc; border: 1px solid #cbd5e1; border-top: none; padding: 5pt 8pt; border-radius: 0 0 4px 4px; text-align: justify; }}
     ol.references-list {{ list-style: none; padding-left: 0; font-size: 8.4pt; line-height: 1.36; color: #0f172a; }}
@@ -3837,7 +3868,7 @@ r#"<!DOCTYPE html>
 
 \\section{{{s2_t}}}
 {s2_tex}
-\\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.82\\textwidth]{{figures/{f1_pdf}}}\\caption{{{f1_cap}}}\\end{{figure}}
+{f1a_tex}\\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.82\\textwidth]{{figures/{f1_pdf}}}\\caption{{{f1_lbl_tex} {f1_cap}}}\\end{{figure}}
 \\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.92\\textwidth]{{figures/{f2_pdf}}}\\caption{{{f2_cap}}}\\end{{figure}}
 
 \\section{{{s3_t}}}
@@ -3911,6 +3942,40 @@ r#"<!DOCTYPE html>
         table3d_tex = table3d_tex,
         table3e_tex = table3e_tex,
         fig8_tex = fig8_tex,
+        f1a_tex = if run_fig_dir
+            .join(crate::supervisor_figures::fig1a_zoom_panels::fig1a_web_svg_name(&th))
+            .is_file()
+            || labs_figures_dir
+                .join(crate::supervisor_figures::fig1a_zoom_panels::fig1a_web_svg_name(&th))
+                .is_file()
+        {
+            let f1a_pdf = crate::supervisor_figures::fig1a_zoom_panels::fig1a_web_svg_name(&th)
+                .replace(".svg", ".pdf");
+            let f1a_cap_raw = th
+                .fig1a_caption
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Six zoomed subtrees extracted directly from the solved relaxed-clock chronogram (Figure 1B) with independent local time scales, two-sided 95% HPD bars on every internal node, UFBoot2 support, and readable clade headers.");
+            format!(
+                "\\begin{{figure}}[htbp]\\centering\\includegraphics[width=0.96\\textwidth]{{figures/{}}}\\caption{{Figure 1A. {}}}\\end{{figure}}\n",
+                f1a_pdf,
+                taxon_lex.italicize_tex(&format_prose_tex_with_citations(f1a_cap_raw, 0))
+            )
+        } else {
+            String::new()
+        },
+        f1_lbl_tex = if run_fig_dir
+            .join(crate::supervisor_figures::fig1a_zoom_panels::fig1a_web_svg_name(&th))
+            .is_file()
+            || labs_figures_dir
+                .join(crate::supervisor_figures::fig1a_zoom_panels::fig1a_web_svg_name(&th))
+                .is_file()
+        {
+            "Figure 1B."
+        } else {
+            "Figure 1."
+        },
         f1_pdf = th.fig1_web_svg.replace(".svg", ".pdf"),
         f1_cap = taxon_lex.italicize_tex(&format_prose_tex_with_citations(&th.fig1_caption, 0)),
         f2_pdf = th.fig2_web_svg.replace(".svg", ".pdf"),

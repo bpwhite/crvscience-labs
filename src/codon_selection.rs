@@ -1668,6 +1668,34 @@ pub(crate) fn optimize_m0_tree_core(
     ws: &mut CodonPruningWorkspace,
 ) -> (f64, f64, f64) {
     let n_pats = pats.patterns.len();
+    // Guard zero-polymorphism codon alignments: kappa and omega are mathematically unidentifiable
+    // when every site pattern has <= 1 distinct sense codon state (otherwise omega drifts to 15.0).
+    let has_polymorphic_pattern = pats.patterns.iter().any(|pat| {
+        let mut first: Option<usize> = None;
+        for &st in pat {
+            if let Some(s) = st {
+                match first {
+                    None => first = Some(s),
+                    Some(f) if f != s => return true,
+                    _ => {}
+                }
+            }
+        }
+        false
+    });
+    if !has_polymorphic_pattern {
+        for nd in &mut tree.nodes {
+            nd.branch_length = 0.0;
+        }
+        let mut lnl = 0.0f64;
+        for (pi, pat) in pats.patterns.iter().enumerate() {
+            if let Some(s) = pat.iter().flatten().copied().next() {
+                let p = space.pi[s].max(1e-30);
+                lnl += pats.weights[pi] * p.ln();
+            }
+        }
+        return (lnl, 2.0, 1.0);
+    }
     let mut lnl_buf = vec![0.0f64; n_pats];
 
     // Coordinate ascent on (kappa, omega, global_scale) + branch length polishing

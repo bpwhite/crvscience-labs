@@ -917,17 +917,23 @@ fn analyze_haplotype_clusters_from_aligned(
         0.0
     };
 
-    // Tajima's (1989) D variance formula
-    let n_f = n_total.max(4) as f64;
-    let b1 = (n_f + 1.0) / (3.0 * (n_f - 1.0));
-    let b2 = (2.0 * (n_f * n_f + n_f + 3.0)) / (9.0 * n_f * (n_f - 1.0));
-    let c1 = b1 - (1.0 / a1);
-    let c2 = b2 - ((n_f + 2.0) / (a1 * n_f)) + (a2 / (a1 * a1));
-    let e1 = c1 / a1;
-    let e2 = c2 / (a1 * a1 + a2);
-    let var_d = (e1 * s_sites as f64 + e2 * (s_sites as f64) * (s_sites as f64 - 1.0)).max(1e-6);
-    let tajimas_d = if s_sites > 0 {
-        round4((k_hat - theta_total) / var_d.sqrt())
+    // Tajima's (1989) D variance formula — mathematically undefined for n < 4
+    // (at n = 3, e1 = e2 = 0; mixing n = 3 in a1/a2 with n = 4 in b1/b2 yields negative var_d
+    // and explodes to +/-333.333 when clamped).
+    let tajimas_d = if n_total >= 4 && s_sites > 0 {
+        let n_f = n_total as f64;
+        let b1 = (n_f + 1.0) / (3.0 * (n_f - 1.0));
+        let b2 = (2.0 * (n_f * n_f + n_f + 3.0)) / (9.0 * n_f * (n_f - 1.0));
+        let c1 = b1 - (1.0 / a1);
+        let c2 = b2 - ((n_f + 2.0) / (a1 * n_f)) + (a2 / (a1 * a1));
+        let e1 = c1 / a1;
+        let e2 = c2 / (a1 * a1 + a2);
+        let var_d_raw = e1 * s_sites as f64 + e2 * (s_sites as f64) * (s_sites as f64 - 1.0);
+        if var_d_raw.is_finite() && var_d_raw > 1e-12 {
+            round4((k_hat - theta_total) / var_d_raw.sqrt())
+        } else {
+            0.0
+        }
     } else {
         0.0
     };

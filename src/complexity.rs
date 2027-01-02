@@ -295,54 +295,141 @@ fn compute_codon_positional_metrics(seq: &[u8]) -> (f64, f64, f64, f64) {
 }
 
 /// Lempel-Ziv 1976 exhaustive complexity $c(n)$ normalized by $n / \log_4(n)$.
+///
+/// Uses an online Suffix Automaton in strict `O(n)` worst-case time and `O(n)` space
+/// while producing the exact same Kaspar-Schuster (1987) exhaustive phrase count `c(n)`.
 pub fn lempel_ziv_76(seq: &[u8]) -> (usize, f64) {
     let n = seq.len();
     if n == 0 {
         return (0, 0.0);
     }
-    let mut phrases = 1usize;
-    let mut i = 0usize;
-    let mut k = 1usize;
-    let mut l = 1usize;
-    let mut k_max = 1usize;
 
-    while u_idx(i, k, l) < n {
-        if seq[i + k - 1] == seq[l + k - 1] {
-            k += 1;
-            if l + k > n {
-                phrases += 1;
-                break;
-            }
-        } else {
-            if k > k_max {
-                k_max = k;
-            }
-            i += 1;
-            if i == l {
-                phrases += 1;
-                l += k_max;
-                if l >= n {
-                    break;
-                }
-                i = 0;
-                k = 1;
-                k_max = 1;
-            } else {
-                k = 1;
+    // Compact Suffix Automaton state with flat fast-path slots for {A,C,G,T,other}.
+    // For non-ACGT bytes, falls back to a tiny linear-scanned Vec<(u8, i32)>.
+    #[derive(Clone)]
+    struct SamState {
+        len: usize,
+        link: i32,
+        next_dna: [i32; 4],
+        next_other: Vec<(u8, i32)>,
+    }
+
+    impl SamState {
+        #[inline]
+        fn new(len: usize, link: i32) -> Self {
+            Self {
+                len,
+                link,
+                next_dna: [-1; 4],
+                next_other: Vec::new(),
             }
         }
+        #[inline]
+        fn get(&self, b: u8) -> i32 {
+            match b {
+                b'A' => self.next_dna[0],
+                b'C' => self.next_dna[1],
+                b'G' => self.next_dna[2],
+                b'T' => self.next_dna[3],
+                _ => self
+                    .next_other
+                    .iter()
+                    .find_map(|&(c, s)| if c == b { Some(s) } else { None })
+                    .unwrap_or(-1),
+            }
+        }
+        #[inline]
+        fn set(&mut self, b: u8, s: i32) {
+            match b {
+                b'A' => self.next_dna[0] = s,
+                b'C' => self.next_dna[1] = s,
+                b'G' => self.next_dna[2] = s,
+                b'T' => self.next_dna[3] = s,
+                _ => {
+                    if let Some(ent) = self.next_other.iter_mut().find(|(c, _)| *c == b) {
+                        ent.1 = s;
+                    } else {
+                        self.next_other.push((b, s));
+                    }
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn sam_extend(states: &mut Vec<SamState>, last: &mut i32, c: u8) {
+        let cur = states.len() as i32;
+        let cur_len = states[*last as usize].len + 1;
+        states.push(SamState::new(cur_len, 0));
+        let mut p = *last;
+        while p != -1 && states[p as usize].get(c) == -1 {
+            states[p as usize].set(c, cur);
+            p = states[p as usize].link;
+        }
+        if p == -1 {
+            states[cur as usize].link = 0;
+        } else {
+            let q = states[p as usize].get(c);
+            if states[p as usize].len + 1 == states[q as usize].len {
+                states[cur as usize].link = q;
+            } else {
+                let clone = states.len() as i32;
+                let mut cloned = states[q as usize].clone();
+                cloned.len = states[p as usize].len + 1;
+                states.push(cloned);
+                while p != -1 && states[p as usize].get(c) == q {
+                    states[p as usize].set(c, clone);
+                    p = states[p as usize].link;
+                }
+                states[q as usize].link = clone;
+                states[cur as usize].link = clone;
+            }
+        }
+        *last = cur;
+    }
+
+    let mut states: Vec<SamState> = Vec::with_capacity(n.saturating_mul(2).min(131_072) + 2);
+    states.push(SamState::new(0, -1));
+    let mut last = 0i32;
+
+    if n == 1 {
+        return (1, 1.0);
+    }
+
+    // Phrase 1 is seq[0..1]. Seed SAM with seq[0].
+    sam_extend(&mut states, &mut last, seq[0]);
+    let mut phrases = 1usize;
+    let mut pos = 1usize;
+    let mut match_state = 0i32;
+    let mut matched_len = 0usize;
+
+    while pos < n {
+        let ch = seq[pos];
+        let nxt = states[match_state as usize].get(ch);
+        if nxt != -1 {
+            // Substring seq[l..=pos] already exists starting strictly before l (in seq[0..pos]).
+            // Extend SAM AFTER the membership test so self-starts at l are excluded.
+            match_state = nxt;
+            matched_len += 1;
+            sam_extend(&mut states, &mut last, ch);
+            pos += 1;
+        } else {
+            // First mismatch completes an exhaustive Kaspar-Schuster phrase.
+            phrases += 1;
+            sam_extend(&mut states, &mut last, ch);
+            pos += 1;
+            match_state = 0;
+            matched_len = 0;
+        }
+    }
+    if matched_len > 0 {
+        phrases += 1;
     }
 
     let nf = n as f64;
     let log4_n = (nf.ln() / 4.0f64.ln()).max(1.0);
     let expected = nf / log4_n;
     (phrases, phrases as f64 / expected)
-}
-
-#[inline]
-fn u_idx(i: usize, k: usize, l: usize) -> usize {
-    let _ = i;
-    l + k - 1
 }
 
 /// Detrended Fluctuation Analysis (DFA) scaling exponent $\alpha$ on Purine (+1) / Pyrimidine (-1) DNA walk.
@@ -602,5 +689,81 @@ mod tests {
         assert_eq!((g4_zero_w, hits_zero_w), (0.0, 0));
         assert!(g4_zero_w.is_finite());
         assert_eq!(kmer_shannon_entropy(dna.as_bytes(), 0), 0.0);
+    }
+
+    fn lempel_ziv_76_naive_ref(seq: &[u8]) -> usize {
+        let n = seq.len();
+        if n == 0 {
+            return 0;
+        }
+        let mut phrases = 1usize;
+        let mut i = 0usize;
+        let mut k = 1usize;
+        let mut l = 1usize;
+        let mut k_max = 1usize;
+        while l + k - 1 < n {
+            if seq[i + k - 1] == seq[l + k - 1] {
+                k += 1;
+                if l + k > n {
+                    phrases += 1;
+                    break;
+                }
+            } else {
+                if k > k_max {
+                    k_max = k;
+                }
+                i += 1;
+                if i == l {
+                    phrases += 1;
+                    l += k_max;
+                    if l >= n {
+                        break;
+                    }
+                    i = 0;
+                    k = 1;
+                    k_max = 1;
+                } else {
+                    k = 1;
+                }
+            }
+        }
+        phrases
+    }
+
+    #[test]
+    fn lempel_ziv_76_sam_matches_naive_reference_bit_for_bit() {
+        let cases: Vec<Vec<u8>> = vec![
+            b"".to_vec(),
+            b"A".to_vec(),
+            b"AA".to_vec(),
+            b"AB".to_vec(),
+            b"AAA".to_vec(),
+            b"ABA".to_vec(),
+            b"AAAA".to_vec(),
+            b"ABABABAB".to_vec(),
+            b"ACGTACGTACGTACGT".to_vec(),
+            vec![b'G'; 100],
+            format!("{}B", "A".repeat(80)).into_bytes(),
+            b"NNNXACGTNNNYTGCANN".to_vec(),
+        ];
+        for s in &cases {
+            let (got, norm) = lempel_ziv_76(s);
+            let exp = lempel_ziv_76_naive_ref(s);
+            assert_eq!(got, exp, "mismatch on len={} {:?}", s.len(), String::from_utf8_lossy(s));
+            assert!(norm.is_finite());
+        }
+        let mut x = 0xCAFE_BABE_1234_5678_u64;
+        for trial in 0..120usize {
+            let len = 5 + (trial * 7) % 140;
+            let alphabet: &[u8] = if trial % 5 == 0 { b"ACGTNXYZ" } else { b"ACGT" };
+            let mut s = Vec::with_capacity(len);
+            for _ in 0..len {
+                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                s.push(alphabet[((x >> 32) as usize) % alphabet.len()]);
+            }
+            let (got, _) = lempel_ziv_76(&s);
+            let exp = lempel_ziv_76_naive_ref(&s);
+            assert_eq!(got, exp, "random trial {} mismatch (len={})", trial, len);
+        }
     }
 }

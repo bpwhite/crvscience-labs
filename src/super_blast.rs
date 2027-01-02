@@ -749,6 +749,177 @@ fn normalize_seed_byte(b: u8, fold_u_to_t: bool) -> u8 {
     }
 }
 
+/// Reusable open-addressed flat linked-chain $k$-mer seed index for a single cleaned sequence.
+/// Built once per sequence in $O(L)$ and queried repeatedly in $O(L)$ with zero heap allocations
+/// when reusing `diag_votes`.
+struct KmerSeedIndex {
+    w: usize,
+    fold_u: bool,
+    key_mask: u64,
+    seq_len: usize,
+    cap_mask: usize,
+    keys: Vec<u64>,
+    heads: Vec<u32>,
+    next_pos: Vec<u32>,
+}
+
+impl KmerSeedIndex {
+    fn build(seq: &[u8], w: usize, biotype: SuperBlastBiotype) -> Option<Self> {
+        let n = seq.len();
+        if w == 0 || w > 8 || n < w {
+            return None;
+        }
+        let fold_u = matches!(biotype, SuperBlastBiotype::Dna | SuperBlastBiotype::Rna);
+        let key_mask: u64 = if w == 8 {
+            u64::MAX
+        } else {
+            (1u64 << (w * 8)) - 1
+        };
+        let n_kmers = n - w + 1;
+        let cap = (n_kmers.saturating_mul(2)).next_power_of_two().max(16);
+        let cap_mask = cap - 1;
+        let mut keys = vec![0u64; cap];
+        let mut heads = vec![u32::MAX; cap];
+        let mut next_pos = vec![u32::MAX; n_kmers];
+
+        let mut key = 0u64;
+        for (idx, &b) in seq.iter().enumerate() {
+            key = ((key << 8) | (normalize_seed_byte(b, fold_u) as u64)) & key_mask;
+            if idx + 1 >= w {
+                let pos = idx + 1 - w;
+                let mut slot = ((key ^ (key >> 33)).wrapping_mul(0xFF51_AFD7_ED55_8CCD) >> 32)
+                    as usize
+                    & cap_mask;
+                loop {
+                    let h = heads[slot];
+                    if h == u32::MAX {
+                        keys[slot] = key;
+                        heads[slot] = pos as u32;
+                        break;
+                    }
+                    if keys[slot] == key {
+                        next_pos[pos] = h;
+                        heads[slot] = pos as u32;
+                        break;
+                    }
+                    slot = (slot + 1) & cap_mask;
+                }
+            }
+        }
+        Some(Self {
+            w,
+            fold_u,
+            key_mask,
+            seq_len: n,
+            cap_mask,
+            keys,
+            heads,
+            next_pos,
+        })
+    }
+
+    /// Queries `query` against this indexed target sequence and returns
+    /// `Some((best_diag, best_votes, second_far_votes))` where `best_diag = ti - qi` and
+    /// `second_far_votes` is the highest bucket count more than 24 residues away from `best_diag`.
+    fn best_diagonal_against(
+        &self,
+        query: &[u8],
+        diag_votes: &mut Vec<u32>,
+    ) -> Option<(isize, usize, usize)> {
+        let m = query.len();
+        let n = self.seq_len;
+        let w = self.w;
+        if m < w || n < w {
+            return None;
+        }
+        const MAX_CHAIN_HITS: usize = 64;
+        let shift = m.div_ceil(4) * 4;
+        let n_buckets = ((shift + n) >> 2) + 2;
+        if diag_votes.len() < n_buckets {
+            diag_votes.resize(n_buckets, 0);
+        }
+        diag_votes[..n_buckets].fill(0);
+
+        let mut key = 0u64;
+        for (idx, &b) in query.iter().enumerate() {
+            key = ((key << 8) | (normalize_seed_byte(b, self.fold_u) as u64)) & self.key_mask;
+            if idx + 1 >= w {
+                let qi = idx + 1 - w;
+                let mut slot = ((key ^ (key >> 33)).wrapping_mul(0xFF51_AFD7_ED55_8CCD) >> 32)
+                    as usize
+                    & self.cap_mask;
+                loop {
+                    let h = self.heads[slot];
+                    if h == u32::MAX {
+                        break;
+                    }
+                    if self.keys[slot] == key {
+                        let mut p = h;
+                        let mut walked = 0usize;
+                        while p != u32::MAX && walked < MAX_CHAIN_HITS {
+                            let ti = p as usize;
+                            let bucket = (ti + shift - qi) >> 2;
+                            diag_votes[bucket] = diag_votes[bucket].saturating_add(1);
+                            p = self.next_pos[ti];
+                            walked += 1;
+                        }
+                        break;
+                    }
+                    slot = (slot + 1) & self.cap_mask;
+                }
+            }
+        }
+
+        let mut best_bucket = 0usize;
+        let mut best_count = 0u32;
+        for (bucket, &cnt) in diag_votes[..n_buckets].iter().enumerate() {
+            if cnt > best_count {
+                best_count = cnt;
+                best_bucket = bucket;
+            }
+        }
+        if best_count == 0 {
+            return None;
+        }
+        let mut second_far_votes = 0u32;
+        for (bucket, &cnt) in diag_votes[..n_buckets].iter().enumerate() {
+            if bucket.abs_diff(best_bucket) > 6 && cnt > second_far_votes {
+                second_far_votes = cnt;
+            }
+        }
+        let best_diag = ((best_bucket as isize) - ((shift / 4) as isize)) * 4;
+        Some((best_diag, best_count as usize, second_far_votes as usize))
+    }
+}
+
+#[derive(Default)]
+struct SwScratch {
+    h_row: Vec<i32>,
+    e_row: Vec<i32>,
+    f_row: Vec<i32>,
+    tb: Vec<u8>,
+    row_j_start: Vec<usize>,
+    row_j_end: Vec<usize>,
+    q_enc: Vec<u8>,
+    t_enc: Vec<u8>,
+    q_aa: Vec<i8>,
+    t_aa: Vec<i8>,
+    diag_votes: Vec<u32>,
+}
+
+thread_local! {
+    static SW_SCRATCH: std::cell::RefCell<SwScratch> = std::cell::RefCell::new(SwScratch::default());
+}
+
+#[inline]
+fn seed_word_len_for_biotype(biotype: SuperBlastBiotype) -> usize {
+    match biotype {
+        SuperBlastBiotype::Protein => 3,
+        SuperBlastBiotype::Other => 4,
+        _ => 8,
+    }
+}
+
 /// Finds the dominant diagonal shift $(t - q)$ via $k$-mer seed hits so large sequences can be
 /// aligned with a fast banded Smith-Waterman pass when appropriate.
 /// Indexes the shorter sequence into a flat open-addressed linked chain table (zero per-kmer
@@ -956,15 +1127,12 @@ fn fill_gotoh_row<F>(
     }
 }
 
-/// Performs affine-gap Smith-Waterman local alignment (`Gotoh` 3-state local dynamic programming)
-/// between `query` and `target` on a single strand.
-/// Uses exact convention: opening a gap of length $L$ costs `gap_open + (L - 1) * gap_ext`
-/// (both `gap_open` and `gap_ext` are negative integers).
-fn smith_waterman_gotoh_strand(
+#[allow(clippy::too_many_arguments)]
+fn build_super_blast_hsp(
     q_id: &str,
     t_id: &str,
-    q: &[u8],
-    t: &[u8],
+    m: usize,
+    n: usize,
     biotype: SuperBlastBiotype,
     exec_mode: SuperBlastExecutionMode,
     strand: char,
@@ -972,391 +1140,22 @@ fn smith_waterman_gotoh_strand(
     karlin_k: f64,
     dust_frac: f64,
     db_effective_len: usize,
+    q_start_1: usize,
+    q_end_1: usize,
+    t_start_1: usize,
+    t_end_1: usize,
+    aln_len: usize,
+    matches: usize,
+    mismatches: usize,
+    transitions: usize,
+    transversions: usize,
+    gap_opens: usize,
+    gap_bases: usize,
+    best_score: i32,
+    aligned_query: String,
+    midline: String,
+    aligned_target: String,
 ) -> SuperBlastHsp {
-    let m = q.len();
-    let n = t.len();
-    if m == 0 || n == 0 {
-        return SuperBlastHsp {
-            query_id: q_id.to_string(),
-            target_id: t_id.to_string(),
-            biotype: biotype.as_str().to_string(),
-            execution_mode: exec_mode.as_str().to_string(),
-            strand,
-            query_start_1based: 0,
-            query_end_1based: 0,
-            target_start_1based: 0,
-            target_end_1based: 0,
-            alignment_length: 0,
-            matches: 0,
-            mismatches: 0,
-            transitions: 0,
-            transversions: 0,
-            gap_opens: 0,
-            gap_bases: 0,
-            pct_identity: 0.0,
-            query_coverage_pct: 0.0,
-            raw_score: 0.0,
-            composition_adjusted_score: 0.0,
-            bit_score: 0.0,
-            e_value: 10.0,
-            jc69_distance: 2.0,
-            k2p_distance: 2.0,
-            low_complexity_masked: false,
-            aligned_query: String::new(),
-            midline: String::new(),
-            aligned_target: String::new(),
-        };
-    }
-
-    let (gap_open, gap_ext) = gap_penalties_for_biotype(biotype);
-    let neg_inf: i32 = -1_000_000_000;
-
-    // Optional diagonal band for very large target contigs when JIT seed hits are strong
-    let band_opt: Option<(isize, isize)> = if m.saturating_mul(n) > 1_200_000 {
-        let w = match biotype {
-            SuperBlastBiotype::Protein => 3,
-            SuperBlastBiotype::Other => 4,
-            _ => 8,
-        };
-        if let Some((best_diag, votes)) = find_best_seed_diagonal(q, t, w, biotype) {
-            if votes >= 2 {
-                let half_band = (m.max(80) as isize) / 2 + 48;
-                Some((best_diag - half_band, best_diag + half_band))
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
-    // Scope DP buffers and traceback to the active target span and exact band width.
-    let (t_off, t_end, band_sub, tb_stride) = if let Some((d_min, d_max)) = band_opt {
-        let j_start_min = (1isize + d_min).clamp(1, n as isize) as usize;
-        let j_end_max = ((m as isize) + d_max).clamp(1, n as isize) as usize;
-        let t_off = j_start_min - 1;
-        let t_end = j_end_max.max(j_start_min);
-        let n_sub = t_end - t_off;
-        let band_width = ((d_max - d_min + 1).max(1) as usize).min(n_sub);
-        (
-            t_off,
-            t_end,
-            Some((d_min - t_off as isize, d_max - t_off as isize)),
-            band_width,
-        )
-    } else {
-        (0usize, n, None, n)
-    };
-    let t_sub = &t[t_off..t_end];
-    let n_sub = t_sub.len();
-    let cols = n_sub + 1;
-
-    // Linear-space O(n_sub) Gotoh DP row buffers plus compact O(m * tb_stride) 1-byte/cell traceback:
-    // bits 0..=1 = direction (0 = stop, 1 = diag, 2 = E, 3 = F),
-    // bit 2 (0x04) = E extended, bit 3 (0x08) = F extended.
-    let mut h_row = vec![0i32; cols];
-    let mut e_row = vec![neg_inf; cols];
-    let mut f_row = vec![neg_inf; cols];
-    let mut tb = vec![0u8; m * tb_stride];
-    let mut row_j_start = vec![1usize; m + 1];
-    let mut row_j_end = vec![0usize; m + 1];
-
-    let mut best_score = 0i32;
-    let mut best_i = 0usize;
-    let mut best_j = 0usize;
-
-    match biotype {
-        SuperBlastBiotype::Dna | SuperBlastBiotype::Rna => {
-            let q_enc: Vec<u8> = q.iter().map(|&b| normalize_seed_byte(b, true)).collect();
-            let t_enc: Vec<u8> = t_sub.iter().map(|&b| normalize_seed_byte(b, true)).collect();
-            for i in 1..=m {
-                let p_lo = row_j_start[i - 1];
-                let p_hi = row_j_end[i - 1];
-                let (j_min, j_max) = if let Some((d_min_s, d_max_s)) = band_sub {
-                    let lo_raw = (i as isize) + d_min_s;
-                    let hi_raw = (i as isize) + d_max_s;
-                    if hi_raw < 1 || lo_raw > (n_sub as isize) {
-                        if p_lo <= p_hi {
-                            for k in p_lo..=p_hi {
-                                h_row[k] = 0;
-                                e_row[k] = neg_inf;
-                                f_row[k] = neg_inf;
-                            }
-                        }
-                        continue;
-                    }
-                    (
-                        lo_raw.clamp(1, n_sub as isize) as usize,
-                        hi_raw.clamp(1, n_sub as isize) as usize,
-                    )
-                } else {
-                    (1, n_sub)
-                };
-                row_j_start[i] = j_min;
-                row_j_end[i] = j_max;
-                let qi = q_enc[i - 1];
-                let tb_row = &mut tb[(i - 1) * tb_stride..i * tb_stride];
-                fill_gotoh_row(
-                    i,
-                    j_min,
-                    j_max,
-                    p_lo,
-                    p_hi,
-                    gap_open,
-                    gap_ext,
-                    neg_inf,
-                    &mut h_row,
-                    &mut e_row,
-                    &mut f_row,
-                    tb_row,
-                    &mut best_score,
-                    &mut best_i,
-                    &mut best_j,
-                    |j| if qi == t_enc[j - 1] { 2 } else { -3 },
-                );
-            }
-        }
-        SuperBlastBiotype::Protein => {
-            let q_aa: Vec<i8> = q.iter().map(|&b| BLOSUM62_AA_LUT[b as usize]).collect();
-            let t_aa: Vec<i8> = t_sub.iter().map(|&b| BLOSUM62_AA_LUT[b as usize]).collect();
-            let q_up: Vec<u8> = q.iter().map(|&b| b.to_ascii_uppercase()).collect();
-            let t_up: Vec<u8> = t_sub.iter().map(|&b| b.to_ascii_uppercase()).collect();
-            for i in 1..=m {
-                let p_lo = row_j_start[i - 1];
-                let p_hi = row_j_end[i - 1];
-                let (j_min, j_max) = if let Some((d_min_s, d_max_s)) = band_sub {
-                    let lo_raw = (i as isize) + d_min_s;
-                    let hi_raw = (i as isize) + d_max_s;
-                    if hi_raw < 1 || lo_raw > (n_sub as isize) {
-                        if p_lo <= p_hi {
-                            for k in p_lo..=p_hi {
-                                h_row[k] = 0;
-                                e_row[k] = neg_inf;
-                                f_row[k] = neg_inf;
-                            }
-                        }
-                        continue;
-                    }
-                    (
-                        lo_raw.clamp(1, n_sub as isize) as usize,
-                        hi_raw.clamp(1, n_sub as isize) as usize,
-                    )
-                } else {
-                    (1, n_sub)
-                };
-                row_j_start[i] = j_min;
-                row_j_end[i] = j_max;
-                let ia = q_aa[i - 1];
-                let tb_row = &mut tb[(i - 1) * tb_stride..i * tb_stride];
-                if ia >= 0 {
-                    let row_scores = &BLOSUM62_MATRIX[ia as usize];
-                    fill_gotoh_row(
-                        i,
-                        j_min,
-                        j_max,
-                        p_lo,
-                        p_hi,
-                        gap_open,
-                        gap_ext,
-                        neg_inf,
-                        &mut h_row,
-                        &mut e_row,
-                        &mut f_row,
-                        tb_row,
-                        &mut best_score,
-                        &mut best_i,
-                        &mut best_j,
-                        |j| {
-                            let ib = t_aa[j - 1];
-                            if ib >= 0 {
-                                row_scores[ib as usize]
-                            } else {
-                                -2
-                            }
-                        },
-                    );
-                } else {
-                    let qi = q_up[i - 1];
-                    fill_gotoh_row(
-                        i,
-                        j_min,
-                        j_max,
-                        p_lo,
-                        p_hi,
-                        gap_open,
-                        gap_ext,
-                        neg_inf,
-                        &mut h_row,
-                        &mut e_row,
-                        &mut f_row,
-                        tb_row,
-                        &mut best_score,
-                        &mut best_i,
-                        &mut best_j,
-                        |j| if qi == t_up[j - 1] { 4 } else { -2 },
-                    );
-                }
-            }
-        }
-        SuperBlastBiotype::Other => {
-            let q_up: Vec<u8> = q.iter().map(|&b| b.to_ascii_uppercase()).collect();
-            let t_up: Vec<u8> = t_sub.iter().map(|&b| b.to_ascii_uppercase()).collect();
-            for i in 1..=m {
-                let p_lo = row_j_start[i - 1];
-                let p_hi = row_j_end[i - 1];
-                let (j_min, j_max) = if let Some((d_min_s, d_max_s)) = band_sub {
-                    let lo_raw = (i as isize) + d_min_s;
-                    let hi_raw = (i as isize) + d_max_s;
-                    if hi_raw < 1 || lo_raw > (n_sub as isize) {
-                        if p_lo <= p_hi {
-                            for k in p_lo..=p_hi {
-                                h_row[k] = 0;
-                                e_row[k] = neg_inf;
-                                f_row[k] = neg_inf;
-                            }
-                        }
-                        continue;
-                    }
-                    (
-                        lo_raw.clamp(1, n_sub as isize) as usize,
-                        hi_raw.clamp(1, n_sub as isize) as usize,
-                    )
-                } else {
-                    (1, n_sub)
-                };
-                row_j_start[i] = j_min;
-                row_j_end[i] = j_max;
-                let qi = q_up[i - 1];
-                let tb_row = &mut tb[(i - 1) * tb_stride..i * tb_stride];
-                fill_gotoh_row(
-                    i,
-                    j_min,
-                    j_max,
-                    p_lo,
-                    p_hi,
-                    gap_open,
-                    gap_ext,
-                    neg_inf,
-                    &mut h_row,
-                    &mut e_row,
-                    &mut f_row,
-                    tb_row,
-                    &mut best_score,
-                    &mut best_i,
-                    &mut best_j,
-                    |j| if qi == t_up[j - 1] { 3 } else { -2 },
-                );
-            }
-        }
-    }
-
-    // Traceback from (best_i, best_j)
-    let mut ci = best_i;
-    let mut cj = best_j;
-    let mut state = 0u8; // 0 = H, 2 = E, 3 = F
-    let est_aln = m.saturating_add(n_sub).min(65_536);
-    let mut aln_q: Vec<u8> = Vec::with_capacity(est_aln);
-    let mut aln_t: Vec<u8> = Vec::with_capacity(est_aln);
-    let mut mid: Vec<u8> = Vec::with_capacity(est_aln);
-
-    let mut matches = 0usize;
-    let mut mismatches = 0usize;
-    let mut transitions = 0usize;
-    let mut transversions = 0usize;
-    let mut gap_opens = 0usize;
-    let mut gap_bases = 0usize;
-
-    while ci > 0 && cj > 0 {
-        let r_lo = row_j_start[ci];
-        let r_hi = row_j_end[ci];
-        if cj < r_lo || cj > r_hi {
-            break;
-        }
-        let packed = tb[(ci - 1) * tb_stride + (cj - r_lo)];
-        if state == 0 {
-            let dir = packed & 0x03;
-            if dir == 0 {
-                break;
-            }
-            if dir == 1 {
-                let qa = q[ci - 1];
-                let tb_base = t_sub[cj - 1];
-                aln_q.push(qa);
-                aln_t.push(tb_base);
-                let ua = match qa.to_ascii_uppercase() {
-                    b'U' => b'T',
-                    x => x,
-                };
-                let ub = match tb_base.to_ascii_uppercase() {
-                    b'U' => b'T',
-                    x => x,
-                };
-                if ua == ub {
-                    matches += 1;
-                    mid.push(b'|');
-                } else {
-                    mismatches += 1;
-                    if matches!(biotype, SuperBlastBiotype::Dna | SuperBlastBiotype::Rna) {
-                        let is_ts = matches!((ua, ub), (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C'));
-                        if is_ts {
-                            transitions += 1;
-                            mid.push(b':');
-                        } else {
-                            transversions += 1;
-                            mid.push(b'.');
-                        }
-                    } else if residue_pair_score(qa, tb_base, biotype) > 0 {
-                        mid.push(b'+');
-                    } else {
-                        mid.push(b' ');
-                    }
-                }
-                ci -= 1;
-                cj -= 1;
-            } else if dir == 2 {
-                state = 2;
-            } else {
-                state = 3;
-            }
-        } else if state == 2 {
-            // In E: gap in query (horizontal move)
-            aln_q.push(b'-');
-            aln_t.push(t_sub[cj - 1]);
-            mid.push(b' ');
-            gap_bases += 1;
-            let ext = (packed & 0x04) != 0;
-            cj -= 1;
-            if !ext {
-                gap_opens += 1;
-                state = 0;
-            }
-        } else {
-            // In F: gap in target (vertical move)
-            aln_q.push(q[ci - 1]);
-            aln_t.push(b'-');
-            mid.push(b' ');
-            gap_bases += 1;
-            let ext = (packed & 0x08) != 0;
-            ci -= 1;
-            if !ext {
-                gap_opens += 1;
-                state = 0;
-            }
-        }
-    }
-
-    aln_q.reverse();
-    aln_t.reverse();
-    mid.reverse();
-
-    let q_start_1 = if best_i > 0 { ci + 1 } else { 0 };
-    let q_end_1 = best_i;
-    let t_start_1 = if best_j > 0 { t_off + cj + 1 } else { 0 };
-    let t_end_1 = if best_j > 0 { t_off + best_j } else { 0 };
-
-    let aln_len = aln_q.len();
     let pct_id = if aln_len > 0 {
         (matches as f64 / aln_len as f64) * 100.0
     } else {
@@ -1446,21 +1245,755 @@ fn smith_waterman_gotoh_strand(
         jc69_distance: round4(jc69),
         k2p_distance: round4(k2p),
         low_complexity_masked,
-        aligned_query: String::from_utf8_lossy(&aln_q).to_string(),
-        midline: String::from_utf8_lossy(&mid).to_string(),
-        aligned_target: String::from_utf8_lossy(&aln_t).to_string(),
+        aligned_query,
+        midline,
+        aligned_target,
     }
 }
 
+/// Performs affine-gap Smith-Waterman local alignment (`Gotoh` 3-state local dynamic programming)
+/// between `query` and `target` on a single strand.
+/// Uses exact convention: opening a gap of length $L$ costs `gap_open + (L - 1) * gap_ext`
+/// (both `gap_open` and `gap_ext` are negative integers).
+#[allow(clippy::too_many_arguments)]
+fn smith_waterman_gotoh_strand(
+    q_id: &str,
+    t_id: &str,
+    q: &[u8],
+    t: &[u8],
+    biotype: SuperBlastBiotype,
+    exec_mode: SuperBlastExecutionMode,
+    strand: char,
+    karlin_lambda: f64,
+    karlin_k: f64,
+    dust_frac: f64,
+    db_effective_len: usize,
+) -> SuperBlastHsp {
+    smith_waterman_gotoh_strand_core(
+        q_id,
+        t_id,
+        q,
+        t,
+        biotype,
+        exec_mode,
+        strand,
+        karlin_lambda,
+        karlin_k,
+        dust_frac,
+        db_effective_len,
+        None,
+        true,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn smith_waterman_gotoh_strand_core(
+    q_id: &str,
+    t_id: &str,
+    q: &[u8],
+    t: &[u8],
+    biotype: SuperBlastBiotype,
+    exec_mode: SuperBlastExecutionMode,
+    strand: char,
+    karlin_lambda: f64,
+    karlin_k: f64,
+    dust_frac: f64,
+    db_effective_len: usize,
+    t_seed_idx: Option<&KmerSeedIndex>,
+    build_alignment_strings: bool,
+    force_unbanded: bool,
+) -> SuperBlastHsp {
+    let m = q.len();
+    let n = t.len();
+    if m == 0 || n == 0 {
+        return SuperBlastHsp {
+            query_id: q_id.to_string(),
+            target_id: t_id.to_string(),
+            biotype: biotype.as_str().to_string(),
+            execution_mode: exec_mode.as_str().to_string(),
+            strand,
+            query_start_1based: 0,
+            query_end_1based: 0,
+            target_start_1based: 0,
+            target_end_1based: 0,
+            alignment_length: 0,
+            matches: 0,
+            mismatches: 0,
+            transitions: 0,
+            transversions: 0,
+            gap_opens: 0,
+            gap_bases: 0,
+            pct_identity: 0.0,
+            query_coverage_pct: 0.0,
+            raw_score: 0.0,
+            composition_adjusted_score: 0.0,
+            bit_score: 0.0,
+            e_value: 10.0,
+            jc69_distance: 2.0,
+            k2p_distance: 2.0,
+            low_complexity_masked: false,
+            aligned_query: String::new(),
+            midline: String::new(),
+            aligned_target: String::new(),
+        };
+    }
+
+    // Exact O(L) optimality fast-path for equal-length DNA/RNA with <= 1 mismatch.
+    // Proof: with match=+2, mismatch=-3, gap_open=-5, gap_ext=-2, any gapped alignment (g >= 1)
+    // scores <= 2*m - 6, whereas <= 1 mismatch ungapped scores >= 2*m - 5 > 2*m - 6.
+    if !force_unbanded
+        && matches!(biotype, SuperBlastBiotype::Dna | SuperBlastBiotype::Rna)
+        && m == n
+        && m >= 16
+    {
+        let mut matches = 0usize;
+        let mut mismatches = 0usize;
+        let mut transitions = 0usize;
+        let mut transversions = 0usize;
+        let mut abort = false;
+        for idx in 0..m {
+            let ua = normalize_seed_byte(q[idx], true);
+            let ub = normalize_seed_byte(t[idx], true);
+            if ua == ub {
+                matches += 1;
+            } else {
+                mismatches += 1;
+                if mismatches > 1 {
+                    abort = true;
+                    break;
+                }
+                if matches!((ua, ub), (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C')) {
+                    transitions += 1;
+                } else {
+                    transversions += 1;
+                }
+            }
+        }
+        if !abort {
+            let (aln_q, mid, aln_t) = if build_alignment_strings {
+                let mut mline = Vec::with_capacity(m);
+                for idx in 0..m {
+                    let ua = normalize_seed_byte(q[idx], true);
+                    let ub = normalize_seed_byte(t[idx], true);
+                    if ua == ub {
+                        mline.push(b'|');
+                    } else if matches!((ua, ub), (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C')) {
+                        mline.push(b':');
+                    } else {
+                        mline.push(b'.');
+                    }
+                }
+                (
+                    String::from_utf8_lossy(q).to_string(),
+                    String::from_utf8_lossy(&mline).to_string(),
+                    String::from_utf8_lossy(t).to_string(),
+                )
+            } else {
+                (String::new(), String::new(), String::new())
+            };
+            let best_score = (matches as i32) * 2 - (mismatches as i32) * 3;
+            return build_super_blast_hsp(
+                q_id,
+                t_id,
+                m,
+                n,
+                biotype,
+                exec_mode,
+                strand,
+                karlin_lambda,
+                karlin_k,
+                dust_frac,
+                db_effective_len,
+                1,
+                m,
+                1,
+                n,
+                m,
+                matches,
+                mismatches,
+                transitions,
+                transversions,
+                0,
+                0,
+                best_score,
+                aln_q,
+                mid,
+                aln_t,
+            );
+        }
+    }
+
+    let (gap_open, gap_ext) = gap_penalties_for_biotype(biotype);
+    let neg_inf: i32 = -1_000_000_000;
+    let cell_area = m.saturating_mul(n);
+
+    let run_dp_with_scratch = |scratch: &mut SwScratch| -> (SuperBlastHsp, bool, bool) {
+        // Optional adaptive tight diagonal band (with boundary-touch fallback verification)
+        let (band_opt, is_tight_band): (Option<(isize, isize)>, bool) =
+            if !force_unbanded && cell_area >= 16_384 {
+                let seed_hit = if let Some(idx) = t_seed_idx {
+                    idx.best_diagonal_against(q, &mut scratch.diag_votes)
+                } else {
+                    let w = seed_word_len_for_biotype(biotype);
+                    KmerSeedIndex::build(t, w, biotype)
+                        .and_then(|idx| idx.best_diagonal_against(q, &mut scratch.diag_votes))
+                };
+                if let Some((best_diag, best_votes, second_far_votes)) = seed_hit {
+                    if best_votes >= 4 && second_far_votes < 3 {
+                        let half_band = ((m as isize - n as isize).abs().min(32) + 24).max(24);
+                        if (2 * half_band + 1) < (n as isize) {
+                            (Some((best_diag - half_band, best_diag + half_band)), true)
+                        } else {
+                            (None, false)
+                        }
+                    } else if cell_area > 1_200_000 && best_votes >= 2 {
+                        let half_band = (m.max(80) as isize) / 2 + 48;
+                        (Some((best_diag - half_band, best_diag + half_band)), false)
+                    } else {
+                        (None, false)
+                    }
+                } else {
+                    (None, false)
+                }
+            } else {
+                (None, false)
+            };
+
+        // Scope DP buffers and traceback to the active target span and exact band width.
+        let (t_off, t_end, band_sub, tb_stride) = if let Some((d_min, d_max)) = band_opt {
+            let j_start_min = (1isize + d_min).clamp(1, n as isize) as usize;
+            let j_end_max = ((m as isize) + d_max).clamp(1, n as isize) as usize;
+            let t_off = j_start_min - 1;
+            let t_end = j_end_max.max(j_start_min);
+            let n_sub = t_end - t_off;
+            let band_width = ((d_max - d_min + 1).max(1) as usize).min(n_sub);
+            (
+                t_off,
+                t_end,
+                Some((d_min - t_off as isize, d_max - t_off as isize)),
+                band_width,
+            )
+        } else {
+            (0usize, n, None, n)
+        };
+        let t_sub = &t[t_off..t_end];
+        let n_sub = t_sub.len();
+        let cols = n_sub + 1;
+
+        // Reuse linear-space O(n_sub) Gotoh DP row buffers and compact 1-byte/cell traceback.
+        if scratch.h_row.len() < cols {
+            scratch.h_row.resize(cols, 0);
+        }
+        scratch.h_row[..cols].fill(0);
+        if scratch.e_row.len() < cols {
+            scratch.e_row.resize(cols, neg_inf);
+        }
+        scratch.e_row[..cols].fill(neg_inf);
+        if scratch.f_row.len() < cols {
+            scratch.f_row.resize(cols, neg_inf);
+        }
+        scratch.f_row[..cols].fill(neg_inf);
+
+        let tb_needed = m * tb_stride;
+        if scratch.tb.len() < tb_needed {
+            scratch.tb.resize(tb_needed, 0);
+        }
+        scratch.row_j_start.clear();
+        scratch.row_j_start.resize(m + 1, 1);
+        scratch.row_j_end.clear();
+        scratch.row_j_end.resize(m + 1, 0);
+
+        let h_row = &mut scratch.h_row[..cols];
+        let e_row = &mut scratch.e_row[..cols];
+        let f_row = &mut scratch.f_row[..cols];
+        let tb = &mut scratch.tb[..tb_needed];
+        let row_j_start = &mut scratch.row_j_start[..=m];
+        let row_j_end = &mut scratch.row_j_end[..=m];
+
+        let mut best_score = 0i32;
+        let mut best_i = 0usize;
+        let mut best_j = 0usize;
+
+        match biotype {
+            SuperBlastBiotype::Dna | SuperBlastBiotype::Rna => {
+                scratch.q_enc.clear();
+                scratch.q_enc.extend(q.iter().map(|&b| normalize_seed_byte(b, true)));
+                scratch.t_enc.clear();
+                scratch.t_enc.extend(t_sub.iter().map(|&b| normalize_seed_byte(b, true)));
+                let q_enc = &scratch.q_enc;
+                let t_enc = &scratch.t_enc;
+                for i in 1..=m {
+                    let p_lo = row_j_start[i - 1];
+                    let p_hi = row_j_end[i - 1];
+                    let (j_min, j_max) = if let Some((d_min_s, d_max_s)) = band_sub {
+                        let lo_raw = (i as isize) + d_min_s;
+                        let hi_raw = (i as isize) + d_max_s;
+                        if hi_raw < 1 || lo_raw > (n_sub as isize) {
+                            if p_lo <= p_hi {
+                                for k in p_lo..=p_hi {
+                                    h_row[k] = 0;
+                                    e_row[k] = neg_inf;
+                                    f_row[k] = neg_inf;
+                                }
+                            }
+                            continue;
+                        }
+                        (
+                            lo_raw.clamp(1, n_sub as isize) as usize,
+                            hi_raw.clamp(1, n_sub as isize) as usize,
+                        )
+                    } else {
+                        (1, n_sub)
+                    };
+                    row_j_start[i] = j_min;
+                    row_j_end[i] = j_max;
+                    let qi = q_enc[i - 1];
+                    let tb_row = &mut tb[(i - 1) * tb_stride..i * tb_stride];
+                    fill_gotoh_row(
+                        i,
+                        j_min,
+                        j_max,
+                        p_lo,
+                        p_hi,
+                        gap_open,
+                        gap_ext,
+                        neg_inf,
+                        h_row,
+                        e_row,
+                        f_row,
+                        tb_row,
+                        &mut best_score,
+                        &mut best_i,
+                        &mut best_j,
+                        |j| if qi == t_enc[j - 1] { 2 } else { -3 },
+                    );
+                }
+            }
+            SuperBlastBiotype::Protein => {
+                scratch.q_aa.clear();
+                scratch.q_aa.extend(q.iter().map(|&b| BLOSUM62_AA_LUT[b as usize]));
+                scratch.t_aa.clear();
+                scratch.t_aa.extend(t_sub.iter().map(|&b| BLOSUM62_AA_LUT[b as usize]));
+                scratch.q_enc.clear();
+                scratch.q_enc.extend(q.iter().map(|&b| b.to_ascii_uppercase()));
+                scratch.t_enc.clear();
+                scratch.t_enc.extend(t_sub.iter().map(|&b| b.to_ascii_uppercase()));
+                let q_aa = &scratch.q_aa;
+                let t_aa = &scratch.t_aa;
+                let q_up = &scratch.q_enc;
+                let t_up = &scratch.t_enc;
+                for i in 1..=m {
+                    let p_lo = row_j_start[i - 1];
+                    let p_hi = row_j_end[i - 1];
+                    let (j_min, j_max) = if let Some((d_min_s, d_max_s)) = band_sub {
+                        let lo_raw = (i as isize) + d_min_s;
+                        let hi_raw = (i as isize) + d_max_s;
+                        if hi_raw < 1 || lo_raw > (n_sub as isize) {
+                            if p_lo <= p_hi {
+                                for k in p_lo..=p_hi {
+                                    h_row[k] = 0;
+                                    e_row[k] = neg_inf;
+                                    f_row[k] = neg_inf;
+                                }
+                            }
+                            continue;
+                        }
+                        (
+                            lo_raw.clamp(1, n_sub as isize) as usize,
+                            hi_raw.clamp(1, n_sub as isize) as usize,
+                        )
+                    } else {
+                        (1, n_sub)
+                    };
+                    row_j_start[i] = j_min;
+                    row_j_end[i] = j_max;
+                    let ia = q_aa[i - 1];
+                    let tb_row = &mut tb[(i - 1) * tb_stride..i * tb_stride];
+                    if ia >= 0 {
+                        let row_scores = &BLOSUM62_MATRIX[ia as usize];
+                        fill_gotoh_row(
+                            i,
+                            j_min,
+                            j_max,
+                            p_lo,
+                            p_hi,
+                            gap_open,
+                            gap_ext,
+                            neg_inf,
+                            h_row,
+                            e_row,
+                            f_row,
+                            tb_row,
+                            &mut best_score,
+                            &mut best_i,
+                            &mut best_j,
+                            |j| {
+                                let ib = t_aa[j - 1];
+                                if ib >= 0 {
+                                    row_scores[ib as usize]
+                                } else {
+                                    -2
+                                }
+                            },
+                        );
+                    } else {
+                        let qi = q_up[i - 1];
+                        fill_gotoh_row(
+                            i,
+                            j_min,
+                            j_max,
+                            p_lo,
+                            p_hi,
+                            gap_open,
+                            gap_ext,
+                            neg_inf,
+                            h_row,
+                            e_row,
+                            f_row,
+                            tb_row,
+                            &mut best_score,
+                            &mut best_i,
+                            &mut best_j,
+                            |j| if qi == t_up[j - 1] { 4 } else { -2 },
+                        );
+                    }
+                }
+            }
+            SuperBlastBiotype::Other => {
+                scratch.q_enc.clear();
+                scratch.q_enc.extend(q.iter().map(|&b| b.to_ascii_uppercase()));
+                scratch.t_enc.clear();
+                scratch.t_enc.extend(t_sub.iter().map(|&b| b.to_ascii_uppercase()));
+                let q_up = &scratch.q_enc;
+                let t_up = &scratch.t_enc;
+                for i in 1..=m {
+                    let p_lo = row_j_start[i - 1];
+                    let p_hi = row_j_end[i - 1];
+                    let (j_min, j_max) = if let Some((d_min_s, d_max_s)) = band_sub {
+                        let lo_raw = (i as isize) + d_min_s;
+                        let hi_raw = (i as isize) + d_max_s;
+                        if hi_raw < 1 || lo_raw > (n_sub as isize) {
+                            if p_lo <= p_hi {
+                                for k in p_lo..=p_hi {
+                                    h_row[k] = 0;
+                                    e_row[k] = neg_inf;
+                                    f_row[k] = neg_inf;
+                                }
+                            }
+                            continue;
+                        }
+                        (
+                            lo_raw.clamp(1, n_sub as isize) as usize,
+                            hi_raw.clamp(1, n_sub as isize) as usize,
+                        )
+                    } else {
+                        (1, n_sub)
+                    };
+                    row_j_start[i] = j_min;
+                    row_j_end[i] = j_max;
+                    let qi = q_up[i - 1];
+                    let tb_row = &mut tb[(i - 1) * tb_stride..i * tb_stride];
+                    fill_gotoh_row(
+                        i,
+                        j_min,
+                        j_max,
+                        p_lo,
+                        p_hi,
+                        gap_open,
+                        gap_ext,
+                        neg_inf,
+                        h_row,
+                        e_row,
+                        f_row,
+                        tb_row,
+                        &mut best_score,
+                        &mut best_i,
+                        &mut best_j,
+                        |j| if qi == t_up[j - 1] { 3 } else { -2 },
+                    );
+                }
+            }
+        }
+
+        // Traceback from (best_i, best_j)
+        let mut ci = best_i;
+        let mut cj = best_j;
+        let mut state = 0u8; // 0 = H, 2 = E, 3 = F
+        let est_aln = if build_alignment_strings {
+            m.saturating_add(n_sub).min(65_536)
+        } else {
+            0
+        };
+        let mut aln_q: Vec<u8> = Vec::with_capacity(est_aln);
+        let mut aln_t: Vec<u8> = Vec::with_capacity(est_aln);
+        let mut mid: Vec<u8> = Vec::with_capacity(est_aln);
+
+        let mut matches = 0usize;
+        let mut mismatches = 0usize;
+        let mut transitions = 0usize;
+        let mut transversions = 0usize;
+        let mut gap_opens = 0usize;
+        let mut gap_bases = 0usize;
+        let mut touched_band_edge = false;
+
+        while ci > 0 && cj > 0 {
+            let r_lo = row_j_start[ci];
+            let r_hi = row_j_end[ci];
+            if cj < r_lo || cj > r_hi {
+                if is_tight_band {
+                    touched_band_edge = true;
+                }
+                break;
+            }
+            if is_tight_band {
+                if let Some((d_min_s, d_max_s)) = band_sub {
+                    let lo_raw = (ci as isize) + d_min_s;
+                    let hi_raw = (ci as isize) + d_max_s;
+                    if (lo_raw > 1 && cj <= r_lo + 1) || (hi_raw < (n_sub as isize) && cj + 1 >= r_hi) {
+                        touched_band_edge = true;
+                    }
+                }
+            }
+            let packed = tb[(ci - 1) * tb_stride + (cj - r_lo)];
+            if state == 0 {
+                let dir = packed & 0x03;
+                if dir == 0 {
+                    break;
+                }
+                if dir == 1 {
+                    let qa = q[ci - 1];
+                    let tb_base = t_sub[cj - 1];
+                    if build_alignment_strings {
+                        aln_q.push(qa);
+                        aln_t.push(tb_base);
+                    }
+                    let ua = match qa.to_ascii_uppercase() {
+                        b'U' => b'T',
+                        x => x,
+                    };
+                    let ub = match tb_base.to_ascii_uppercase() {
+                        b'U' => b'T',
+                        x => x,
+                    };
+                    if ua == ub {
+                        matches += 1;
+                        if build_alignment_strings {
+                            mid.push(b'|');
+                        }
+                    } else {
+                        mismatches += 1;
+                        if matches!(biotype, SuperBlastBiotype::Dna | SuperBlastBiotype::Rna) {
+                            let is_ts = matches!((ua, ub), (b'A', b'G') | (b'G', b'A') | (b'C', b'T') | (b'T', b'C'));
+                            if is_ts {
+                                transitions += 1;
+                                if build_alignment_strings {
+                                    mid.push(b':');
+                                }
+                            } else {
+                                transversions += 1;
+                                if build_alignment_strings {
+                                    mid.push(b'.');
+                                }
+                            }
+                        } else if build_alignment_strings {
+                            if residue_pair_score(qa, tb_base, biotype) > 0 {
+                                mid.push(b'+');
+                            } else {
+                                mid.push(b' ');
+                            }
+                        }
+                    }
+                    ci -= 1;
+                    cj -= 1;
+                } else if dir == 2 {
+                    state = 2;
+                } else {
+                    state = 3;
+                }
+            } else if state == 2 {
+                // In E: gap in query (horizontal move)
+                if build_alignment_strings {
+                    aln_q.push(b'-');
+                    aln_t.push(t_sub[cj - 1]);
+                    mid.push(b' ');
+                }
+                gap_bases += 1;
+                let ext = (packed & 0x04) != 0;
+                cj -= 1;
+                if !ext {
+                    gap_opens += 1;
+                    state = 0;
+                }
+            } else {
+                // In F: gap in target (vertical move)
+                if build_alignment_strings {
+                    aln_q.push(q[ci - 1]);
+                    aln_t.push(b'-');
+                    mid.push(b' ');
+                }
+                gap_bases += 1;
+                let ext = (packed & 0x08) != 0;
+                ci -= 1;
+                if !ext {
+                    gap_opens += 1;
+                    state = 0;
+                }
+            }
+        }
+
+        let max_possible = match biotype {
+            SuperBlastBiotype::Dna | SuperBlastBiotype::Rna => 2 * m.min(n),
+            SuperBlastBiotype::Other => 3 * m.min(n),
+            SuperBlastBiotype::Protein => 4 * m.min(n),
+        } as i32;
+        let need_fallback = is_tight_band && (touched_band_edge || best_score < max_possible / 10);
+        if need_fallback {
+            let dummy = SuperBlastHsp {
+                query_id: String::new(),
+                target_id: String::new(),
+                biotype: String::new(),
+                execution_mode: String::new(),
+                strand,
+                query_start_1based: 0,
+                query_end_1based: 0,
+                target_start_1based: 0,
+                target_end_1based: 0,
+                alignment_length: 0,
+                matches: 0,
+                mismatches: 0,
+                transitions: 0,
+                transversions: 0,
+                gap_opens: 0,
+                gap_bases: 0,
+                pct_identity: 0.0,
+                query_coverage_pct: 0.0,
+                raw_score: 0.0,
+                composition_adjusted_score: 0.0,
+                bit_score: 0.0,
+                e_value: 10.0,
+                jc69_distance: 2.0,
+                k2p_distance: 2.0,
+                low_complexity_masked: false,
+                aligned_query: String::new(),
+                midline: String::new(),
+                aligned_target: String::new(),
+            };
+            return (dummy, true, true);
+        }
+
+        if build_alignment_strings {
+            aln_q.reverse();
+            aln_t.reverse();
+            mid.reverse();
+        }
+
+        let q_start_1 = if best_i > 0 { ci + 1 } else { 0 };
+        let q_end_1 = best_i;
+        let t_start_1 = if best_j > 0 { t_off + cj + 1 } else { 0 };
+        let t_end_1 = if best_j > 0 { t_off + best_j } else { 0 };
+        let aln_len = matches + mismatches + gap_bases;
+
+        let (aq_str, mid_str, at_str) = if build_alignment_strings {
+            (
+                String::from_utf8_lossy(&aln_q).to_string(),
+                String::from_utf8_lossy(&mid).to_string(),
+                String::from_utf8_lossy(&aln_t).to_string(),
+            )
+        } else {
+            (String::new(), String::new(), String::new())
+        };
+
+        let hsp = build_super_blast_hsp(
+            q_id,
+            t_id,
+            m,
+            n,
+            biotype,
+            exec_mode,
+            strand,
+            karlin_lambda,
+            karlin_k,
+            dust_frac,
+            db_effective_len,
+            q_start_1,
+            q_end_1,
+            t_start_1,
+            t_end_1,
+            aln_len,
+            matches,
+            mismatches,
+            transitions,
+            transversions,
+            gap_opens,
+            gap_bases,
+            best_score,
+            aq_str,
+            mid_str,
+            at_str,
+        );
+        (hsp, false, is_tight_band)
+    };
+
+    let (hsp, need_fallback, _) = SW_SCRATCH.with(|cell| {
+        if let Ok(mut scratch) = cell.try_borrow_mut() {
+            run_dp_with_scratch(&mut scratch)
+        } else {
+            let mut local = SwScratch::default();
+            run_dp_with_scratch(&mut local)
+        }
+    });
+
+    if need_fallback {
+        return smith_waterman_gotoh_strand_core(
+            q_id,
+            t_id,
+            q,
+            t,
+            biotype,
+            exec_mode,
+            strand,
+            karlin_lambda,
+            karlin_k,
+            dust_frac,
+            db_effective_len,
+            None,
+            build_alignment_strings,
+            true,
+        );
+    }
+    hsp
+}
+
+#[allow(clippy::too_many_arguments)]
 fn super_blast_pair_prepared(
     query_id: &str,
     q_clean: &[u8],
     q_rc_opt: Option<&[u8]>,
     target_id: &str,
     t_clean: &[u8],
+    t_seed_idx: Option<&KmerSeedIndex>,
     bio_info: &BiotypeDetectionResult,
+    build_alignment_strings: bool,
 ) -> (ExecutionSensitivityReport, SuperBlastHsp) {
     let sens = analyze_execution_strategy(1, 1, q_clean.len(), t_clean.len(), 1);
+
+    let hsp_fwd = smith_waterman_gotoh_strand_core(
+        query_id,
+        target_id,
+        q_clean,
+        t_clean,
+        bio_info.detected_biotype,
+        sens.selected_mode,
+        '+',
+        bio_info.karlin_lambda,
+        bio_info.karlin_k,
+        bio_info.low_complexity_dust_fraction,
+        t_clean.len(),
+        t_seed_idx,
+        build_alignment_strings,
+        false,
+    );
 
     if bio_info.check_reverse_complement {
         let owned_rc;
@@ -1473,88 +2006,62 @@ fn super_blast_pair_prepared(
                 owned_rc.as_bytes()
             }
         };
-        let (hsp_fwd, hsp_rev) = if q_clean.len().saturating_mul(t_clean.len()) >= 16_384 {
-            rayon::join(
-                || {
-                    smith_waterman_gotoh_strand(
-                        query_id,
-                        target_id,
-                        q_clean,
-                        t_clean,
-                        bio_info.detected_biotype,
-                        sens.selected_mode,
-                        '+',
-                        bio_info.karlin_lambda,
-                        bio_info.karlin_k,
-                        bio_info.low_complexity_dust_fraction,
-                        t_clean.len(),
-                    )
-                },
-                || {
-                    smith_waterman_gotoh_strand(
-                        query_id,
-                        target_id,
-                        q_rc,
-                        t_clean,
-                        bio_info.detected_biotype,
-                        sens.selected_mode,
-                        '-',
-                        bio_info.karlin_lambda,
-                        bio_info.karlin_k,
-                        bio_info.low_complexity_dust_fraction,
-                        t_clean.len(),
-                    )
-                },
-            )
+
+        // Palindrome-safe reverse-complement pruning: skip `-` strand SW-Gotoh ONLY when
+        // `+` strand already explains >= 65% query coverage with strong score AND `q_rc`
+        // shares < 3 collinear 8-mer seed hits with `t_clean`.
+        let skip_rev = if q_clean.len() >= 48
+            && t_clean.len() >= 48
+            && hsp_fwd.raw_score >= 0.15 * (2.0 * q_clean.len().min(t_clean.len()) as f64)
+            && hsp_fwd.query_coverage_pct >= 65.0
+        {
+            let rev_votes = if let Some(idx) = t_seed_idx {
+                SW_SCRATCH.with(|cell| {
+                    if let Ok(mut scratch) = cell.try_borrow_mut() {
+                        idx.best_diagonal_against(q_rc, &mut scratch.diag_votes)
+                            .map(|(_, v, _)| v)
+                            .unwrap_or(0)
+                    } else {
+                        let mut dv = Vec::new();
+                        idx.best_diagonal_against(q_rc, &mut dv)
+                            .map(|(_, v, _)| v)
+                            .unwrap_or(0)
+                    }
+                })
+            } else {
+                find_best_seed_diagonal(q_rc, t_clean, 8, bio_info.detected_biotype)
+                    .map(|(_, v)| v)
+                    .unwrap_or(0)
+            };
+            rev_votes < 3
         } else {
-            (
-                smith_waterman_gotoh_strand(
-                    query_id,
-                    target_id,
-                    q_clean,
-                    t_clean,
-                    bio_info.detected_biotype,
-                    sens.selected_mode,
-                    '+',
-                    bio_info.karlin_lambda,
-                    bio_info.karlin_k,
-                    bio_info.low_complexity_dust_fraction,
-                    t_clean.len(),
-                ),
-                smith_waterman_gotoh_strand(
-                    query_id,
-                    target_id,
-                    q_rc,
-                    t_clean,
-                    bio_info.detected_biotype,
-                    sens.selected_mode,
-                    '-',
-                    bio_info.karlin_lambda,
-                    bio_info.karlin_k,
-                    bio_info.low_complexity_dust_fraction,
-                    t_clean.len(),
-                ),
-            )
+            false
         };
+
+        if skip_rev {
+            return (sens, hsp_fwd);
+        }
+
+        let hsp_rev = smith_waterman_gotoh_strand_core(
+            query_id,
+            target_id,
+            q_rc,
+            t_clean,
+            bio_info.detected_biotype,
+            sens.selected_mode,
+            '-',
+            bio_info.karlin_lambda,
+            bio_info.karlin_k,
+            bio_info.low_complexity_dust_fraction,
+            t_clean.len(),
+            t_seed_idx,
+            build_alignment_strings,
+            false,
+        );
         if hsp_rev.raw_score > hsp_fwd.raw_score {
             return (sens, hsp_rev);
         }
-        return (sens, hsp_fwd);
     }
-
-    let hsp_fwd = smith_waterman_gotoh_strand(
-        query_id,
-        target_id,
-        q_clean,
-        t_clean,
-        bio_info.detected_biotype,
-        sens.selected_mode,
-        '+',
-        bio_info.karlin_lambda,
-        bio_info.karlin_k,
-        bio_info.low_complexity_dust_fraction,
-        t_clean.len(),
-    );
 
     (sens, hsp_fwd)
 }
@@ -1577,7 +2084,9 @@ pub fn super_blast_pair(
         None,
         target_id,
         t_clean.as_bytes(),
+        None,
         &bio_info,
+        true,
     );
     (bio_info, sens, hsp)
 }
@@ -1627,7 +2136,9 @@ pub fn validate_sequences_for_msa(
                 q_rc.as_deref().map(str::as_bytes),
                 centroid_id,
                 t_bytes,
+                None,
                 &q_bio,
+                true,
             );
 
             // Oriented sequence (if reverse-complement matched better, reuse precomputed revcomp!)
@@ -1661,7 +2172,9 @@ pub fn validate_sequences_for_msa(
                         None,
                         centroid_id,
                         t_5p,
+                        None,
                         &bio_5p,
+                        true,
                     )
                 },
                 || {
@@ -1679,7 +2192,9 @@ pub fn validate_sequences_for_msa(
                         None,
                         centroid_id,
                         t_3p,
+                        None,
                         &bio_3p,
+                        true,
                     )
                 },
             );
@@ -1764,6 +2279,7 @@ struct PreparedPairwiseSeq {
     bio: BiotypeDetectionResult,
     clean: String,
     rc: Option<String>,
+    seed_idx: Option<KmerSeedIndex>,
 }
 
 /// Exact $O(L)$ Smith-Waterman self-alignment bit-score for any biotype.
@@ -1837,7 +2353,14 @@ pub fn compute_symmetric_pairwise_matrix(
             } else {
                 None
             };
-            PreparedPairwiseSeq { bio, clean, rc }
+            let w = seed_word_len_for_biotype(bio.detected_biotype);
+            let seed_idx = KmerSeedIndex::build(clean.as_bytes(), w, bio.detected_biotype);
+            PreparedPairwiseSeq {
+                bio,
+                clean,
+                rc,
+                seed_idx,
+            }
         })
         .collect();
 
@@ -1869,11 +2392,11 @@ pub fn compute_symmetric_pairwise_matrix(
             let pi = &prepared[i];
             let pj = &prepared[j];
             let t_recleaned;
-            let t_bytes = if pi.bio.detected_biotype == pj.bio.detected_biotype {
-                pj.clean.as_bytes()
+            let (t_bytes, t_seed_idx) = if pi.bio.detected_biotype == pj.bio.detected_biotype {
+                (pj.clean.as_bytes(), pj.seed_idx.as_ref())
             } else {
                 t_recleaned = clean_sequence_for_biotype(&sequences[j].1, pi.bio.detected_biotype);
-                t_recleaned.as_bytes()
+                (t_recleaned.as_bytes(), None)
             };
             let (_, hsp) = super_blast_pair_prepared(
                 &sequences[i].0,
@@ -1881,7 +2404,9 @@ pub fn compute_symmetric_pairwise_matrix(
                 pi.rc.as_deref().map(str::as_bytes),
                 &sequences[j].0,
                 t_bytes,
+                t_seed_idx,
                 &pi.bio,
+                false,
             );
             (i, j, hsp)
         })
@@ -2417,7 +2942,9 @@ pub fn jit_blast_genome(
         None,
         contig_id,
         t_bytes,
+        None,
         &bio_info,
+        true,
     );
     jit_hsp.execution_mode = SuperBlastExecutionMode::JustInTimeTransientIndex
         .as_str()
@@ -2893,5 +3420,131 @@ mod tests {
         assert!(db.prefilter_candidate_indices(orphan_query.as_bytes()).is_none());
         let orphan_res = db.classify_barcode("q_orphan", &orphan_query);
         assert_ne!(orphan_res.top_hit_accession, "NONE");
+    }
+
+    #[test]
+    fn super_blast_fast_paths_match_unbanded_reference_exactly() {
+        let mut rng = 0xC2_5B1A_5700_u64;
+        let mut next_u64 = || -> u64 {
+            rng = rng.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            crate::prng_util::splitmix64(rng)
+        };
+        let mutate_dna = |src: &str, rate: f64, f: &mut dyn FnMut() -> u64| -> String {
+            const BASES: [u8; 4] = [b'A', b'C', b'G', b'T'];
+            let mut out = String::with_capacity(src.len());
+            for ch in src.bytes() {
+                let u = (f() >> 11) as f64 / ((1u64 << 53) as f64);
+                if u < rate {
+                    let mut nb = BASES[(f() & 3) as usize];
+                    if nb == ch {
+                        nb = BASES[((f() & 3) as usize + 1) & 3];
+                    }
+                    out.push(nb as char);
+                } else {
+                    out.push(ch as char);
+                }
+            }
+            out
+        };
+        let synth_prot = |len: usize, f: &mut dyn FnMut() -> u64| -> String {
+            const AA: &[u8] = b"ARNDCQEGHILKMFPSTWYV";
+            (0..len).map(|_| AA[(f() as usize) % AA.len()] as char).collect()
+        };
+
+        let dna600 = synth_dna(600, 101);
+        let mut one_snp = dna600.clone();
+        one_snp.replace_range(317..318, if &dna600[317..318] == "A" { "G" } else { "A" });
+        let mut5 = mutate_dna(&dna600, 0.05, &mut next_u64);
+        let mut12 = mutate_dna(&dna600, 0.12, &mut next_u64);
+        let mut22 = mutate_dna(&dna600, 0.22, &mut next_u64);
+        let del35 = format!("{}{}", &dna600[..280], &dna600[315..]);
+        let rc600 = reverse_complement_nt(&dna600, false);
+        let half150 = synth_dna(150, 202);
+        let pal300 = format!("{}{}", half150, reverse_complement_nt(&half150, false));
+        let pal300_mut = mutate_dna(&pal300, 0.03, &mut next_u64);
+        let chimera600 = format!("{}{}", &dna600[300..], &dna600[..300]);
+        let rand600 = synth_dna(600, 303);
+
+        let prot300 = synth_prot(300, &mut next_u64);
+        let mut prot300_mut: Vec<u8> = prot300.bytes().collect();
+        const AA: &[u8] = b"ARNDCQEGHILKMFPSTWYV";
+        for i in (0..300).step_by(12) {
+            let next_a = AA[(next_u64() as usize) % AA.len()];
+            prot300_mut[i] = if next_a == prot300_mut[i] { b'W' } else { next_a };
+        }
+        let prot300_mut_s = String::from_utf8(prot300_mut).unwrap();
+        let prot_del15 = format!("{}{}", &prot300_mut_s[..140], &prot300_mut_s[155..]);
+
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("dna_identical_600", &dna600, &dna600),
+            ("dna_1snp_600", &dna600, &one_snp),
+            ("dna_5pct_600", &dna600, &mut5),
+            ("dna_12pct_600", &dna600, &mut12),
+            ("dna_22pct_600", &dna600, &mut22),
+            ("dna_del35_600", &dna600, &del35),
+            ("dna_revcomp_600", &dna600, &rc600),
+            ("dna_palindrome_300", &pal300, &pal300_mut),
+            ("dna_chimera_600", &dna600, &chimera600),
+            ("dna_unrelated_600", &dna600, &rand600),
+            ("prot_homolog_300", &prot300, &prot300_mut_s),
+            ("prot_del15_300", &prot300, &prot_del15),
+        ];
+
+        for (name, q_raw, t_raw) in cases {
+            let bio = detect_sequence_biotype(q_raw);
+            let qc = clean_sequence_for_biotype(q_raw, bio.detected_biotype);
+            let tc = clean_sequence_for_biotype(t_raw, bio.detected_biotype);
+            let rc = if bio.check_reverse_complement {
+                Some(reverse_complement_nt(&qc, bio.detected_biotype == SuperBlastBiotype::Rna))
+            } else {
+                None
+            };
+            let w = seed_word_len_for_biotype(bio.detected_biotype);
+            let idx = KmerSeedIndex::build(tc.as_bytes(), w, bio.detected_biotype);
+
+            // Exhaustive unbanded reference across both strands (when nucleotide)
+            let ref_fwd = smith_waterman_gotoh_strand_core(
+                "q", "t", qc.as_bytes(), tc.as_bytes(),
+                bio.detected_biotype, SuperBlastExecutionMode::OnTheFlyDirectInMemory,
+                '+', bio.karlin_lambda, bio.karlin_k, bio.low_complexity_dust_fraction,
+                tc.len(), None, true, true,
+            );
+            let ref_hsp = if let Some(ref rc_s) = rc {
+                let ref_rev = smith_waterman_gotoh_strand_core(
+                    "q", "t", rc_s.as_bytes(), tc.as_bytes(),
+                    bio.detected_biotype, SuperBlastExecutionMode::OnTheFlyDirectInMemory,
+                    '-', bio.karlin_lambda, bio.karlin_k, bio.low_complexity_dust_fraction,
+                    tc.len(), None, true, true,
+                );
+                if ref_rev.raw_score > ref_fwd.raw_score { ref_rev } else { ref_fwd }
+            } else {
+                ref_fwd
+            };
+
+            for build_strs in [true, false] {
+                let (_, got) = super_blast_pair_prepared(
+                    "q",
+                    qc.as_bytes(),
+                    rc.as_deref().map(str::as_bytes),
+                    "t",
+                    tc.as_bytes(),
+                    idx.as_ref(),
+                    &bio,
+                    build_strs,
+                );
+                assert_eq!(got.raw_score, ref_hsp.raw_score, "case={} strs={} raw_score", name, build_strs);
+                assert_eq!(got.pct_identity, ref_hsp.pct_identity, "case={} strs={} pct_identity", name, build_strs);
+                assert_eq!(got.k2p_distance, ref_hsp.k2p_distance, "case={} strs={} k2p", name, build_strs);
+                assert_eq!(got.jc69_distance, ref_hsp.jc69_distance, "case={} strs={} jc69", name, build_strs);
+                assert_eq!(got.bit_score, ref_hsp.bit_score, "case={} strs={} bit_score", name, build_strs);
+                assert_eq!(got.strand, ref_hsp.strand, "case={} strs={} strand", name, build_strs);
+                if build_strs {
+                    assert_eq!(got.aligned_query, ref_hsp.aligned_query, "case={} aln_q", name);
+                    assert_eq!(got.aligned_target, ref_hsp.aligned_target, "case={} aln_t", name);
+                } else {
+                    assert!(got.aligned_query.is_empty());
+                }
+            }
+        }
     }
 }

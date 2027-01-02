@@ -14,6 +14,9 @@ use bio_suite::complexity::{
     compute_dna_walk_dfa, compute_dna_walk_hurst, compute_zdna_propensity, kmer_shannon_entropy,
     lempel_ziv_76, scan_g4hunter,
 };
+use bio_suite::empirical_inference_util::{
+    solve_empirical_lsd2_from_ml_tree, EmpiricalCalibrationSpec,
+};
 use bio_suite::fetch::FastaRecord;
 use bio_suite::haplotype::{
     analyze_haplotype_clusters_prealigned, compute_haplotype_kcore_and_betweenness,
@@ -361,20 +364,65 @@ fn soak_suite_a_n3_minimal_taxa() {
         record_outcome(&mut findings, &format!("haplotype/{}", case), r);
     }
 
-    // 7. super_blast on n=3
+    // 7. super_blast on n=3 + adversarial edge cases
     {
         let cands = vec![("T1".into(), base300.clone()), ("T2".into(), rc1.clone()), ("T3".into(), all_n.clone())];
         let r = catch_unwind(AssertUnwindSafe(|| {
             let val = validate_sequences_for_msa("T1", &base300, &cands, 70.0, 60.0);
             let mat = compute_symmetric_pairwise_matrix(&cands);
             let (_, _, hsp) = super_blast_pair("T1", &base300, "T2", &rc1);
-            let bad_k2p = mat.k2p_distance_matrix.iter().flatten().any(|v| v.is_nan());
+            let bad_k2p = mat.k2p_distance_matrix.iter().flatten().any(|v| !v.is_finite());
             if bad_k2p {
-                return Err("NaN in K2P matrix".to_string());
+                return Err("non-finite value in K2P matrix".to_string());
             }
-            Ok(format!("val_n={} rc_rescued={} hsp_pid={:.1}%", val.len(), val.iter().filter(|v| v.reverse_complement_rescued).count(), hsp.pct_identity))
+            for i in 0..3 {
+                if (mat.pct_identity_matrix[i][i] - 100.0).abs() > 1e-6 {
+                    return Err(format!("diagonal id[{}]={} != 100", i, mat.pct_identity_matrix[i][i]));
+                }
+                if mat.k2p_distance_matrix[i][i].abs() > 1e-6 {
+                    return Err(format!("diagonal k2p[{}]={} != 0", i, mat.k2p_distance_matrix[i][i]));
+                }
+                for j in (i + 1)..3 {
+                    if (mat.pct_identity_matrix[i][j] - mat.pct_identity_matrix[j][i]).abs() > 1e-9
+                        || (mat.k2p_distance_matrix[i][j] - mat.k2p_distance_matrix[j][i]).abs() > 1e-9
+                        || (mat.bit_score_matrix[i][j] - mat.bit_score_matrix[j][i]).abs() > 1e-9
+                    {
+                        return Err(format!("asymmetric matrix entry ({}, {})", i, j));
+                    }
+                }
+            }
+            // Empty, 1-bp, all-gap/N, palindrome, 35-bp deletion
+            let (_, _, h_empty) = super_blast_pair("e1", "", "e2", "");
+            let (_, _, h_1eq) = super_blast_pair("a1", "A", "a2", "A");
+            let (_, _, h_1ne) = super_blast_pair("a1", "A", "g2", "G");
+            let (_, _, h_gap) = super_blast_pair("g1", "---NNN---", "g2", &base300);
+            let half = &base300[..120];
+            let pal = format!("{}{}", half, reverse_complement_nt(half, false));
+            let (_, _, h_pal) = super_blast_pair("p1", &pal, "p2", &pal);
+            let del35 = format!("{}{}", &base300[..120], &base300[155..]);
+            let (_, _, h_del) = super_blast_pair("d1", &base300, "d2", &del35);
+            if !h_empty.bit_score.is_finite()
+                || !h_1eq.bit_score.is_finite()
+                || !h_1ne.bit_score.is_finite()
+                || !h_gap.bit_score.is_finite()
+                || (h_pal.pct_identity - 100.0).abs() > 1e-6
+                || h_del.gap_bases < 35
+            {
+                return Err(format!(
+                    "edge check failed: pal_id={} del_gaps={}",
+                    h_pal.pct_identity, h_del.gap_bases
+                ));
+            }
+            Ok(format!(
+                "val_n={} rc_rescued={} hsp_pid={:.1}% pal_id={:.1}% del_gaps={}",
+                val.len(),
+                val.iter().filter(|v| v.reverse_complement_rescued).count(),
+                hsp.pct_identity,
+                h_pal.pct_identity,
+                h_del.gap_bases
+            ))
         }));
-        record_outcome(&mut findings, "super_blast/n3_revcomp_alln", r);
+        record_outcome(&mut findings, "super_blast/n3_revcomp_alln_adv", r);
     }
 
     // 8. splice_isoform_util on n=3
@@ -563,6 +611,128 @@ fn soak_suite_b_small_n_adversarial_accuracy() {
         record_outcome(&mut findings, "haplotype/n4_reticulate_square", r);
     }
 
+    // 7. empirical_inference_util::solve_empirical_lsd2_from_ml_tree on n=3 & n=4 (normal + degenerate zero-length cherry)
+    {
+        let gts_n4 = vec![
+            "((A_T1:0.08,B_T2:0.06):0.04,(B_T3:0.05,B_T4:0.05):0.04);".to_string(),
+            "((A_T1:0.08,B_T2:0.06):0.04,(B_T3:0.05,B_T4:0.05):0.04);".to_string(),
+            "((A_T1:0.08,B_T3:0.06):0.04,(B_T2:0.05,B_T4:0.05):0.04);".to_string(),
+        ];
+        if let Ok((msc_n4, _, _)) = run_native_quartet_coalescent("lsd2_n4", &gts_n4) {
+            let mk_cal = |id: &str, prefixes: Vec<&str>, lo: f64, hi: f64| EmpiricalCalibrationSpec {
+                node_id: id.to_string(),
+                clade_name: id.to_string(),
+                sector_code: "[B]".to_string(),
+                tip_prefixes: prefixes.into_iter().map(str::to_string).collect(),
+                fossil_or_biogeo_anchor: "synthetic_fossil".to_string(),
+                ci_min_ma: lo,
+                ci_max_ma: hi,
+                trophic_guild: "test".to_string(),
+                key_enzymes_or_loci: "COI".to_string(),
+                ecosystem_role: "test".to_string(),
+            };
+            let cals_n3 = vec![
+                mk_cal("Node I", vec!["A_T1", "B_T2", "B_T3"], 45.0, 55.0),
+            ];
+            let r_n3 = catch_unwind(AssertUnwindSafe(|| {
+                match solve_empirical_lsd2_from_ml_tree(
+                    "(A_T1:0.05,B_T2:0.05,B_T3:0.02);",
+                    &["A_T1".into(), "B_T2".into(), "B_T3".into()],
+                    0b111,
+                    &[],
+                    &msc_n4,
+                    &cals_n3,
+                    600,
+                    2027,
+                ) {
+                    Ok(s) => {
+                        if !s.clock_rate_subs_per_myr.is_finite() || s.clock_rate_subs_per_myr <= 0.0 {
+                            return Err(format!("non-finite/non-positive clock_rate={}", s.clock_rate_subs_per_myr));
+                        }
+                        for cn in &s.calibrated_nodes {
+                            if !cn.age_ma.is_finite() || !(cn.ci_min_ma < cn.age_ma && cn.age_ma < cn.ci_max_ma) {
+                                return Err(format!("bad CI on {}: {} [{}, {}]", cn.node_id, cn.age_ma, cn.ci_min_ma, cn.ci_max_ma));
+                            }
+                        }
+                        Ok(format!("rate={:.6} q={:.4} nodes={}", s.clock_rate_subs_per_myr, s.lsd2_objective_q, s.calibrated_nodes.len()))
+                    }
+                    Err(e) => Ok(format!("clean Err: {}", e)),
+                }
+            }));
+            record_outcome(&mut findings, "empirical_lsd2/n3_minimal", r_n3);
+
+            let cals_n4 = vec![
+                mk_cal("Node I", vec!["A_T1", "B_T2", "B_T3", "B_T4"], 80.0, 100.0),
+                mk_cal("Node II", vec!["B_T2", "B_T3", "B_T4"], 40.0, 60.0),
+            ];
+            for (lbl, nwk) in [
+                ("n4_normal", "(A_T1:0.08,(B_T2:0.04,(B_T3:0.03,B_T4:0.03):0.02):0.04);"),
+                ("n4_zero_cherry", "(A_T1:0.08,(B_T2:0.0,(B_T3:0.0,B_T4:0.05):0.02):0.04);"),
+            ] {
+                let r_n4 = catch_unwind(AssertUnwindSafe(|| {
+                    let s = solve_empirical_lsd2_from_ml_tree(
+                        nwk,
+                        &["A_T1".into(), "B_T2".into(), "B_T3".into(), "B_T4".into()],
+                        0b1111,
+                        &[],
+                        &msc_n4,
+                        &cals_n4,
+                        600,
+                        2028,
+                    )?;
+                    if !s.clock_rate_subs_per_myr.is_finite() || s.clock_rate_subs_per_myr <= 0.0 || s.timetree_newick.is_empty() {
+                        return Err(format!("invalid LSD2 output rate={} nwk_len={}", s.clock_rate_subs_per_myr, s.timetree_newick.len()));
+                    }
+                    for cn in &s.calibrated_nodes {
+                        if !cn.age_ma.is_finite() || !cn.ci_min_ma.is_finite() || !cn.ci_max_ma.is_finite() {
+                            return Err(format!("non-finite node age on {}: {} [{}, {}]", cn.node_id, cn.age_ma, cn.ci_min_ma, cn.ci_max_ma));
+                        }
+                        if !(cn.ci_min_ma < cn.age_ma && cn.age_ma < cn.ci_max_ma) {
+                            return Err(format!("CI not strictly enclosing age on {}: {} [{}, {}]", cn.node_id, cn.age_ma, cn.ci_min_ma, cn.ci_max_ma));
+                        }
+                    }
+                    let summary_ages: Vec<String> = s.calibrated_nodes.iter().map(|c| format!("{}={:.2}[{:.2},{:.2}]", c.node_id, c.age_ma, c.ci_min_ma, c.ci_max_ma)).collect();
+                    Ok(format!("rate={:.6} q={:.4} {}", s.clock_rate_subs_per_myr, s.lsd2_objective_q, summary_ages.join(" ")))
+                }));
+                record_outcome(&mut findings, &format!("empirical_lsd2/{}", lbl), r_n4);
+            }
+        }
+    }
+
+    // 8. Codon selection positive-selection synthetic ground truth (n=4, 120 codons: 50 bursts nonsyn, 70 conserved/syn)
+    {
+        let base = rand_coding_dna(120, &mut seed);
+        let apply_mixed = |src: &str, s: &mut u64| -> String {
+            let head = mutate_coding_syn_or_nonsyn(&src[..150], 1.0, 0.55, s);
+            let tail = mutate_coding_syn_or_nonsyn(&src[150..], 0.0, 0.05, s);
+            format!("{}{}", head, tail)
+        };
+        let p1 = apply_mixed(&base, &mut seed);
+        let p2 = apply_mixed(&base, &mut seed);
+        let p3 = apply_mixed(&base, &mut seed);
+        let seqs = vec![("T1".into(), base), ("T2".into(), p1), ("T3".into(), p2), ("T4".into(), p3)];
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            let space = CodonModelSpace::from_alignment(&seqs, 1);
+            let (dn, ds, ng_w) = compute_mean_pairwise_ng86(&seqs, &space);
+            let res = run_native_codon_selection(
+                &seqs,
+                "((T1:0.08,T2:0.08):0.06,(T3:0.08,T4:0.08):0.06);",
+                1,
+                true,
+                &|_| "d".into(),
+            );
+            let lrt_1a_2a = 2.0 * (res.m2a_lnl - res.m1a_lnl);
+            if !res.m0_omega.is_finite() || !res.m2a_omega2.is_finite() || !lrt_1a_2a.is_finite() {
+                return Err(format!("non-finite positive selection metrics m0={} m2a_w2={} lrt={}", res.m0_omega, res.m2a_omega2, lrt_1a_2a));
+            }
+            if res.m0_omega <= 1.2 && res.m2a_omega2 <= 1.2 && lrt_1a_2a <= 0.0 {
+                return Err(format!("missed positive selection signal: m0_w={:.4} m2a_w2={:.4} lrt={:.4} ng_w={:.4} dn={:.4} ds={:.4}", res.m0_omega, res.m2a_omega2, lrt_1a_2a, ng_w, dn, ds));
+            }
+            Ok(format!("m0_w={:.4} m2a_w2={:.4} lrt1a2a={:.2} ng_w={:.4} dn={:.4} ds={:.4}", res.m0_omega, res.m2a_omega2, lrt_1a_2a, ng_w, dn, ds))
+        }));
+        record_outcome(&mut findings, "codon_selection/positive_n4_icode1", r);
+    }
+
     println!("--- SOAK SUITE B SUMMARY: {} finding(s) ---", findings.len());
     for f in &findings {
         println!("  {}", f);
@@ -614,15 +784,33 @@ fn soak_suite_c_scaling_profiler() {
         (lbls, seqs, recs)
     };
 
-    // 1. mafft_native (Auto)
+    // 1. mafft_native (Auto) + stage breakdown for n=32 and n=64
     let mut t_mafft = Vec::new();
+    let mut mafft_stages = Vec::new();
     for &n in &ns {
         let (_, _, recs) = make_cohort(n, &mut seed);
         let t0 = Instant::now();
-        let _ = align_sequences_mafft_native_with_config(&recs, &MafftNativeConfig::default());
-        t_mafft.push((n, t0.elapsed().as_secs_f64() * 1000.0));
+        let (_lbl, _aln, tel) = align_sequences_mafft_native_with_config(&recs, &MafftNativeConfig::default());
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        t_mafft.push((n, ms));
+        if n == 32 || n == 64 {
+            mafft_stages.push((n, tel));
+        }
     }
     print_row("mafft_native(Auto)", &t_mafft);
+    for (n, tel) in &mafft_stages {
+        println!(
+            "  -> mafft_native(n={}) strategy={} s12_fft_hat3={:.1}ms s34_prog={:.1}ms s5_iter={:.1}ms steps={}/{} total={:.1}ms",
+            n,
+            tel.resolved_strategy,
+            tel.stage1_2_fft_and_hat3_ms,
+            tel.stage3_4_progressive_profile_ms,
+            tel.stage5_iterative_refinement_ms,
+            tel.iterative_refinement_steps_accepted,
+            tel.iterative_refinement_steps_evaluated,
+            tel.total_duration_ms
+        );
+    }
 
     // 2. tree_builder ML gene tree (HKY+F+I+G4)
     let mut t_ml = Vec::new();
